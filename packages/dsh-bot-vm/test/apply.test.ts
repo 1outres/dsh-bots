@@ -45,6 +45,11 @@ describe("@1outres/dsh-bot-vm", () => {
       helperHash: vm.HELPER_SHA256,
     })
     const ptc = bot.registered[0]?.rows({ id: "abc", name: "A", toolExecution: "ptc" }) ?? []
+    expect(ptc.find((row) => row.id === "env-ptc-runtime")?.config).toMatchObject({
+      timeoutMs: vm.PTC_TIMEOUT_MS,
+      maxTimeoutMs: vm.PTC_MAX_TIMEOUT_MS,
+    })
+    expect([vm.PTC_TIMEOUT_MS, vm.PTC_MAX_TIMEOUT_MS]).toEqual([600_000, 3_600_000])
     expect(ptc[0]?.config).toMatchObject({
       launch: {
         bootstrapPath:

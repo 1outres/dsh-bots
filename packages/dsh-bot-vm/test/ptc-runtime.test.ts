@@ -17,7 +17,7 @@ import type { PtcRuntime } from "@deepseek-ai/dsh-ptc-runtime"
 import type { SandboxProvider } from "@deepseek-ai/dsh-sandbox"
 import SshSubprocessRuntime from "@deepseek-ai/dsh-subprocess-ssh"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { PTC_BOOTSTRAP_SHA256 } from "../src"
+import { PTC_BOOTSTRAP_SHA256, PTC_MAX_TIMEOUT_MS, PTC_TIMEOUT_MS } from "../src"
 import BotVmFileSystem from "../src/plugins/fs"
 import FullAccessSandboxPolicy from "../src/plugins/full-access-policy"
 import BotVmPtcRuntime from "../src/plugins/ptc-runtime"
@@ -110,11 +110,14 @@ describe("PTC in a bot's environment", () => {
       root.plugin(BotVmSandbox),
       root.plugin(BotVmPtcRuntime, {
         launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },
+        timeoutMs: PTC_TIMEOUT_MS,
+        maxTimeoutMs: PTC_MAX_TIMEOUT_MS,
       }),
     ]
     await Promise.all(fibers)
     const runtime = await until(() => root.get("ptcRuntime") as PtcRuntime | undefined)
     expect(runtime.sandboxMode).toBeUndefined()
+    expect(runtime.timeout).toEqual({ defaultMs: 600_000, maxMs: 3_600_000 })
     const calls: unknown[] = []
     const result = await runtime.run(
       runtime.resolve({

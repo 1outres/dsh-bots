@@ -41,6 +41,8 @@ const settings: EnvironmentSettings = {
   helperHash: "a".repeat(64),
   ptcBootstrap: "/opt/ptc/process.js",
   ptcBootstrapHash: "b".repeat(64),
+  ptcTimeoutMs: 600_000,
+  ptcMaxTimeoutMs: 3_600_000,
   requestTimeoutMs: 30_000,
   readyTimeoutMs: 10_000,
   probeIntervalMs: 1_000,
@@ -426,6 +428,8 @@ describe("incus-vm environment", () => {
             executable: "/usr/bin/node",
             bootstrapPath: "/opt/ptc/process.js",
           },
+          timeoutMs: 600_000,
+          maxTimeoutMs: 3_600_000,
         },
       },
     ])

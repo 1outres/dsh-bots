@@ -20,6 +20,8 @@ export interface RowSettings {
   readonly helperHash: string
   readonly ptcBootstrap: string
   readonly ptcBootstrapHash: string
+  readonly ptcTimeoutMs: number
+  readonly ptcMaxTimeoutMs: number
   readonly requestTimeoutMs: number
 }
 
@@ -51,6 +53,8 @@ function executionRows(settings: RowSettings, toolExecution: BotToolExecution): 
           executable: settings.guestNode,
           bootstrapPath: settings.ptcBootstrap,
         },
+        timeoutMs: settings.ptcTimeoutMs,
+        maxTimeoutMs: settings.ptcMaxTimeoutMs,
       },
     },
   ]

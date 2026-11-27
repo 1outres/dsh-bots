@@ -145,20 +145,24 @@ native は今と同じ。PTC では次のように変わる。
   name: "@1outres/dsh-bot-vm/ptc-runtime"
   config:
     launch: { kind: node-script, executable: /usr/bin/node, bootstrapPath: <ptcBootstrap> }
+    timeoutMs: <ptcTimeoutMs>
+    maxTimeoutMs: <ptcMaxTimeoutMs>
 ```
 
 - `bootstrapPath` / `bootstrapHash` を `env-ssh` に入れるのは PTC のボットだけ。helper は hello でそのファイルの sha256 を返し、接続は設定の値と比べる（違えば接続しない）。native のボットや、bootstrap の無い古いイメージの VM の接続は壊さない。
 - `./sandbox`（`BotVmSandbox`、`SandboxProvider`）: `confine` はいつも `SandboxUnavailableError` で断る。ボットの VM が境界で、VM の中のプログラムは閉じ込めない（ポリシーはいつも `danger-full-access`、`./full-access-policy`）。runtime はこのモードで `confine` を呼ばないので、この行は inject を満たすためと、もし呼ばれたときに閉じ込めずに動かさない（fail closed）ためにある。素通しはしない（`dsh-sandbox` の決まり）。
-- `./ptc-runtime`（`BotVmPtcRuntime`）: `@deepseek-ai/dsh-ptc-runtime-node` の `NodePtcRuntime` を継いで、`sandboxMode` を undefined にするだけのもの。`./fs` と同じ理由で、VM が要らない `sandbox_permissions` / `justification` を `run_code` に出させない（ボットのセッションの承認は `never` なので、出しても必ず断られる）。実行モード、上限、タイムアウトは DSH の既定（`per-call`、120 秒、最大 600 秒）。
+- `./ptc-runtime`（`BotVmPtcRuntime`）: `@deepseek-ai/dsh-ptc-runtime-node` の `NodePtcRuntime` を継いで、`sandboxMode` を undefined にするだけのもの。`./fs` と同じ理由で、VM が要らない `sandbox_permissions` / `justification` を `run_code` に出させない（ボットのセッションの承認は `never` なので、出しても必ず断られる）。実行モードは DSH の既定（`per-call`）。時間の上限は「6. 設定」の `ptcTimeoutMs`（既定 600 秒）と `ptcMaxTimeoutMs`（最大 3600 秒）を行の `timeoutMs` / `maxTimeoutMs` に入れる。ほかの上限は DSH の既定。
 - `launch.executable` は `guestNode`、`bootstrapPath` は `ptcBootstrap`。`dsh-ssh` の README は `ctx.ssh.ptcLaunch` を `NodePtcRuntime` の `launch` に渡すとしているが、行の config は合成のときに決まるので、同じ値（helper の executable と `bootstrapPath`）を合成のときに書く。接続が確かめた sha256 と同じファイルを指す。
 - `toolExecutions` は `["native", "ptc"]`。`isolate` は今のまま（`sandbox` と `ptcRuntime` は bot-core がいつも isolate する）。
 
 ### 設定（bot-vm の config）
 
-| 項目               | 既定                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------ |
-| `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js` |
-| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.2.2-rc.5 の `lib/process.js` の sha256）               |
+| 項目               | 既定                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js`                  |
+| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.2.2-rc.5 の `lib/process.js` の sha256）                                |
+| `ptcTimeoutMs`     | `PTC_TIMEOUT_MS`（600000）。`run_code` の既定の時間。プログラムの中のツール呼び出しと承認の待ちを含む |
+| `ptcMaxTimeoutMs`  | `PTC_MAX_TIMEOUT_MS`（3600000）。`run_code` の `timeoutMs` で頼める最大                               |
 
 `PTC_BOOTSTRAP_SHA256` は `HELPER_SHA256` と同じ扱いの定数（`src/index.ts`）。テストで、`infra/vm/build-base-image.sh` の既定値と、devDependency の `@deepseek-ai/dsh-ptc-runtime-node` の `lib/process.js` の sha256 と同じことを確かめる（DSH の版を上げたときに気づくため）。
 
@@ -249,9 +253,15 @@ PTC の target では、今の手順（SSH が答える、helper を温める、
 
 - PTC の Pia から `bot_settings` で native に戻すよう頼み、承認を 2 分以上待たせた。`run_code` は既定の 120 秒で時間切れになり、承認は取り下げられ（「the approval was withdrawn before an answer; nothing changed」）、設定は変わらなかった。モデルはそれを読んで `timeoutMs` を長くした `run_code` でやり直し、2 回目の承認で native に変わった。確認の後、Web UI で Pia を PTC に戻した。
 
-**決めきれなかったこと**
+**待ち時間の上限（後から決めたこと）**
 
-- PTC では、プログラムの中のツールが待つ時間（承認、`ask_user_question`、コネクターの承認待ちなど）が `run_code` の時間の上限に入る（既定 120 秒、最大 600 秒。ptc-runtime-node の README のとおり）。上限を過ぎると呼び出しは取り下げられ、何も変わらない（fail closed）。native ではこの上限が無い。`./ptc-runtime` の `timeoutMs` / `maxTimeoutMs` を DSH の既定から変えるか、そのままにするかは決めていない（今は既定のまま）。
+- PTC では、プログラムの中のツールが待つ時間（承認、`ask_user_question`、コネクターの承認待ちなど）が `run_code` の時間の上限に入る。上限を過ぎると呼び出しは取り下げられ、何も変わらない（fail closed）。native にはこの上限が無い。DSH の既定（120 秒、最大 600 秒）では、上の動作確認のとおり、2 分を超える承認が時間切れになった。
+- ユーザーの決定で、ボットの VM の PTC runtime（`env-ptc-runtime` の行）だけを **既定 600 秒、最大 3600 秒** にした。Host の DSH の ptc-runtime は変えない。
+- 値は bot-vm の設定 `ptcTimeoutMs` / `ptcMaxTimeoutMs`（既定は定数 `PTC_TIMEOUT_MS` / `PTC_MAX_TIMEOUT_MS`、`src/index.ts`）に持たせた。`requestTimeoutMs` と同じく bot-vm の Config から `RowSettings` を通って行の config に入る。
+- `run_code` の schema の `timeoutMs` の説明には、runtime の `timeout`（`{ defaultMs, maxMs }`）から「Default 600000; capped at 3600000」が出る。PTC の executor の 1 回の呼び出し数の上限（`maxSubCallsPerMinute` × 分）も時間に比例して増える（600 秒で 10240 回）。
+- 変えると `env-ptc-runtime` の行が変わるので、PTC のボットのプリセットの版が一度変わる。native のボットは変わらない。
+
+**決めきれなかったこと**
 
 - 保存の前の拒否でも、ensure の理由の文は「switch the bot's tool execution back to native」を含む（ensure には、保存の前の確認か、保存した後の ensure かが分からない）。拒否のときはボットは native のままなので、少し合わない。
 - 古いイメージの VM で PTC を使うには VM を作り直すしかないが、bot-vm にも Web UI にも VM を作り直す操作は無い。ensure の中で Host の DSH の `lib/process.js`（同じ版）を VM に入れる案もあるが、「ベースイメージに入れる」の決定に合わせて入れていない。

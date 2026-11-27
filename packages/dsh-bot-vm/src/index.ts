@@ -70,6 +70,10 @@ function botOf(ctx: Context): Bot {
 
 export const HELPER_SHA256 = "8cf436d3657343765ea0031bcc6e78edb20580fb9c2595fd7bb08b193021f40e"
 
+export const PTC_TIMEOUT_MS = 600_000
+
+export const PTC_MAX_TIMEOUT_MS = 3_600_000
+
 export const PTC_BOOTSTRAP_SHA256 =
   "c01308c52fc52d5f13edd2b65008f3bbcf67bd753eb17af5e4bc023216eca6b4"
 
@@ -93,6 +97,8 @@ export interface Config {
   helperHash: string
   ptcBootstrap: string
   ptcBootstrapHash: string
+  ptcTimeoutMs: number
+  ptcMaxTimeoutMs: number
   requestTimeoutMs: number
   readyTimeoutMs: number
   operationTimeoutMs: number
@@ -188,6 +194,16 @@ export const Config: z<Config> = z.object({
     .string()
     .default(PTC_BOOTSTRAP_SHA256)
     .description("SHA-256 of that process.js."),
+  ptcTimeoutMs: z
+    .number()
+    .default(PTC_TIMEOUT_MS)
+    .description(
+      "Default time a bot's run_code program may take, including the tool calls and approvals it waits for.",
+    ),
+  ptcMaxTimeoutMs: z
+    .number()
+    .default(PTC_MAX_TIMEOUT_MS)
+    .description("Longest time a bot's run_code program may ask for (its timeoutMs)."),
   requestTimeoutMs: z
     .number()
     .default(SSH_CONNECTION_DEFAULTS.requestTimeoutMs)
@@ -356,6 +372,8 @@ export function settingsOf(config: Config, owner: string): EnvironmentSettings {
     helperHash: config.helperHash,
     ptcBootstrap: config.ptcBootstrap,
     ptcBootstrapHash: config.ptcBootstrapHash,
+    ptcTimeoutMs: config.ptcTimeoutMs,
+    ptcMaxTimeoutMs: config.ptcMaxTimeoutMs,
     requestTimeoutMs: config.requestTimeoutMs,
     readyTimeoutMs: config.readyTimeoutMs,
     probeIntervalMs: 2_000,
