@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http"
+import { createServer, request as httpRequest, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
 import { spaceRequestOf, writeSpaceResponse } from "../src/host/spaces/node-http"
@@ -147,6 +147,37 @@ describe("the Spaces route", () => {
       await post({ op: "set", key: "v", value: index }, visitor)
     }
     expect((await post({ op: "set", key: "v", value: 0 }, visitor)).status).toBe(429)
+  })
+
+  it("answers every _dsh/ request with CORS, refusals and the runtime too", async () => {
+    const { content } = await published()
+    const runtime = await fetch(`${content}_dsh/space.js`)
+    expect(runtime.status).toBe(200)
+    expect(runtime.headers.get("access-control-allow-origin")).toBe("*")
+    const refused = await fetch(`${content}_dsh/events`)
+    expect(refused.status).toBe(405)
+    expect(refused.headers.get("allow")).toBe("POST, OPTIONS")
+    expect(refused.headers.get("access-control-allow-origin")).toBe("*")
+    const runtimePost = await fetch(`${content}_dsh/space.js`, { method: "POST" })
+    expect(runtimePost.status).toBe(405)
+    expect(runtimePost.headers.get("access-control-allow-origin")).toBe("*")
+    const badHost = await new Promise<{ status?: number; cors?: string | string[] }>((done) => {
+      const url = new URL(`${content}_dsh/kv`)
+      httpRequest(
+        { host: url.hostname, port: url.port, path: url.pathname, headers: { host: "a b" } },
+        (response) => {
+          response.resume()
+          done({
+            status: response.statusCode,
+            cors: response.headers["access-control-allow-origin"],
+          })
+        },
+      ).end()
+    })
+    expect(badHost).toEqual({ status: 400, cors: "*" })
+    const content405 = await fetch(content, { method: "POST" })
+    expect(content405.status).toBe(405)
+    expect(content405.headers.get("access-control-allow-origin")).toBeNull()
   })
 
   it("streams KV changes, messages, revisions and gone", async () => {

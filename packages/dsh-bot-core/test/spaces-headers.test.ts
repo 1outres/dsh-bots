@@ -6,6 +6,7 @@ import {
   contentPolicy,
   hostSourceOf,
   preflightHeaders,
+  runtimeHeaders,
   wrapperHeaders,
 } from "../src/host/spaces/headers"
 import { WRAPPER_TEXTS } from "../src/host/spaces/texts"
@@ -45,6 +46,11 @@ describe("Space headers", () => {
     expect(apiHeaders()).toMatchObject({
       "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store",
+    })
+    expect(runtimeHeaders("h", TOKEN)).toMatchObject({
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store",
+      "Content-Type": "text/javascript; charset=utf-8",
     })
     expect(preflightHeaders()).toMatchObject({
       "Access-Control-Allow-Methods": "GET, POST",

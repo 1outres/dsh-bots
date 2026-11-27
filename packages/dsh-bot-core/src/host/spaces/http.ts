@@ -4,6 +4,7 @@ import type { SpaceEvents } from "./events"
 import { parseSpaceEvent } from "./events"
 import {
   apiHeaders,
+  apiPlainHeaders,
   contentHeaders,
   hostSourceOf,
   MAX_REQUEST_BYTES,
@@ -79,6 +80,9 @@ const NOT_FOUND = () =>
 const notAllowed = (allow: string) =>
   body(405, { ...plainHeaders(), Allow: allow }, "method not allowed")
 
+const apiNotAllowed = (allow: string) =>
+  body(405, { ...apiPlainHeaders(), Allow: allow }, "method not allowed")
+
 const decoder = new TextDecoder("utf-8", { fatal: true })
 
 type Parsed =
@@ -136,7 +140,7 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
     if (request.method === "OPTIONS") return body(204, preflightHeaders(), null)
     switch (rest) {
       case "space.js": {
-        if (request.method !== "GET") return notAllowed("GET")
+        if (request.method !== "GET") return apiNotAllowed("GET")
         return body(
           200,
           runtimeHeaders(host, token),
@@ -158,7 +162,7 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
           }
           return json(200, deps.kv.list(spaceId, request.query.get("prefix") ?? ""))
         }
-        if (request.method !== "POST") return notAllowed("GET, POST, OPTIONS")
+        if (request.method !== "POST") return apiNotAllowed("GET, POST, OPTIONS")
         const parsed = await jsonBody(request)
         if (!parsed.ok) return parsed.response
         const outcome = await deps.kv.fromPage(space, viewer, parsed.value)
@@ -167,7 +171,7 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
           : failure(outcome.status, outcome.code, outcome.message)
       }
       case "events": {
-        if (request.method !== "POST") return notAllowed("POST, OPTIONS")
+        if (request.method !== "POST") return apiNotAllowed("POST, OPTIONS")
         const parsed = await jsonBody(request)
         if (!parsed.ok) return parsed.response
         const event = parseSpaceEvent(parsed.value)
@@ -179,7 +183,7 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
         return json(200, deps.events.accept(space, viewer, event.name, event.data as SpaceJson))
       }
       case "live":
-        if (request.method !== "GET") return notAllowed("GET")
+        if (request.method !== "GET") return apiNotAllowed("GET")
         return stream(access, "page", streamHeaders())
       default:
         return NOT_FOUND()
@@ -264,14 +268,19 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
       const area = match[1]
       const token = match[2] ?? ""
       const rest = match[3] ?? ""
+      const inApi = area === "s" && rest.startsWith("_dsh/")
       const host = hostSourceOf(request.header("host"))
-      if (host === undefined)
-        return body(400, plainHeaders(), "the request has no usable Host header")
+      if (host === undefined) {
+        return body(
+          400,
+          inApi ? apiPlainHeaders() : plainHeaders(),
+          "the request has no usable Host header",
+        )
+      }
       const access = deps.access.resolve(token)
       if (access === undefined) return NOT_FOUND()
       if (area === "v") return wrapper(request, access, host, token, rest)
-      if (rest.startsWith("_dsh/"))
-        return api(request, access, host, token, rest.slice("_dsh/".length))
+      if (inApi) return api(request, access, host, token, rest.slice("_dsh/".length))
       if (request.method === "OPTIONS") return notAllowed("GET, HEAD")
       return content(request, access, host, token, rest)
     },

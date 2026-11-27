@@ -75,6 +75,7 @@ export function contentHeaders(
 export function runtimeHeaders(host: string, token: string): SpaceHeaders {
   return {
     ...NO_STORE,
+    ...CORS,
     "Content-Security-Policy": contentPolicy(host, token),
     "Content-Type": "text/javascript; charset=utf-8",
   }
@@ -103,9 +104,17 @@ export const notFoundHeaders = (): SpaceHeaders => ({
   "Content-Type": JSON_TYPE,
 })
 
+const PLAIN_TYPE = "text/plain; charset=utf-8"
+
 export const plainHeaders = (): SpaceHeaders => ({
   ...NO_STORE,
-  "Content-Type": "text/plain; charset=utf-8",
+  "Content-Type": PLAIN_TYPE,
+})
+
+export const apiPlainHeaders = (): SpaceHeaders => ({
+  ...NO_STORE,
+  ...CORS,
+  "Content-Type": PLAIN_TYPE,
 })
 
 export const notModifiedHeaders = (host: string, token: string, etag: string): SpaceHeaders => ({

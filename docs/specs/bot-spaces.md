@@ -245,14 +245,19 @@ frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none';
 frame-ancestors 'self'
 ```
 
-- `<host>` は要求の `Host` ヘッダ（スキームを書かないホストの source。https のページでは https だけ、http のページでは http と https に一致する）。プロキシの後ろでも、ブラウザが見ている名前で書ける（プロキシが `Host` をそのまま渡す前提。DSH の `trustedHosts` もこの前提に立つ）。渡さない構成ではページの資産が読めず表示されない（代わりの値は使わない）。`Host` が無い・解釈できない要求は 400。
+- `<host>` は要求の `Host` ヘッダ（スキームを書かないホストの source。https のページでは https だけ、http のページでは http と https に一致する）。プロキシの後ろでも、ブラウザが見ている名前で書ける（プロキシが `Host` をそのまま渡す前提。DSH の `trustedHosts` もこの前提に立つ）。渡さない構成では、ページのサブリソースがすべて CSP で拒否される（下の「DSH の前に置くプロキシ」）。代わりの値は使わない。`Host` が無い・解釈できない要求は 400。
 - `'self'` は使わない。不透明オリジンの文書でも Chromium では文書の URL のオリジンに一致したが（「確かめたこと」2）、それでは DSH の同じオリジンのすべてのパス（他の Space、`/api`）が入る。パスで絞った source なら自分の Space だけになる。
 - `allow-same-origin` を付けないので文書は不透明オリジン（`origin` は `null`）。DSH の `localStorage`、クッキー、`/api`（DSH の fence は `Origin: null` を拒否する）に触れない。`allow-popups`、`allow-top-navigation`、`allow-modals` も付けない。
 - `frame-ancestors 'self'`: GUI（同じオリジン）とラッパーページだけが iframe にできる。ほかのサイトには埋め込めない。
 - ページの文書の要求には `Sec-Fetch-Dest: iframe` を求める（`document` などは 404）。Space の中身は必ず GUI かラッパーページの iframe の中で開かれ、ラッパーの帯（5.4）を外して直接は開けない。`Sec-Fetch-Dest` を送らないブラウザでは開けない（代わりの判定はしない）。
 - 外へ送れないこと: `connect-src` と `form-action` は自分の `_dsh/` だけ、サブリソースも自分の Space だけ。例外は自分の iframe のナビゲーション（「12. 分かっている制限」）。
 
-**ページの API の CORS**: 不透明オリジンからの fetch は `Origin: null`、`Sec-Fetch-Site: cross-site` で届き、クッキーは付かない（「確かめたこと」2）。`_dsh/` の応答は `Access-Control-Allow-Origin: *`（資格情報を使わないので `*`）。POST は `Content-Type: application/json` だけを受け、preflight（OPTIONS）に `Access-Control-Allow-Methods: GET, POST`、`Access-Control-Allow-Headers: content-type`、`Access-Control-Max-Age: 600` で答える。権限はトークンだけで決まるので Origin は見ない。
+**ページの API の CORS**: 不透明オリジンからの fetch は `Origin: null`、`Sec-Fetch-Site: cross-site` で届き、クッキーは付かない（「確かめたこと」2）。`_dsh/` の応答にはすべて `Access-Control-Allow-Origin: *` を付ける（資格情報を使わないので `*`）。`space.js`、失敗の応答、405、`Host` が使えないときの 400 も同じ。`<script src>` で読む `space.js` にはこのヘッダは要らないが、ページが `fetch("_dsh/space.js")` で読むときは、これが無いと CORS で失敗する（「確かめたこと」5）。POST は `Content-Type: application/json` だけを受け、preflight（OPTIONS）に `Access-Control-Allow-Methods: GET, POST`、`Access-Control-Allow-Headers: content-type`、`Access-Control-Max-Age: 600` で答える。権限はトークンだけで決まるので Origin は見ない。
+
+**DSH の前に置くプロキシ**: Space のページが動くには、DSH の前のリバースプロキシが次の 2 つを守る（「確かめたこと」5）。
+
+- `Host` ヘッダをブラウザから届いたまま DSH に渡す。書き換えると（たとえば `127.0.0.1:3080` に）、CSP の source がブラウザの見ているアドレスと合わなくなる。iframe の文書は開き、インラインのスクリプトは動くが、サブリソース（`_dsh/space.js` などのスクリプト、CSS、画像、`_dsh/` への fetch）はすべて CSP で拒否される。
+- `/bot-spaces/` の前に、クッキーでログインを確かめる仕組み（nginx の `auth_request` など）を置かない。GUI の iframe の文書の要求には DSH のクッキーが付くが、sandbox の iframe（不透明オリジン）から出るサブリソースの要求にはクッキーが付かない（「確かめたこと」2）。そのため文書は開いても、サブリソースはプロキシで 401 になる。公開ページの訪問者やリンクを受け取った人は、そもそも DSH のクッキーを持たない。`/bot-spaces/` はトークンだけで守る（5.1）。
 
 ### 5.4 ラッパーページ（GUI の外で開いたとき）
 
@@ -476,7 +481,7 @@ interface BotSpacesView {
 - `test/spaces-snapshot.test.ts`: パスの検査、拡張子の表、上限、シンボリックリンクと外への解決、`_dsh` の予約、違反の一覧。
 - `test/spaces-headers.test.ts`: CSP の組み立て（`Host` からの source、パスの絞り込み、`'self'` を含まないこと）、ラッパーの CSP とスクリプトのハッシュ。
 - `test/spaces-access.test.ts`: トークンの種類・期限・取り消し、公開をやめたときの `public`、どの失敗も同じ 404、`Sec-Fetch-Dest`。
-- `test/spaces-http.test.ts`: `node:http` のサーバに `node-http.ts` 経由でルートを載せて（`dsh-host-webserver` は開発依存に無いので使わない。webServer への登録は `apply.test.ts` で確かめる）、中身と ETag、KV（viewer ごとの書き込み可否、上限）、イベントの上限と束ね、SSE（`revision`、`kv`、`message`、`gone`）、CORS の preflight。
+- `test/spaces-http.test.ts`: `node:http` のサーバに `node-http.ts` 経由でルートを載せて（`dsh-host-webserver` は開発依存に無いので使わない。webServer への登録は `apply.test.ts` で確かめる）、中身と ETag、KV（viewer ごとの書き込み可否、上限）、イベントの上限と束ね、SSE（`revision`、`kv`、`message`、`gone`）、CORS の preflight、`_dsh/` のどの応答にも CORS が付くこと（`space.js`、405、`Host` が使えないときの 400）。
 - `test/spaces-tools.test.ts`: 各ツール、Main と Web 以外で見えないこと、`space_delete` / `space_link` の誰の依頼か（ホームが共有のボットでは常に承認）、公開と訪問者の書き込みの承認（承認・拒否・取り下げ）、公開ベース URL が無いとき。
 - `test/spaces-events.test.ts`: 束ね（public を別に束ねること）、上限、公開をやめたときの訪問者の操作の破棄（束ね中・outbox・inbox）。
 - `test/spaces-panel.test.ts`: Remote `botSpaces`（owner だけ、リンク、公開ベース URL の検査、frame、削除）。`test/spaces-row.test.ts`: 行 `env-bot-core-spaces` のツールの登録。
@@ -489,7 +494,8 @@ interface BotSpacesView {
 - **ナビゲーション**: CSP にはナビゲーションを止める指示が無く、sandbox もフレーム自身の移動は止めない。ページの JS が `location = "https://…?data"` で自分の iframe を外へ移せば、そのとき見えていたデータは外に出る。ボットがそう書かない限り起きない。トークンは `Referrer-Policy: no-referrer` で Referer に載らない。
 - **リンクは鍵**: `link` と `public` のトークンを知る人は誰でも開ける。チャネルの履歴に残れば、そのチャネルを読める人も開ける。期限と取り消しで対処する。
 - **ライブ反映は publish のとき**: ボットが VM のファイルを書き換えただけでは変わらない（`space_publish` で変わる）。
-- **ブラウザ**: `Sec-Fetch-Dest` を送らないブラウザでは開けない。Chromium は `Sec-Fetch-*` を信頼できるオリジン（https、loopback）にしか送らないので、**LAN のアドレスに平文の HTTP で立てた DSH では、ページ（iframe の中身）が開けない**（ラッパーの帯は出る）。https（プロキシ越しを含む）か loopback で使う。Firefox と Safari での CSP の振る舞いは確かめていない。
+- **ブラウザ**: `Sec-Fetch-Dest` を送らないブラウザでは開けない。Chromium は `Sec-Fetch-*` を信頼できるオリジン（https、loopback）にしか送らないので、**LAN のアドレスに平文の HTTP で立てた DSH では、ページ（iframe の中身）が開けない**（ラッパーの帯は出る）。https（プロキシ越しを含む）か loopback で使う。CSP と CORS の振る舞いは、Firefox でも Chromium と同じだった（「確かめたこと」5。https は loopback で自己署名の証明書を使って確かめ、実際のプロキシ越しでは確かめていない）。Safari では確かめていない。
+- **プロキシ**: DSH の前のプロキシが `Host` を書き換える構成と、`/bot-spaces/` の前でクッキーによるログインを確かめる構成では、ページのサブリソースが読めない（5.3「DSH の前に置くプロキシ」）。
 - 外のリソース（CDN、Web フォント、地図のタイル）は使えない。
 - **訪問者の書き込み**: 許した Space では、リンクを知る誰でも上限の中で KV を書き換えられる（荒らし・上書き）。ボットが KV の中身を信用しない入力として扱い、必要ならやめる（`space_visitor_writes allowed=false`）。
 - **破棄できない操作**: 公開をやめる前にボットのターンに入った訪問者の操作は取り消せない。
@@ -540,7 +546,7 @@ interface BotSpacesView {
 
 結論: 絶対 URL で書く必要は無い（Chromium では `'self'` も動く）が、`'self'` ではオリジン全体が入るので、**パスで絞ったホストの source を使う**（5.3）。スキームを書かない形で動くので、TLS を終端するプロキシの後ろでも `Host` から作れる。
 
-**未検証**: Firefox と Safari（不透明オリジンでの `'self'` の扱いはブラウザで違いうる。パスで絞った source を使うのはこのためでもある）、https とプロキシ越し（netbird）。実装の最初に Playwright で確かめる。
+**この実験で確かめていないこと**: Firefox と Safari（不透明オリジンでの `'self'` の扱いはブラウザで違いうる。パスで絞った source を使うのはこのためでもある）、https とプロキシ越し（NetBird）。このうち Firefox と https（loopback で自己署名の証明書）は 5 で確かめた。Safari と、実際のプロキシ越しはまだ確かめていない。
 
 ### 3. Host 側の結合確認（`/tmp/dsh-spaces`、DSH 0.2.2-rc.5、Chromium 156 headless）
 
@@ -553,6 +559,29 @@ interface BotSpacesView {
 - ボタン（`space.send`）は `{ accepted: true }` になり、Main へのお知らせ（owner / link）が outbox に入った。KV の書き込みは別のタブのラッパーからもパネルに即座に届いた。
 - 「新しいタブで開く」で帯付きのラッパー（viewer `link`）が開いた。リンクの作成・取り消し（取り消したリンクは 404）、公開（確認のダイアログ、公開 URL の表示）と公開をやめる（公開 URL は 404）、訪問者の書き込みの確認、削除の確認、公開ベース URL と **Use** を画面から確かめた。公開ページの訪問者は `writable=false` で書き込みは断られた。
 - 版の変化: 開いたパネルのまま Host を止め、保存した版を進めて起動し直すと、パネルは新しい `frame` トークンを取り直して新しい版を表示した（`space_publish` を VM で実行しての確認はしていない）。
+
+### 5. Firefox と Chromium での CSP と CORS（`/tmp/spaces-firefox-repro`、Firefox 157.0 と Chromium 156.0.8078.4、playwright-core 1.64.1）
+
+きっかけは作者の環境での不具合で、Space のページの `<script src="_dsh/space.js">` が読み込まれなかった。原因は DSH の前に置いた nginx の設定で、dsh-bots の側ではなかった。
+
+- nginx が `Host` を `127.0.0.1:3080` に書き換えていた。CSP の source は `127.0.0.1:3080/bot-spaces/s/<token>/` になり、ブラウザが開いていた `https://dsh.netbird.loutres.me/` と合わなかった。Firefox でも Chromium でも、サブリソース（スクリプト、fetch、CSS、画像）がすべて CSP で拒否された。インラインのスクリプトは動いた。
+- nginx が `/bot-spaces/` を含むすべてのパスの前に、セッションのクッキーを確かめる `auth_request` を置いていた。iframe の文書の要求には DSH のクッキーが付くが、sandbox の iframe（不透明オリジン）から出るサブリソースの要求には付かないので、nginx が 401 を返した。この 401 は作者の環境で見たもので、下の実験では再現していない。
+
+**手順**: bot-core の `createSpaceHttp` と `node-http.ts` をそのまま使う Node のサーバを立てた。https（自己署名の証明書。ホスト名 `spaces.test` を `127.0.0.1` に向けた）と、http の loopback（`127.0.0.1`）の 2 つ。同じオリジンの親ページが `sandbox="allow-scripts allow-forms"` の iframe で Space を開く。Space のページは CSS、`<script src="_dsh/space.js">`、`app.js`、同じオリジンの別のパスのスクリプト `/other/x.js`、画像を読み、`fetch` で `_dsh/space.js`、`_dsh/kv`、`/api/x`、別のホスト名の同じ Space のパスを呼ぶ。サーバは変種ごとに、`createSpaceHttp` に渡す `Host` か、応答の CSP を書き換えた。ブラウザは Playwright（nixpkgs の playwright-driver）で動かした。
+
+結果は Firefox と Chromium で同じで、https と http の loopback でも同じだった。
+
+| 変種                           | 内容                                                      | 結果                                                                                                                                                                                                                                                   |
+| ------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 今の CSP                       | `Host` がブラウザのアドレスと同じ                         | CSS、`<script>`（`space.js`、`app.js`）、画像は読めた。`space` が使え、`_dsh/kv` への fetch は 200。`/other/x.js`、`/api/x`、別のホスト名は CSP で拒否された。`fetch("_dsh/space.js")` だけは `Access-Control-Allow-Origin` が無いため CORS で失敗した |
+| 今の CSP と `space.js` の CORS | 上に加えて `space.js` に `Access-Control-Allow-Origin: *` | `fetch("_dsh/space.js")` も 200。ほかは上と同じ                                                                                                                                                                                                        |
+| `Host` の書き換え              | `Host` を `127.0.0.1:3080` にしてから CSP を作る          | サブリソースと fetch がすべて CSP で拒否された。`space` は使えない。インラインのスクリプトは動いた                                                                                                                                                     |
+| ホストを書かない source        | `*/bot-spaces/s/<token>/`                                 | サブリソースと fetch がすべて CSP で拒否された（どちらのブラウザでも一致しない）                                                                                                                                                                       |
+| `'self'`                       | `<base>` の代わりに `'self'`                              | 読めたが、同じオリジンの `/api/` も許した（オリジン全体に一致するので、他の Space のパスも入る）                                                                                                                                                       |
+
+どの変種でも、iframe の文書の要求は `Sec-Fetch-Dest: iframe` で届いた（Firefox も送る）。Firefox はスキームを書かない source を、ページのスキームを補って表示した（`https://spaces.test:18543/bot-spaces/s/<token>/`）。
+
+結論: 今の CSP（スキームを書かず、パスで絞ったホストの source）は、不透明オリジンの文書でも Firefox で動く。動く条件は、`Host` がブラウザの見ているアドレスと同じこと。ホストを書かない source は動かず、`'self'` は範囲が広すぎるので、`Host` から作る今の形を変えない。`space.js` には `Access-Control-Allow-Origin: *` を付けた（5.3）。DSH の前のプロキシの条件は 5.3「DSH の前に置くプロキシ」に書いた。https は loopback で自己署名の証明書を使って確かめただけで、実際のプロキシ越しでは確かめていない。Safari も確かめていない。
 
 ## 決定事項
 
