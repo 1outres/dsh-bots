@@ -16,7 +16,6 @@ import type { BotPresetChange } from "./contract"
 import { createAccountReconciler } from "./host/channels/accounts"
 import { createChannelCatalog } from "./host/channels/catalog"
 import { createCommandRunner } from "./host/channels/commands"
-import { busyModeOf, type SettingsForm } from "./host/channels/composer"
 import type { ConversationDeps } from "./host/channels/conversation"
 import type { MainDeliveryDeps } from "./host/channels/delivery"
 import {
@@ -1103,10 +1102,6 @@ interface AttachmentServices {
   attachments: { readonly imageLimits: ImageLimits }
 }
 
-interface SettingsServices {
-  settings: { describe(): readonly SettingsForm[] }
-}
-
 interface UserQuestionsServices {
   userQuestions: {
     attachWait(
@@ -1564,6 +1559,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
 
   await registry.migrateTimezones(() => new Intl.DateTimeFormat().resolvedOptions().timeZone)
+  await registry.migrateBusyDelivery()
   await registry.migrateAvatars()
 
   registry
@@ -4353,17 +4349,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     "bot-core: the welcome guide's bot",
   )
 
-  let forms: () => readonly SettingsForm[] = () => []
-  ctx.inject(["settings"], (settingsCtx) => {
-    const service = (settingsCtx as unknown as SettingsServices).settings
-    settingsCtx.effect(() => {
-      forms = () => service.describe()
-      return () => {
-        forms = () => []
-      }
-    }, "bot-core: composer preference")
-  })
-
   let imageLimits: () => ImageLimits | undefined = () => undefined
   ctx.inject(["attachments"], (attachmentsCtx) => {
     const service = (attachmentsCtx as unknown as AttachmentServices).attachments
@@ -4403,7 +4388,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       text: await vaultGuard.shield({ botId, sessionId }, "inbound-message", content.text),
     }),
     activityOf,
-    busyMode: () => busyModeOf(forms()),
+    busyMode: (botId) => registry.busyDeliveryOf(botId),
     compose: (request, signal) =>
       composePrompt(
         {

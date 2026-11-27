@@ -12,6 +12,7 @@ const bot = (id: string, mainSessionId: string, sessionIds: string[] = []): BotV
   mainSessionId,
   mainStartedAt: 0,
   timezone: "UTC",
+  busyDelivery: "steer",
   sessionIds,
   formerMainIds: [],
   createdAt: 0,

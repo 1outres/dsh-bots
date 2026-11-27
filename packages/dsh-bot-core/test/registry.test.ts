@@ -179,8 +179,10 @@ describe("bot registry", () => {
       formerMainIds: [],
       timezone: "Asia/Tokyo",
       language: "en",
+      busyDelivery: "steer",
       createdAt: 1001,
     })
+    expect(rows.get("b1")?.busyDelivery).toBe("steer")
     expect(opened).toEqual([{ sessionId: "s1", main: "b1" }])
     expect(bots.creating()).toEqual([])
     expect(sessions.get("s1")).toMatchObject({ botId: "b1" })
@@ -475,7 +477,17 @@ describe("bot registry", () => {
 
   it("gives bots stored without a time zone the Host's, and changes a bot's zone", async () => {
     const rows = new Map<string, BotRecord>([
-      ["old", { name: "Old", avatar, mainSessionId: "m", createdAt: 1, updatedAt: 1 }],
+      [
+        "old",
+        {
+          name: "Old",
+          avatar,
+          mainSessionId: "m",
+          busyDelivery: "steer",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
     ])
     const { bots } = registry({ rows })
     expect(() => bots.timezoneOf("old")).toThrow("no time zone")
@@ -487,6 +499,58 @@ describe("bot registry", () => {
       timezone: "Europe/Paris",
     })
     expect(() => bots.timezoneOf("gone")).toThrow("does not exist")
+  })
+
+  it("gives bots stored without a busy delivery steer once, and keeps the ones that have it", async () => {
+    const rows = new Map<string, BotRecord>([
+      [
+        "old",
+        { name: "Old", avatar, mainSessionId: "m", timezone: "UTC", createdAt: 1, updatedAt: 1 },
+      ],
+      [
+        "set",
+        {
+          name: "Set",
+          avatar,
+          mainSessionId: "n",
+          timezone: "UTC",
+          busyDelivery: "queue",
+          createdAt: 2,
+          updatedAt: 2,
+        },
+      ],
+    ])
+    const { bots } = registry({ rows })
+    let changes = 0
+    bots.subscribe(() => changes++)
+    expect(() => bots.busyDeliveryOf("old")).toThrow("no busy delivery")
+    expect(() => bots.get("old")).toThrow("no busy delivery")
+    await bots.migrateBusyDelivery()
+    expect(changes).toBe(1)
+    expect(rows.get("old")?.busyDelivery).toBe("steer")
+    expect(bots.busyDeliveryOf("old")).toBe("steer")
+    expect(bots.get("old")?.busyDelivery).toBe("steer")
+    expect(bots.busyDeliveryOf("set")).toBe("queue")
+    await bots.migrateBusyDelivery()
+    expect(changes).toBe(1)
+    expect(() => bots.busyDeliveryOf("gone")).toThrow("does not exist")
+  })
+
+  it("changes a bot's busy delivery and refuses a mode it does not know", async () => {
+    const { bots, rows } = registry()
+    const bot = await created(bots)
+    await expect(bots.update(bot.id, { busyDelivery: "queue" })).resolves.toMatchObject({
+      busyDelivery: "queue",
+    })
+    expect(rows.get(bot.id)?.busyDelivery).toBe("queue")
+    expect(bots.busyDeliveryOf(bot.id)).toBe("queue")
+    await expect(
+      bots.update(bot.id, { busyDelivery: "later" } as unknown as { busyDelivery: "queue" }),
+    ).rejects.toThrow("busyDelivery must be one of steer, queue")
+    expect(bots.busyDeliveryOf(bot.id)).toBe("queue")
+    await expect(bots.update(bot.id, { busyDelivery: "steer" })).resolves.toMatchObject({
+      busyDelivery: "steer",
+    })
   })
 
   it("rejects an empty name and a malformed avatar", async () => {
@@ -515,7 +579,10 @@ describe("bot registry", () => {
 
   it("gives stored bots without a Main session one", async () => {
     const rows = new Map<string, BotRecord>([
-      ["old", { name: "Old", avatar, timezone: "UTC", createdAt: 1, updatedAt: 1 }],
+      [
+        "old",
+        { name: "Old", avatar, timezone: "UTC", busyDelivery: "steer", createdAt: 1, updatedAt: 1 },
+      ],
     ])
     const { bots, mainIds } = registry({ rows })
     expect(bots.list()).toEqual([])
@@ -641,6 +708,7 @@ describe("bot registry", () => {
           mainSessionId: "m",
           mainOnBotPreset: true,
           timezone: "UTC",
+          busyDelivery: "steer",
           createdAt: 10,
           updatedAt: 10,
         },
@@ -729,6 +797,7 @@ describe("bot registry: language and initial workspace files", () => {
           avatar,
           mainSessionId: "m",
           timezone: "UTC",
+          busyDelivery: "steer",
           createdAt: 1,
           updatedAt: 1,
         },
@@ -777,6 +846,7 @@ describe("bot registry avatars", () => {
     name,
     avatar,
     timezone: "UTC",
+    busyDelivery: "steer",
     ...(main === undefined ? {} : { mainSessionId: main }),
     createdAt: 1,
     updatedAt: 1,

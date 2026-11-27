@@ -14,6 +14,7 @@ import { GeneralSection } from "../src/client/settings/GeneralSection"
 import { SettingsScreen } from "../src/client/settings/SettingsScreen"
 import { createSettingsSections, type SettingsSection } from "../src/client/settings/sections"
 import type { SettingsScreenId } from "../src/client/wiring/screens"
+import type { BotView } from "../src/shared/bots"
 import { idleQueries } from "./channels-support"
 import { bot, t, value } from "./support/client"
 import { idleConnections, idleSenders } from "./support/connectors-client"
@@ -195,11 +196,11 @@ describe("sections", () => {
     confirm: async () => false,
   }
 
-  const general = (language?: string) =>
+  const general = (change: Partial<BotView> = {}) =>
     renderToStaticMarkup(
       createElement(GeneralSection, {
         ...props,
-        bot: { ...props.bot, ...(language === undefined ? {} : { language }) },
+        bot: { ...props.bot, ...change },
         saveBot: async () => {},
         deleteBot: () => {},
         languages: () => LANGUAGES,
@@ -224,9 +225,22 @@ describe("sections", () => {
     const unset = general()
     expect(unset).toMatch(/<option value="" disabled="" selected="">form.languageUnset<\/option>/)
     expect(unset).toContain(">日本語</option>")
-    const chosen = general("ja")
+    const chosen = general({ language: "ja" })
     expect(chosen).not.toContain("form.languageUnset")
     expect(chosen).toMatch(/<option value="ja" selected="">日本語<\/option>/)
-    expect(general("fr")).toContain('<option value="fr" selected="">fr</option>')
+    expect(general({ language: "fr" })).toContain('<option value="fr" selected="">fr</option>')
+  })
+
+  it("General picks how a message reaches the bot while its Main runs a turn, next to the language", () => {
+    const steer = general()
+    expect(steer).toMatch(
+      /aria-label="form\.language".*aria-label="form\.busyDelivery"[^>]*data-dshb-general-busy-delivery=""/,
+    )
+    expect(steer).toContain("form.busyDelivery.hint")
+    expect(steer).toContain('<option value="steer" selected="">form.busyDelivery.steer</option>')
+    expect(steer).toContain('<option value="queue">form.busyDelivery.queue</option>')
+    const queue = general({ busyDelivery: "queue" })
+    expect(queue).toContain('<option value="steer">form.busyDelivery.steer</option>')
+    expect(queue).toContain('<option value="queue" selected="">form.busyDelivery.queue</option>')
   })
 })

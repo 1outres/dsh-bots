@@ -51,6 +51,10 @@
         "required": false,
         "type": "string"
       },
+      "busyDelivery": {
+        "required": false,
+        "type": "\"steer\" | \"queue\""
+      },
       "workspaceFiles": {
         "required": false,
         "type": "1 | 2"

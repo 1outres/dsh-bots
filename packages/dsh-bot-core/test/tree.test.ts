@@ -25,6 +25,7 @@ const bot = (id: string, sessionIds: string[] = []): BotView => ({
   sessionIds,
   formerMainIds: [],
   timezone: "UTC",
+  busyDelivery: "steer",
   createdAt: 0,
 })
 

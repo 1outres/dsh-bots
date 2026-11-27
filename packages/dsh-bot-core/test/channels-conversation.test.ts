@@ -5,7 +5,6 @@ import type {
   BotChannelOutput,
   BotDeliveryMode,
 } from "../src/contract"
-import { busyModeOf } from "../src/host/channels/composer"
 import { type ConversationDeps, openMainConversation } from "../src/host/channels/conversation"
 import { type AssistantMessageData, endedTurnOf, replyOf } from "../src/host/channels/feed"
 import type { ComposedPrompt, PromptPart } from "../src/host/channels/inbound"
@@ -15,7 +14,8 @@ import { CAPABILITIES, inboundMessage, mainFeed } from "./channels-support"
 function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   const mains: Record<string, string | undefined> = { a: "main-a", b: "main-b", c: undefined }
   const activity: Record<string, BotActivity> = {}
-  let busy: BotDeliveryMode = "queue"
+  const busy: Record<string, BotDeliveryMode> = { a: "steer", b: "queue" }
+  const asked: string[] = []
   let composed: ComposedPrompt | undefined
   let refusal: Error | undefined
   const prompts: { sessionId: string; content: readonly PromptPart[]; mode: BotDeliveryMode }[] = []
@@ -31,7 +31,12 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   const deps: ConversationDeps = {
     mainSessionOf: (botId) => mains[botId],
     activityOf: (sessionId) => activity[sessionId] ?? "idle",
-    busyMode: () => busy,
+    busyMode: (botId) => {
+      asked.push(botId)
+      const mode = busy[botId]
+      if (mode === undefined) throw new Error(`bot "${botId}" has no busy delivery`)
+      return mode
+    },
     async compose({ content, header }) {
       headers.push(header ?? "")
       return (
@@ -71,8 +76,9 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
     commands,
     interactions,
     published,
-    setBusy: (mode: BotDeliveryMode) => {
-      busy = mode
+    asked,
+    setBusy: (botId: string, mode: BotDeliveryMode) => {
+      busy[botId] = mode
     },
     compose: (value: ComposedPrompt) => {
       composed = value
@@ -112,16 +118,40 @@ describe("Main conversation: delivery", () => {
     ])
   })
 
-  it("uses the composer's busy-Enter preference while a turn runs", async () => {
-    const { open, prompts, activity, setBusy } = setup()
-    const conversation = open()
+  it("steers into a running turn when the bot is set to steer", async () => {
+    const { open, prompts, activity, asked } = setup()
+    activity["main-a"] = "running"
+    expect(await open("a").deliver(message("more"))).toMatchObject({
+      delivered: true,
+      receipt: { sessionId: "main-a", mode: "steer" },
+    })
+    expect(prompts.map((prompt) => prompt.mode)).toEqual(["steer"])
+    expect(asked).toEqual(["a"])
+  })
+
+  it("queues behind a running turn when the bot is set to queue", async () => {
+    const { open, prompts, activity, asked } = setup()
+    activity["main-b"] = "running"
+    expect(await open("b").deliver(message("more"))).toMatchObject({
+      delivered: true,
+      receipt: { sessionId: "main-b", mode: "queue" },
+    })
+    expect(prompts.map((prompt) => prompt.mode)).toEqual(["queue"])
+    expect(asked).toEqual(["b"])
+  })
+
+  it("follows a changed setting of the bot and queues while the Main is idle", async () => {
+    const { open, prompts, activity, setBusy, asked } = setup()
+    const conversation = open("a")
     activity["main-a"] = "running"
     await conversation.deliver(message("one"))
-    setBusy("steer")
+    setBusy("a", "queue")
     await conversation.deliver(message("two"))
     activity["main-a"] = "idle"
+    setBusy("a", "steer")
     await conversation.deliver(message("three"))
-    expect(prompts.map((prompt) => prompt.mode)).toEqual(["queue", "steer", "queue"])
+    expect(prompts.map((prompt) => prompt.mode)).toEqual(["steer", "queue", "queue"])
+    expect(asked).toEqual(["a", "a"])
   })
 
   it("reports a bot without Main, a refused composition, DSH's refusal and a closed link", async () => {
@@ -302,14 +332,5 @@ describe("Main feed", () => {
       ["a", { kind: "reply", reply: { id: "before", text: "sent", interrupted: false } }],
       ["a", { kind: "turn", turn: { phase: "completed" } }],
     ])
-  })
-})
-
-describe("busyModeOf", () => {
-  it("reads ui-conversation's busyEnter, and the composer's default without it", () => {
-    expect(busyModeOf([{ ns: "ui-conversation", value: { busyEnter: "steer" } }])).toBe("steer")
-    expect(busyModeOf([{ ns: "ui-conversation", value: { busyEnter: "queue" } }])).toBe("queue")
-    expect(busyModeOf([{ ns: "other", value: { busyEnter: "steer" } }])).toBe("queue")
-    expect(busyModeOf([])).toBe("queue")
   })
 })

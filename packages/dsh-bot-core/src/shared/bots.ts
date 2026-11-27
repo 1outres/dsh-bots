@@ -3,6 +3,12 @@ import { BOT_CREATION_OPTIONS, type BotCreationOption } from "./connectors"
 import type { BotEnvironmentCapacityState, BotEnvironmentNeed } from "./environment"
 import type { BotModelCatalog, BotModelsChange, BotModelsView } from "./models"
 
+export const BOT_DELIVERY_MODES = ["steer", "queue"] as const
+
+export type BotDeliveryMode = (typeof BOT_DELIVERY_MODES)[number]
+
+export const NEW_BOT_BUSY_DELIVERY: BotDeliveryMode = "steer"
+
 export interface BotView {
   readonly id: string
   readonly name: string
@@ -13,6 +19,7 @@ export interface BotView {
   readonly formerMainIds: readonly string[]
   readonly timezone: string
   readonly language?: string
+  readonly busyDelivery: BotDeliveryMode
   readonly createdAt: number
 }
 
@@ -84,6 +91,7 @@ export interface BotUpdateInput {
   readonly avatar?: BotAvatar
   readonly timezone?: string
   readonly language?: string
+  readonly busyDelivery?: BotDeliveryMode
 }
 
 export interface BotsApi {
@@ -122,6 +130,14 @@ export function validateCreationChoices(input: unknown): BotCreationChoices {
       return [option, chosen]
     }),
   ) as BotCreationChoices
+}
+
+export function validateBusyDelivery(mode: unknown): BotDeliveryMode {
+  const known = BOT_DELIVERY_MODES.find((candidate) => candidate === mode)
+  if (known === undefined) {
+    throw new Error(`busyDelivery must be one of ${BOT_DELIVERY_MODES.join(", ")}`)
+  }
+  return known
 }
 
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/

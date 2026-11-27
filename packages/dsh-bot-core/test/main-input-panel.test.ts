@@ -25,11 +25,18 @@ function setup() {
   const admitted: string[] = []
   const folders: string[] = []
   let running = false
+  const busy: Record<string, BotDeliveryMode> = { a: "steer" }
+  const asked: string[] = []
   let main: string | undefined = "main-a"
   const stops: string[] = []
   const delivery: MainDeliveryDeps = {
     activityOf: () => (running ? "running" : "idle"),
-    busyMode: () => "steer",
+    busyMode: (botId) => {
+      asked.push(botId)
+      const mode = busy[botId]
+      if (mode === undefined) throw new Error(`bot "${botId}" has no busy delivery`)
+      return mode
+    },
     compose: (request, signal) =>
       composePrompt(
         {
@@ -96,6 +103,10 @@ function setup() {
     admitted,
     folders,
     stops,
+    asked,
+    setBusy: (botId: string, mode: BotDeliveryMode) => {
+      busy[botId] = mode
+    },
     setRunning: (value: boolean) => {
       running = value
     },
@@ -124,13 +135,30 @@ describe("Main input from the Web UI", () => {
     ])
   })
 
-  it("uses the busy preference while the Main runs, as channel messages do", async () => {
-    const { panel, prompts, setRunning } = setup()
+  it("steers into the running turn when the bot is set to steer, as channel messages do", async () => {
+    const { panel, prompts, setRunning, asked } = setup()
     setRunning(true)
     expect(await panel.send(OWNER, "a", { text: "more", attachments: [] })).toMatchObject({
       mode: "steer",
     })
     expect(prompts[0]?.mode).toBe("steer")
+    expect(asked).toEqual(["a"])
+  })
+
+  it("queues behind the running turn when the bot is set to queue", async () => {
+    const { panel, prompts, setRunning, setBusy } = setup()
+    setBusy("a", "queue")
+    setRunning(true)
+    expect(await panel.send(OWNER, "a", { text: "more", attachments: [] })).toMatchObject({
+      mode: "queue",
+    })
+    expect(prompts[0]?.mode).toBe("queue")
+  })
+
+  it("does not read the bot's setting while the Main is idle", async () => {
+    const { panel, asked } = setup()
+    await panel.send(OWNER, "a", { text: "hi", attachments: [] })
+    expect(asked).toEqual([])
   })
 
   it("saves a staged file in the bot's inbox and passes a staged image as an image", async () => {

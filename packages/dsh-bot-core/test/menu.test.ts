@@ -18,6 +18,7 @@ const bot: BotView = {
   mainSessionId: "m-a",
   mainStartedAt: 0,
   timezone: "UTC",
+  busyDelivery: "steer",
   sessionIds: [],
   formerMainIds: [],
   createdAt: 0,

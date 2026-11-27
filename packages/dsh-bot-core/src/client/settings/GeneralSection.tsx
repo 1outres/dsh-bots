@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react"
-import { type BotUpdateInput, MAX_NAME_LENGTH } from "../../shared/bots"
+import {
+  BOT_DELIVERY_MODES,
+  type BotDeliveryMode,
+  type BotUpdateInput,
+  MAX_NAME_LENGTH,
+} from "../../shared/bots"
 import { Avatar } from "../Avatar"
 import { AvatarPicker } from "../AvatarPicker"
 import { type AvatarChoice, avatarOfChoice, decomposeAvatar, sameChoice } from "../avatar-data"
@@ -7,6 +12,7 @@ import { MembershipRow } from "../groups/MembershipRow"
 import type { GroupsState } from "../groups/model"
 import type { Observable } from "../observable"
 import { timeZoneChoices } from "../time-zones"
+import type { Translate } from "../types"
 import {
   ButtonRow,
   type Choice,
@@ -53,6 +59,7 @@ export function GeneralSection({
   const avatarSave = useSaveOutcome(save)
   const zoneSave = useSaveOutcome(save)
   const languageSave = useSaveOutcome(save)
+  const deliverySave = useSaveOutcome(save)
   const saved = useMemo(() => decomposeAvatar(bot.avatar), [bot.avatar])
 
   const name = useTextDraft({
@@ -124,6 +131,20 @@ export function GeneralSection({
             />
           }
         />
+        <Row
+          label={t("form.busyDelivery")}
+          meta={deliverySave.error ?? t("form.busyDelivery.hint")}
+          metaTone={deliverySave.error === null ? undefined : "danger"}
+          trailing={
+            <Select
+              value={bot.busyDelivery}
+              choices={busyDeliveryChoices(t)}
+              onChange={(busyDelivery) => deliverySave.run({ busyDelivery })}
+              label={t("form.busyDelivery")}
+              marks={{ "data-dshb-general-busy-delivery": "" }}
+            />
+          }
+        />
         <MembershipRow t={t} botId={bot.id} groups={groups} openGroups={openGroups} />
       </Group>
       <Group>
@@ -143,6 +164,15 @@ function useSaveOutcome(save: (change: BotUpdateInput) => Promise<CommitResult>)
   const run = (change: BotUpdateInput) =>
     void save(change).then((result) => setError(result.ok ? null : result.message))
   return { error, run }
+}
+
+const BUSY_DELIVERY_KEYS: { readonly [Mode in BotDeliveryMode]: string } = {
+  steer: "form.busyDelivery.steer",
+  queue: "form.busyDelivery.queue",
+}
+
+export function busyDeliveryChoices(t: Translate): readonly Choice<BotDeliveryMode>[] {
+  return BOT_DELIVERY_MODES.map((mode) => ({ value: mode, label: t(BUSY_DELIVERY_KEYS[mode]) }))
 }
 
 export function languageChoices(

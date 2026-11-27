@@ -13,7 +13,7 @@ export interface MainInputSource {
 
 export interface MainDeliveryDeps {
   activityOf(sessionId: string): BotActivity
-  busyMode(): BotDeliveryMode
+  busyMode(botId: string): BotDeliveryMode
   compose(
     request: {
       readonly botId: string
@@ -76,7 +76,7 @@ export function deliverToMain(
     }
     if (!composed.ok) return { delivered: false, failure: composed.failure }
     const mode: BotDeliveryMode =
-      deps.activityOf(sessionId) === "running" ? deps.busyMode() : "queue"
+      deps.activityOf(sessionId) === "running" ? deps.busyMode(botId) : "queue"
     try {
       await deps.prompt({ botId, sessionId, content: composed.content, mode }, signal)
     } catch (error) {

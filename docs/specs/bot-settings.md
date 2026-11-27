@@ -44,6 +44,7 @@ interface BotSettingEntry {
 | 基本                                                            | 名前                                         | approve |
 | 基本                                                            | アバター                                     | never   |
 | 基本                                                            | 言語、タイムゾーン                           | free    |
+| 基本                                                            | 実行中に届いたメッセージ（steer / queue）    | approve |
 | モデル                                                          | Main と各用途のモデル、推論の強さ            | approve |
 | チャネル（Discord）                                             | 通知の言語                                   | free    |
 | チャネル（Discord）                                             | オン・オフ、ホーム、オーナー                 | approve |

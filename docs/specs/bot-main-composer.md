@@ -72,15 +72,15 @@ type MainSendResult =
 ```
 入力ゲート（mains.admit: メンテナンス・長い無操作の切り替えの判断）→ その時点の Main → vault の shield（inbound-message）
 → composePrompt（画像は画像の部分、ファイルはボットの環境の .inbox/<時刻>-<出どころ>/ に保存して「Attached files, saved in your workspace:」の段落）
-→ sessionController.prompt（idle なら queue、実行中は DSH の busy Enter の設定: queue / steer）
+→ sessionController.prompt（idle なら queue、実行中はボットの設定 busyDelivery: steer / queue）
 ```
 
 - 出どころ（`MainInputSource`）: チャネルは `{ id: channelId, attachments: そのチャネルの能力 }` とヘッダ行、Web は `{ id: "web", attachments: { maxCount, maxBytes: maxFileBytes } }` で **ヘッダ行なし**。
   ボットのプロンプトの「ヘッダの無いメッセージは Web UI のオーナーが書いたもの」（`host/prompt/texts.ts`）がそのまま当てはまり、Main のタイムラインでも経路「Web UI」のオーナーとして出る。
 - 本文が空で添付が画像だけのときは text の部分を付けない（ヘッダも無いため）。
-- 停止は `stop` → チャネルの `/stop` と同じコマンド（`createCommandRunner` の `stop`: 実行中なら `sessionController.cancel`）。
-- 実行中の送信: チャネルと同じく busy Enter の設定の mode で届ける。queue なら DSH の inbox（nextTurn）に入り、DSH の QueueDock に出て、今のターンの後に読まれる。steer なら次のステップで読まれる。
-- 設定（busy Enter）と画像の上限の読み取り、コマンド、配送は `credentials` を待たずに Host の起動時に用意する（チャネルの接続だけが `credentials` を待つ）。
+- 停止は `stop` → チャネルの `/stop` と同じコマンド（`createCommandRunner` の `stop`: 実行中なら `sessionController.cancel`）。DSH は止めるときに inbox を残す（`keepInbox`）ので、待っているメッセージは steer で入ってまだ読まれていないもの（nextStep）も含めて消えない。止めたあとはすぐには動かず、次に届いたメッセージで始まるターンの最初のステップでまとめて読まれる。
+- 実行中の送信: チャネルと同じく、ボットの設定 `busyDelivery`（`BotView.busyDelivery`。新しいボットと、この設定より前からあるボットは `steer`）の mode で届ける。queue なら DSH の inbox（nextTurn）に入り、DSH の QueueDock に出て、今のターンの後に読まれる。steer なら inbox の nextStep に入り、次のステップで読まれる。DSH はターンを終える前に nextStep を確かめるので、steer で入ったメッセージはそのターンの中で読まれる。
+- 画像の上限の読み取り、コマンド、配送は `credentials` を待たずに Host の起動時に用意する（チャネルの接続だけが `credentials` を待つ）。
 
 ## 4. Main のタイムライン
 

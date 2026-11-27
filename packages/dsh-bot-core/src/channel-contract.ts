@@ -1,3 +1,4 @@
+import type { BotDeliveryMode } from "./shared/bots"
 import type {
   BotChannelCheck,
   BotChannelConnectionState,
@@ -229,7 +230,7 @@ export type BotTurnState =
 
 export type BotActivity = "idle" | "running"
 
-export type BotDeliveryMode = "queue" | "steer"
+export type { BotDeliveryMode } from "./shared/bots"
 
 export type BotMessagePlace =
   | { readonly kind: "direct" }

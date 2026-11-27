@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { BOT_CHARACTERS } from "../shared/avatar"
-import { CREATION_PHASES } from "../shared/bots"
+import { BOT_DELIVERY_MODES, CREATION_PHASES } from "../shared/bots"
 import { MAIN_ROTATION_REASONS } from "../shared/mains"
 import type { BotOverlay } from "../shared/preset"
 import { overlayPluginProblem } from "./preset/compose"
@@ -66,6 +66,7 @@ export const botRecordSchema = z.object({
     .optional(),
   timezone: z.string().min(1).optional(),
   language: z.string().min(1).optional(),
+  busyDelivery: z.enum(BOT_DELIVERY_MODES).optional(),
   workspaceFiles: z.literal(WORKSPACE_FILES_VERSIONS).optional(),
   initialNotes: z.literal(INITIAL_NOTES_VERSION).optional(),
   createdAt: z.number().int().nonnegative(),

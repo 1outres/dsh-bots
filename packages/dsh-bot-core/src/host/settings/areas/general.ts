@@ -1,9 +1,13 @@
 import type { BotSettingsArea } from "../../../settings-contract"
 import type { BotAvatar, BotCharacter } from "../../../shared/avatar"
-import type { BotUpdateInput, BotView } from "../../../shared/bots"
-import { MAX_NAME_LENGTH } from "../../../shared/bots"
+import type { BotDeliveryMode, BotUpdateInput, BotView } from "../../../shared/bots"
+import { BOT_DELIVERY_MODES, MAX_NAME_LENGTH, validateBusyDelivery } from "../../../shared/bots"
 import type { BotChannelText } from "../../../shared/channels"
-import { type BotSettingEntry, settingValue } from "../../../shared/settings"
+import {
+  type BotSettingEntry,
+  type BotSettingValueShape,
+  settingValue,
+} from "../../../shared/settings"
 import { languageName } from "../../main"
 import { APPLIED, BOT_SETTINGS_PLACE, changesByKey, placeIn, refused, unknownKey } from "./common"
 
@@ -27,6 +31,16 @@ const CHARACTER_NAMES: { readonly [C in BotCharacter]: BotChannelText } = {
   twin: { en: "Twin antennas", ja: "ツインアンテナ" },
   monitor: { en: "Monitor", ja: "モニター" },
   sleepy: { en: "Sleepy", ja: "おねむ" },
+}
+
+const BUSY_DELIVERY_NAMES: { readonly [Mode in BotDeliveryMode]: BotChannelText } = {
+  steer: { en: "Read in the current turn", ja: "今のターンで読む" },
+  queue: { en: "Read after the current turn", ja: "今のターンの後で読む" },
+}
+
+const BUSY_DELIVERY_SHAPE: BotSettingValueShape = {
+  kind: "choice",
+  choices: BOT_DELIVERY_MODES.map((mode) => ({ value: mode, label: BUSY_DELIVERY_NAMES[mode] })),
 }
 
 function avatarShown(avatar: BotAvatar): BotChannelText {
@@ -81,6 +95,15 @@ function entriesOf(bot: BotView): readonly BotSettingEntry[] {
       accepts: { kind: "text", maxLength: 64 },
       change: "free",
     },
+    {
+      key: "busyDelivery",
+      label: { en: "Messages while busy", ja: "実行中に届いたメッセージ" },
+      agentNote:
+        "What happens to a person's message (from a channel or the Web UI) that comes while your Main session is running a turn: steer gives it to you in that turn at the next step; queue keeps it until the turn ends and then starts a new turn with it.",
+      value: settingValue(BUSY_DELIVERY_SHAPE, bot.busyDelivery),
+      accepts: BUSY_DELIVERY_SHAPE,
+      change: "approve",
+    },
   ]
 }
 
@@ -97,7 +120,7 @@ export function createGeneralArea(deps: GeneralAreaDeps): BotSettingsArea {
     entries: async (botId) => entriesOf(requireBot(botId)),
     implied: () => [],
     async apply(botId, changes) {
-      const unknown = unknownKey(changes, ["name", "language", "timezone"])
+      const unknown = unknownKey(changes, ["name", "language", "timezone", "busyDelivery"])
       if (unknown !== undefined) return unknown
       const edits = changesByKey(changes)
       const text = (key: string) => {
@@ -107,11 +130,14 @@ export function createGeneralArea(deps: GeneralAreaDeps): BotSettingsArea {
       const name = text("name")
       const language = text("language")
       const timezone = text("timezone")
+      const delivery = text("busyDelivery")
       try {
+        const busyDelivery = delivery === undefined ? undefined : validateBusyDelivery(delivery)
         await deps.update(botId, {
           ...(name === undefined ? {} : { name }),
           ...(language === undefined ? {} : { language }),
           ...(timezone === undefined ? {} : { timezone }),
+          ...(busyDelivery === undefined ? {} : { busyDelivery }),
         })
         return APPLIED
       } catch (error) {

@@ -1,12 +1,18 @@
 import { type BotAvatar, validateAvatar } from "../shared/avatar"
 import type {
   BotCreateInput,
+  BotDeliveryMode,
   BotFailure,
   BotUpdateInput,
   BotView,
   CreationPhase,
 } from "../shared/bots"
-import { validateLanguage, validateName } from "../shared/bots"
+import {
+  NEW_BOT_BUSY_DELIVERY,
+  validateBusyDelivery,
+  validateLanguage,
+  validateName,
+} from "../shared/bots"
 import type { BotEnvironmentSpec } from "../shared/environment"
 import type { MainRotationReason } from "../shared/mains"
 import type { BotModelSettings } from "../shared/models"
@@ -116,6 +122,8 @@ export interface BotRegistry {
   markInitialNotes(id: string, version: InitialNotesVersion): Promise<void>
   timezoneOf(id: string): string
   migrateTimezones(hostZone: () => string): Promise<void>
+  busyDeliveryOf(id: string): BotDeliveryMode
+  migrateBusyDelivery(): Promise<void>
   migrateAvatars(): Promise<void>
   subscribe(listener: () => void): () => void
 }
@@ -123,6 +131,11 @@ export interface BotRegistry {
 function timezoneOf(id: string, record: BotRecord): string {
   if (record.timezone === undefined) throw new Error(`bot "${id}" has no time zone yet`)
   return record.timezone
+}
+
+function busyDeliveryOf(id: string, record: BotRecord): BotDeliveryMode {
+  if (record.busyDelivery === undefined) throw new Error(`bot "${id}" has no busy delivery yet`)
+  return record.busyDelivery
 }
 
 export interface BotMainRecord {
@@ -158,6 +171,7 @@ function viewOf(
       .map((session) => session.sessionId),
     timezone: timezoneOf(id, record),
     ...(record.language === undefined ? {} : { language: record.language }),
+    busyDelivery: busyDeliveryOf(id, record),
     createdAt: record.createdAt,
   }
 }
@@ -297,6 +311,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
           avatar,
           timezone,
           language,
+          busyDelivery: NEW_BOT_BUSY_DELIVERY,
           createdAt: now,
           updatedAt: now,
         })
@@ -320,6 +335,8 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       const timezone =
         input.timezone === undefined ? undefined : deps.canonicalTimezone(input.timezone)
       const language = input.language === undefined ? undefined : validateLanguage(input.language)
+      const busyDelivery =
+        input.busyDelivery === undefined ? undefined : validateBusyDelivery(input.busyDelivery)
       return serial(async () => {
         const current = requireRecord(id)
         const record: BotRecord = {
@@ -328,6 +345,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
           ...(avatar === undefined ? {} : { avatar }),
           ...(timezone === undefined ? {} : { timezone }),
           ...(language === undefined ? {} : { language }),
+          ...(busyDelivery === undefined ? {} : { busyDelivery }),
           updatedAt: deps.now(),
         }
         await deps.table.put(id, record)
@@ -559,6 +577,18 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
         for (const [id, record] of [...deps.table.entries()]) {
           if (record.timezone !== undefined) continue
           await deps.table.put(id, { ...record, timezone: deps.canonicalTimezone(hostZone()) })
+          changed = true
+        }
+        if (changed) publish()
+      })
+    },
+    busyDeliveryOf: (id) => busyDeliveryOf(id, requireRecord(id)),
+    migrateBusyDelivery() {
+      return serial(async () => {
+        let changed = false
+        for (const [id, record] of [...deps.table.entries()]) {
+          if (record.busyDelivery !== undefined) continue
+          await deps.table.put(id, { ...record, busyDelivery: NEW_BOT_BUSY_DELIVERY })
           changed = true
         }
         if (changed) publish()

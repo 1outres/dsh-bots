@@ -17,6 +17,7 @@ export const bot = (id: string, mainSessionId: string, sessionIds: string[] = []
   mainSessionId,
   mainStartedAt: 0,
   timezone: "UTC",
+  busyDelivery: "steer",
   sessionIds,
   formerMainIds: [],
   createdAt: 0,

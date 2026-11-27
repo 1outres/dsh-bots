@@ -1,6 +1,8 @@
+import type { BotDeliveryMode } from "./bots"
+
 export type MainInputActivity = "idle" | "running"
 
-export type MainInputMode = "queue" | "steer"
+export type MainInputMode = BotDeliveryMode
 
 export interface MainInputImageLimits {
   readonly mediaTypes: readonly string[]
