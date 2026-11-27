@@ -1,4 +1,5 @@
 import type { BotUpdateInput, BotView } from "../../shared/bots"
+import type { BotToolExecution } from "../../shared/tool-execution"
 import { type ArchivedViewStore, createArchivedViewStore } from "../archived-view"
 import { BotsAction } from "../BotsSection"
 import type { BotDeletion } from "../bot-deletion"
@@ -43,6 +44,7 @@ export interface BotActions {
   newSession(bot: BotView): Promise<void>
   createBot(input: BotCreationRequest): Promise<void>
   saveBot(id: string, change: BotUpdateInput): Promise<void>
+  setToolExecution(id: string, toolExecution: BotToolExecution): Promise<void>
   removeBot(id: string): Promise<void>
   readonly pending: PendingActions
   clearError(id: string): void
@@ -121,6 +123,9 @@ export function createBotActions(
     },
     async saveBot(id, change) {
       unwrap(await remote().update(id, change))
+    },
+    async setToolExecution(id, toolExecution) {
+      unwrap(await remote().setToolExecution(id, toolExecution))
     },
     async removeBot(id) {
       try {

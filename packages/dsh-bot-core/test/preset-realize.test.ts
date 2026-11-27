@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { BotEnvironmentBot } from "../src/contract"
 import type { EnvironmentStatus } from "../src/host/environment"
 import type { SessionModel } from "../src/host/models/models"
 import { createTemplateCatalog } from "../src/host/preset/catalog"
@@ -88,20 +89,29 @@ function manualClock() {
 
 function fakeEnvironment() {
   const statuses = new Map<string, EnvironmentStatus>()
-  let layer: EnvironmentLayer | undefined = { id: "vm", isolate: [], rows: [] }
+  let layer: EnvironmentLayer | undefined = {
+    id: "vm",
+    isolate: [],
+    toolExecutions: ["native", "ptc"],
+    rows: [],
+  }
   return {
     statuses,
     setLayer(next: EnvironmentLayer | undefined) {
       layer = next
     },
-    layer: (target: { id: string; name: string }) =>
+    layer: (target: BotEnvironmentBot) =>
       layer === undefined
         ? undefined
         : {
             ...layer,
             rows: layer.rows.map((row) => ({
               ...row,
-              config: { ...(row.config as object), bot: target.id },
+              config: {
+                ...(row.config as object),
+                bot: target.id,
+                ...(target.toolExecution === "ptc" ? { ptc: true } : {}),
+              },
             })),
           },
     status: (botId: string): EnvironmentStatus => statuses.get(botId) ?? { ready: true },
@@ -119,7 +129,10 @@ function setup(bots: Record<string, BotPresetSource> = {}) {
   const environment = fakeEnvironment()
   const realizer = createPresetRealizer({
     catalog,
-    source: (id) => records.get(id),
+    source: (id) => {
+      const record = records.get(id)
+      return record === undefined ? undefined : { toolExecution: "native", ...record }
+    },
     botIds: () => records.keys(),
     allowedHostTools: new Set(["ask", "web_fetch"]),
     web: () => ({ backend: "exa", search: true, fetch: true }),
@@ -384,12 +397,18 @@ describe("createPresetRealizer", () => {
   it("checks and previews a change without registering it", async () => {
     const { realizer, registry } = setup({ a: { name: "A" } })
     expect(realizer.check("a", { name: "A", template: "nope" })).toMatchObject({ ok: false })
-    expect(realizer.preview("a", { name: "A", overlay: [{ op: "remove", id: "x" }] })).toEqual({
+    expect(
+      realizer.preview("a", {
+        name: "A",
+        toolExecution: "native",
+        overlay: [{ op: "remove", id: "x" }],
+      }),
+    ).toEqual({
       ok: false,
       template: "default",
       problem: expect.stringContaining('"x"'),
     })
-    expect(realizer.preview("a", { name: "A" })).toEqual({
+    expect(realizer.preview("a", { name: "A", toolExecution: "native" })).toEqual({
       ok: true,
       template: "default",
       hostTools: [],
@@ -459,22 +478,82 @@ describe("createPresetRealizer", () => {
       ready: false,
       problem: "the preset is not inside the bot's environment",
     })
-    expect(realizer.check("a", { name: "A" })).toEqual({ ok: true, hostTools: [] })
-    expect(realizer.check("a", { name: "A", overlay: [{ op: "remove", id: "x" }] })).toMatchObject({
+    expect(realizer.check("a", { name: "A", toolExecution: "native" })).toEqual({
+      ok: true,
+      hostTools: [],
+    })
+    expect(
+      realizer.check("a", {
+        name: "A",
+        toolExecution: "native",
+        overlay: [{ op: "remove", id: "x" }],
+      }),
+    ).toMatchObject({
       ok: false,
     })
   })
 
   it("checks a configuration against the environment's layer once one is registered", () => {
     const { realizer, environment } = setup({ a: { name: "A" } })
-    environment.setLayer({ id: "vm", isolate: ["custom"], rows: [{ id: "env-fs", name: "@x/fs" }] })
+    environment.setLayer({
+      id: "vm",
+      isolate: ["custom"],
+      toolExecutions: ["native"],
+      rows: [{ id: "env-fs", name: "@x/fs" }],
+    })
     const isolating = {
       op: "add" as const,
       row: { id: "own", name: "@x/own", isolate: { custom: true } },
     }
-    expect(realizer.check("a", { name: "A", overlay: [isolating] })).toMatchObject({
+    expect(
+      realizer.check("a", { name: "A", toolExecution: "native", overlay: [isolating] }),
+    ).toMatchObject({
       ok: false,
       problem: expect.stringContaining('isolates "custom"'),
+    })
+  })
+
+  it("composes the bot's tool execution and pins it in the registration", async () => {
+    const { realizer, registry, records, environment } = setup({ a: { name: "A" } })
+    environment.setLayer({
+      id: "vm",
+      isolate: [],
+      toolExecutions: ["native", "ptc"],
+      rows: [{ id: "env-ssh", name: "@x/ssh" }],
+    })
+    await realizer.refresh("a")
+    expect(realizer.registration("a")?.toolExecution).toBe("native")
+    const native = realizer.registration("a")?.revision
+    records.set("a", { name: "A", toolExecution: "ptc" })
+    await realizer.refresh("a")
+    expect(realizer.registration("a")?.toolExecution).toBe("ptc")
+    expect(realizer.registration("a")?.revision).not.toBe(native)
+    const rows = groupRowsOf(registry.live.get("bot-a"))
+    expect(rows.find((row) => row.id === "env-ssh")?.config).toEqual({ bot: "a", ptc: true })
+    expect(rows.map((row) => row.id)).toContain("env-bot-core-tool-executor")
+  })
+
+  it("refuses PTC where the environment cannot run it and unregisters the preset", async () => {
+    const { realizer, registry, records, environment } = setup({ a: { name: "A" } })
+    environment.setLayer({ id: "vm", isolate: [], toolExecutions: ["native"], rows: [] })
+    await realizer.refresh("a")
+    records.set("a", { name: "A", toolExecution: "ptc" })
+    await realizer.refresh("a")
+    expect(registry.live.size).toBe(0)
+    expect(realizer.state("a")).toMatchObject({
+      ready: false,
+      problem: expect.stringContaining(
+        'cannot run tools through run_code programs (tool execution "ptc")',
+      ),
+    })
+    expect(realizer.check("a", { name: "A", toolExecution: "ptc" })).toMatchObject({ ok: false })
+  })
+
+  it("reports a bot without a stored tool execution instead of guessing one", () => {
+    const { realizer } = setup({ a: { name: "A" } })
+    expect(realizer.check("a", { name: "A" })).toEqual({
+      ok: false,
+      problem: "the bot has no tool execution setting (bot-core completes it at start-up)",
     })
   })
 
@@ -513,6 +592,7 @@ describe("createPresetRealizer", () => {
     environment.setLayer({
       id: "vm",
       isolate: ["fs", "custom"],
+      toolExecutions: ["native"],
       rows: [{ id: "env-fs", name: "@x/fs" }],
     })
     await realizer.refresh("a")
@@ -626,7 +706,12 @@ describe("createPresetRealizer", () => {
     records.set("a", { name: "Renamed" })
     await realizer.refresh("a")
     expect(realizer.registration("a")?.revision).toBe(revision)
-    environment.setLayer({ id: "vm", isolate: ["fs"], rows: [{ id: "env-fs", name: "@x/fs" }] })
+    environment.setLayer({
+      id: "vm",
+      isolate: ["fs"],
+      toolExecutions: ["native"],
+      rows: [{ id: "env-fs", name: "@x/fs" }],
+    })
     await realizer.refresh("a")
     expect(realizer.registration("a")?.revision).not.toBe(revision)
     expect(registry.log.filter((line) => line.startsWith("register"))).toHaveLength(2)

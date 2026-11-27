@@ -111,7 +111,6 @@ import { ownerConversations } from "./host/conversations/sources"
 import { createConversationTools, type SessionLogReader } from "./host/conversations/tools"
 import {
   BOTS_DOMAIN,
-  type BotRecord,
   type BotSessionRecord,
   INITIAL_NOTES_VERSION,
   mainOnBotPreset,
@@ -238,6 +237,7 @@ import { createBotPermissions, type PermissionPresets } from "./host/permission"
 import { createSessionPreparations } from "./host/preparations"
 import { createTemplateCatalog } from "./host/preset/catalog"
 import { pluginNamesOf } from "./host/preset/compose"
+import { createPresetConfigurator, PresetConfigurationError } from "./host/preset/configure"
 import { defaultTemplate } from "./host/preset/default-template"
 import { botOfIdentity, botOfPresetId, createSessionIdentity } from "./host/preset/identity"
 import { createIsolation, type ToolEntry } from "./host/preset/isolation"
@@ -247,7 +247,12 @@ import { BotPresetNotReadyError, createBotSessions } from "./host/preset/session
 import type { ComposedPreset, WebComposition } from "./host/preset/types"
 import { createPromptFacts } from "./host/prompt/facts"
 import { type SessionKindDeps, sessionKindOf } from "./host/prompt/session-kind"
-import { type BotTable, createBotRegistry } from "./host/registry"
+import {
+  type BotTable,
+  createBotRegistry,
+  migrateToolExecutions,
+  toolExecutionOf,
+} from "./host/registry"
 import {
   BotChannelsRemoteService,
   BotConnectionsRemoteService,
@@ -310,6 +315,7 @@ import {
   createWorkspacesArea,
 } from "./host/settings/areas/read-only"
 import { createSkillsArea } from "./host/settings/areas/skills"
+import { createToolsArea } from "./host/settings/areas/tools"
 import { type SettingsTurns, settingsTurnOf } from "./host/settings/authority"
 import { createSettingsCatalog } from "./host/settings/catalog"
 import { SETTINGS_DOMAIN } from "./host/settings/domain"
@@ -411,6 +417,7 @@ import type {
   SpaceSettingsRecord,
 } from "./shared/spaces"
 import { parseSpaceId, SPACE_ROUTE } from "./shared/spaces"
+import type { BotToolExecution } from "./shared/tool-execution"
 import type { BotWebSettings } from "./shared/web"
 import type { DshWorkspace } from "./shared/workspaces"
 
@@ -463,6 +470,8 @@ export type * from "./shared/prompt"
 export { BOT_PROMPT_EXCLUSIONS } from "./shared/prompt"
 export type * from "./shared/spaces"
 export { parsePublicBaseUrl, SPACE_LIMITS } from "./shared/spaces"
+export type * from "./shared/tool-execution"
+export { BOT_TOOL_EXECUTIONS, DEFAULT_TOOL_EXECUTION } from "./shared/tool-execution"
 export type * from "./shared/vm-host-setup"
 export {
   HOST_SETUP_FAILURE_CODES,
@@ -1123,7 +1132,12 @@ interface UserQuestionsServices {
 interface ScopedTools {
   tools: {
     restrict(filter: { deny: readonly string[] }): () => void
-    guard(guard: (execution: { readonly name: string }) => string | undefined): () => void
+    guard(
+      guard: (execution: {
+        readonly name: string
+        readonly parent?: unknown
+      }) => string | undefined,
+    ): () => void
   }
 }
 
@@ -1203,6 +1217,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const table = domain.table("bots")
 
   const botIds = () => [...table.entries()].map(([id]) => id)
+  await migrateToolExecutions(table)
 
   const modelsDomain = await services.storageDomain.open(MODELS_DOMAIN)
   ctx.effect(() => () => void modelsDomain.close(), "bot-core: models storage domain")
@@ -1367,7 +1382,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const environments = createEnvironmentKeeper({
     target(botId) {
       const record = table.get(botId)
-      return record === undefined ? undefined : { id: botId, name: record.name }
+      return record === undefined
+        ? undefined
+        : { id: botId, name: record.name, toolExecution: toolExecutionOf(botId, record) }
     },
     spec: (botId) => specStore.get(botId),
     adopt: async (botId, inspected) =>
@@ -1822,7 +1839,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     globalTools: () => host.tools.definitions(),
     visibleTools: (agent) => host.tools.definitions(agent),
     restrict: (agent, deny) => scoped(agent).restrict({ deny: [...deny] }),
-    guard: (agent, guard) => scoped(agent).guard((execution) => guard(execution.name)),
+    guard: (agent, guard) =>
+      scoped(agent).guard((execution) =>
+        guard({ name: execution.name, direct: execution.parent === undefined }),
+      ),
     agents: () => host.agents.list(),
     label: (agent) => agent.id,
     warn,
@@ -2033,11 +2053,17 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       ? {}
       : { overlay: parseOverlay(change.overlay, { allowedPlugins: allowedPlugins() }) }),
   })
-  const requireRecord = (botId: string): BotRecord => {
-    const record = table.get(botId)
-    if (record === undefined) throw new Error(`bot "${botId}" does not exist`)
-    return record
-  }
+  const presetConfigurator = createPresetConfigurator({
+    source: (botId) => table.get(botId),
+    parse: inbound,
+    store: (botId, change, validate) => registry.setPreset(botId, change, validate),
+    check: (botId, source) => realizer.check(botId, source),
+    preview: (botId, source) => realizer.preview(botId, source),
+    prepare: (bot) => environments.prepare(bot),
+    reconcile: (botId) => environments.reconcile(botId),
+    refresh: (botId) => realizer.refresh(botId, { retry: true }),
+    state: presetState,
+  })
 
   const environmentServices = createEnvironmentFilesKeeper<BotEnvironmentServices>()
   const environmentOf = (botId: string) => {
@@ -3866,6 +3892,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       configure: (botId, change) => botModels.configure(botId, change),
       catalog: () => modelCatalog.read(),
     }),
+    createToolsArea({
+      toolExecution: (botId) => registry.toolExecutionOf(botId),
+      configure: (botId, toolExecution) => presetConfigurator.configure(botId, { toolExecution }),
+    }),
   ])
   settingsCatalog.include(
     300,
@@ -4270,26 +4300,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     templates: catalog,
     presetOf: presetState,
     onPresetChange: (listener) => realizer.subscribe(listener),
-    previewPreset(botId, change) {
-      const record = requireRecord(botId)
-      const parsed = inbound(change)
-      return realizer.preview(botId, {
-        name: record.name,
-        template: parsed.template ?? record.template,
-        overlay: parsed.overlay ?? record.overlay,
-      })
-    },
-    async configurePreset(botId, change) {
-      requireRecord(botId)
-      const parsed = inbound(change)
-      await registry.setPreset(botId, parsed, (merged) => {
-        const result = realizer.check(botId, merged)
-        if (!result.ok) throw new Error(result.problem)
-      })
-      const state = await realizer.refresh(botId, { retry: true })
-      if (state === undefined) throw new Error(`bot "${botId}" does not exist`)
-      return presetState(botId) ?? state
-    },
+    previewPreset: (botId, change) => presetConfigurator.preview(botId, change),
+    configurePreset: (botId, change) => presetConfigurator.configure(botId, change),
     createSession: (botId, options) => sessions.create(botId, options),
     models: {
       view: (botId) => botModels.view(botId),
@@ -4322,6 +4334,17 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       subscribe: (listener) => modelStore.subscribe(listener),
     }),
     createSession: (botId) => sessions.create(botId),
+    setToolExecution: async (id, toolExecution) => {
+      if (typeof id !== "string" || id === "") {
+        throw new PresetConfigurationError("invalid", "the bot id must be text")
+      }
+      await presetConfigurator.configure(id, { toolExecution: toolExecution as BotToolExecution })
+      const view = registry.get(id)
+      if (view === undefined) {
+        throw new PresetConfigurationError("not-found", `bot "${id}" is not listed`)
+      }
+      return view
+    },
   })
   new BotOnboardingRemoteService(
     ctx,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { BotEnvironment, BotEnvironmentTarget, EnsureOptions } from "../src/contract"
 import { createEnvironmentKeeper, workspaceProblem } from "../src/host/environment"
 import { DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
+import type { BotToolExecution } from "../src/shared/tool-execution"
 import { TEST_ALLOWANCE } from "./support/environment"
 
 function manualClock() {
@@ -42,6 +43,7 @@ function fakeEnvironment(id = "vm") {
   const environment: BotEnvironment = {
     id,
     isolate: ["fs"],
+    toolExecutions: ["native", "ptc"],
     workspace: "/home/bot/workspace",
     ensure: (target, options) =>
       new Promise<void>((resolve, reject) => {
@@ -55,7 +57,13 @@ function fakeEnvironment(id = "vm") {
     remove: async (botId) => {
       removed.push(botId)
     },
-    rows: (target) => [{ id: "env-fs", name: "@x/fs", config: { bot: target.id } }],
+    rows: (target) => [
+      {
+        id: "env-fs",
+        name: "@x/fs",
+        config: { bot: target.id, toolExecution: target.toolExecution },
+      },
+    ],
     capacity: async () => TEST_ALLOWANCE,
     inspect: async () => undefined,
     onChange: (listener) => {
@@ -76,7 +84,9 @@ function fakeEnvironment(id = "vm") {
 }
 
 function setup(ids: string[] = ["a"]) {
-  const bots = new Map(ids.map((id) => [id, { name: id.toUpperCase() }]))
+  const bots = new Map<string, { name: string; toolExecution: BotToolExecution }>(
+    ids.map((id) => [id, { name: id.toUpperCase(), toolExecution: "native" }]),
+  )
   const clock = manualClock()
   const released: string[] = []
   const changed: string[] = []
@@ -112,7 +122,7 @@ describe("createEnvironmentKeeper", () => {
     const { keeper } = setup()
     await keeper.sync()
     expect(keeper.status("a")).toMatchObject({ ready: false, pending: true })
-    expect(keeper.layer({ id: "a", name: "A" })).toBeUndefined()
+    expect(keeper.layer({ id: "a", name: "A", toolExecution: "native" })).toBeUndefined()
   })
 
   it("ensures every stored bot on registration and is ready once ensure resolves", async () => {
@@ -122,8 +132,8 @@ describe("createEnvironmentKeeper", () => {
     keeper.register(fake.environment)
     await settle()
     expect(fake.calls.map((call) => call.target)).toEqual([
-      { id: "a", name: "A", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
-      { id: "b", name: "B", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
+      { id: "a", name: "A", toolExecution: "native", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
+      { id: "b", name: "B", toolExecution: "native", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
     ])
     expect(keeper.status("a")).toMatchObject({
       ready: false,
@@ -135,11 +145,49 @@ describe("createEnvironmentKeeper", () => {
     expect(keeper.status("a")).toEqual({ ready: true })
     expect(keeper.status("b")).toMatchObject({ ready: false, pending: true })
     expect(changed).toContain("a")
-    expect(keeper.layer({ id: "a", name: "A" })).toEqual({
+    expect(keeper.layer({ id: "a", name: "A", toolExecution: "native" })).toEqual({
       id: "vm",
       isolate: ["fs"],
-      rows: [{ id: "env-fs", name: "@x/fs", config: { bot: "a" } }],
+      toolExecutions: ["native", "ptc"],
+      rows: [{ id: "env-fs", name: "@x/fs", config: { bot: "a", toolExecution: "native" } }],
     })
+    expect(keeper.layer({ id: "a", name: "A", toolExecution: "ptc" })?.rows).toEqual([
+      { id: "env-fs", name: "@x/fs", config: { bot: "a", toolExecution: "ptc" } },
+    ])
+  })
+
+  it("ensures a bot with its tool execution", async () => {
+    const { keeper, bots } = setup()
+    bots.set("a", { name: "A", toolExecution: "ptc" })
+    await keeper.sync()
+    const fake = fakeEnvironment()
+    keeper.register(fake.environment)
+    await settle()
+    expect(fake.calls.map((call) => call.target.toolExecution)).toEqual(["ptc"])
+  })
+
+  it("prepares a bot for a target it does not have yet, and rejects when that fails", async () => {
+    const { keeper } = setup()
+    await keeper.sync()
+    await expect(keeper.prepare({ id: "a", name: "A", toolExecution: "ptc" })).rejects.toThrow(
+      "no bot environment is registered",
+    )
+    const fake = fakeEnvironment()
+    keeper.register(fake.environment)
+    await settle()
+    fake.finish("a")
+    await settle()
+    const prepared = keeper.prepare({ id: "a", name: "A", toolExecution: "ptc" })
+    await settle()
+    expect(fake.calls.at(-1)?.target).toEqual({
+      id: "a",
+      name: "A",
+      toolExecution: "ptc",
+      spec: DEFAULT_BOT_ENVIRONMENT_SPEC,
+    })
+    fake.finish("a", new Error("no bootstrap"))
+    await expect(prepared).rejects.toThrow("no bootstrap")
+    expect(keeper.status("a")).toEqual({ ready: true })
   })
 
   it("refuses a second environment", () => {
@@ -173,7 +221,7 @@ describe("createEnvironmentKeeper", () => {
     const fake = fakeEnvironment()
     keeper.register(fake.environment)
     await settle()
-    bots.set("n", { name: "N" })
+    bots.set("n", { name: "N", toolExecution: "native" })
     await keeper.sync()
     await keeper.sync()
     expect(fake.calls.map((call) => call.target.id)).toEqual(["n"])
@@ -410,7 +458,7 @@ describe("createEnvironmentKeeper, configured", () => {
     const clock = manualClock()
     const warnings: string[] = []
     const keeper = createEnvironmentKeeper({
-      target: (id) => ({ id, name: id }),
+      target: (id) => ({ id, name: id, toolExecution: "native" }),
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
       adopt: async () => {},
       botIds: () => ["a"],
@@ -431,7 +479,7 @@ describe("createEnvironmentKeeper, configured", () => {
     const clock = manualClock()
     const bots = new Set(["a"])
     const keeper = createEnvironmentKeeper({
-      target: (id) => (bots.has(id) ? { id, name: id } : undefined),
+      target: (id) => (bots.has(id) ? { id, name: id, toolExecution: "native" } : undefined),
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
       adopt: async () => {},
       botIds: () => bots,

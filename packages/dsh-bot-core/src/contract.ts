@@ -36,6 +36,7 @@ import type {
   PluginRow,
 } from "./shared/preset"
 import type { SpaceRecord } from "./shared/spaces"
+import type { BotToolExecution } from "./shared/tool-execution"
 import type {
   HostKeyScan,
   SetupBrief,
@@ -65,6 +66,7 @@ export const BOT_SERVICE = "bot"
 export interface BotEnvironmentBot {
   readonly id: string
   readonly name: string
+  readonly toolExecution: BotToolExecution
 }
 
 export interface BotEnvironmentTarget extends BotEnvironmentBot {
@@ -82,6 +84,7 @@ export interface EnsureOptions {
 export interface BotEnvironment {
   readonly id: string
   readonly isolate: readonly string[]
+  readonly toolExecutions: readonly BotToolExecution[]
   readonly workspace: string
   ensure(target: BotEnvironmentTarget, options?: EnsureOptions): Promise<void>
   capacity(botId: string, signal?: AbortSignal): Promise<BotEnvironmentAllowance>
@@ -136,6 +139,7 @@ export interface BotSessionOptions {
 export interface BotPresetChange {
   readonly template?: string
   readonly overlay?: BotOverlay
+  readonly toolExecution?: BotToolExecution
 }
 
 export interface Bot {

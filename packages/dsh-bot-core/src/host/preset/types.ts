@@ -1,4 +1,5 @@
 import type { BotOverlay, BotTemplate, PluginRow } from "../../shared/preset"
+import type { BotToolExecution } from "../../shared/tool-execution"
 
 export interface ComposedPreset {
   readonly id: string
@@ -13,6 +14,7 @@ export type PresetHead = Omit<ComposedPreset, "plugins">
 export interface EnvironmentLayer {
   readonly id: string
   readonly isolate: readonly string[]
+  readonly toolExecutions: readonly BotToolExecution[]
   readonly rows: readonly PluginRow[]
 }
 
@@ -31,6 +33,7 @@ export interface CompositionInput {
   readonly overlay: BotOverlay
   readonly allowedHostTools: ReadonlySet<string>
   readonly web: WebComposition
+  readonly toolExecution: BotToolExecution
 }
 
 export interface BotPresetInput extends CompositionInput {
@@ -54,6 +57,7 @@ export interface BotPresetComposition {
   readonly ok: true
   readonly preset: ComposedPreset
   readonly hostTools: readonly string[]
+  readonly toolExecution: BotToolExecution
   readonly digest: string
   readonly revisionToken: string
 }

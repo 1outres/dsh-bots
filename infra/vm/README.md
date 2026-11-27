@@ -206,7 +206,13 @@ Existing VMs are not affected by a rebuild (each has its own copy). With the plu
 check: turn it off in a DSH that should use a local build.
 
 The dsh-ssh helper is `DSH_VERSION` of `infra/release.env`; `HELPER_SHA256`
-is its expected sha256 (the build fails on mismatch).
+is its expected sha256 (the build fails on mismatch). The PTC bootstrap is the same
+version's `@deepseek-ai/dsh-ptc-runtime-node`, installed the same way into
+`/opt/dsh-ptc-runtime` without its peers (`--legacy-peer-deps`: `lib/process.js`
+imports only Node's built-in modules); `PTC_BOOTSTRAP_SHA256` is the expected sha256
+of its `lib/process.js` and equals bot-vm's `PTC_BOOTSTRAP_SHA256`. Only bots whose tool
+execution is PTC use it (docs/specs/bot-ptc.md); a VM from an image built before it has no
+bootstrap and cannot run PTC.
 
 DSH's grep and glob spawn the host DSH's own ripgrep path (wherever DSH is
 installed: `/usr/lib/node_modules/…`, `~/.npm-global/…`, `/nix/store/…`) in

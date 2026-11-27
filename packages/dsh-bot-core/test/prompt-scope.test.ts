@@ -253,10 +253,12 @@ const botRows = (): readonly PluginRow[] => {
     environment: {
       id: "vm",
       isolate: ["fs"],
+      toolExecutions: ["native"],
       rows: [{ id: "env-fs", name: "@test/env-fs" }],
     },
     allowedHostTools: new Set(),
     web: { backend: "exa", search: true, fetch: true },
+    toolExecution: "native",
     seal: () => "sealed",
   })
   if (!composed.ok) throw new Error(composed.problem)

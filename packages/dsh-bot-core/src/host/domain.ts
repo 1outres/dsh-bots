@@ -3,6 +3,7 @@ import { BOT_CHARACTERS } from "../shared/avatar"
 import { BOT_DELIVERY_MODES, CREATION_PHASES } from "../shared/bots"
 import { MAIN_ROTATION_REASONS } from "../shared/mains"
 import type { BotOverlay } from "../shared/preset"
+import { BOT_TOOL_EXECUTIONS } from "../shared/tool-execution"
 import { overlayPluginProblem } from "./preset/compose"
 
 export const WORKSPACE_FILES_VERSIONS = [1, 2] as const
@@ -55,6 +56,7 @@ export const botRecordSchema = z.object({
   mainSessionId: z.string().min(1).optional(),
   template: z.string().optional(),
   overlay: z.array(z.json()).optional(),
+  toolExecution: z.enum(BOT_TOOL_EXECUTIONS).optional(),
   mainOnBotPreset: z.literal(true).optional(),
   mainPreset: z.string().min(1).optional(),
   creationFailure: z

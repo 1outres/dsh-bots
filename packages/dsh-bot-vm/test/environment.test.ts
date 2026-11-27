@@ -39,6 +39,8 @@ const settings: EnvironmentSettings = {
   guestNode: "/usr/bin/node",
   helper: "/opt/helper.js",
   helperHash: "a".repeat(64),
+  ptcBootstrap: "/opt/ptc/process.js",
+  ptcBootstrapHash: "b".repeat(64),
   requestTimeoutMs: 30_000,
   readyTimeoutMs: 10_000,
   probeIntervalMs: 1_000,
@@ -49,7 +51,8 @@ const HOST_RG = "/opt/dsh/node_modules/@vscode/ripgrep/bin/rg"
 const proxyOf = (name: string) => `/node /lib/guest-proxy.js /state/run/guest.sock ${name}`
 
 const SPEC = { cpus: 4, memoryMiB: 6144, diskGiB: 20 }
-const target = { id: "1a2b3c4d", name: "Ada", spec: SPEC }
+const target = { id: "1a2b3c4d", name: "Ada", toolExecution: "native" as const, spec: SPEC }
+const ptcTarget = { ...target, toolExecution: "ptc" as const }
 const alias = "dsh-bot-1a2b3c4d"
 const volumeName = "dsh-bot-1a2b3c4d-workspace"
 const dir = "/state/bots/1a2b3c4d"
@@ -349,6 +352,7 @@ describe("incus-vm environment", () => {
     expect(environment.id).toBe("incus-vm")
     expect(environment.workspace).toBe("/home/bot/workspace")
     expect(environment.isolate).toEqual(["ssh", "fs", "subprocess", "shell", "sandboxPolicy"])
+    expect(environment.toolExecutions).toEqual(["native", "ptc"])
   })
 
   it("refuses prefixes that cannot name an instance or an ssh host, and a root disk that is no size", () => {
@@ -390,6 +394,102 @@ describe("incus-vm environment", () => {
         config: { cwd: "/home/bot/workspace" },
       },
     ])
+  })
+
+  it("adds the verified PTC bootstrap and the program runtime to a PTC bot's rows only", () => {
+    const { environment } = setup()
+    const native = environment.rows(target)
+    const rows = environment.rows(ptcTarget)
+    expect(rows.map((row) => row.id)).toEqual([
+      ...native.map((row) => row.id),
+      "env-sandbox",
+      "env-ptc-runtime",
+    ])
+    expect(rows[0]?.config).toEqual({
+      ...(native[0]?.config as object),
+      launch: {
+        kind: "node-script",
+        node: "/usr/bin/node",
+        bootstrapPath: "/opt/ptc/process.js",
+        bootstrapHash: "b".repeat(64),
+      },
+    })
+    expect(rows.slice(1, native.length)).toEqual(native.slice(1))
+    expect(rows.slice(native.length)).toEqual([
+      { id: "env-sandbox", name: "@1outres/dsh-bot-vm/sandbox" },
+      {
+        id: "env-ptc-runtime",
+        name: "@1outres/dsh-bot-vm/ptc-runtime",
+        config: {
+          launch: {
+            kind: "node-script",
+            executable: "/usr/bin/node",
+            bootstrapPath: "/opt/ptc/process.js",
+          },
+        },
+      },
+    ])
+  })
+
+  it("checks the PTC bootstrap in a PTC bot's VM before measuring its egress", async () => {
+    const answers: Record<string, CommandResult> = {
+      "sha256sum -- '/opt/ptc/process.js'": {
+        code: 0,
+        stdout: `${"b".repeat(64)}  /opt/ptc/process.js\n`,
+        stderr: "",
+      },
+    }
+    const { h, environment } = setup(
+      {},
+      {
+        async run(file, args) {
+          h.commands.push([file, ...args])
+          if (file === "ssh-keygen") {
+            const path = args[args.indexOf("-f") + 1] as string
+            await h.files.api.write(path, "PRIVATE", 0o600)
+            await h.files.api.write(`${path}.pub`, "ssh-ed25519 K", 0o600)
+          }
+          return answers[args.at(-1) as string] ?? { code: 0, stdout: "", stderr: "" }
+        },
+      },
+    )
+    await environment.ensure(ptcTarget)
+    const remote = sshCommands(h).map((command) => command.at(-1))
+    expect(remote.indexOf("sha256sum -- '/opt/ptc/process.js'")).toBe(remote.length - 2)
+    expect(remote.at(-1)).toBe(egressProbeScript())
+    h.commands.length = 0
+    await environment.ensure(target)
+    expect(sshCommands(h).map((command) => command.at(-1))).not.toContain(
+      "sha256sum -- '/opt/ptc/process.js'",
+    )
+  })
+
+  it("refuses a PTC bot whose VM has no bootstrap or another one, naming the way back", async () => {
+    for (const answer of [
+      { code: 1, stdout: "", stderr: "sha256sum: /opt/ptc/process.js: No such file or directory" },
+      { code: 0, stdout: `${"c".repeat(64)}  /opt/ptc/process.js\n`, stderr: "" },
+    ]) {
+      const { h, environment } = setup(
+        {},
+        {
+          async run(file, args) {
+            h.commands.push([file, ...args])
+            if (file === "ssh-keygen") {
+              const path = args[args.indexOf("-f") + 1] as string
+              await h.files.api.write(path, "PRIVATE", 0o600)
+              await h.files.api.write(`${path}.pub`, "ssh-ed25519 K", 0o600)
+            }
+            return args.at(-1) === "sha256sum -- '/opt/ptc/process.js'"
+              ? answer
+              : { code: 0, stdout: "", stderr: "" }
+          },
+        },
+      )
+      await expect(environment.ensure(ptcTarget)).rejects.toThrow(
+        `the bot VM (${alias}) has no PTC bootstrap /opt/ptc/process.js with sha256 ${"b".repeat(64)}: it was created from a base image without it; switch the bot's tool execution back to native, or let its VM be created again from a current base image`,
+      )
+      expect(h.egress).toEqual([])
+    }
   })
 
   it("creates the workspace volume, then the VM written whole into its own config, then waits for SSH", async () => {
@@ -648,7 +748,7 @@ describe("incus-vm environment", () => {
     }
     await Promise.all(
       ["b0000001", "b0000002", "b0000003", "b0000004"].map((id) =>
-        limited.ensure({ id, name: id, spec: SPEC }),
+        limited.ensure({ id, name: id, toolExecution: "native", spec: SPEC }),
       ),
     )
     expect(most).toBe(2)
@@ -805,8 +905,8 @@ describe("incus-vm environment", () => {
 
   it("stops and marks VMs and volumes of deleted bots, deletes them after the grace period", async () => {
     const { h, environment } = setup()
-    const old = { id: "deadbeef", name: "Old", spec: SPEC }
-    const listed = { id: "cafe0001", name: "Kept", spec: SPEC }
+    const old = { id: "deadbeef", name: "Old", toolExecution: "native" as const, spec: SPEC }
+    const listed = { id: "cafe0001", name: "Kept", toolExecution: "native" as const, spec: SPEC }
     await environment.ensure(old)
     await environment.ensure(listed)
     h.incus.foreign("dsh-bot-feed0001", {
@@ -967,7 +1067,12 @@ describe("incus-vm environment: the bot's spec", () => {
     "limits.disk.pool.dsh": "60GiB",
     "limits.virtual-machines": "3",
   }
-  const OTHER = { id: "cafe0001", name: "Other", spec: { cpus: 2, memoryMiB: 4096, diskGiB: 10 } }
+  const OTHER = {
+    id: "cafe0001",
+    name: "Other",
+    toolExecution: "native" as const,
+    spec: { cpus: 2, memoryMiB: 4096, diskGiB: 10 },
+  }
   const ranges = (cpus: number, memoryMiB: number, diskGiB: [number, number]) => ({
     status: "ready",
     capacity: {

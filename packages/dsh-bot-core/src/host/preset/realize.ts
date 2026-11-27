@@ -1,5 +1,7 @@
+import type { BotEnvironmentBot } from "../../contract"
 import type { BotOverlay, BotPresetPreview, BotPresetState } from "../../shared/preset"
 import { botPresetId, DEFAULT_TEMPLATE_ID } from "../../shared/preset"
+import type { BotToolExecution } from "../../shared/tool-execution"
 import { parseOverlay } from "../domain"
 import { composeBotPreset, composeRows } from "./compose"
 import type {
@@ -17,6 +19,7 @@ export interface BotPresetSource {
   readonly name: string
   readonly template?: string | undefined
   readonly overlay?: unknown
+  readonly toolExecution?: BotToolExecution | undefined
 }
 
 export interface PresetRealizerDeps {
@@ -26,7 +29,7 @@ export interface PresetRealizerDeps {
   allowedHostTools: ReadonlySet<string>
   web(): WebComposition
   environment: {
-    layer(target: { id: string; name: string }): EnvironmentLayer | undefined
+    layer(target: BotEnvironmentBot): EnvironmentLayer | undefined
     status(
       botId: string,
     ):
@@ -50,6 +53,7 @@ export type PresetCheck =
 export interface PresetRegistration {
   readonly revision: string
   readonly hostTools: readonly string[]
+  readonly toolExecution: BotToolExecution
   readonly revisionToken: string
 }
 
@@ -161,6 +165,13 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
     botId: string,
     source: BotPresetSource,
   ): CompositionProblem | { readonly ok: true; readonly input: CompositionInput } => {
+    const { toolExecution } = source
+    if (toolExecution === undefined) {
+      return {
+        ok: false,
+        problem: "the bot has no tool execution setting (bot-core completes it at start-up)",
+      }
+    }
     const templateId = templateOf(source)
     const template = deps.catalog.get(templateId)
     if (template === undefined) {
@@ -181,6 +192,7 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
       overlay,
       allowedHostTools: deps.allowedHostTools,
       web: deps.web(),
+      toolExecution,
     }
     return { ok: true, input }
   }
@@ -190,7 +202,11 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
     if (!prepared.ok) return prepared
     let layer: EnvironmentLayer | undefined
     try {
-      layer = deps.environment.layer({ id: botId, name: source.name })
+      layer = deps.environment.layer({
+        id: botId,
+        name: source.name,
+        toolExecution: prepared.input.toolExecution,
+      })
     } catch (error) {
       return { ok: false, problem: `the bot's environment gave no rows: ${describe(error)}` }
     }
@@ -357,6 +373,7 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
       dispose,
       revision: composition.digest,
       hostTools: composition.hostTools,
+      toolExecution: composition.toolExecution,
       revisionToken: composition.revisionToken,
     }
     commit(botId, { live, failedDigest: undefined, state }, true)
@@ -462,7 +479,12 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
       const live = entries.get(botId)?.live
       return live === undefined
         ? undefined
-        : { revision: live.revision, hostTools: live.hostTools, revisionToken: live.revisionToken }
+        : {
+            revision: live.revision,
+            hostTools: live.hostTools,
+            toolExecution: live.toolExecution,
+            revisionToken: live.revisionToken,
+          }
     },
 
     isBot(botId) {

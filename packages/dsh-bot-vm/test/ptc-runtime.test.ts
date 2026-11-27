@@ -1,0 +1,154 @@
+import { createHash } from "node:crypto"
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { Context, Service } from "@deepseek-ai/cordis"
+import type { PtcRuntime } from "@deepseek-ai/dsh-ptc-runtime"
+import type { SandboxProvider } from "@deepseek-ai/dsh-sandbox"
+import SshSubprocessRuntime from "@deepseek-ai/dsh-subprocess-ssh"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PTC_BOOTSTRAP_SHA256 } from "../src"
+import BotVmFileSystem from "../src/plugins/fs"
+import FullAccessSandboxPolicy from "../src/plugins/full-access-policy"
+import BotVmPtcRuntime from "../src/plugins/ptc-runtime"
+import BotVmSandbox from "../src/plugins/sandbox"
+import BotVmSsh from "../src/plugins/ssh"
+
+const require = createRequire(import.meta.url)
+const helper = join(require.resolve("@deepseek-ai/dsh-ssh/protocol"), "..", "helper.js")
+const bootstrap = join(require.resolve("@deepseek-ai/dsh-ptc-runtime-node"), "..", "process.js")
+const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
+
+let dir: string
+let path: string | undefined
+let workspace: string
+let configFile: string
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "ptc-runtime-"))
+  mkdirSync(join(dir, "bin"))
+  copyFileSync(
+    fileURLToPath(new URL("./support/ssh-stub.mjs", import.meta.url)),
+    join(dir, "bin", "ssh"),
+  )
+  chmodSync(join(dir, "bin", "ssh"), 0o755)
+  workspace = join(dir, "workspace")
+  mkdirSync(workspace)
+  configFile = join(dir, "bot.conf")
+  writeFileSync(configFile, "Host dsh-bot-test\n")
+  writeFileSync(join(dir, "ssh.log"), "")
+  path = process.env.PATH
+  process.env.PATH = `${join(dir, "bin")}:${path ?? ""}`
+  process.env.SSH_STUB_LOG = join(dir, "ssh.log")
+})
+
+afterAll(() => {
+  process.env.PATH = path
+  rmSync(dir, { recursive: true, force: true })
+})
+
+class Projections extends Service {
+  constructor(ctx: Context) {
+    super(ctx, "sessionProjections")
+  }
+  async register() {
+    return { stateOf: () => undefined }
+  }
+}
+
+async function until<T>(read: () => T | undefined): Promise<T> {
+  for (let wait = 0; wait < 100; wait++) {
+    const value = read()
+    if (value !== undefined) return value
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error("the service did not come up")
+}
+
+describe("PTC in a bot's environment", () => {
+  it("pins the sha256 of the bootstrap of the DSH version it is built for", () => {
+    expect(sha256(bootstrap)).toBe(PTC_BOOTSTRAP_SHA256)
+    const script = readFileSync(
+      fileURLToPath(new URL("../../../infra/vm/build-base-image.sh", import.meta.url)),
+      "utf8",
+    )
+    expect(script).toContain(
+      `PTC_BOOTSTRAP_SHA256=\${PTC_BOOTSTRAP_SHA256:-${PTC_BOOTSTRAP_SHA256}}`,
+    )
+  })
+
+  it("runs a program through the helper with the verified bootstrap, its tool calls answered on the Host", async () => {
+    const root = new Context()
+    const fibers = [
+      root.plugin(BotVmSsh, {
+        host: "dsh-bot-test",
+        configFile,
+        launch: {
+          kind: "node-script",
+          node: process.execPath,
+          bootstrapPath: bootstrap,
+          bootstrapHash: sha256(bootstrap),
+        },
+        helper,
+        helperHash: sha256(helper),
+        workspace,
+      }),
+      root.plugin(Projections),
+      root.plugin(FullAccessSandboxPolicy, { workspaceRoot: workspace }),
+      root.plugin(BotVmFileSystem),
+      root.plugin(SshSubprocessRuntime),
+      root.plugin(BotVmSandbox),
+      root.plugin(BotVmPtcRuntime, {
+        launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },
+      }),
+    ]
+    await Promise.all(fibers)
+    const runtime = await until(() => root.get("ptcRuntime") as PtcRuntime | undefined)
+    expect(runtime.sandboxMode).toBeUndefined()
+    const calls: unknown[] = []
+    const result = await runtime.run(
+      runtime.resolve({
+        program: "console.log(process.cwd()); return await tools.add({ a: 1, b: 2 })",
+        bindings: [
+          {
+            global: "tools",
+            functions: {
+              add: async (args) => {
+                calls.push(args)
+                const { a, b } = args as { a: number; b: number }
+                return a + b
+              },
+            },
+          },
+        ],
+        cwd: workspace,
+      }),
+    )
+    expect(result).toMatchObject({
+      value: 3,
+      logs: [workspace],
+      sandbox: { mode: "danger-full-access", denied: false },
+    })
+    expect(calls).toEqual([{ a: 1, b: 2 }])
+    for (const fiber of fibers.reverse()) await fiber.dispose()
+  }, 60_000)
+
+  it("refuses to confine anything: the VM is the boundary, nothing runs unconfined by mistake", async () => {
+    const root = new Context()
+    await root.plugin(BotVmSandbox)
+    const sandbox = root.get("sandbox") as SandboxProvider
+    await expect(
+      sandbox.confine(["true"], { mode: "workspace-write", workspaceRoot: "/home/bot/workspace" }),
+    ).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" })
+  })
+})

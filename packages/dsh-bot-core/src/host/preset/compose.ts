@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import type { BotOverlay, BotTemplate, OverlayOp, PluginRow } from "../../shared/preset"
 import { BOT_PRESET_DESCRIPTION_PREFIX, botPresetId } from "../../shared/preset"
+import type { BotToolExecution } from "../../shared/tool-execution"
 import { WEB_PROVIDER_ID } from "../../shared/web"
 import type {
   BotPresetInput,
@@ -254,6 +255,8 @@ const WEB_SEAM_PACKAGES = new Set([
   "@1outres/dsh-bot-web",
 ])
 
+const TOOL_EXECUTOR_PACKAGES = new Set(["@deepseek-ai/dsh-tool-executor-native"])
+
 const SKILL_SEAM_PACKAGES = new Set([
   "@deepseek-ai/dsh-skill",
   "@deepseek-ai/dsh-skill-filesystem",
@@ -304,6 +307,9 @@ function compositionPluginProblem(name: string): string | undefined {
   }
   if (WEB_SEAM_PACKAGES.has(packageOf(name))) {
     return `names ${quote(name)}, which provides the bot's web seam outside bot-core's settings`
+  }
+  if (TOOL_EXECUTOR_PACKAGES.has(packageOf(name))) {
+    return `names ${quote(name)}; bot-core sets how the bot's tools run (its tool execution setting)`
   }
   if (SKILL_SEAM_PACKAGES.has(packageOf(name))) {
     return `names ${quote(name)}, which provides skills; a bot's skills are skills/ in its workspace (bot-core's row "${SKILLS_ROW_ID}")`
@@ -390,7 +396,14 @@ function environmentLayerProblem(layer: EnvironmentLayer): string | undefined {
   if (rows !== undefined) return `${what}: ${rows}`
   const ids = rowIdsOf(layer.rows)
   const names = rowNamesOf(layer.rows)
-  for (const own of [...BOT_CORE_ROWS, WEB_ROW, SKILL_ROW, PRESENT_ROW, COMPACTION_ROW]) {
+  for (const own of [
+    ...BOT_CORE_ROWS,
+    WEB_ROW,
+    SKILL_ROW,
+    PRESENT_ROW,
+    TOOL_EXECUTOR_ROW,
+    COMPACTION_ROW,
+  ]) {
     if (ids.includes(own.id) || names.has(own.plugin)) {
       return `${what}: its rows may not use bot-core's own row ("${own.id}", "${own.plugin}")`
     }
@@ -518,6 +531,17 @@ export const PRESENT_TOOL = "present"
 
 const PRESENT_ROW = { id: PRESENT_ROW_ID, plugin: PRESENT_ROW_PLUGIN } as const
 
+export const TOOL_EXECUTOR_ROW_ID = "env-bot-core-tool-executor"
+
+export const TOOL_EXECUTOR_ROW_PLUGIN = "@deepseek-ai/dsh-tool-executor-ptc"
+
+const TOOL_EXECUTOR_ROW = { id: TOOL_EXECUTOR_ROW_ID, plugin: TOOL_EXECUTOR_ROW_PLUGIN } as const
+
+const EXECUTION_ROWS: Readonly<Record<BotToolExecution, readonly PluginRow[]>> = {
+  native: [],
+  ptc: [{ id: TOOL_EXECUTOR_ROW_ID, name: TOOL_EXECUTOR_ROW_PLUGIN }],
+}
+
 const BOT_CORE_ROWS = [
   { id: FILES_ROW_ID, plugin: FILES_ROW_PLUGIN },
   { id: CHANNEL_ROW_ID, plugin: CHANNEL_ROW_PLUGIN },
@@ -541,6 +565,7 @@ export const BOT_CORE_ROW_IDS: readonly string[] = [
   WEB_ROW_ID,
   SKILL_ROW_ID,
   PRESENT_ROW_ID,
+  TOOL_EXECUTOR_ROW_ID,
   COMPACTION_ROW_ID,
 ]
 
@@ -764,13 +789,17 @@ function presetHead(botId: string, botName: string, template: BotTemplate): Pres
   }
 }
 
-function revisionOf(composition: RowsComposition, layer: EnvironmentLayer): string {
-  const plugins = [environmentGroup(layer, [...layer.rows, ...composition.rows])]
+function revisionOf(
+  composition: RowsComposition & { readonly toolExecution: BotToolExecution },
+  layer: EnvironmentLayer,
+): string {
+  const execution = EXECUTION_ROWS[composition.toolExecution]
+  const plugins = [environmentGroup(layer, [...layer.rows, ...execution, ...composition.rows])]
   return presetDigest({ ...composition.head, plugins }, composition.hostTools)
 }
 
 function withBotCoreRows(
-  composition: RowsComposition,
+  composition: RowsComposition & { readonly toolExecution: BotToolExecution },
   layer: EnvironmentLayer,
   botId: string,
   revisionToken: string,
@@ -798,6 +827,7 @@ function withBotCoreRows(
       seams[row.id] === undefined ? [row] : [seams[row.id] as PluginRow, row],
     ),
     present,
+    ...EXECUTION_ROWS[composition.toolExecution],
   ]
   const compactor: PluginRow = {
     id: COMPACTION_ROW_ID,
@@ -860,9 +890,19 @@ export function composeRows(input: CompositionInput): RowsResult {
   return composeIsolated(input, new Set(ENVIRONMENT_SERVICES))
 }
 
+function toolExecutionProblem(
+  layer: EnvironmentLayer,
+  toolExecution: BotToolExecution,
+): string | undefined {
+  return layer.toolExecutions.includes(toolExecution)
+    ? undefined
+    : `the bot's environment "${layer.id}" cannot run tools through run_code programs (tool execution "${toolExecution}")`
+}
+
 export function composeBotPreset(input: BotPresetInput): BotPresetResult {
-  const { botId, environment, seal } = input
-  const layer = environmentLayerProblem(environment)
+  const { botId, environment, seal, toolExecution } = input
+  const layer =
+    environmentLayerProblem(environment) ?? toolExecutionProblem(environment, toolExecution)
   if (layer !== undefined) return { ok: false, problem: layer }
   const composed = composeIsolated(
     input,
@@ -879,12 +919,19 @@ export function composeBotPreset(input: BotPresetInput): BotPresetResult {
   if (foreign !== undefined) {
     return { ok: false, problem: `the bot's environment: ${foreign}` }
   }
-  const revisionToken = seal(revisionOf(composed, environment))
-  const preset = withBotCoreRows(composed, environment, botId, revisionToken, input.web)
+  const revisionToken = seal(revisionOf({ ...composed, toolExecution }, environment))
+  const preset = withBotCoreRows(
+    { ...composed, toolExecution },
+    environment,
+    botId,
+    revisionToken,
+    input.web,
+  )
   return {
     ok: true,
     preset,
     hostTools: composed.hostTools,
+    toolExecution,
     digest: presetDigest(preset, composed.hostTools),
     revisionToken,
   }

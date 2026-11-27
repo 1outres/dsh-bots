@@ -124,6 +124,7 @@ export const REMOTE_METHODS: {
     watchModels: { parameters: [{ name: "id" }], stream: true, cancellable: true },
     configureModels: { parameters: [{ name: "id" }, { name: "change" }] },
     modelCatalog: { parameters: [] },
+    setToolExecution: { parameters: [{ name: "id" }, { name: "toolExecution" }] },
   },
   botFiles: {
     stat: { parameters: [{ name: "sessionId" }, { name: "path" }], cancellable: true },

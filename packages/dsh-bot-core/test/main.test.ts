@@ -18,6 +18,7 @@ const bot: BotView = {
   busyDelivery: "steer",
   sessionIds: [],
   formerMainIds: [],
+  toolExecution: "native",
   createdAt: 0,
 }
 

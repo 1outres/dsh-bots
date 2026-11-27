@@ -14,6 +14,8 @@
     "./ssh": "./lib/ssh.js",
     "./full-access-policy": "./lib/full-access-policy.js",
     "./fs": "./lib/fs.js",
+    "./sandbox": "./lib/sandbox.js",
+    "./ptc-runtime": "./lib/ptc-runtime.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -48,6 +50,8 @@
   "peerDependencies": {
     "@1outres/dsh-bot-core": "workspace:^0.4.2",
     "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-ptc-runtime-node": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sandbox": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sandbox-policy": "0.2.2-rc.5",
     "@deepseek-ai/dsh-util-ripgrep": "0.2.2-rc.5"
   },
@@ -55,6 +59,8 @@
     "@1outres/dsh-bot-core": "workspace:*",
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-fs-ssh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-ptc-runtime": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-ptc-runtime-node": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sandbox": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sandbox-policy": "0.2.2-rc.5",
     "@deepseek-ai/dsh-ssh": "0.2.2-rc.5",

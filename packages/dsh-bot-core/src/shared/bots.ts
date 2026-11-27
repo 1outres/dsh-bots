@@ -2,6 +2,7 @@ import type { BotAvatar } from "./avatar"
 import { BOT_CREATION_OPTIONS, type BotCreationOption } from "./connectors"
 import type { BotEnvironmentCapacityState, BotEnvironmentNeed } from "./environment"
 import type { BotModelCatalog, BotModelsChange, BotModelsView } from "./models"
+import type { BotToolExecution } from "./tool-execution"
 
 export const BOT_DELIVERY_MODES = ["steer", "queue"] as const
 
@@ -20,6 +21,7 @@ export interface BotView {
   readonly timezone: string
   readonly language?: string
   readonly busyDelivery: BotDeliveryMode
+  readonly toolExecution: BotToolExecution
   readonly createdAt: number
 }
 
@@ -109,6 +111,18 @@ export interface BotsApi {
   watchModels(id: string, signal?: AbortSignal): AsyncIterable<BotModelsView>
   configureModels(id: string, change: BotModelsChange): Promise<BotModelsView>
   modelCatalog(): Promise<BotModelCatalog>
+  setToolExecution(id: string, toolExecution: BotToolExecution): Promise<BotView>
+}
+
+export const TOOL_EXECUTION_ERROR_CODES = [
+  "bot-tool-execution/not-found",
+  "bot-tool-execution/refused",
+] as const
+
+export type ToolExecutionErrorCode = (typeof TOOL_EXECUTION_ERROR_CODES)[number]
+
+export type ToolExecutionErrorDetails = {
+  readonly [Code in ToolExecutionErrorCode]: Readonly<Record<string, never>>
 }
 
 export const MAX_NAME_LENGTH = 64

@@ -13,6 +13,7 @@ import { createSettingsFlow, type SettingsTarget } from "../src/client/settings/
 import { GeneralSection } from "../src/client/settings/GeneralSection"
 import { SettingsScreen } from "../src/client/settings/SettingsScreen"
 import { createSettingsSections, type SettingsSection } from "../src/client/settings/sections"
+import { ToolsSection } from "../src/client/settings/ToolsSection"
 import type { SettingsScreenId } from "../src/client/wiring/screens"
 import type { BotView } from "../src/shared/bots"
 import { idleQueries } from "./channels-support"
@@ -51,6 +52,7 @@ function screen(extra: SettingsSection[] = []) {
   } satisfies ConnectorsModel
   for (const section of builtinSettingsSections({
     saveBot: async () => {},
+    setToolExecution: async () => {},
     deleteBot: () => {},
     languages: () => LANGUAGES,
     openShared: () => {},
@@ -114,7 +116,17 @@ describe("SettingsScreen", () => {
     expect(html).toContain("Bot x")
     expect(html).toContain('aria-label="settings.close"')
     expect(html).toContain('role="tablist" aria-orientation="vertical"')
-    expect(html.match(/role="tab"/g)).toHaveLength(5)
+    expect(html.match(/role="tab"/g)).toHaveLength(6)
+    expect(
+      [...html.matchAll(/data-dshb-settings-tab="([^"]+)"/g)].map((match) => match[1]),
+    ).toEqual([
+      "bot-core.general",
+      "bot-core.models",
+      "bot-core.tools",
+      "bot-core.workspaces",
+      "bot-core.channels",
+      "bot-core.connectors",
+    ])
     expect(html).toMatch(/aria-selected="true"[^>]*data-dshb-settings-tab="bot-core.general"/)
     expect(html).toMatch(/role="tabpanel" id="[^"]+" aria-labelledby="[^"]+-tab-bot-core.general"/)
     expect(html).toContain(`data-dshb-settings-section="${SETTINGS_SECTION.general}"`)
@@ -139,6 +151,7 @@ describe("SettingsScreen", () => {
     expect(tabs).toEqual([
       SETTINGS_SECTION.general,
       SETTINGS_SECTION.models,
+      SETTINGS_SECTION.tools,
       SETTINGS_SECTION.workspaces,
       SETTINGS_SECTION.channels,
       SETTINGS_SECTION.connectors,
@@ -219,6 +232,26 @@ describe("sections", () => {
     expect(html).not.toContain('type="submit"')
     expect(html).toMatch(/data-kind="action"[^>]*data-tone="danger"[^>]*data-dshb-general-delete/)
     expect(html).toContain("settings.delete.open")
+  })
+
+  it("Tools shows the tool execution as a segmented choice, the stored one picked", () => {
+    const html = (toolExecution: "native" | "ptc") =>
+      renderToStaticMarkup(
+        createElement(ToolsSection, {
+          ...props,
+          bot: { ...props.bot, toolExecution },
+          setToolExecution: async () => {},
+        }),
+      )
+    const native = html("native")
+    expect(native).toContain("tools.execution")
+    expect(native).toMatch(
+      /<fieldset class="dshb-ui-segmented" aria-label="tools.execution"[^>]*data-dshb-tools-execution=""/,
+    )
+    expect(native).toMatch(/data-checked=""><input[^>]*checked=""[^>]*value="native"/)
+    expect(native).toContain("tools.execution.native")
+    expect(native).toContain("tools.execution.ptc")
+    expect(html("ptc")).toMatch(/data-checked=""><input[^>]*checked=""[^>]*value="ptc"/)
   })
 
   it("General offers DSH's languages, and Not set only while the bot has none", () => {

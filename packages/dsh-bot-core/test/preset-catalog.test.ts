@@ -163,9 +163,15 @@ describe("defaultTemplate", () => {
       overlay: [],
       allowedHostTools: new Set<string>(),
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native" as const,
     }
     expect(composeRows(input).ok).toBe(true)
-    const environment = { id: "vm", isolate: ["fs"], rows: [{ id: "env-fs", name: "@x/fs" }] }
+    const environment = {
+      id: "vm",
+      isolate: ["fs"],
+      toolExecutions: ["native" as const],
+      rows: [{ id: "env-fs", name: "@x/fs" }],
+    }
     const wrapped = composeBotPreset({ ...input, environment, seal: (revision) => revision })
     expect(wrapped.ok).toBe(true)
   })

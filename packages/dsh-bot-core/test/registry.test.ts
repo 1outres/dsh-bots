@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { CatalogConnector } from "../src/host/connectors/catalog"
 import type { BotRecord, BotSessionRecord } from "../src/host/domain"
-import { type BotTable, createBotRegistry } from "../src/host/registry"
+import { type BotTable, createBotRegistry, migrateToolExecutions } from "../src/host/registry"
 import type { BotEnvironmentSpec } from "../src/shared/environment"
 import { DEFAULT_BOT_MODELS } from "../src/shared/models"
 
@@ -180,6 +180,7 @@ describe("bot registry", () => {
       timezone: "Asia/Tokyo",
       language: "en",
       busyDelivery: "steer",
+      toolExecution: "native",
       createdAt: 1001,
     })
     expect(rows.get("b1")?.busyDelivery).toBe("steer")
@@ -355,6 +356,41 @@ describe("bot registry", () => {
     await expect(bots.setPreset("zz", {}, ok)).rejects.toThrow("does not exist")
   })
 
+  it("stores a new bot's tool execution as native and a change of it through setPreset", async () => {
+    const { bots, rows } = registry()
+    const bot = await created(bots)
+    expect(rows.get(bot.id)?.toolExecution).toBe("native")
+    expect(bots.get(bot.id)?.toolExecution).toBe("native")
+    let merged: BotRecord | undefined
+    await bots.setPreset(bot.id, { toolExecution: "ptc" }, (record) => {
+      merged = record
+    })
+    expect(merged?.toolExecution).toBe("ptc")
+    expect(bots.toolExecutionOf(bot.id)).toBe("ptc")
+    expect(bots.get(bot.id)?.toolExecution).toBe("ptc")
+    await expect(
+      bots.setPreset(bot.id, { toolExecution: "native" }, () => {
+        throw new Error("no fit")
+      }),
+    ).rejects.toThrow("no fit")
+    expect(bots.toolExecutionOf(bot.id)).toBe("ptc")
+  })
+
+  it("gives bots stored without a tool execution native at start-up, and reads none before", async () => {
+    const rows = new Map<string, BotRecord>([
+      [
+        "old",
+        { name: "Old", avatar, mainSessionId: "m", timezone: "UTC", createdAt: 1, updatedAt: 1 },
+      ],
+    ])
+    const { bots } = registry({ rows })
+    expect(() => bots.toolExecutionOf("old")).toThrow("has no tool execution yet")
+    await expect(migrateToolExecutions(memoryTable(rows))).resolves.toBe(true)
+    expect(rows.get("old")?.toolExecution).toBe("native")
+    expect(bots.toolExecutionOf("old")).toBe("native")
+    await expect(migrateToolExecutions(memoryTable(rows))).resolves.toBe(false)
+  })
+
   it("validates the merged record in the write queue: concurrent changes are checked together", async () => {
     const { bots, rows } = registry()
     const bot = await created(bots)
@@ -465,7 +501,13 @@ describe("bot registry", () => {
   })
 
   it("repairs only the bots asked for", async () => {
-    const record = (name: string): BotRecord => ({ name, avatar, createdAt: 1, updatedAt: 1 })
+    const record = (name: string): BotRecord => ({
+      name,
+      avatar,
+      toolExecution: "native",
+      createdAt: 1,
+      updatedAt: 1,
+    })
     const rows = new Map<string, BotRecord>([
       ["x", record("x")],
       ["y", record("y")],
@@ -484,6 +526,7 @@ describe("bot registry", () => {
           avatar,
           mainSessionId: "m",
           busyDelivery: "steer",
+          toolExecution: "native",
           createdAt: 1,
           updatedAt: 1,
         },
@@ -505,7 +548,15 @@ describe("bot registry", () => {
     const rows = new Map<string, BotRecord>([
       [
         "old",
-        { name: "Old", avatar, mainSessionId: "m", timezone: "UTC", createdAt: 1, updatedAt: 1 },
+        {
+          name: "Old",
+          avatar,
+          mainSessionId: "m",
+          timezone: "UTC",
+          toolExecution: "native",
+          createdAt: 1,
+          updatedAt: 1,
+        },
       ],
       [
         "set",
@@ -515,6 +566,7 @@ describe("bot registry", () => {
           mainSessionId: "n",
           timezone: "UTC",
           busyDelivery: "queue",
+          toolExecution: "native",
           createdAt: 2,
           updatedAt: 2,
         },
@@ -581,7 +633,15 @@ describe("bot registry", () => {
     const rows = new Map<string, BotRecord>([
       [
         "old",
-        { name: "Old", avatar, timezone: "UTC", busyDelivery: "steer", createdAt: 1, updatedAt: 1 },
+        {
+          name: "Old",
+          avatar,
+          timezone: "UTC",
+          busyDelivery: "steer",
+          toolExecution: "native",
+          createdAt: 1,
+          updatedAt: 1,
+        },
       ],
     ])
     const { bots, mainIds } = registry({ rows })
@@ -593,7 +653,13 @@ describe("bot registry", () => {
   })
 
   it("repairs each bot on its own: one failure does not stop the others", async () => {
-    const record = (name: string): BotRecord => ({ name, avatar, createdAt: 1, updatedAt: 1 })
+    const record = (name: string): BotRecord => ({
+      name,
+      avatar,
+      toolExecution: "native",
+      createdAt: 1,
+      updatedAt: 1,
+    })
     const rows = new Map<string, BotRecord>([
       ["x", record("x")],
       ["y", record("y")],
@@ -709,6 +775,7 @@ describe("bot registry", () => {
           mainOnBotPreset: true,
           timezone: "UTC",
           busyDelivery: "steer",
+          toolExecution: "native",
           createdAt: 10,
           updatedAt: 10,
         },
@@ -743,6 +810,7 @@ describe("bot registry", () => {
       path: "/p",
       workspaceId: "ws-old",
       mainSessionId: "m",
+      toolExecution: "native",
       createdAt: 10,
       updatedAt: 10,
     }
@@ -798,6 +866,7 @@ describe("bot registry: language and initial workspace files", () => {
           mainSessionId: "m",
           timezone: "UTC",
           busyDelivery: "steer",
+          toolExecution: "native",
           createdAt: 1,
           updatedAt: 1,
         },
@@ -848,6 +917,7 @@ describe("bot registry avatars", () => {
     timezone: "UTC",
     busyDelivery: "steer",
     ...(main === undefined ? {} : { mainSessionId: main }),
+    toolExecution: "native",
     createdAt: 1,
     updatedAt: 1,
   })

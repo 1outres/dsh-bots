@@ -6,6 +6,7 @@ BOT_USER=${BOT_USER:-bot}
 BOT_UID=1001
 DSH_VERSION=${DSH_VERSION:?DSH_VERSION required}
 HELPER_SHA256=${HELPER_SHA256:-}
+PTC_BOOTSTRAP_SHA256=${PTC_BOOTSTRAP_SHA256:-}
 read -ra desktop_packages <<<"${DESKTOP_PACKAGES:?DESKTOP_PACKAGES required}"
 BROWSER_MCP_STAGE=${BROWSER_MCP_STAGE:?BROWSER_MCP_STAGE required}
 BROWSER_MCP_DIR=${BROWSER_MCP_DIR:?BROWSER_MCP_DIR required}
@@ -52,6 +53,20 @@ fi
 echo "helper.js sha256 $actual"
 chown -R root:root "$HELPER_DIR"
 chmod -R go-w "$HELPER_DIR"
+
+PTC_DIR=/opt/dsh-ptc-runtime
+install -d -m 0755 -o root -g root "$PTC_DIR"
+npm install --prefix "$PTC_DIR" --no-fund --no-audit --legacy-peer-deps \
+  "@deepseek-ai/dsh-ptc-runtime-node@${DSH_VERSION}"
+PTC_BOOTSTRAP_JS=$PTC_DIR/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js
+actual=$(sha256sum "$PTC_BOOTSTRAP_JS" | cut -d' ' -f1)
+if [[ -n ${PTC_BOOTSTRAP_SHA256:-} && $actual != "$PTC_BOOTSTRAP_SHA256" ]]; then
+  echo "process.js sha256 mismatch: got $actual, want $PTC_BOOTSTRAP_SHA256" >&2
+  exit 1
+fi
+echo "process.js sha256 $actual"
+chown -R root:root "$PTC_DIR"
+chmod -R go-w "$PTC_DIR"
 npm cache clean --force >/dev/null 2>&1 || true
 
 sh "$BROWSER_MCP_STAGE/install-mcp.sh" "$BROWSER_MCP_STAGE" "$BROWSER_MCP_DIR"

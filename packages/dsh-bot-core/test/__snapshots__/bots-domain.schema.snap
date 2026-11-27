@@ -31,6 +31,10 @@
         "required": false,
         "type": "(string | number | boolean | null | json[] | { [key: string]: json })[]"
       },
+      "toolExecution": {
+        "required": false,
+        "type": "\"native\" | \"ptc\""
+      },
       "mainOnBotPreset": {
         "required": false,
         "type": "true"

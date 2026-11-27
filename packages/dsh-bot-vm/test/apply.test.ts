@@ -37,12 +37,20 @@ describe("@1outres/dsh-bot-vm", () => {
     await fiber
     expect(bot.registered.map((environment) => environment.id)).toEqual(["incus-vm"])
     expect(bot.registered[0]?.workspace).toBe("/home/bot/workspace")
-    const rows = bot.registered[0]?.rows({ id: "abc", name: "A" }) ?? []
+    const rows = bot.registered[0]?.rows({ id: "abc", name: "A", toolExecution: "native" }) ?? []
     expect(rows[0]?.config).toMatchObject({
       host: "dsh-bot-abc",
       workspace: "/home/bot/workspace",
       helper: "/opt/dsh-ssh-helper/node_modules/@deepseek-ai/dsh-ssh/lib/helper.js",
       helperHash: vm.HELPER_SHA256,
+    })
+    const ptc = bot.registered[0]?.rows({ id: "abc", name: "A", toolExecution: "ptc" }) ?? []
+    expect(ptc[0]?.config).toMatchObject({
+      launch: {
+        bootstrapPath:
+          "/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js",
+        bootstrapHash: vm.PTC_BOOTSTRAP_SHA256,
+      },
     })
     await fiber.dispose()
     expect(bot.registered).toEqual([])

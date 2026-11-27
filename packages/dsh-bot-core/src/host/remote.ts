@@ -163,6 +163,7 @@ import type {
   BotSpaceView,
   SpaceVisibility,
 } from "../shared/spaces"
+import type { BotToolExecution } from "../shared/tool-execution"
 import type {
   BotVaultsApi,
   BotVaultsSnapshot,
@@ -220,6 +221,7 @@ import { type ModelPanel, remoteModelsError } from "./models/panel"
 import type { NotesPanel } from "./notes/panel"
 import type { OnboardingPanel } from "./onboarding/panel"
 import type { PeerPanel } from "./peers/panel"
+import { remoteToolExecutionError } from "./preset/panel"
 import type { BotRegistry } from "./registry"
 import type { SenderAnswers } from "./senders/answers"
 import type { SenderPanel } from "./senders/panel"
@@ -238,6 +240,7 @@ export interface BotsBackend {
   readonly creationOptions: () => Promise<BotCreationOffer>
   readonly createSession: (botId: string) => Promise<{ sessionId: string }>
   readonly models: ModelPanel
+  readonly setToolExecution: (id: unknown, toolExecution: unknown) => Promise<BotView>
 }
 
 const BACKEND = Symbol("botsBackend")
@@ -322,6 +325,15 @@ export class BotsRemoteService extends TypertRemoteService implements BotsApi {
   @Remote
   modelCatalog(): Promise<BotModelCatalog> {
     return this[BACKEND].models.catalog()
+  }
+
+  @Remote
+  async setToolExecution(id: string, toolExecution: BotToolExecution): Promise<BotView> {
+    try {
+      return await this[BACKEND].setToolExecution(id, toolExecution)
+    } catch (error) {
+      throw remoteToolExecutionError(error)
+    }
   }
 
   @Remote

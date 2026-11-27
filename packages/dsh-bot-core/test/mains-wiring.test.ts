@@ -189,7 +189,7 @@ describe("maintenance turns", () => {
   })
 })
 
-const layer = { id: "vm", isolate: [], rows: [] }
+const layer = { id: "vm", isolate: [], toolExecutions: ["native" as const], rows: [] }
 const compose = (plugins: readonly PluginRow[]) =>
   composeBotPreset({
     botId: "b1",
@@ -198,6 +198,7 @@ const compose = (plugins: readonly PluginRow[]) =>
     overlay: [],
     allowedHostTools: new Set(),
     web: { backend: "exa", search: true, fetch: true },
+    toolExecution: "native",
     environment: layer,
     seal: (revision) => `sealed:${revision}`,
   })

@@ -35,6 +35,7 @@ export interface EnvironmentKeeper {
   register(environment: BotEnvironment): () => void
   current(): BotEnvironment | undefined
   layer(bot: BotEnvironmentBot): EnvironmentLayer | undefined
+  prepare(bot: BotEnvironmentBot, signal?: AbortSignal): Promise<void>
   ensured(botId: string): BotEnvironmentTarget | undefined
   reconcile(botId: string): void
   status(botId: string): EnvironmentStatus
@@ -63,9 +64,11 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+const NO_ENVIRONMENT_PROBLEM = "no bot environment is registered (bots run only inside one)"
+
 const NO_ENVIRONMENT: EnvironmentStatus = {
   ready: false,
-  problem: "no bot environment is registered (bots run only inside one)",
+  problem: NO_ENVIRONMENT_PROBLEM,
   pending: true,
 }
 
@@ -145,7 +148,7 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
     }
     const spec = deps.spec(bot.id)
     if (spec === undefined) throw new Error("the bot has no spec")
-    return { id: bot.id, name: bot.name, spec }
+    return { id: bot.id, name: bot.name, toolExecution: bot.toolExecution, spec }
   }
 
   const setStatus = (botId: string, entry: Tracked, status: EnvironmentStatus) => {
@@ -384,7 +387,20 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
     layer(bot) {
       const env = environment
       if (env === undefined) return undefined
-      return { id: env.id, isolate: env.isolate, rows: env.rows({ id: bot.id, name: bot.name }) }
+      return {
+        id: env.id,
+        isolate: env.isolate,
+        toolExecutions: env.toolExecutions,
+        rows: env.rows({ id: bot.id, name: bot.name, toolExecution: bot.toolExecution }),
+      }
+    },
+
+    async prepare(bot, signal) {
+      const env = environment
+      if (closed) throw new Error("bot-core is unloading")
+      if (env === undefined) throw new Error(NO_ENVIRONMENT_PROBLEM)
+      const lifetime = signal ?? new AbortController().signal
+      await env.ensure(await resolveTarget(env, bot, lifetime), { signal: lifetime })
     },
 
     ensured: (botId) => {

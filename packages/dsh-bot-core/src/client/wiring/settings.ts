@@ -43,7 +43,7 @@ export interface SettingsSources {
   readonly models: ModelsHub
   readonly workspaces: WorkspacesClient
   readCatalog(): Promise<BotModelCatalog>
-  readonly actions: Pick<BotActions, "saveBot">
+  readonly actions: Pick<BotActions, "saveBot" | "setToolExecution">
   readonly deletion: BotDeletion
 }
 
@@ -55,6 +55,7 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
   ctx.effect(() => {
     const disposers = builtinSettingsSections({
       saveBot: actions.saveBot,
+      setToolExecution: actions.setToolExecution,
       deleteBot: deletion.ask,
       languages: () => ctx.locale.getSnapshot().locales,
       groups: sources.groups,

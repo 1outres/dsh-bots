@@ -22,7 +22,13 @@ import { type EgressReport, egressProbeScript, egressReportOf } from "./egress-p
 import { checkInstanceName, type GuestProxy, proxyCommandOf } from "./guest-transport"
 import type { ImageGate } from "./image/manager"
 import { createLimiter } from "./limit"
-import { environmentRows, hostAliasOf, ISOLATED_SERVICES, type RowSettings } from "./rows"
+import {
+  environmentRows,
+  hostAliasOf,
+  ISOLATED_SERVICES,
+  type RowSettings,
+  TOOL_EXECUTIONS,
+} from "./rows"
 import { createSerializer } from "./serial"
 import { knownHostsText, MANAGED_HEADER, shellQuote, sshConfigText } from "./ssh-config"
 import {
@@ -550,7 +556,22 @@ export function createVmEnvironment(
     await waitForSsh(alias, signal)
     await backend.instances.settle(name, signal)
     await linkHostRipgrep(alias, signal)
+    if (target.toolExecution === "ptc") await verifyPtcBootstrap(alias, signal)
     await measureEgress(botId, alias, signal)
+  }
+
+  async function verifyPtcBootstrap(alias: string, signal?: AbortSignal): Promise<void> {
+    const result = await deps.run(
+      "ssh",
+      sshArgs(alias, `sha256sum -- ${shellQuote(settings.ptcBootstrap)}`),
+      { signal, timeoutMs: 30_000 },
+    )
+    signal?.throwIfAborted()
+    const [digest] = result.stdout.trim().split(/\s+/)
+    if (result.code === 0 && digest === settings.ptcBootstrapHash) return
+    throw new Error(
+      `the bot VM (${alias}) has no PTC bootstrap ${settings.ptcBootstrap} with sha256 ${settings.ptcBootstrapHash}: it was created from a base image without it; switch the bot's tool execution back to native, or let its VM be created again from a current base image`,
+    )
   }
 
   async function measureEgress(botId: string, alias: string, signal?: AbortSignal): Promise<void> {
@@ -649,6 +670,7 @@ export function createVmEnvironment(
     id: ENVIRONMENT_ID,
     workspace: settings.workspace,
     isolate: ISOLATED_SERVICES,
+    toolExecutions: TOOL_EXECUTIONS,
     ensure(target, options = {}) {
       try {
         checkId(target.id)

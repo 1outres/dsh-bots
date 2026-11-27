@@ -52,7 +52,12 @@ function template(overrides: Partial<BotTemplate> = {}): BotTemplate {
 
 const ALLOWED_HOST_TOOLS = new Set(["web_search", "ask_user_question"])
 
-const EMPTY_LAYER: EnvironmentLayer = frozen({ id: "vm", isolate: [], rows: [] })
+const EMPTY_LAYER: EnvironmentLayer = frozen({
+  id: "vm",
+  isolate: [],
+  toolExecutions: ["native"],
+  rows: [],
+})
 
 const seal = (revision: string) => `sealed:${revision}`
 
@@ -65,6 +70,7 @@ function templateRows(overlay: BotOverlay = [], overrides: Partial<CompositionIn
       overlay,
       allowedHostTools: ALLOWED_HOST_TOOLS,
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native",
       ...overrides,
     }),
   )
@@ -79,6 +85,7 @@ function botPreset(overlay: BotOverlay = [], overrides: Partial<BotPresetInput> 
       overlay,
       allowedHostTools: ALLOWED_HOST_TOOLS,
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native",
       environment: EMPTY_LAYER,
       seal,
       ...overrides,
@@ -618,6 +625,7 @@ describe("composeBotPreset and the bot environment", () => {
   const environment = frozen({
     id: "vm",
     isolate: ["ssh", "fs", "subprocess", "shell", "sandboxPolicy"],
+    toolExecutions: ["native"] as const,
     rows: [
       { id: "env-ssh", name: "@x/ssh", config: { host: "dsh-bot-b1" } },
       { id: "env-fs", name: "@x/fs" },
@@ -766,6 +774,7 @@ describe("composeBotPreset and the bot environment", () => {
       overlay: [],
       allowedHostTools: ALLOWED_HOST_TOOLS,
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native" as const,
     }
     // @ts-expect-error
     expect(() => composeBotPreset({ ...input, seal })).toThrow()
@@ -945,6 +954,81 @@ describe("composeBotPreset and the bot environment", () => {
   })
 })
 
+describe("composeBotPreset and the tool execution", () => {
+  const environment = frozen({
+    id: "vm",
+    isolate: ["ssh", "fs"],
+    toolExecutions: ["native", "ptc"] as const,
+    rows: [{ id: "env-ssh", name: "@x/ssh" }],
+  })
+  const executor = { id: "env-bot-core-tool-executor", name: "@deepseek-ai/dsh-tool-executor-ptc" }
+  const groupIds = (result: ReturnType<typeof botPreset>) =>
+    ids((ok(result).preset.plugins[0]?.config ?? []) as PluginRow[])
+
+  it("puts no executor row into a native bot's group", () => {
+    const native = ok(botPreset([], { environment }))
+    expect(groupIds(botPreset([], { environment }))).not.toContain(executor.id)
+    expect(native.toolExecution).toBe("native")
+  })
+
+  it("puts DSH's PTC executor into a PTC bot's group, after present and before the template", () => {
+    const result = ok(botPreset([], { environment, toolExecution: "ptc" }))
+    const members = (result.preset.plugins[0]?.config ?? []) as PluginRow[]
+    const at = members.findIndex((member) => member.id === executor.id)
+    expect(members[at]).toEqual(executor)
+    expect(members[at - 1]?.id).toBe("env-bot-core-present")
+    expect(members[at + 1]?.id).toBe("env-bot-core-compaction")
+    expect(result.toolExecution).toBe("ptc")
+  })
+
+  it("changes the digest and the revision token with the tool execution", () => {
+    const native = ok(botPreset([], { environment }))
+    const ptc = ok(botPreset([], { environment, toolExecution: "ptc" }))
+    expect(ptc.digest).not.toBe(native.digest)
+    expect(ptc.revisionToken).not.toBe(native.revisionToken)
+  })
+
+  it("refuses PTC when the environment cannot run it, without falling back to native", () => {
+    const nativeOnly = { ...environment, toolExecutions: ["native" as const] }
+    expect(problem(botPreset([], { environment: nativeOnly, toolExecution: "ptc" }))).toBe(
+      `the bot's environment "vm" cannot run tools through run_code programs (tool execution "ptc")`,
+    )
+    expect(
+      problem(botPreset([], { environment: { ...environment, toolExecutions: [] } })),
+    ).toContain('(tool execution "native")')
+  })
+
+  it("keeps the executor row bot-core's own: environments may not use its id or plugin", () => {
+    for (const own of [
+      { id: executor.id, name: "@x/other" },
+      { id: "env-x", name: executor.name },
+    ]) {
+      const result = botPreset([], {
+        environment: { ...environment, rows: [...environment.rows, own] },
+        toolExecution: "ptc",
+      })
+      expect(problem(result)).toContain("bot-core's own row")
+    }
+  })
+
+  it("refuses executor packages in templates and overlays: bot-core sets how a bot's tools run", () => {
+    expect(
+      problem(
+        templateRows([
+          { op: "add", row: { id: "native", name: "@deepseek-ai/dsh-tool-executor-native" } },
+        ]),
+      ),
+    ).toContain("bot-core sets how the bot's tools run (its tool execution setting)")
+    expect(
+      problem(
+        templateRows([
+          { op: "add", row: { id: "ptc", name: "@deepseek-ai/dsh-tool-executor-ptc" } },
+        ]),
+      ),
+    ).toContain("runs on the Host outside the bot's environment")
+  })
+})
+
 describe("composition: rows the Loader mounts whatever the group flag says", () => {
   const smuggle = (extra: Partial<PluginRow>, children: PluginRow[]) =>
     templateRows([
@@ -1049,6 +1133,7 @@ describe("composeBotPreset: byte-identical to the composition before the split",
   const vmLayer = (botId: string): EnvironmentLayer => ({
     id: "vm",
     isolate: ["ssh", "fs", "subprocess", "shell", "sandboxPolicy"],
+    toolExecutions: ["native", "ptc"],
     rows: [
       {
         id: "env-ssh",
@@ -1165,6 +1250,7 @@ describe("composeBotPreset: byte-identical to the composition before the split",
           overlay: expected.overlay,
           allowedHostTools: new Set(["ask", "web_search"]),
           web: { backend: "exa", search: true, fetch: true },
+          toolExecution: "native",
           environment: vmLayer(expected.botId),
           seal: hmac,
         }),

@@ -408,6 +408,7 @@ describe("tool-web composition", () => {
       overlay: [],
       allowedHostTools: new Set(),
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native",
     })
     expect(result).toMatchObject({ ok: false })
     expect(!result.ok && result.problem).toContain(
@@ -428,6 +429,7 @@ describe("tool-web composition", () => {
       overlay: [],
       allowedHostTools: new Set(),
       web: { backend: "exa", search: true, fetch: true },
+      toolExecution: "native",
     })
     expect(!result.ok && result.problem).toContain('isolates "web"')
   })

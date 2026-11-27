@@ -524,6 +524,7 @@ function environmentFake() {
   const environment: BotEnvironment = {
     id: "incus-vm",
     isolate: ["fs", "shell"],
+    toolExecutions: ["native", "ptc"],
     workspace: "/home/bot/workspace",
     ensure: (target, options) => {
       ensured.push(target.id)
@@ -1386,6 +1387,42 @@ describe("bot-core apply", () => {
     ).rejects.toThrow("Loader expressions")
     await expect(api.configurePreset("a", { template: "nope" })).rejects.toThrow("not registered")
     expect(rows.get("a")?.template).toBeUndefined()
+  })
+
+  it("switches a bot to PTC once its environment is ready for it, and stores nothing otherwise", async () => {
+    const rows = new Map([["a", bot()]])
+    const { presets, env, backend } = await start(rows)
+    await flush()
+    expect(rows.get("a")?.toolExecution).toBe("native")
+    const members = () =>
+      (
+        (Reflect.get(presets.get("bot-a")?.plugins[0] ?? {}, "config") ?? []) as PluginRowLike[]
+      ).map((row) => row.id)
+    expect(members()).not.toContain("env-bot-core-tool-executor")
+    await expect(backend().setToolExecution("a", "ptc")).resolves.toMatchObject({
+      id: "a",
+      toolExecution: "ptc",
+    })
+    expect(rows.get("a")?.toolExecution).toBe("ptc")
+    expect(env.targets.filter((target) => target.toolExecution === "ptc")).not.toEqual([])
+    expect(members()).toContain("env-bot-core-tool-executor")
+    await backend().setToolExecution("a", "native")
+    expect(members()).not.toContain("env-bot-core-tool-executor")
+    env.state.hold = true
+    const refused = backend().setToolExecution("a", "ptc")
+    await flush()
+    env.release("a", new Error("the bot VM has no PTC bootstrap"))
+    await expect(refused).rejects.toMatchObject({
+      reason: "refused",
+      message: "the bot VM has no PTC bootstrap",
+    })
+    expect(rows.get("a")?.toolExecution).toBe("native")
+    await expect(backend().setToolExecution("a", "remote")).rejects.toMatchObject({
+      reason: "invalid",
+    })
+    await expect(backend().setToolExecution("zz", "ptc")).rejects.toMatchObject({
+      reason: "not-found",
+    })
   })
 
   it("never stores an unvalidated mix of two concurrent changes", async () => {

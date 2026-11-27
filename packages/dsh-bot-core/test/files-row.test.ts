@@ -79,6 +79,7 @@ const template: BotTemplate = { id: "t", plugins: [] }
 const environment = {
   id: "vm",
   isolate: ["fs", "subprocess"],
+  toolExecutions: ["native"] as const,
   rows: [
     { id: "env-fs", name: "@test/fs", config: { kind: "vm" } },
     { id: "env-subprocess", name: "@test/subprocess", config: { kind: "vm" } },
@@ -94,6 +95,7 @@ function composed(overlay: BotOverlay = []) {
     environment,
     allowedHostTools: new Set(),
     web: { backend: "exa", search: true, fetch: true },
+    toolExecution: "native",
     seal: (revision) => `sealed:${revision}`,
   })
   if (!result.ok) throw new Error(result.problem)

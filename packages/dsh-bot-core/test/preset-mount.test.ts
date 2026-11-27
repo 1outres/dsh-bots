@@ -60,6 +60,7 @@ const template: BotTemplate = {
 const environment = {
   id: "vm",
   isolate: ["fs"],
+  toolExecutions: ["native"] as const,
   rows: [{ id: "env-fs", name: "@test/fs", config: { kind: "env" } }],
 }
 const compose = (overlay: BotOverlay = []) =>
@@ -71,6 +72,7 @@ const compose = (overlay: BotOverlay = []) =>
     environment,
     allowedHostTools: new Set(),
     web: { backend: "exa", search: true, fetch: true },
+    toolExecution: "native",
     seal: (revision) => revision,
   })
 

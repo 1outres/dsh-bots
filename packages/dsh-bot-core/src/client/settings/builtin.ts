@@ -2,7 +2,7 @@ import { createElement } from "react"
 import type { ChannelsHub } from "../channels-hub"
 import type { ConnectionsFeed } from "../connections-model"
 import type { ConnectorsHub } from "../connectors-hub"
-import { IconChannels, IconConnectors, IconFolder, IconModel, IconUser } from "../icons"
+import { IconChannels, IconCode, IconConnectors, IconFolder, IconModel, IconUser } from "../icons"
 import { derive } from "../observable"
 import type { SendersFeed } from "../senders/model"
 import { ChannelsSection, type ChannelsSectionDeps } from "./ChannelsSection"
@@ -12,11 +12,13 @@ import { connectorsBadge } from "./connectors-badge"
 import { GeneralSection, type GeneralSectionDeps } from "./GeneralSection"
 import { ModelsSection, type ModelsSectionDeps } from "./ModelsSection"
 import type { SettingsSection, SettingsSectionProps } from "./sections"
+import { ToolsSection, type ToolsSectionDeps } from "./ToolsSection"
 import { WorkspacesSection, type WorkspacesSectionDeps } from "./WorkspacesSection"
 
 export const SETTINGS_SECTION = {
   general: "bot-core.general",
   models: "bot-core.models",
+  tools: "bot-core.tools",
   workspaces: "bot-core.workspaces",
   channels: "bot-core.channels",
   connectors: "bot-core.connectors",
@@ -25,6 +27,7 @@ export const SETTINGS_SECTION = {
 export interface BuiltinSectionDeps
   extends GeneralSectionDeps,
     ModelsSectionDeps,
+    ToolsSectionDeps,
     Pick<WorkspacesSectionDeps, "workspaces"> {
   readonly channels: ChannelsHub
   readonly connectors: ConnectorsHub
@@ -47,6 +50,8 @@ export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSecti
     })
   const models = (props: SettingsSectionProps) =>
     createElement(ModelsSection, { ...props, models: deps.models, readCatalog: deps.readCatalog })
+  const toolsSection = (props: SettingsSectionProps) =>
+    createElement(ToolsSection, { ...props, setToolExecution: deps.setToolExecution })
   const workspaces = (props: SettingsSectionProps) =>
     createElement(WorkspacesSection, {
       ...props,
@@ -83,6 +88,13 @@ export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSecti
       label: (t) => t("settings.models"),
       icon: IconModel,
       component: models,
+    },
+    {
+      id: SETTINGS_SECTION.tools,
+      order: 178,
+      label: (t) => t("settings.tools"),
+      icon: IconCode,
+      component: toolsSection,
     },
     {
       id: SETTINGS_SECTION.workspaces,

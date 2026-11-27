@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { BotIsolationError, createIsolation, type ToolEntry } from "../src/host/preset/isolation"
+import {
+  BotIsolationError,
+  createIsolation,
+  type ToolCall,
+  type ToolEntry,
+} from "../src/host/preset/isolation"
+import type { BotToolExecution } from "../src/shared/tool-execution"
 
 interface FakeAgent {
   id: string
@@ -10,7 +16,7 @@ interface FakeAgent {
   presetTools: ToolEntry[]
   own: ToolEntry[]
   masks: Set<readonly string[]>
-  guards: Set<(tool: string) => string | undefined>
+  guards: Set<(call: ToolCall) => string | undefined>
   inactive?: boolean
 }
 
@@ -18,16 +24,21 @@ const tool = (name: string): ToolEntry => ({ name })
 
 interface Options {
   hostTools?: Record<string, string[] | undefined>
+  toolExecution?: BotToolExecution
   failRestrict?: boolean
 }
 
 function setup(options: Options = {}) {
   const globals: ToolEntry[] = ["ask", "team_task", "working_directory"].map(tool)
   const bots = new Set(["a", "b"])
-  const registrations: Record<string, { revision: string; hostTools: string[] } | undefined> = {}
+  const registrations: Record<
+    string,
+    { revision: string; hostTools: string[]; toolExecution: BotToolExecution } | undefined
+  > = {}
+  const toolExecution = options.toolExecution ?? "native"
   for (const [botId, hostTools] of Object.entries(options.hostTools ?? { a: ["ask"], b: [] })) {
     registrations[botId] =
-      hostTools === undefined ? undefined : { revision: `r1-${botId}`, hostTools }
+      hostTools === undefined ? undefined : { revision: `r1-${botId}`, hostTools, toolExecution }
   }
   const agents: FakeAgent[] = []
   const warnings: string[] = []
@@ -96,8 +107,10 @@ function setup(options: Options = {}) {
   }
   const hidden = (agent: FakeAgent) => [...new Set([...agent.masks].flat())].sort()
   const visible = (agent: FakeAgent) => visibleTools(agent).map((entry) => entry.name)
-  const runs = (agent: FakeAgent, name: string) =>
-    [...agent.guards].every((guard) => guard(name) === undefined)
+  const runs = (agent: FakeAgent, name: string, direct = true) =>
+    [...agent.guards].every((guard) => guard({ name, direct }) === undefined)
+  const refusalOf = (agent: FakeAgent, name: string, direct = true) =>
+    [...agent.guards].map((guard) => guard({ name, direct })).find((text) => text !== undefined)
   return {
     isolation,
     globals,
@@ -107,6 +120,7 @@ function setup(options: Options = {}) {
     hidden,
     visible,
     runs,
+    refusalOf,
     warnings,
     restricts: () => restricts,
     setFail: (value: boolean) => {
@@ -183,7 +197,11 @@ describe("createIsolation: bot Agents", () => {
     const { isolation, agent, hidden, registrations } = setup()
     const bot = agent("s1", "bot-a", "a")
     isolation.created(bot)
-    registrations.a = { revision: "r2", hostTools: ["ask", "working_directory"] }
+    registrations.a = {
+      revision: "r2",
+      hostTools: ["ask", "working_directory"],
+      toolExecution: "native",
+    }
     isolation.resync()
     expect(hidden(bot)).toEqual(["team_task", "working_directory"])
     const child = agent("c1", "bot-a", "a")
@@ -196,9 +214,56 @@ describe("createIsolation: bot Agents", () => {
     registrations.a = undefined
     isolation.resync()
     expect(hidden(bot)).toEqual(["ask", "team_task", "working_directory"])
-    registrations.a = { revision: "r2", hostTools: ["ask", "working_directory"] }
+    registrations.a = {
+      revision: "r2",
+      hostTools: ["ask", "working_directory"],
+      toolExecution: "native",
+    }
     isolation.resync()
     expect(hidden(bot)).toEqual(["team_task", "working_directory"])
+  })
+})
+
+describe("createIsolation: tool execution", () => {
+  it("lets a PTC Agent call only run_code directly; its programs' calls follow the usual rules", () => {
+    const { isolation, agent, runs, refusalOf } = setup({ toolExecution: "ptc" })
+    const bot = agent("s1", "bot-a", "a")
+    isolation.created(bot)
+    expect(isolation.verdict(bot)).toMatchObject({ kind: "bot", toolExecution: "ptc" })
+    expect(runs(bot, "run_code")).toBe(true)
+    expect(refusalOf(bot, "read")).toBe(
+      '"read" can only be called from inside a run_code program: this bot runs its tools as programs.',
+    )
+    expect(runs(bot, "ask")).toBe(false)
+    expect(runs(bot, "read", false)).toBe(true)
+    expect(runs(bot, "ask", false)).toBe(true)
+    expect(runs(bot, "team_task", false)).toBe(false)
+  })
+
+  it("lets a native Agent call its tools directly", () => {
+    const { isolation, agent, runs } = setup()
+    const bot = agent("s1", "bot-a", "a")
+    isolation.created(bot)
+    expect(isolation.verdict(bot)).toMatchObject({ kind: "bot", toolExecution: "native" })
+    expect(runs(bot, "read")).toBe(true)
+    expect(runs(bot, "run_code")).toBe(true)
+  })
+
+  it("pins the tool execution of the revision an Agent started with; a subagent shares its parent's", () => {
+    const { isolation, agent, registrations, runs } = setup()
+    const live = agent("s1", "bot-a", "a")
+    isolation.created(live)
+    registrations.a = { revision: "r2", hostTools: ["ask"], toolExecution: "ptc" }
+    isolation.resync()
+    expect(runs(live, "read")).toBe(true)
+    const child = agent("c1", "bot-a", "a")
+    child.parent = live
+    isolation.created(child)
+    expect(runs(child, "read")).toBe(true)
+    const fresh = agent("s2", "bot-a", "a")
+    isolation.created(fresh)
+    expect(runs(fresh, "read")).toBe(false)
+    expect(runs(fresh, "read", false)).toBe(true)
   })
 })
 

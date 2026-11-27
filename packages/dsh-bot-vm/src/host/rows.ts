@@ -1,10 +1,14 @@
-import type { BotEnvironmentBot, PluginRow } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentBot, BotToolExecution, PluginRow } from "@1outres/dsh-bot-core"
 
 export const ISOLATED_SERVICES = ["ssh", "fs", "subprocess", "shell", "sandboxPolicy"] as const
+
+export const TOOL_EXECUTIONS: readonly BotToolExecution[] = ["native", "ptc"]
 
 export const SSH_PLUGIN = "@1outres/dsh-bot-vm/ssh"
 export const POLICY_PLUGIN = "@1outres/dsh-bot-vm/full-access-policy"
 export const FS_PLUGIN = "@1outres/dsh-bot-vm/fs"
+export const SANDBOX_PLUGIN = "@1outres/dsh-bot-vm/sandbox"
+export const PTC_RUNTIME_PLUGIN = "@1outres/dsh-bot-vm/ptc-runtime"
 export const SUBPROCESS_PLUGIN = "@deepseek-ai/dsh-subprocess-ssh"
 export const SHELL_PLUGIN = "@deepseek-ai/dsh-bash-local"
 
@@ -14,6 +18,8 @@ export interface RowSettings {
   readonly guestNode: string
   readonly helper: string
   readonly helperHash: string
+  readonly ptcBootstrap: string
+  readonly ptcBootstrapHash: string
   readonly requestTimeoutMs: number
 }
 
@@ -23,6 +29,31 @@ export interface RowContext extends RowSettings {
 
 export function hostAliasOf(settings: Pick<RowSettings, "hostAliasPrefix">, botId: string) {
   return `${settings.hostAliasPrefix}${botId}`
+}
+
+function helperLaunch(settings: RowSettings, toolExecution: BotToolExecution) {
+  const base = { kind: "node-script", node: settings.guestNode }
+  return toolExecution === "ptc"
+    ? { ...base, bootstrapPath: settings.ptcBootstrap, bootstrapHash: settings.ptcBootstrapHash }
+    : base
+}
+
+function executionRows(settings: RowSettings, toolExecution: BotToolExecution): PluginRow[] {
+  if (toolExecution === "native") return []
+  return [
+    { id: "env-sandbox", name: SANDBOX_PLUGIN },
+    {
+      id: "env-ptc-runtime",
+      name: PTC_RUNTIME_PLUGIN,
+      config: {
+        launch: {
+          kind: "node-script",
+          executable: settings.guestNode,
+          bootstrapPath: settings.ptcBootstrap,
+        },
+      },
+    },
+  ]
 }
 
 export function environmentRows(
@@ -36,7 +67,7 @@ export function environmentRows(
       config: {
         host: hostAliasOf(settings, bot.id),
         configFile: `${settings.sshConfigDir}/${bot.id}.conf`,
-        launch: { kind: "node-script", node: settings.guestNode },
+        launch: helperLaunch(settings, bot.toolExecution),
         helper: settings.helper,
         helperHash: settings.helperHash,
         workspace: settings.workspace,
@@ -51,5 +82,6 @@ export function environmentRows(
     { id: "env-fs", name: FS_PLUGIN },
     { id: "env-subprocess", name: SUBPROCESS_PLUGIN },
     { id: "env-shell", name: SHELL_PLUGIN, config: { cwd: settings.workspace } },
+    ...executionRows(settings, bot.toolExecution),
   ]
 }

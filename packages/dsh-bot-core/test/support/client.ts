@@ -20,6 +20,7 @@ export const bot = (id: string, mainSessionId: string, sessionIds: string[] = []
   busyDelivery: "steer",
   sessionIds,
   formerMainIds: [],
+  toolExecution: "native",
   createdAt: 0,
 })
 

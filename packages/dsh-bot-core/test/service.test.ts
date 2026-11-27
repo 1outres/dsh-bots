@@ -252,6 +252,7 @@ function fakeBackend(): FakeBackend {
 const environment: BotEnvironment = {
   id: "vm",
   isolate: [],
+  toolExecutions: ["native"],
   workspace: "/home/bot/workspace",
   ensure: async () => {},
   remove: async () => {},

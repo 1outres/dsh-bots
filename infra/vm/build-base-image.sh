@@ -12,6 +12,7 @@ NODE_MAJOR=${NODE_MAJOR:-24}
 BOT_USER=${BOT_USER:-bot}
 BUILDER=${BUILDER:-dsh-bot-base-builder}
 HELPER_SHA256=${HELPER_SHA256:-8cf436d3657343765ea0031bcc6e78edb20580fb9c2595fd7bb08b193021f40e}
+PTC_BOOTSTRAP_SHA256=${PTC_BOOTSTRAP_SHA256:-c01308c52fc52d5f13edd2b65008f3bbcf67bd753eb17af5e4bc023216eca6b4}
 DESKTOP_PACKAGES_FILE=$HERE/../../packages/dsh-bot-connector-desktop/debian-packages.txt
 DESKTOP_VM=$HERE/../../packages/dsh-bot-connector-desktop/vm
 BROWSER_VM=$HERE/../../packages/dsh-bot-connector-browser/vm
@@ -60,6 +61,7 @@ provision_env=$(mktemp)
 {
   printf 'NODE_MAJOR="%s"\nBOT_USER="%s"\n' "$NODE_MAJOR" "$BOT_USER"
   printf 'DSH_VERSION="%s"\nHELPER_SHA256="%s"\n' "$DSH_VERSION" "$HELPER_SHA256"
+  printf 'PTC_BOOTSTRAP_SHA256="%s"\n' "$PTC_BOOTSTRAP_SHA256"
   printf 'DESKTOP_PACKAGES="%s"\n' "$desktop_packages"
   printf 'BROWSER_MCP_STAGE="%s"\nBROWSER_MCP_DIR="%s"\n' "$BROWSER_MCP_STAGE" "$BROWSER_MCP_DIR"
   printf 'BROWSER_HELPER_STAGE="%s"\nBROWSER_HELPER_DIR="%s"\n' "$BROWSER_HELPER_STAGE" "$BROWSER_HELPER_DIR"
@@ -84,7 +86,7 @@ log "Publishing image"
 published=$(incus publish "${p[@]}" "$BUILDER" --compression zstd \
   os=Debian release=trixie variant=dsh-bot \
   dsh.version="$DSH_VERSION" \
-  description="dsh bot base: Debian 13, node ${NODE_MAJOR}.x, dsh-ssh ${DSH_VERSION}, user ${BOT_USER}, desktop packages, Google Chrome, Playwright MCP (built $(date -u +%Y-%m-%dT%H:%MZ))")
+  description="dsh bot base: Debian 13, node ${NODE_MAJOR}.x, dsh-ssh and dsh-ptc-runtime-node ${DSH_VERSION}, user ${BOT_USER}, desktop packages, Google Chrome, Playwright MCP (built $(date -u +%Y-%m-%dT%H:%MZ))")
 new_fp=$(awk '/fingerprint:/ {print $NF}' <<<"$published")
 [[ $new_fp =~ ^[0-9a-f]{64}$ ]] || { echo "no fingerprint in: $published" >&2; exit 1; }
 

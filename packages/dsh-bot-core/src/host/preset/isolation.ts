@@ -1,22 +1,32 @@
 import { botIdOfPreset } from "../../shared/preset"
+import type { BotToolExecution } from "../../shared/tool-execution"
 import type { SessionIdentity } from "./identity"
 
 export interface ToolEntry {
   readonly name: string
 }
 
+export interface ToolCall {
+  readonly name: string
+  readonly direct: boolean
+}
+
+export interface IsolationRegistration {
+  readonly revision: string
+  readonly hostTools: readonly string[]
+  readonly toolExecution: BotToolExecution
+}
+
 export interface IsolationDeps<A extends object> {
   presetOf(agent: A): string | undefined
   sessionOf(agent: A): SessionIdentity
   isBot(botId: string): boolean
-  registration(
-    botId: string,
-  ): { readonly revision: string; readonly hostTools: readonly string[] } | undefined
+  registration(botId: string): IsolationRegistration | undefined
   parentOf(agent: A): A | undefined
   globalTools(): readonly ToolEntry[]
   visibleTools(agent: A): readonly ToolEntry[]
   restrict(agent: A, deny: readonly string[]): () => void
-  guard(agent: A, guard: (tool: string) => string | undefined): () => void
+  guard(agent: A, guard: (call: ToolCall) => string | undefined): () => void
   agents(): Iterable<A>
   label(agent: A): string
   warn(message: string): void
@@ -29,13 +39,14 @@ export type Verdict =
       readonly botId: string
       readonly preset: string
       readonly hostTools: ReadonlySet<string>
+      readonly toolExecution: BotToolExecution
     }
   | { readonly kind: "lockdown"; readonly reason: string }
 
 export interface Isolation<A extends object> {
   created(agent: A): void
   resync(): void
-  denial(agent: A, tool: string): string | undefined
+  denial(agent: A, call: ToolCall): string | undefined
   verdict(agent: A): Verdict
   dispose(): void
 }
@@ -61,8 +72,16 @@ interface Pin {
   readonly preset: string
   readonly revision: string
   readonly hostTools: ReadonlySet<string>
+  readonly toolExecution?: BotToolExecution
   readonly environment?: true
 }
+
+interface Allowance {
+  readonly hostTools: ReadonlySet<string>
+  readonly toolExecution: BotToolExecution
+}
+
+const NO_ALLOWANCE: Allowance = { hostTools: new Set(), toolExecution: "native" }
 
 interface AgentRecord {
   verdict: Verdict
@@ -86,12 +105,17 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function refusal(record: AgentRecord, tool: string): string | undefined {
+function refusal(record: AgentRecord, call: ToolCall): string | undefined {
   const { verdict } = record
+  const tool = call.name
   if (verdict.kind === "none") return undefined
   if (verdict.kind === "lockdown")
     return `This Agent is locked down by bot-core: ${verdict.reason}.`
-  if (tool === RUN_CODE || record.own.has(tool) || verdict.hostTools.has(tool)) return undefined
+  if (tool === RUN_CODE) return undefined
+  if (verdict.toolExecution === "ptc" && call.direct) {
+    return `"${tool}" can only be called from inside a run_code program: this bot runs its tools as programs.`
+  }
+  if (record.own.has(tool) || verdict.hostTools.has(tool)) return undefined
   return `"${tool}" is a Host tool this bot may not use.`
 }
 
@@ -112,11 +136,16 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     return botId !== undefined && deps.isBot(botId) ? botId : undefined
   }
 
-  const hostToolsOf = (agent: A, botId: string, preset: string): ReadonlySet<string> => {
+  const allowanceOf = (pin: Pin): Allowance => ({
+    hostTools: pin.hostTools,
+    toolExecution: pin.toolExecution === "ptc" ? "ptc" : "native",
+  })
+
+  const pinnedAllowance = (agent: A, botId: string, preset: string): Allowance => {
     const registration = deps.registration(botId)
-    if (registration === undefined) return new Set()
+    if (registration === undefined) return NO_ALLOWANCE
     const record = recordOf(agent)
-    if (record?.pin?.preset === preset) return record.pin.hostTools
+    if (record?.pin?.preset === preset) return allowanceOf(record.pin)
     const parent = deps.parentOf(agent)
     const inherited = parent === undefined ? undefined : recordOf(parent)?.pin
     const pin: Pin =
@@ -126,11 +155,12 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
             preset,
             revision: registration.revision,
             hostTools: new Set(registration.hostTools),
+            toolExecution: registration.toolExecution,
             environment: true,
           }
     if (record !== undefined) record.pin = pin
     pendingPins.set(agent, pin)
-    return pin.hostTools
+    return allowanceOf(pin)
   }
   const pendingPins = new WeakMap<A, Pin>()
 
@@ -153,7 +183,7 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
         kind: "bot",
         botId: presetBot,
         preset,
-        hostTools: hostToolsOf(agent, presetBot, preset),
+        ...pinnedAllowance(agent, presetBot, preset),
       }
     }
     const reason =
@@ -198,7 +228,7 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     }
     const target = record
     if (target.unguard === undefined && verdict.kind !== "none") {
-      target.unguard = deps.guard(agent, (tool) => refusal(target, tool))
+      target.unguard = deps.guard(agent, (call) => refusal(target, call))
     }
     if (target.preset !== preset) {
       target.verdict = verdict
@@ -285,15 +315,15 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
       exclusive(() => {})
     },
 
-    denial(agent, tool) {
+    denial(agent, call) {
       const record = recordOf(agent)
-      if (record !== undefined) return refusal(record, tool)
+      if (record !== undefined) return refusal(record, call)
       const verdict = classify(agent)
       return verdict.kind === "none"
         ? undefined
         : refusal(
             { verdict, preset: undefined, own: toolsOf(agent, verdict).own, maskKey: "" },
-            tool,
+            call,
           )
     },
 

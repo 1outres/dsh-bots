@@ -18,6 +18,7 @@ import type { MainRotationReason } from "../shared/mains"
 import type { BotModelSettings } from "../shared/models"
 import type { BotOverlay } from "../shared/preset"
 import { botPresetId } from "../shared/preset"
+import { type BotToolExecution, DEFAULT_TOOL_EXECUTION } from "../shared/tool-execution"
 import { avatarOfRecord, isLegacyAvatar } from "./avatar-migration"
 import type { BotSessions } from "./cleanup"
 import type { CatalogConnector } from "./connectors/catalog"
@@ -96,7 +97,11 @@ export interface BotRegistry {
   repairMains(ids?: Iterable<string>): Promise<void>
   setPreset(
     id: string,
-    change: { readonly template?: string; readonly overlay?: BotOverlay },
+    change: {
+      readonly template?: string
+      readonly overlay?: BotOverlay
+      readonly toolExecution?: BotToolExecution
+    },
     validate: (merged: BotRecord) => void,
   ): Promise<void>
   replaceMain(
@@ -124,6 +129,7 @@ export interface BotRegistry {
   migrateTimezones(hostZone: () => string): Promise<void>
   busyDeliveryOf(id: string): BotDeliveryMode
   migrateBusyDelivery(): Promise<void>
+  toolExecutionOf(id: string): BotToolExecution
   migrateAvatars(): Promise<void>
   subscribe(listener: () => void): () => void
 }
@@ -136,6 +142,21 @@ function timezoneOf(id: string, record: BotRecord): string {
 function busyDeliveryOf(id: string, record: BotRecord): BotDeliveryMode {
   if (record.busyDelivery === undefined) throw new Error(`bot "${id}" has no busy delivery yet`)
   return record.busyDelivery
+}
+
+export function toolExecutionOf(id: string, record: BotRecord): BotToolExecution {
+  if (record.toolExecution === undefined) throw new Error(`bot "${id}" has no tool execution yet`)
+  return record.toolExecution
+}
+
+export async function migrateToolExecutions(table: BotTable<BotRecord>): Promise<boolean> {
+  let changed = false
+  for (const [id, record] of [...table.entries()]) {
+    if (record.toolExecution !== undefined) continue
+    await table.put(id, { ...record, toolExecution: DEFAULT_TOOL_EXECUTION })
+    changed = true
+  }
+  return changed
 }
 
 export interface BotMainRecord {
@@ -172,6 +193,7 @@ function viewOf(
     timezone: timezoneOf(id, record),
     ...(record.language === undefined ? {} : { language: record.language }),
     busyDelivery: busyDeliveryOf(id, record),
+    toolExecution: toolExecutionOf(id, record),
     createdAt: record.createdAt,
   }
 }
@@ -312,6 +334,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
           timezone,
           language,
           busyDelivery: NEW_BOT_BUSY_DELIVERY,
+          toolExecution: DEFAULT_TOOL_EXECUTION,
           createdAt: now,
           updatedAt: now,
         })
@@ -449,6 +472,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
           ...(change.overlay === undefined
             ? {}
             : { overlay: [...change.overlay] as NonNullable<BotRecord["overlay"]> }),
+          ...(change.toolExecution === undefined ? {} : { toolExecution: change.toolExecution }),
           updatedAt: deps.now(),
         }
         validate(merged)
@@ -594,6 +618,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
         if (changed) publish()
       })
     },
+    toolExecutionOf: (id) => toolExecutionOf(id, requireRecord(id)),
     migrateAvatars() {
       return serial(async () => {
         let changed = false

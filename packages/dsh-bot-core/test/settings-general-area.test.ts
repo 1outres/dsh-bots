@@ -11,6 +11,7 @@ const botWith = (avatar: BotAvatar, busyDelivery: BotDeliveryMode = "steer"): Bo
   mainStartedAt: 1,
   sessionIds: [],
   formerMainIds: [],
+  toolExecution: "native",
   timezone: "UTC",
   busyDelivery,
   createdAt: 1,

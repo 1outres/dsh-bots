@@ -70,6 +70,9 @@ function botOf(ctx: Context): Bot {
 
 export const HELPER_SHA256 = "8cf436d3657343765ea0031bcc6e78edb20580fb9c2595fd7bb08b193021f40e"
 
+export const PTC_BOOTSTRAP_SHA256 =
+  "c01308c52fc52d5f13edd2b65008f3bbcf67bd753eb17af5e4bc023216eca6b4"
+
 export interface Config {
   stateDir: string
   incusProject: string
@@ -88,6 +91,8 @@ export interface Config {
   guestNode: string
   helper: string
   helperHash: string
+  ptcBootstrap: string
+  ptcBootstrapHash: string
   requestTimeoutMs: number
   readyTimeoutMs: number
   operationTimeoutMs: number
@@ -173,6 +178,16 @@ export const Config: z<Config> = z.object({
     .default("/opt/dsh-ssh-helper/node_modules/@deepseek-ai/dsh-ssh/lib/helper.js")
     .description("Guest path of dsh-ssh's helper.js."),
   helperHash: z.string().default(HELPER_SHA256).description("SHA-256 of that helper.js."),
+  ptcBootstrap: z
+    .string()
+    .default("/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js")
+    .description(
+      "Guest path of dsh-ptc-runtime-node's lib/process.js, which runs the programs of bots that call their tools through run_code.",
+    ),
+  ptcBootstrapHash: z
+    .string()
+    .default(PTC_BOOTSTRAP_SHA256)
+    .description("SHA-256 of that process.js."),
   requestTimeoutMs: z
     .number()
     .default(SSH_CONNECTION_DEFAULTS.requestTimeoutMs)
@@ -339,6 +354,8 @@ export function settingsOf(config: Config, owner: string): EnvironmentSettings {
     guestNode: config.guestNode,
     helper: config.helper,
     helperHash: config.helperHash,
+    ptcBootstrap: config.ptcBootstrap,
+    ptcBootstrapHash: config.ptcBootstrapHash,
     requestTimeoutMs: config.requestTimeoutMs,
     readyTimeoutMs: config.readyTimeoutMs,
     probeIntervalMs: 2_000,

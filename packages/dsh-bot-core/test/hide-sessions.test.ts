@@ -15,6 +15,7 @@ const bot = (id: string, mainSessionId: string, sessionIds: string[] = []): BotV
   busyDelivery: "steer",
   sessionIds,
   formerMainIds: [],
+  toolExecution: "native",
   createdAt: 0,
 })
 
