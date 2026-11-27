@@ -47,6 +47,7 @@ import { wireFiles } from "./wiring/files"
 import { wireGlobalSettings } from "./wiring/global-settings"
 import { wireGroups } from "./wiring/groups"
 import { wireHeartbeat } from "./wiring/heartbeat"
+import { wireInbox } from "./wiring/inbox"
 import { wireInteractions } from "./wiring/interactions"
 import { createProgressView, wireLifecycle } from "./wiring/lifecycle"
 import { wireMainComposer } from "./wiring/main-composer"
@@ -89,6 +90,7 @@ export function apply(ctx: ClientContext): void {
   const bots = watchBots(remote, ctx.connection.generation)
   ctx.effect(() => () => bots.dispose(), "bot-core: bots store")
   wireStyles(ctx, bots)
+  wireInbox(ctx, bots)
   const actionWaiting = watchWaiting(remote, ctx.connection.generation)
   ctx.effect(() => () => actionWaiting.dispose(), "bot-core: waiting connector actions")
   const senderWaiting = watchSenderWaiting(remote, ctx.connection.generation)

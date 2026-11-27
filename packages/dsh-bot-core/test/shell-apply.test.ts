@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { InboxVisibilityFace, SessionIdsSource } from "../src/client/dsh/inbox"
 import type { BotsFace } from "../src/client/face"
 import type { FilesFace } from "../src/client/files/files-face"
 import type { DshSettingsPageFace } from "../src/client/global-settings/DshSettingsPage"
@@ -126,6 +127,7 @@ function injectedBy<T>(registration: Registration | undefined): T {
 
 interface FakeOptions {
   sidebar?: boolean
+  inbox?: InboxVisibilityFace
   mountFailure?: Error
 }
 
@@ -456,6 +458,11 @@ function fakeContext(options: FakeOptions = {}) {
       deps: readonly string[],
       callback: (child: ClientContext & Record<string, unknown>) => void,
     ) {
+      if (deps.includes("inboxVisibility")) {
+        expect(deps).toEqual(["inboxVisibility"])
+        if (options.inbox !== undefined) callback({ ...ctx, inboxVisibility: options.inbox })
+        return
+      }
       if (!options.sidebar) return
       expect(deps).toEqual(["sidebarRight", "sidebarRightTabs"])
       callback({ ...ctx, sidebarRight, sidebarRightTabs })
@@ -918,6 +925,23 @@ describe("client apply(): the bot session shell", () => {
     expect(fake.shellFace().files.linksAvailable.getSnapshot()).toBe(false)
     expect(fake.section().registrations.rightbar.getSnapshot()).toEqual({ state: "idle" })
     fake.dispose()
+  })
+
+  it("hides the bot sessions from the inbox plugin until bot-core unloads", async () => {
+    const off = vi.fn()
+    const hide = vi.fn((_source: SessionIdsSource) => off)
+    const fake = fakeContext({ inbox: { hide } })
+    apply(fake.ctx)
+    expect(hide).toHaveBeenCalledTimes(1)
+    const source = hide.mock.calls[0]?.[0]
+    if (source === undefined) throw new Error("hide was not called")
+    expect(source.getSnapshot().size).toBe(0)
+    fake.stream.push(LISTED)
+    await settle()
+    expect([...source.getSnapshot()].sort()).toEqual(["m1", "s1"])
+    expect(off).not.toHaveBeenCalled()
+    fake.dispose()
+    expect(off).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1,5 +1,6 @@
 import type { SessionListState, WorkspaceSnapshot } from "./dsh/context"
-import { type BotsState, botSessionIds, snapshotOf } from "./session-classification"
+import { hiddenSessionIds } from "./hidden-sessions"
+import type { BotsState } from "./session-classification"
 
 export interface SessionViews {
   readonly list: SessionListState
@@ -38,6 +39,5 @@ function hidingCss(sessions: ReadonlySet<string>, views: SessionViews): string {
 }
 
 export function botSessionsCss(state: BotsState, views: SessionViews): string {
-  const snapshot = snapshotOf(state)
-  return snapshot === undefined ? "" : hidingCss(botSessionIds(snapshot), views)
+  return hidingCss(hiddenSessionIds(state), views)
 }
