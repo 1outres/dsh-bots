@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { defineConnectorTool } from "../src/connector-contract"
+import type { BotConnector } from "../src/contract"
 import type { ConnectorAction } from "../src/shared/connectors"
 import { brokerSetup, call, settle } from "./connectors-support"
 
@@ -128,6 +130,44 @@ describe("connector broker: ask", () => {
       origin: web,
     })
     expect(late).toMatchObject({ ok: false, code: "settled", state: "expired" })
+  })
+
+  it("stamps an action when it is written, after its snapshot, and counts its TTL from there", async () => {
+    const setup = brokerSetup()
+    const snapshotMs = 5_000
+    const ttlMs = 7 * 24 * 60 * 60_000
+    let afterSnapshot = 0
+    const connector: BotConnector = {
+      id: "mail",
+      name: "Mail",
+      sessions: "main",
+      tools: [
+        defineConnectorTool({
+          name: "reply",
+          description: "Reply.",
+          parameters: {},
+          permission: "ask",
+          ask: { waitMs: 0, ttlMs },
+          async snapshot() {
+            await setup.clock.advance(snapshotMs)
+            afterSnapshot = setup.clock.now()
+            return { subject: "Re: hi" }
+          },
+          preview: () => ({ title: "Reply?", fields: [] }),
+          async execute() {
+            return {}
+          },
+        }),
+      ],
+    }
+    setup.catalog.register(connector)
+    await setup.enable(connector, ["b1"])
+    const started = setup.clock.now()
+    await setup.broker.call(call("reply", {}), signal())
+    const [action] = setup.ledger.list("b1")
+    expect(afterSnapshot).toBe(started + snapshotMs)
+    expect(action?.createdAt).toBe(afterSnapshot)
+    expect(action?.expiresAt).toBe(afterSnapshot + ttlMs)
   })
 
   it("returns the pending action of an equal call instead of a second one", async () => {

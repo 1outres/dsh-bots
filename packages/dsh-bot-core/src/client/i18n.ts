@@ -8,6 +8,8 @@ import { VM_HOST_EN, VM_HOST_JA } from "./i18n-vm-host"
 
 const EN = {
   "format.locale": "en",
+  "format.relative.justNow": "just now",
+  "format.relative.withinMinute": "in less than a minute",
   "section.label": "Bots",
   "section.new": "New bot",
   "section.globalSettings": "dsh-bots settings",
@@ -679,6 +681,8 @@ const EN = {
   "approvals.reconnecting": "Reconnecting…",
   "approvals.unavailable": "Connector actions are unavailable: {message}",
   "approvals.state.pending": "Waiting",
+  "approvals.expires": "Expires {at}",
+  "approvals.requested": "Requested {at}",
   "approvals.state.approved": "Approved",
   "approvals.state.executing": "Running",
   "approvals.state.succeeded": "Done",
@@ -788,6 +792,8 @@ export type MessageKey = keyof typeof EN
 
 const JA: { readonly [Key in MessageKey]: string } = {
   "format.locale": "ja",
+  "format.relative.justNow": "たった今",
+  "format.relative.withinMinute": "1 分以内",
   "section.label": "ボット",
   "section.new": "新しいボット",
   "section.globalSettings": "dsh-bots の設定",
@@ -1464,6 +1470,8 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "approvals.reconnecting": "再接続しています…",
   "approvals.unavailable": "コネクターの操作を表示できません: {message}",
   "approvals.state.pending": "承認待ち",
+  "approvals.expires": "期限 {at}",
+  "approvals.requested": "依頼 {at}",
   "approvals.state.approved": "許可済み",
   "approvals.state.executing": "実行中",
   "approvals.state.succeeded": "完了",

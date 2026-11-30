@@ -133,7 +133,7 @@ function ActionList(props: {
                   label={action.preview.title}
                   meta={[
                     action.connector.name ?? action.connector.id,
-                    format.relative(at, now, "largestUnit"),
+                    format.relative(at, now, "elapsed"),
                   ].join(" · ")}
                   trailing={
                     <StatusPill
@@ -182,10 +182,7 @@ function InquiryList(props: {
               key={inquiry.id}
               density="compact"
               label={t("senders.inquiry.title", { address: inquiry.address })}
-              meta={[
-                inquiryOutcome(t, inquiry),
-                format.relative(inquiry.updatedAt, now, "largestUnit"),
-              ]
+              meta={[inquiryOutcome(t, inquiry), format.relative(inquiry.updatedAt, now, "elapsed")]
                 .filter((part) => part !== undefined)
                 .join(" · ")}
               trailing={

@@ -49,7 +49,7 @@ export function InquiryCard({ t, inquiry, now, answer }: InquiryCardProps) {
             data-dshb-sender-inquiry-expiry=""
           >
             {t("senders.inquiry.expires", {
-              at: format.relative(inquiry.expiresAt, now, "largestUnit"),
+              at: format.relative(inquiry.expiresAt, now, "remaining"),
             })}
           </span>
         )}
@@ -76,7 +76,7 @@ export function InquiryCard({ t, inquiry, now, answer }: InquiryCardProps) {
         {t("senders.inquiry.meta", {
           connector: inquiry.connector.name ?? inquiry.connector.id,
           account: inquiry.account,
-          at: format.relative(inquiry.createdAt, now, "largestUnit"),
+          at: format.relative(inquiry.createdAt, now, "elapsed"),
         })}
       </p>
       {outcome !== undefined && (

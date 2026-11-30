@@ -147,7 +147,7 @@ export const VAULTS_JA: { readonly [Key in keyof typeof VAULTS_EN]: string } = {
   "logins.missing": "見つかりません",
   "logins.available": "利用可能",
   "logins.short": "短すぎて検査できません",
-  "logins.lastUsed": "{time}に使用",
+  "logins.lastUsed": "最終使用 {time}",
   "logins.neverUsed": "未使用",
   "logins.name": "名前",
   "logins.fields": "フィールド",

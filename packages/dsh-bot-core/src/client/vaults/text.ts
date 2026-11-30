@@ -1,5 +1,6 @@
 import type { ConnectorText } from "../../shared/connectors"
-import type { VaultFieldKind, VaultProviderStatus } from "../../shared/vaults"
+import type { VaultFieldKind, VaultGrantView, VaultProviderStatus } from "../../shared/vaults"
+import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import type { PillTone } from "../ui"
 
@@ -7,6 +8,16 @@ export const kindLabel = (t: Translate, kind: VaultFieldKind) => t(`vaults.kind.
 
 export const kindsLabel = (t: Translate, kinds: readonly VaultFieldKind[]) =>
   kinds.map((kind) => kindLabel(t, kind)).join(", ")
+
+export function grantUseText(
+  t: Translate,
+  grant: Pick<VaultGrantView, "lastUsedAt">,
+  now: number,
+): string {
+  return grant.lastUsedAt === undefined
+    ? t("logins.neverUsed")
+    : t("logins.lastUsed", { time: localeFormat(t).relative(grant.lastUsedAt, now, "elapsed") })
+}
 
 export function providerPill(
   t: Translate,

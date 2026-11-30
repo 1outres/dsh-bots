@@ -17,17 +17,20 @@ export function browserTimeZone(): string {
 
 export type InstantStyle = "dateTime" | "time" | "clock"
 
-export type RelativeStyle = "largestUnit" | "seconds"
+export type RelativeKind = "elapsed" | "remaining" | "seconds"
 
-export interface RelativeParts {
-  readonly value: number
-  readonly unit: "second" | "minute" | "hour" | "day"
-}
+export type RelativeUnit = "second" | "minute" | "hour" | "day"
+
+export type RelativePhrase = "justNow" | "withinMinute"
+
+export type RelativeParts =
+  | { readonly kind: "amount"; readonly value: number; readonly unit: RelativeUnit }
+  | { readonly kind: "phrase"; readonly phrase: RelativePhrase }
 
 export interface LocaleFormat {
   readonly locale: string
   instant(at: number, style: InstantStyle): string
-  relative(at: number, now: number, style: RelativeStyle): string
+  relative(at: number, now: number, kind: RelativeKind): string
   count(key: PluralKey, count: number, params?: CountParams): string
   number(value: number): string
   month(month: string): string
@@ -88,7 +91,8 @@ function formattersOf(locale: string): Formatters {
   return created
 }
 
-const MINUTE_MS = 60_000
+const SECOND_MS = 1000
+const MINUTE_MS = 60 * SECOND_MS
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/u
 
@@ -105,16 +109,35 @@ function calendarInstant(value: string): number {
 const SUNDAY_MS = Date.UTC(1970, 0, 4)
 const DAY_MS = 86_400_000
 
-export function relativeParts(at: number, now: number, style: RelativeStyle): RelativeParts {
-  const ms = at - now
-  const sign = ms < 0 ? -1 : 1
-  const magnitude = Math.abs(ms)
-  if (style === "seconds") return { value: sign * Math.ceil(magnitude / 1000), unit: "second" }
-  const minutes = Math.ceil(magnitude / MINUTE_MS)
-  if (minutes < 60) return { value: sign * minutes, unit: "minute" }
+const RELATIVE_PHRASE_KEYS = {
+  justNow: "format.relative.justNow",
+  withinMinute: "format.relative.withinMinute",
+} as const satisfies { readonly [Phrase in RelativePhrase]: MessageKey }
+
+function amount(value: number, unit: RelativeUnit): RelativeParts {
+  return { kind: "amount", value, unit }
+}
+
+function phrase(name: RelativePhrase): RelativeParts {
+  return { kind: "phrase", phrase: name }
+}
+
+function wholeUnitsDown(sign: 1 | -1, span: number): RelativeParts {
+  const minutes = Math.floor(span / MINUTE_MS)
+  if (minutes < 60) return amount(sign * minutes, "minute")
   const hours = Math.floor(minutes / 60)
-  if (hours < 48) return { value: sign * hours, unit: "hour" }
-  return { value: sign * Math.floor(hours / 24), unit: "day" }
+  if (hours < 48) return amount(sign * hours, "hour")
+  return amount(sign * Math.floor(hours / 24), "day")
+}
+
+const RELATIVE_RULES: { readonly [Kind in RelativeKind]: (ms: number) => RelativeParts } = {
+  elapsed: (ms) => (-ms < MINUTE_MS ? phrase("justNow") : wholeUnitsDown(-1, -ms)),
+  remaining: (ms) => (ms < MINUTE_MS ? phrase("withinMinute") : wholeUnitsDown(1, ms)),
+  seconds: (ms) => amount((ms < 0 ? -1 : 1) * Math.ceil(Math.abs(ms) / SECOND_MS), "second"),
+}
+
+function relativeParts(at: number, now: number, kind: RelativeKind): RelativeParts {
+  return RELATIVE_RULES[kind](at - now)
 }
 
 export function localeFormat(t: Translate): LocaleFormat {
@@ -123,9 +146,11 @@ export function localeFormat(t: Translate): LocaleFormat {
   return {
     locale,
     instant: (at, style) => intl.instants[style].format(at),
-    relative: (at, now, style) => {
-      const { value, unit } = relativeParts(at, now, style)
-      return intl.relative.format(value, unit)
+    relative: (at, now, kind) => {
+      const parts = relativeParts(at, now, kind)
+      return parts.kind === "amount"
+        ? intl.relative.format(parts.value, parts.unit)
+        : t(RELATIVE_PHRASE_KEYS[parts.phrase])
     },
     count: (key, count, params) =>
       t(`${key}.${intl.plural.select(count)}`, { count: intl.number.format(count), ...params }),

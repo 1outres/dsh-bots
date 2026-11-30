@@ -37,7 +37,7 @@ import {
 } from "../ui"
 import type { BotVaultFeed, BotVaultsHub, VaultsFeed } from "./model"
 import { parseSites, sitesText } from "./sites"
-import { kindLabel, kindsLabel } from "./text"
+import { grantUseText, kindLabel, kindsLabel } from "./text"
 
 export interface LoginsSectionDeps {
   readonly logins: BotVaultsHub
@@ -90,7 +90,6 @@ function LoginsList(
     },
 ) {
   const { t, view, page, feed } = props
-  const format = localeFormat(t)
   const now = Date.now()
   return (
     <div className="dshb-settings-groups" data-dshb-logins="">
@@ -100,14 +99,7 @@ function LoginsList(
           <NavRow
             key={grant.id}
             label={grant.label}
-            meta={[
-              kindsLabel(t, grant.kinds),
-              grant.lastUsedAt === undefined
-                ? t("logins.neverUsed")
-                : t("logins.lastUsed", {
-                    time: format.relative(grant.lastUsedAt, now, "largestUnit"),
-                  }),
-            ].join(" · ")}
+            meta={[kindsLabel(t, grant.kinds), grantUseText(t, grant, now)].join(" · ")}
             trailing={<GrantPill t={t} grant={grant} />}
             onOpen={() => page.open(grant.id)}
             marks={{ "data-dshb-login": grant.id }}

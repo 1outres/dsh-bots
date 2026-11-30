@@ -36,11 +36,11 @@ function LongText(props: {
   )
 }
 
-export function actionMeta(t: Translate, action: ConnectorActionView, at: number, now: number) {
+export function actionMeta(t: Translate, action: ConnectorActionView, now: number) {
   return [
     action.connector.name ?? action.connector.id,
     action.toolName,
-    localeFormat(t).relative(at, now, "largestUnit"),
+    t("approvals.requested", { at: localeFormat(t).relative(action.createdAt, now, "elapsed") }),
   ].join(" · ")
 }
 
@@ -105,14 +105,16 @@ export function ActionCard(props: ActionCardProps) {
             title={format.instant(action.expiresAt, "dateTime")}
             data-dshb-action-expiry=""
           >
-            {format.relative(action.expiresAt, now, "largestUnit")}
+            {t("approvals.expires", {
+              at: format.relative(action.expiresAt, now, "remaining"),
+            })}
           </span>
         )}
       </div>
       <h3 className="dshb-action-title">{action.preview.title}</h3>
       <Preview t={t} action={action} />
       <p className="dshb-action-meta" title={format.instant(action.createdAt, "dateTime")}>
-        {actionMeta(t, action, action.createdAt, now)}
+        {actionMeta(t, action, now)}
       </p>
       {error !== undefined && (
         <p className="dshb-action-error" role="alert">

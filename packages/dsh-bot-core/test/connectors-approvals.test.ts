@@ -1,20 +1,24 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ActionCard, ActionDetails } from "../src/client/approvals/ActionCard"
 import { ActionsPanel } from "../src/client/approvals/ActionsPanel"
 import type { DecisionOutcome } from "../src/client/approvals/actions-model"
 import type { ActionsFeed } from "../src/client/approvals/hub"
 import { actionsViewOf, deciderOf, foldBody } from "../src/client/approvals/view"
 import type { ConnectorsFeed } from "../src/client/connectors-hub"
+import { en } from "../src/client/i18n"
+import type { InquiriesFeed } from "../src/client/senders/inquiries"
+import type { Translate } from "../src/client/types"
 import { checkChannelCapabilities } from "../src/host/channels/capabilities"
 import { ownersOf } from "../src/host/channels/owners"
 import { createConnectorApprovals } from "../src/host/connectors/approvals"
 import { checkChannelDescriptor } from "../src/shared/channels"
 import type { ConnectorAction, ConnectorActionView } from "../src/shared/connectors"
+import type { SenderInquiryView } from "../src/shared/senders"
 import { CAPABILITIES, DECIDING, FIELDS } from "./channels-support"
 import { brokerSetup } from "./connectors-support"
-import { idleInquiries, idlePlaces, t } from "./support/client"
+import { idleInquiries, idlePlaces, t, translateWith } from "./support/client"
 
 const base = (id: string, botId = "b1"): ConnectorAction => ({
   id,
@@ -284,14 +288,18 @@ describe("actions panel", () => {
     setPermission: () => Promise.reject(new Error("idle")),
     retry: () => Promise.reject(new Error("idle")),
   }
-  const panel = (feed: ActionsFeed) =>
+  const panel = (
+    feed: ActionsFeed,
+    translate: Translate = t,
+    inquiries: InquiriesFeed = idleInquiries.feed("x"),
+  ) =>
     renderToStaticMarkup(
       createElement(ActionsPanel, {
-        t,
+        t: translate,
         text: (value) => value.en,
         sessionId: "m1",
         feed,
-        inquiries: idleInquiries.feed("x"),
+        inquiries,
         connectors,
         places: idlePlaces,
         width: { getSnapshot: () => 420, subscribe: () => () => {}, resize: () => {} },
@@ -318,5 +326,55 @@ describe("actions panel", () => {
       /data-dshb-action="c"[\s\S]*aria-expanded="false"[\s\S]*approvals\.state\.expired/,
     )
     expect(html).not.toContain("data-dshb-action-details")
+  })
+
+  it("says how long ago a History row ended, rounding down", () => {
+    const now = 100_000_000
+    vi.useFakeTimers({ now, toFake: ["Date"] })
+    try {
+      const ended = (id: string, ago: number) =>
+        view(id, { state: "expired", finishedAt: now - ago })
+      const html = panel(
+        feedOf([ended("c", 6_000), ended("d", 119_000), ended("e", 90 * 60_000)]),
+        translateWith(en),
+      )
+      expect(html).toContain("Mail · just now<")
+      expect(html).toContain("Mail · 1 minute ago<")
+      expect(html).toContain("Mail · 1 hour ago<")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("says how long ago a closed sender inquiry changed, rounding down", () => {
+    const now = 100_000_000
+    vi.useFakeTimers({ now, toFake: ["Date"] })
+    try {
+      const inquiry: SenderInquiryView = {
+        id: "i1",
+        connectionId: "c1",
+        account: "ann@example.com",
+        connector: { id: "mail", name: "Mail" },
+        address: "bob@example.org",
+        domain: "example.org",
+        choices: [],
+        waiting: 0,
+        samples: [],
+        createdAt: now - 60 * 60_000,
+        updatedAt: now - 6_000,
+        expiresAt: now + 60 * 60_000,
+        status: { state: "expired", at: now - 6_000 },
+      }
+      const inquiries: InquiriesFeed = {
+        getSnapshot: () => ({ status: "ready", inquiries: [inquiry], reconnecting: false }),
+        subscribe: () => () => {},
+        answer: async () => ({ kind: "unreachable", message: "x" }),
+      }
+      const html = panel(feedOf([]), translateWith(en), inquiries)
+      expect(html).toContain('data-dshb-sender-inquiry="i1"')
+      expect(html).toContain(" · just now<")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
