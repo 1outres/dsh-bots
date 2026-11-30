@@ -88,6 +88,28 @@ export const UI_CSS = `
 }
 .dshb-ui-row-meta[data-tone="danger"] { color: var(--dsw-alias-state-error-primary); white-space: normal; }
 .dshb-ui-row-meta[data-tone="warning"] { color: var(--dsw-alias-state-warn-label); white-space: normal; }
+.dshb-ui-row-detail {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dshb-ui-row-detail[data-tone="danger"] { color: var(--dsw-alias-state-error-primary); }
+.dshb-ui-row-detail[data-tone="warning"] { color: var(--dsw-alias-state-warn-label); }
+.dshb-ui-note-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dshb-ui-note-text[data-tone="danger"] { color: var(--dsw-alias-state-error-primary); }
+.dshb-ui-note-text[data-tone="warning"] { color: var(--dsw-alias-state-warn-label); }
 .dshb-ui-button-row {
   width: 100%;
   border: none;

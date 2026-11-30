@@ -2,10 +2,10 @@ import type { ReactNode } from "react"
 import { IconChevronRight, IconExternal, IconPlus } from "../icons"
 import type { DataMarks } from "./marks"
 
-export interface RowProps {
+export type RowTone = "danger" | "warning"
+
+export interface RowBaseProps {
   readonly label: ReactNode
-  readonly meta?: ReactNode
-  readonly metaTone?: "danger" | "warning"
   readonly leading?: ReactNode
   readonly trailing?: ReactNode
   readonly description?: string
@@ -13,21 +13,45 @@ export interface RowProps {
   readonly marks?: DataMarks
 }
 
-function RowText({ label, meta, metaTone, description }: RowProps) {
+export type RowMetaProps =
+  | { readonly meta?: undefined; readonly metaTone?: undefined }
+  | { readonly meta: ReactNode; readonly metaTone?: RowTone }
+
+export type RowDetailProps =
+  | { readonly detail?: undefined; readonly detailTone?: undefined }
+  | { readonly detail: string; readonly detailTone?: RowTone }
+
+export type RowProps = RowBaseProps & RowMetaProps & RowDetailProps
+
+interface RowTextProps {
+  readonly label: ReactNode
+  readonly meta?: ReactNode
+  readonly metaTone?: RowTone
+  readonly detail?: string
+  readonly detailTone?: RowTone
+  readonly description?: string
+}
+
+function RowText(props: RowTextProps) {
   return (
     <span className="dshb-ui-row-text">
-      <span className="dshb-ui-row-label">{label}</span>
-      {meta !== undefined && meta !== null && (
-        <span className="dshb-ui-row-meta" data-tone={metaTone}>
-          {meta}
+      <span className="dshb-ui-row-label">{props.label}</span>
+      {props.meta !== undefined && props.meta !== null && (
+        <span className="dshb-ui-row-meta" data-tone={props.metaTone}>
+          {props.meta}
         </span>
       )}
-      {description !== undefined && <span className="dshb-sr">{description}</span>}
+      {props.detail !== undefined && (
+        <span className="dshb-ui-row-detail" data-tone={props.detailTone}>
+          {props.detail}
+        </span>
+      )}
+      {props.description !== undefined && <span className="dshb-sr">{props.description}</span>}
     </span>
   )
 }
 
-function rowAttributes(props: RowProps, kind: string) {
+function rowAttributes(props: Omit<RowBaseProps, "label">, kind: string) {
   return {
     className: "dshb-ui-row",
     "data-kind": kind,
@@ -84,7 +108,10 @@ export function NavRow(props: RowProps & { onOpen(): void; readonly expanded?: b
   )
 }
 
-export function LinkRow(props: Omit<RowProps, "trailing"> & { readonly href: string }) {
+export type LinkRowProps = Omit<RowBaseProps, "trailing"> &
+  RowDetailProps & { readonly meta?: ReactNode; readonly href: string }
+
+export function LinkRow(props: LinkRowProps) {
   return (
     <a
       {...rowAttributes(props, "link")}

@@ -4,7 +4,7 @@ import { useObservable } from "../hooks"
 import { localeFormat } from "../locale-format"
 import type { SendersFeed } from "../senders/model"
 import type { Translate } from "../types"
-import { Group, NavRow, Row, Tag } from "../ui"
+import { Group, NavRow, NoteRow, Tag } from "../ui"
 
 export function policySummary(t: Translate, view: SenderPolicyView | undefined): string {
   const policy = view?.policy
@@ -25,9 +25,8 @@ export function SenderAccounts(props: {
   if (granted.length === 0) return null
   return (
     <Group title={t("senders.group")} marks={{ "data-dshb-sender-accounts": "" }}>
-      <Row label={t("senders.group.description")} density="compact" />
       {state.status === "failed" && (
-        <Row label={t("senders.page.unavailable", { message: state.message })} metaTone="danger" />
+        <NoteRow text={t("senders.page.unavailable", { message: state.message })} tone="danger" />
       )}
       {granted.map((account) => {
         const policy =

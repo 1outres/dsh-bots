@@ -10,6 +10,7 @@ import {
   COMMITTED,
   Code,
   Group,
+  NoteRow,
   Row,
   StatusPill,
   TextFieldRow,
@@ -123,9 +124,9 @@ export function SshConnection(props: {
           marks={{ "data-dshb-ssh-connect": "" }}
         />
         {scan.status === "failed" && (
-          <Row
-            label={t("ssh.scan.failed", { message: scan.message })}
-            metaTone="danger"
+          <NoteRow
+            text={t("ssh.scan.failed", { message: scan.message })}
+            tone="danger"
             marks={{ "data-dshb-ssh-scan-failed": "" }}
           />
         )}

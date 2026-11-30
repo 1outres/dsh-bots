@@ -1,6 +1,15 @@
 import type { PreflightCheck, SetupInspection } from "../../shared/vm-host-setup"
 import type { Translate } from "../types"
-import { BlockRow, Button, ButtonRow, Group, type QueryState, Row, StatusPill } from "../ui"
+import {
+  BlockRow,
+  Button,
+  ButtonRow,
+  Group,
+  NoteRow,
+  type QueryState,
+  Row,
+  StatusPill,
+} from "../ui"
 import { Command } from "./Command"
 import { checkTone } from "./setup-model"
 
@@ -36,9 +45,9 @@ export function PreflightGroup(props: {
         />
       )}
       {inspection.status === "failed" && (
-        <Row
-          label={t("preflight.failed", { message: inspection.message })}
-          metaTone="danger"
+        <NoteRow
+          text={t("preflight.failed", { message: inspection.message })}
+          tone="danger"
           trailing={<StatusPill tone="danger" label={t("preflight.state.failed")} />}
         />
       )}

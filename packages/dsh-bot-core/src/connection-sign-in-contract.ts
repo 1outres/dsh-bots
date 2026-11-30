@@ -7,15 +7,17 @@ export type ConnectionSignInStart =
   | { readonly services: readonly string[]; readonly label?: string }
   | { readonly connectionId: string; readonly label?: string }
 
-export interface SignInRowProps {
+export type SignInRowMeta =
+  | { readonly meta?: undefined; readonly metaTone?: undefined }
+  | { readonly meta: ReactNode; readonly metaTone?: "danger" | "warning" }
+
+export type SignInRowProps = {
   readonly label: ReactNode
-  readonly meta?: ReactNode
-  readonly metaTone?: "danger" | "warning"
   readonly leading?: ReactNode
   readonly trailing?: ReactNode
-}
+} & SignInRowMeta
 
-export interface SignInBlockRowProps extends SignInRowProps {
+export type SignInBlockRowProps = SignInRowProps & {
   readonly children: ReactNode
 }
 

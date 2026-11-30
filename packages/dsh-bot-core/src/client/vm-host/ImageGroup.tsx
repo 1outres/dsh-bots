@@ -1,6 +1,6 @@
 import type { BotEnvironmentImageView } from "../../shared/environment-image"
 import type { Translate } from "../types"
-import { BlockRow, Button, Code, Group, type PillTone, Row, StatusPill } from "../ui"
+import { BlockRow, Button, Code, Group, NoteRow, type PillTone, Row, StatusPill } from "../ui"
 import { Command } from "./Command"
 import type { VmHostClient } from "./client"
 import { imageImportable, progressOf } from "./model"
@@ -100,13 +100,16 @@ export function ImageGroup(props: {
         />
       )}
       {status.kind === "failed" && (
-        <BlockRow
-          label={status.problem.message}
-          metaTone="danger"
-          marks={{ "data-dshb-vm-host-image-problem": status.problem.code }}
-        >
-          <Command t={t} text={status.problem.fix} />
-        </BlockRow>
+        <>
+          <NoteRow
+            text={status.problem.message}
+            tone="danger"
+            marks={{ "data-dshb-vm-host-image-problem": status.problem.code }}
+          />
+          <BlockRow label={t("image.fix")} marks={{ "data-dshb-vm-host-image-fix": "" }}>
+            <Command t={t} text={status.problem.fix} />
+          </BlockRow>
+        </>
       )}
     </Group>
   )

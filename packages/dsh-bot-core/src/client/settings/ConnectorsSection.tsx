@@ -26,7 +26,7 @@ import { IconConnectors } from "../icons"
 import { localeFormat } from "../locale-format"
 import type { SendersFeed } from "../senders/model"
 import type { Translate } from "../types"
-import { EmptyState, ErrorText, Group, NavRow, Row, StatusPill, Switch } from "../ui"
+import { EmptyState, ErrorText, Group, NavRow, NoteRow, Row, StatusPill, Switch } from "../ui"
 import { BotAccountsPage } from "./BotAccountsPage"
 import { ConnectorDetail } from "./ConnectorDetail"
 import { useConnectorSaves } from "./connector-saves"
@@ -199,9 +199,9 @@ function ProviderRows(props: {
   if (accounts.status === "failed") {
     return (
       <Group title={t("connectors.group.accounts")}>
-        <Row
-          label={t("connections.unavailable", { message: accounts.failure.message })}
-          metaTone="danger"
+        <NoteRow
+          text={t("connections.unavailable", { message: accounts.failure.message })}
+          tone="danger"
         />
       </Group>
     )

@@ -7,10 +7,23 @@ export { EmptyState, type EmptyStateProps, ErrorText } from "./EmptyState"
 export { Group, type GroupProps, PageTitle } from "./Group"
 export { type LayerOptions, useLayer } from "./layers"
 export type { DataMarks } from "./marks"
+export { NoteRow, type NoteRowProps } from "./NoteRow"
 export { OptionPicker, type OptionPickerProps, type PickerOption } from "./OptionPicker"
 export { type PendingEdits, PendingEditsContext, usePendingEdit } from "./pending-edits"
 export { type QueryState, useQuery } from "./query"
-export { AddRow, BlockRow, ButtonRow, LinkRow, NavRow, Row, type RowProps } from "./Row"
+export {
+  AddRow,
+  BlockRow,
+  ButtonRow,
+  LinkRow,
+  NavRow,
+  Row,
+  type RowBaseProps,
+  type RowDetailProps,
+  type RowMetaProps,
+  type RowProps,
+  type RowTone,
+} from "./Row"
 export { RowMenu, type RowMenuItem, type RowMenuProps } from "./RowMenu"
 export { SearchSelect, type SearchSelectProps } from "./SearchSelect"
 export { SecretRow, type SecretRowProps } from "./SecretRow"

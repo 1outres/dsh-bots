@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 import { createStore } from "../src/client/observable"
 import {
   AddRow,
@@ -12,8 +12,11 @@ import {
   Group,
   LinkRow,
   NavRow,
+  NoteRow,
+  type NoteRowProps,
   PageTitle,
   Row,
+  type RowProps,
   SearchSelect,
   SecretRow,
   Segmented,
@@ -26,6 +29,7 @@ import {
 } from "../src/client/ui"
 import { createLayerStack } from "../src/client/ui/layers"
 import { CLOSED_SECRET, secretEditorReducer } from "../src/client/ui/secret-editor"
+import { UI_CSS } from "../src/client/ui/styles"
 import { draftReducer, initialDraft, isEditing } from "../src/client/ui/text-draft"
 import { closeDrawerOnOpen } from "../src/client/wiring/drawer"
 import { t } from "./support/client"
@@ -73,6 +77,74 @@ describe("Group and rows", () => {
     expect(markup).toContain('title="Reads a file"')
     expect(markup).toContain('data-density="compact"')
     expect(markup).toContain('<span class="dshb-sr">Reads a file</span>')
+  })
+
+  it("shows a detail under the label and meta, in sight, its tone on the detail only", () => {
+    const markup = html(
+      createElement(Row, {
+        label: "Senders without a rule",
+        meta: "Ask",
+        detail: "Older mail is hidden too.",
+        detailTone: "warning",
+      }),
+    )
+    expect(markup).toContain(
+      '<span class="dshb-ui-row-label">Senders without a rule</span><span class="dshb-ui-row-meta">Ask</span><span class="dshb-ui-row-detail" data-tone="warning">Older mail is hidden too.</span>',
+    )
+    expect(markup).not.toContain("title=")
+    expect(markup).not.toContain("dshb-sr")
+    expect(
+      html(createElement(BlockRow, { label: "Image", detail: "It failed.", children: "fix" })),
+    ).toContain('<span class="dshb-ui-row-detail">It failed.</span>')
+  })
+
+  it("says a statement without a label in a note row, an error as an alert", () => {
+    const plain = html(createElement(NoteRow, { text: "Unverified mail is never allowed." }))
+    expect(plain).toBe(
+      '<div class="dshb-ui-row dshb-ui-note" data-kind="note" data-density="compact"><p class="dshb-ui-note-text">Unverified mail is never allowed.</p></div>',
+    )
+    expect(plain).not.toContain("dshb-ui-row-label")
+    const danger = html(
+      createElement(NoteRow, {
+        text: "Not saved: offline",
+        tone: "danger",
+        trailing: "pill",
+        marks: { "data-x": "" },
+      }),
+    )
+    expect(danger).toContain(
+      '<p class="dshb-ui-note-text" data-tone="danger" role="alert">Not saved: offline</p><div class="dshb-ui-row-trailing">pill</div>',
+    )
+    expect(danger).toContain('data-x=""')
+    expect(html(createElement(NoteRow, { text: "Careful", tone: "warning" }))).toContain(
+      '<p class="dshb-ui-note-text" data-tone="warning">Careful</p>',
+    )
+  })
+
+  it("takes a tone only with the text it colours", () => {
+    expectTypeOf<{ label: string; meta: string; metaTone: "danger" }>().toExtend<RowProps>()
+    expectTypeOf<{ label: string; metaTone: "danger" }>().not.toExtend<RowProps>()
+    expectTypeOf<{ label: string; detail: string; detailTone: "warning" }>().toExtend<RowProps>()
+    expectTypeOf<{ label: string; detailTone: "warning" }>().not.toExtend<RowProps>()
+    expectTypeOf<{ label: string; meta: string; detailTone: "warning" }>().not.toExtend<RowProps>()
+    expectTypeOf<{ text: string; tone: "danger" }>().toExtend<NoteRowProps>()
+    expectTypeOf<{ text: string; tone: "success" }>().not.toExtend<NoteRowProps>()
+  })
+
+  it("wraps a detail and a note, and never cuts them", () => {
+    const rules = [...UI_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+      selector: (selector ?? "").trim(),
+      body: body ?? "",
+    }))
+    for (const name of [".dshb-ui-row-detail", ".dshb-ui-note-text"]) {
+      const base = rules.find((rule) => rule.selector === name)
+      expect(base?.body).toContain("white-space: normal")
+      expect(base?.body).toContain("overflow-wrap: anywhere")
+      for (const rule of rules.filter((item) => item.selector.includes(name))) {
+        expect(rule.body).not.toContain("text-overflow")
+        expect(rule.body).not.toContain("nowrap")
+      }
+    }
   })
 
   it("draws block, link and add rows and a page title", () => {

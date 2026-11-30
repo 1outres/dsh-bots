@@ -38,8 +38,10 @@ import {
   type Choice,
   ErrorText,
   Group,
+  NoteRow,
   PageTitle,
   Row,
+  type RowDetailProps,
   Segmented,
   Select,
   Switch,
@@ -191,13 +193,12 @@ function UnknownGroup(props: {
 }) {
   const { t, account } = props
   const unknown = account.policy?.unknown
+  const past: RowDetailProps =
+    unknown === "allow" ? {} : { detail: t("senders.unknown.past"), detailTone: "warning" }
   return (
     <Group title={t("senders.unknown.label")} marks={{ "data-dshb-sender-unknown-group": "" }}>
-      <Row label={t("senders.page.shared", { account: account.account })} density="compact" />
-      {unknown === undefined && (
-        <Row label={t("senders.unknown.missing")} metaTone="danger" density="compact" />
-      )}
-      <BlockRow label={t("senders.unknown.label")}>
+      {unknown === undefined && <NoteRow text={t("senders.unknown.missing")} tone="danger" />}
+      <BlockRow label={t("senders.unknown.label")} {...past}>
         <Segmented
           value={unknown ?? "ask"}
           choices={SENDER_UNKNOWNS.map((value) => ({
@@ -211,18 +212,7 @@ function UnknownGroup(props: {
           marks={{ "data-dshb-sender-unknown": unknown ?? "missing" }}
         />
       </BlockRow>
-      {unknown !== undefined && (
-        <Row label={t(`senders.unknown.${unknown}.description`)} density="compact" />
-      )}
-      {unknown !== "allow" && (
-        <Row
-          label={t("senders.unknown.past")}
-          metaTone="warning"
-          density="compact"
-          marks={{ "data-dshb-sender-past": "" }}
-        />
-      )}
-      {props.unverified !== undefined && <Row label={props.unverified} density="compact" />}
+      {props.unverified !== undefined && <NoteRow text={props.unverified} />}
     </Group>
   )
 }
@@ -270,7 +260,7 @@ function RulesGroup(props: {
     void save.run(() => senders.removeRule(connectionId, rule.match))
   return (
     <Group title={t("senders.rules")} marks={{ "data-dshb-sender-rules": "" }}>
-      {save.error !== null && <Row label={save.error} metaTone="danger" density="compact" />}
+      {save.error !== null && <NoteRow text={save.error} tone="danger" />}
       {rules.length === 0 && <Row label={t("senders.rules.none")} density="compact" />}
       {rules.map((rule) => {
         const warning =
@@ -466,7 +456,7 @@ function RecipientsGroup(props: {
   return (
     <Group title={t("senders.recipients")} marks={{ "data-dshb-sender-recipients": "" }}>
       <Row
-        label={t("senders.recipients.description", { count: MAX_SENDER_RECIPIENT_SCAN })}
+        label={t("senders.recipients.sent", { count: MAX_SENDER_RECIPIENT_SCAN })}
         density="compact"
         trailing={
           <Button
@@ -481,7 +471,7 @@ function RecipientsGroup(props: {
           </Button>
         }
       />
-      {save.error !== null && <Row label={save.error} metaTone="danger" density="compact" />}
+      {save.error !== null && <NoteRow text={save.error} tone="danger" />}
       {read !== undefined && (
         <>
           <Row label={t("senders.recipients.scanned", { count: read.scanned })} density="compact" />
@@ -561,7 +551,6 @@ function CopyGroup(props: {
         <Row label={t("senders.copy.none")} density="compact" />
       ) : (
         <>
-          <Row label={t("senders.copy.description")} density="compact" />
           <BlockRow label={t("senders.copy.target")}>
             <div className="dshb-tools-exception-draft">
               <Select
@@ -585,7 +574,7 @@ function CopyGroup(props: {
               </Button>
             </div>
           </BlockRow>
-          {save.error !== null && <Row label={save.error} metaTone="danger" density="compact" />}
+          {save.error !== null && <NoteRow text={save.error} tone="danger" />}
           {done !== undefined && (
             <Row label={t("senders.copy.done", { account: done })} density="compact" />
           )}

@@ -22,7 +22,7 @@ import type { ConnectorsFeed } from "../connectors-hub"
 import type { MessageKey } from "../i18n"
 import { IconRefresh, IconSearch } from "../icons"
 import type { Translate } from "../types"
-import { Button, Group, Row, Segmented, Tag } from "../ui"
+import { Button, Group, NoteRow, Row, Segmented, Tag } from "../ui"
 import { AccountExceptions } from "./AccountExceptions"
 import { failureText } from "./failure-text"
 import { PERMISSION_LABEL } from "./permission-label"
@@ -120,7 +120,7 @@ export function ConnectorTools({ t, view, feed, confirm }: ConnectorToolsProps) 
         }
         marks={{ "data-dshb-connector-tools": "" }}
       >
-        {error !== null && <Row label={error} metaTone="danger" />}
+        {error !== null && <NoteRow text={error} tone="danger" />}
         {shown.length === 0 ? (
           <Row label={t("connectors.tools.noMatch")} density="compact" />
         ) : (

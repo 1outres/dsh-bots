@@ -1,7 +1,5 @@
 export const SENDERS_EN = {
   "senders.group": "Senders",
-  "senders.group.description":
-    "Which senders' mail this bot can read and is told about, for each account",
   "senders.account.open": "Sender policy of {account}",
   "senders.account.summary.allow": "Unknown senders: allowed · {rules}",
   "senders.account.summary.ask": "Unknown senders: ask · {rules}",
@@ -10,8 +8,6 @@ export const SENDERS_EN = {
   "senders.ruleCount.one": "{count} rule",
   "senders.ruleCount.other": "{count} rules",
   "senders.page.title": "Senders of {account}",
-  "senders.page.shared":
-    "The policy belongs to the account: every bot that uses {account} follows it.",
   "senders.page.loading": "Loading the sender policy…",
   "senders.page.unavailable": "The sender policy cannot be shown: {message}",
   "senders.page.gone": "This account is no longer connected.",
@@ -54,8 +50,7 @@ export const SENDERS_EN = {
   "senders.add.invalid.domain": "Not a domain (example.com or *.example.com)",
   "senders.add.exists": "A rule for it exists; change its verdict in the list",
   "senders.recipients": "Allow the people you write to",
-  "senders.recipients.description":
-    "Reads the recipients of the account's latest {count} sent messages; pick the ones to allow.",
+  "senders.recipients.sent": "Latest {count} sent messages",
   "senders.recipients.load": "Read recipients",
   "senders.recipients.loading": "Reading the sent mail…",
   "senders.recipients.none": "No recipients without a rule",
@@ -65,7 +60,6 @@ export const SENDERS_EN = {
   "senders.recipients.pick": "Allow {address}",
   "senders.recipients.allow": "Allow {count} picked",
   "senders.copy": "Copy to another account",
-  "senders.copy.description": "Replaces the other account's policy and rules with these.",
   "senders.copy.target": "Account to copy to",
   "senders.copy.submit": "Copy",
   "senders.copy.none": "No other account",
@@ -107,7 +101,6 @@ export const SENDERS_EN = {
 
 export const SENDERS_JA: { readonly [Key in keyof typeof SENDERS_EN]: string } = {
   "senders.group": "送信元",
-  "senders.group.description": "アカウントごとに、どの送信元のメールをボットが読めて、通知されるか",
   "senders.account.open": "{account} の送信元ポリシー",
   "senders.account.summary.allow": "未登録の送信元: 許可 · {rules}",
   "senders.account.summary.ask": "未登録の送信元: 聞く · {rules}",
@@ -116,8 +109,6 @@ export const SENDERS_JA: { readonly [Key in keyof typeof SENDERS_EN]: string } =
   "senders.ruleCount.one": "ルール {count} 件",
   "senders.ruleCount.other": "ルール {count} 件",
   "senders.page.title": "{account} の送信元",
-  "senders.page.shared":
-    "ポリシーはアカウントのものです。{account} を使うすべてのボットに効きます。",
   "senders.page.loading": "送信元ポリシーを読み込んでいます…",
   "senders.page.unavailable": "送信元ポリシーを表示できません: {message}",
   "senders.page.gone": "このアカウントはもう接続されていません。",
@@ -161,8 +152,7 @@ export const SENDERS_JA: { readonly [Key in keyof typeof SENDERS_EN]: string } =
   "senders.add.invalid.domain": "ドメインではありません（example.com または *.example.com）",
   "senders.add.exists": "このルールはすでにあります。一覧で扱いを変えてください",
   "senders.recipients": "送信済みメールの宛先から許可",
-  "senders.recipients.description":
-    "このアカウントが最近送った {count} 件のメールの宛先を読み込みます。許可する宛先を選んでください。",
+  "senders.recipients.sent": "最近送った {count} 件のメール",
   "senders.recipients.load": "宛先を読み込む",
   "senders.recipients.loading": "送信済みメールを読んでいます…",
   "senders.recipients.none": "ルールのない宛先はありません",
@@ -172,8 +162,6 @@ export const SENDERS_JA: { readonly [Key in keyof typeof SENDERS_EN]: string } =
   "senders.recipients.pick": "{address} を許可する",
   "senders.recipients.allow": "選んだ {count} 件を許可",
   "senders.copy": "他のアカウントにコピー",
-  "senders.copy.description":
-    "コピー先のアカウントのポリシーとルールを、このアカウントのもので置き換えます。",
   "senders.copy.target": "コピー先のアカウント",
   "senders.copy.submit": "コピー",
   "senders.copy.none": "他のアカウントがありません",
