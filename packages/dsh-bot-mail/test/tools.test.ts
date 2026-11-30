@@ -598,7 +598,7 @@ describe("drafts", () => {
   })
 
   it("makes a reply draft in the original's conversation", async () => {
-    const { fake, setup } = await world()
+    const { fake, setup } = await world({ mode: "plain" })
     const incoming = fake.deliver(BOT.username, EXTERNAL("Question", "q1"))
     const created = await run(setup, "create_draft", {
       subject: "Re: Question",
@@ -608,5 +608,271 @@ describe("drafts", () => {
     expect(resultOf<{ id: string }>(created).id).toMatch(/^Drafts:/)
     const parsed = (await decode(fake.store.list(BOT.username, "Drafts")[0]?.raw ?? "")).message
     expect(parsed).toMatchObject({ to: "Ann <ann@example.com>", inReplyTo: "<q1@example.com>" })
+  })
+
+  it("loses the reply headers of a reply draft on a Bridge-like server, which keeps no parent", async () => {
+    const { fake, setup } = await world()
+    const incoming = fake.deliver(BOT.username, EXTERNAL("Question", "q1"))
+    await run(setup, "create_draft", {
+      subject: "Re: Question",
+      body: "answer",
+      reply_to_message_id: `INBOX:${incoming.uidValidity}:${incoming.uid}`,
+    })
+    const [stored] = fake.store.list(BOT.username, "Drafts")
+    const parsed = (await decode(stored?.raw ?? "")).message
+    expect(parsed.to).toBe("Ann <ann@example.com>")
+    expect(parsed.inReplyTo).toBeUndefined()
+    expect(parsed.references).toBe(`<fake-${stored?.key}==@protonmail.internalid>`)
+  })
+})
+
+describe("sending a saved draft", () => {
+  const draftOf = async (setup: MailSetup, args: Record<string, unknown>) =>
+    resultOf<{ id: string }>(await run(setup, "create_draft", args)).id
+
+  it("asks first, sends the draft as it is with Bcc only in the envelope, then deletes it", async () => {
+    const { fake, setup } = await world()
+    const draftId = await draftOf(setup, {
+      to: ["Bob Example <bob@example.com>"],
+      bcc: ["audit@example.com"],
+      subject: "Plan",
+      body: "first\nline",
+    })
+    const action = await ask(setup, "send_draft", { draft_id: draftId })
+    expect(fake.submissions).toHaveLength(0)
+    expect(fieldsOf(action)).toMatchObject({
+      From: BOT.username,
+      To: "Bob Example <bob@example.com>",
+      Bcc: "audit@example.com",
+      Subject: "Plan",
+      Draft: draftId,
+      "After sending": "The draft is deleted from Drafts.",
+    })
+    expect(action.preview.body).toBe("first\nline")
+    const done = await approve(setup, action.id)
+    expect(done?.status).toMatchObject({
+      state: "succeeded",
+      result: {
+        messageId: "<id2@proton.me>",
+        accepted: ["bob@example.com", "audit@example.com"],
+        draft: { id: draftId, state: "removed" },
+      },
+    })
+    const sent = lastSubmission(fake)
+    expect(sent?.recipients).toEqual(["bob@example.com", "audit@example.com"])
+    const parsed = (await decode(sent?.raw ?? "")).message
+    expect(parsed.fields.map((field) => field.name)).toEqual([
+      "date",
+      "message-id",
+      "from",
+      "to",
+      "subject",
+      "mime-version",
+      "content-type",
+      "content-transfer-encoding",
+    ])
+    expect(parsed).toMatchObject({ messageId: "<id2@proton.me>", text: "first\nline" })
+    expect(fake.store.list(BOT.username, "Drafts")).toHaveLength(0)
+    expect(fake.store.list(BOT.username, "Sent")).toHaveLength(1)
+  })
+
+  it("sends a reply draft with its reply headers", async () => {
+    const { fake, setup } = await world(
+      { mode: "plain" },
+      { ...FOLDERS, selfReference: { kind: "none" } },
+    )
+    const incoming = fake.deliver(
+      BOT.username,
+      EXTERNAL("Question", "q1", ["References: <q0@example.com>"]),
+    )
+    const draftId = await draftOf(setup, {
+      subject: "Re: Question",
+      body: "answer",
+      reply_to_message_id: `INBOX:${incoming.uidValidity}:${incoming.uid}`,
+    })
+    const { action, done } = await decide(setup, "send_draft", { draft_id: draftId })
+    expect(fieldsOf(action)["In reply to"]).toBe("<q1@example.com>")
+    expect(done?.status.state).toBe("succeeded")
+    expect((await decode(lastSubmission(fake)?.raw ?? "")).message).toMatchObject({
+      to: "Ann <ann@example.com>",
+      inReplyTo: "<q1@example.com>",
+      references: "<q0@example.com> <q1@example.com>",
+    })
+  })
+
+  it("sends the attachments of the draft, checked by sha256", async () => {
+    const { fake, setup } = await world()
+    await withImap(setup.account.mailbox, new AbortController().signal, (imap) =>
+      imap.append(
+        "Drafts",
+        new TextEncoder().encode(
+          WITH_FILE.replace("From: Ann <ann@example.com>", "From: bot@proton.me").replace(
+            "To: bot@proton.me",
+            "To: gina@example.org",
+          ),
+        ),
+        ["\\Draft"],
+      ),
+    )
+    const [stored] = fake.store.list(BOT.username, "Drafts")
+    const draftId = `Drafts:${fake.store.status(BOT.username, "Drafts").uidValidity}:${stored?.uid}`
+    const sha = createHash("sha256").update("a,b\n1,2\n").digest("hex")
+    const { action, done } = await decide(setup, "send_draft", { draft_id: draftId })
+    expect(fieldsOf(action)["Attachment 1"]).toBe(`numbers.csv (text/csv, 8 B, sha256 ${sha})`)
+    expect(done?.status.state).toBe("succeeded")
+    const parsed = await decode(lastSubmission(fake)?.raw ?? "")
+    expect(parsed.message.text).toBe("See the file.")
+    expect(new TextDecoder().decode(parsed.attachmentData[0])).toBe("a,b\n1,2\n")
+  })
+
+  it("refuses a draft that was replaced while it waited, and sends nothing", async () => {
+    const { fake, setup } = await world()
+    const draftId = await draftOf(setup, { to: ["bob@example.com"], subject: "Old", body: "old" })
+    const action = await ask(setup, "send_draft", { draft_id: draftId })
+    await run(setup, "update_draft", {
+      draft_id: draftId,
+      to: ["bob@example.com"],
+      subject: "New",
+      body: "new",
+    })
+    const done = await approve(setup, action.id)
+    expect(done?.status).toMatchObject({
+      state: "failed",
+      reason: `draft ${draftId} is not in the drafts any more: it was sent, deleted or replaced`,
+    })
+    expect(fake.submissions).toHaveLength(0)
+  })
+
+  it("refuses a draft whose attachment or text changed under the same id", async () => {
+    const { fake, setup } = await world()
+    await withImap(setup.account.mailbox, new AbortController().signal, (imap) =>
+      imap.append(
+        "Drafts",
+        new TextEncoder().encode(
+          WITH_FILE.replace("From: Ann <ann@example.com>", "From: bot@proton.me").replace(
+            "To: bot@proton.me",
+            "To: gina@example.org",
+          ),
+        ),
+        ["\\Draft"],
+      ),
+    )
+    const [stored] = fake.store.list(BOT.username, "Drafts")
+    const uid = stored?.uid ?? 0
+    const draftId = `Drafts:${fake.store.status(BOT.username, "Drafts").uidValidity}:${uid}`
+    const original = stored?.raw ?? ""
+    const changes: readonly [string, string, string][] = [
+      [
+        Buffer.from("a,b\n1,2\n").toString("base64"),
+        Buffer.from("a,b\n9,9\n").toString("base64"),
+        "attachment 1",
+      ],
+      ["See the file.", "See the other file.", "body"],
+    ]
+    for (const [from, to, field] of changes) {
+      fake.store.rewrite(BOT.username, "Drafts", uid, original)
+      const action = await ask(setup, "send_draft", { draft_id: draftId })
+      fake.store.rewrite(BOT.username, "Drafts", uid, original.replace(from, to))
+      const done = await approve(setup, action.id)
+      expect(done?.status).toMatchObject({
+        state: "failed",
+        reason: `draft ${draftId} is not the one shown for approval any more (${field} differ)`,
+      })
+    }
+    expect(fake.submissions).toHaveLength(0)
+  })
+
+  it("refuses an HTML draft when asked", async () => {
+    const { setup } = await world()
+    await withImap(setup.account.mailbox, new AbortController().signal, (imap) =>
+      imap.append(
+        "Drafts",
+        new TextEncoder().encode(
+          mail([
+            "From: bot@proton.me",
+            "To: bob@example.com",
+            "Subject: Fancy",
+            'Content-Type: multipart/alternative; boundary="a1"',
+            "",
+            "--a1",
+            "Content-Type: text/plain",
+            "",
+            "plain",
+            "--a1",
+            "Content-Type: text/html",
+            "",
+            "<p>rich</p>",
+            "--a1--",
+          ]),
+        ),
+        ["\\Draft"],
+      ),
+    )
+    const listed = resultOf<{ drafts: { id: string }[] }>(await run(setup, "list_drafts"))
+    await expect(run(setup, "send_draft", { draft_id: listed.drafts[0]?.id })).rejects.toThrow(
+      "the draft has an HTML version",
+    )
+  })
+
+  it("refuses before sending when the server cannot delete one message", async () => {
+    const { fake, setup } = await world({ withoutCapabilities: ["UIDPLUS"] })
+    const draftId = await draftOf(setup, { to: ["bob@example.com"], subject: "s", body: "b" })
+    await expect(run(setup, "send_draft", { draft_id: draftId })).rejects.toThrow("UIDPLUS")
+    expect(fake.submissions).toHaveLength(0)
+    expect(fake.store.list(BOT.username, "Drafts")).toHaveLength(1)
+  })
+
+  it("reports a sent draft as sent when it cannot be deleted, and never sends it again", async () => {
+    const { fake, setup } = await world()
+    const draftId = await draftOf(setup, { to: ["bob@example.com"], subject: "s", body: "b" })
+    fake.refuse("UID EXPUNGE", "no delete today")
+    const { done } = await decide(setup, "send_draft", { draft_id: draftId })
+    expect(done?.status).toMatchObject({
+      state: "succeeded",
+      result: { draft: { id: draftId, state: "left" } },
+    })
+    expect(JSON.stringify(done?.status)).toContain(
+      `Note: draft ${draftId} could not be removed from Drafts (`,
+    )
+    expect(JSON.stringify(done?.status)).toContain(
+      "but the message was sent, so do not send the draft again",
+    )
+    fake.allow("UID EXPUNGE")
+    await expect(run(setup, "send_draft", { draft_id: draftId })).rejects.toThrow(
+      `draft ${draftId} was already sent; delete it with protonmail_delete_draft`,
+    )
+    expect(fake.submissions).toHaveLength(1)
+  })
+
+  it("tells when the draft was gone after sending", async () => {
+    const { fake, setup } = await world()
+    const draftId = await draftOf(setup, { to: ["bob@example.com"], subject: "s", body: "b" })
+    fake.onSubmission(() => {
+      for (const item of fake.store.list(BOT.username, "Drafts")) {
+        fake.store.destroyMessage(BOT.username, "Drafts", item.uid)
+      }
+    })
+    const { done } = await decide(setup, "send_draft", { draft_id: draftId })
+    expect(done?.status).toMatchObject({
+      state: "succeeded",
+      result: { draft: { id: draftId, state: "gone" } },
+    })
+    expect(JSON.stringify(done?.status)).toContain(`Draft ${draftId} was already gone from Drafts.`)
+  })
+
+  it("sends at once when the owner allowed the tool", async () => {
+    const { fake, setup } = await world()
+    const connection = setup.connectionStore.list()[0]
+    await setup.permissions.set("b1", {
+      connectorId: "protonmail",
+      tool: "send_draft",
+      permission: "allow",
+      ...(connection === undefined ? {} : { connectionId: connection.id }),
+    })
+    const draftId = await draftOf(setup, { to: ["bob@example.com"], subject: "Now", body: "b" })
+    const sent = await run(setup, "send_draft", { draft_id: draftId })
+    expect(resultOf<{ draft: { state: string } }>(sent).draft.state).toBe("removed")
+    expect(fake.submissions).toHaveLength(1)
+    expect(fake.store.list(BOT.username, "Drafts")).toHaveLength(0)
   })
 })

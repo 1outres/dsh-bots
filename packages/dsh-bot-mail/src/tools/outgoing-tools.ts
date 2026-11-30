@@ -20,6 +20,7 @@ import { type MailSnapshot, originalOf, snapshotOf } from "../model/snapshot"
 export const OUTGOING_ASK_TTL_MS = 7 * 24 * 60 * 60_000
 
 export interface OutgoingBackend<A, H> {
+  readonly serviceId: string
   readonly replyDescription: string
   original(run: BotConnectorRun<A, H>, messageId: string, withText: boolean): Promise<OriginalFacts>
   forwarded(run: BotConnectorRun<A, H>, messageId: string): Promise<LoadedAttachment[]>
@@ -74,8 +75,7 @@ export function outgoingTools<A, H>(
   return [
     tool({
       name: "send",
-      description:
-        "Send a new plain-text email from the account. Everything sent is in the arguments: no signature or anything else is added. Attachments are files of your environment.",
+      description: `Send a new plain-text email from the account. Everything sent is in the arguments: no signature or anything else is added. Attachments are files of your environment. To send a saved draft, use ${backend.serviceId}_send_draft instead of sending a copy.`,
       parameters: {
         to: { ...strings("Recipients: 'name <address>' or 'address'."), required: true },
         cc: strings("Cc recipients."),

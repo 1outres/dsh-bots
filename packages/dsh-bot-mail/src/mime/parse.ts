@@ -1,5 +1,6 @@
 import PostalMime, { decodeWords } from "postal-mime"
 import { parseAddressList } from "../model/addresses"
+import type { DraftBody, DraftContent } from "../model/draft"
 import type { HeaderField, ReadAttachment, ReadMessage } from "../model/message"
 import { htmlText } from "../model/reading"
 
@@ -26,12 +27,36 @@ function bytesOf(content: ArrayBuffer | Uint8Array | string): Uint8Array {
   return content instanceof Uint8Array ? content : new Uint8Array(content)
 }
 
+export const decodeHeaderWords = (text: string): string => decodeWords(text)
+
+const fieldsOf = (headers: readonly { readonly key: string; readonly value: string }[]) =>
+  headers.map((header): HeaderField => ({ name: header.key, value: header.value.trim() }))
+
+const plainText = (text: string) => text.replace(/\r\n/g, "\n").replace(/\n+$/, "")
+
+function bodyOf(text: string | undefined, html: string | undefined): DraftBody {
+  if (html !== undefined) return text === undefined ? { kind: "html" } : { kind: "alternative" }
+  return text === undefined ? { kind: "empty" } : { kind: "plain", text: plainText(text) }
+}
+
+export async function parseDraft(raw: Uint8Array): Promise<DraftContent> {
+  const email = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer" })
+  return {
+    fields: fieldsOf(email.headers),
+    body: bodyOf(email.text, email.html),
+    attachments: email.attachments.map((attachment) => ({
+      ...(attachment.filename ? { filename: attachment.filename } : {}),
+      mimeType: attachment.mimeType,
+      ...(attachment.disposition ? { disposition: attachment.disposition } : {}),
+      ...(attachment.contentId ? { contentId: attachment.contentId } : {}),
+      data: bytesOf(attachment.content),
+    })),
+  }
+}
+
 export async function parseMessage(raw: Uint8Array): Promise<ParsedMessage> {
   const email = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer" })
-  const fields: HeaderField[] = email.headers.map((header) => ({
-    name: header.key,
-    value: header.value.trim(),
-  }))
+  const fields = fieldsOf(email.headers)
   const shown: Record<string, string> = {}
   for (const [key, name] of Object.entries(SHOWN)) {
     const value = fields.find((field) => field.name === name)?.value
@@ -55,7 +80,7 @@ export async function parseMessage(raw: Uint8Array): Promise<ParsedMessage> {
       fields,
       ...(fromMailboxes === undefined ? {} : { fromMailboxes }),
       ...shown,
-      text: text.replace(/\r\n/g, "\n").replace(/\n+$/, ""),
+      text: plainText(text),
       attachments,
     },
     attachmentData,

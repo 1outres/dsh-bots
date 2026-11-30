@@ -52,6 +52,7 @@ export interface Appended {
 }
 
 export interface ImapSession {
+  canDeleteOne(): boolean
   folders(): Promise<FolderInfo[]>
   open(path: string, mode: "read" | "write"): Promise<OpenedFolder>
   search(query: MailSearch): Promise<number[]>

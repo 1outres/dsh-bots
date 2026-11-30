@@ -1,6 +1,10 @@
 import {
   buildMime,
+  type DraftContent,
+  type DraftSnapshot,
+  draftOutgoing,
   type LoadedAttachment,
+  MAX_ORIGINAL_TEXT,
   type MimeAttachment,
   type MimeOptions,
   mimeMessageOf,
@@ -10,9 +14,8 @@ import {
   withinAttachmentLimit,
 } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
-import { readMessage } from "./message"
-
-export const MAX_ORIGINAL_TEXT = 100_000
+import { googleStatus } from "../google"
+import { draftContentOf, readMessage } from "./message"
 
 const GMAIL_UPLOAD: MimeOptions = { bcc: "header", stamp: { kind: "server" } }
 
@@ -102,6 +105,60 @@ export async function sendMime(
   )
   return { id: response.data.id ?? "", threadId: response.data.threadId ?? "" }
 }
+export interface GmailDraft {
+  readonly snapshot: DraftSnapshot
+  readonly content: DraftContent
+}
+
+export async function readDraft(
+  gmail: gmail_v1.Gmail,
+  draftId: string,
+  own: string,
+): Promise<GmailDraft | undefined> {
+  let draft: gmail_v1.Schema$Draft
+  try {
+    draft = (await gmail.users.drafts.get({ userId: "me", id: draftId, format: "full" })).data
+  } catch (error) {
+    if (googleStatus(error) === 404) return undefined
+    throw error
+  }
+  const message = draft.message ?? {}
+  const messageId = message.id
+  if (!messageId) throw new Error(`Gmail sent draft ${draftId} without its message id`)
+  const content = await draftContentOf(message, (attachmentId) =>
+    downloadAttachment(gmail, messageId, attachmentId),
+  )
+  return {
+    content,
+    snapshot: {
+      draft: { id: draftId, revision: messageId },
+      message: draftOutgoing(content, {
+        own: [own],
+        decodeWords: (text) => text,
+        selfReference: { kind: "none" },
+      }),
+    },
+  }
+}
+
+export async function sendDraftMime(
+  gmail: gmail_v1.Gmail,
+  upload: { readonly rootUrl: string },
+  draftId: string,
+  mime: string,
+  threadId: string | undefined,
+) {
+  const response = await gmail.users.drafts.send(
+    {
+      userId: "me",
+      requestBody: { id: draftId, message: threadId === undefined ? {} : { threadId } },
+      media: { mimeType: "message/rfc822", body: mime },
+    },
+    { rootUrl: upload.rootUrl },
+  )
+  return { id: response.data.id ?? "", threadId: response.data.threadId ?? "" }
+}
+
 export async function forwardedAttachment(
   gmail: gmail_v1.Gmail,
   messageId: string,

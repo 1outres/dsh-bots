@@ -93,7 +93,7 @@ const textPart = (body: string) =>
   ].join(CRLF)
 
 function attachmentPart(attachment: MimeAttachment): string {
-  if (!MEDIA_TYPE.test(attachment.mimeType)) {
+  if (!isMediaType(attachment.mimeType)) {
     throw new Error(`"${attachment.mimeType}" is not a media type`)
   }
   return [
@@ -117,6 +117,10 @@ export function mailDate(ms: number): string {
 
 export function isMessageId(value: string): boolean {
   return MESSAGE_ID.test(value)
+}
+
+export function isMediaType(value: string): boolean {
+  return MEDIA_TYPE.test(value)
 }
 
 function stampHeaders(stamp: MimeStamp): string[] {

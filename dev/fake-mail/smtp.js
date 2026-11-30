@@ -56,12 +56,12 @@ export function createFakeSmtp(options) {
         recipients = []
         return write(554, "the From header is not an address of this account")
       }
-      store.submissions.push({
+      const submission = {
         username: user.username,
         from,
         recipients: [...recipients],
         raw: message,
-      })
+      }
       if (savesSent !== false) {
         const folder = user.folders.get(savesSent)
         const copy = sentCopy(bytes, recipients)
@@ -76,6 +76,8 @@ export function createFakeSmtp(options) {
           store.link(user, user.folders.get("INBOX"), entry.message)
         }
       }
+      store.sendsDrafts(user, bytes)
+      store.submitted(submission)
       from = undefined
       recipients = []
       write(250, "OK queued")

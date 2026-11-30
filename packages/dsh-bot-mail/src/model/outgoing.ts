@@ -5,6 +5,7 @@ export interface AttachmentFact {
   readonly source:
     | { readonly kind: "file"; readonly path: string }
     | { readonly kind: "forwarded"; readonly index: number }
+    | { readonly kind: "draft"; readonly index: number }
   readonly filename: string
   readonly mimeType: string
   readonly size: number
@@ -38,9 +39,11 @@ export interface Outgoing {
   readonly attachments: readonly AttachmentFact[]
 }
 
+export const MAX_ORIGINAL_TEXT = 100_000
+
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
-function subjectOf(subject: string): string {
+export function subjectOf(subject: string): string {
   if (CONTROL.test(subject)) throw new Error("the subject has a line break or control character")
   return subject.trim()
 }

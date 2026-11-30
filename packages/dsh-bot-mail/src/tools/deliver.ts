@@ -40,6 +40,7 @@ async function attachmentsOf<H extends MailAccount>(
     if (fact.source.kind === "file") {
       return run.environment.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
     }
+    if (fact.source.kind === "draft") throw new Error(`${fact.filename} belongs to a draft`)
     if (original === undefined) throw new Error(`${fact.filename} belongs to no forwarded message`)
     const attachment = original.message.attachments[fact.source.index]
     if (attachment?.filename !== fact.filename) {
@@ -53,9 +54,16 @@ async function attachmentsOf<H extends MailAccount>(
   })
 }
 
-type SentCopy =
+export type SentCopy =
   | { readonly state: "saved-by-server" | "saved" }
   | { readonly state: "failed"; readonly reason: string }
+
+export interface Delivery {
+  readonly messageId: string
+  readonly accepted: readonly string[]
+  readonly rejected: readonly string[]
+  readonly sentCopy: SentCopy
+}
 
 async function sentCopy<H extends MailAccount>(
   options: MailToolsOptions,
@@ -81,19 +89,18 @@ export function clientStamp(options: MailToolsOptions, from: string): ClientStam
   return { kind: "client", date: options.now(), messageId: newMessageId(options, from) }
 }
 
-export async function deliver<H extends MailAccount>(
+export async function submitOutgoing<H extends MailAccount>(
   options: MailToolsOptions,
   run: MailRun<H>,
   message: Outgoing,
-  forwardedFrom?: MessageRef,
-): Promise<BotConnectorResult> {
+  attachments: readonly MimeAttachment[],
+): Promise<Delivery> {
   const account = accountOf(run)
   if (!isOwn(message.from.address, account.addresses)) {
     throw new Error(
       `${message.from.address} is not an address of this account, so nothing was sent`,
     )
   }
-  const attachments = await attachmentsOf(run, message, forwardedFrom)
   const content = mimeMessageOf(message, attachments)
   const stamp = clientStamp(options, message.from.address)
   const raw = new TextEncoder().encode(buildMime(content, { bcc: "envelope", stamp }))
@@ -105,20 +112,41 @@ export async function deliver<H extends MailAccount>(
       run.signal,
     ),
   )
-  const copy = await sentCopy(options, run, buildMime(content, { bcc: "header", stamp }))
+  return {
+    messageId: stamp.messageId,
+    accepted: submitted.accepted,
+    rejected: submitted.rejected,
+    sentCopy: await sentCopy(options, run, buildMime(content, { bcc: "header", stamp })),
+  }
+}
+
+export function deliveryText(options: MailToolsOptions, delivery: Delivery): string {
   const refused =
-    submitted.rejected.length === 0 ? "" : ` The server refused ${submitted.rejected.join(", ")}.`
+    delivery.rejected.length === 0 ? "" : ` The server refused ${delivery.rejected.join(", ")}.`
+  const copy = delivery.sentCopy
   const lost =
     copy.state === "failed"
       ? ` Note: the copy in ${options.folders.sent} could not be saved, but the message was sent, so do not send it again (${copy.reason}).`
       : ""
+  return `Sent message ${delivery.messageId} to ${delivery.accepted.length} recipient(s).${refused}${lost}`
+}
+
+export function deliveryData(delivery: Delivery) {
   return {
-    text: `Sent message ${stamp.messageId} to ${submitted.accepted.length} recipient(s).${refused}${lost}`,
-    data: json({
-      messageId: stamp.messageId,
-      accepted: submitted.accepted,
-      rejected: submitted.rejected,
-      sentCopy: copy.state,
-    }),
+    messageId: delivery.messageId,
+    accepted: delivery.accepted,
+    rejected: delivery.rejected,
+    sentCopy: delivery.sentCopy.state,
   }
+}
+
+export async function deliver<H extends MailAccount>(
+  options: MailToolsOptions,
+  run: MailRun<H>,
+  message: Outgoing,
+  forwardedFrom?: MessageRef,
+): Promise<BotConnectorResult> {
+  const attachments = await attachmentsOf(run, message, forwardedFrom)
+  const delivery = await submitOutgoing(options, run, message, attachments)
+  return { text: deliveryText(options, delivery), data: json(deliveryData(delivery)) }
 }

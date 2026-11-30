@@ -1,3 +1,7 @@
+export type SelfReferencePolicy =
+  | { readonly kind: "none" }
+  | { readonly kind: "stable-id"; readonly domain: string }
+
 export interface FolderPolicy {
   readonly inbox: string
   readonly sent: string
@@ -9,6 +13,7 @@ export interface FolderPolicy {
   readonly labelPrefix: string
   readonly folderPrefix: string
   readonly stableIdHeader: string
+  readonly selfReference: SelfReferencePolicy
   readonly sentCopy: "server-saves" | "client-appends"
 }
 

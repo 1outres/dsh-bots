@@ -32,6 +32,7 @@ const SPEC = {
       "trash",
       "untrash",
       "delete_draft",
+      "send_draft",
       "delete_label",
       "create_filter",
       "delete_filter",
@@ -73,14 +74,7 @@ describe("the Google connectors", () => {
       expect(connector.minimumSpec).toBeUndefined()
       expect(connector.preparation).toBeUndefined()
     }
-    for (const name of [
-      "send_draft",
-      "delete_message",
-      "vacation",
-      "send_as",
-      "quick_add",
-      "delete_calendar",
-    ]) {
+    for (const name of ["delete_message", "vacation", "send_as", "quick_add", "delete_calendar"]) {
       expect(catalog.tools().some((entry) => entry.tool.name === name)).toBe(false)
     }
     for (const tool of [
@@ -89,11 +83,19 @@ describe("the Google connectors", () => {
       "trash",
       "untrash",
       "delete_draft",
+      "send_draft",
       "delete_label",
       "delete_filter",
     ]) {
       expect(catalog.tool("gmail", tool)?.tool.snapshot).toBeTypeOf("function")
     }
+    expect(catalog.tool("gmail", "send_draft")?.tool.recheck).toBeTypeOf("function")
+    expect(catalog.tool("gmail", "create_draft")?.tool.description).toBe(
+      "Save a draft (plain text). It is not sent: the user sends it from Gmail, or you send it with gmail_send_draft (asks first; the draft is removed after sending).",
+    )
+    expect(catalog.tool("gmail", "send")?.tool.description).toContain(
+      "To send a saved draft, use gmail_send_draft instead of sending a copy.",
+    )
     for (const tool of ["update_event", "delete_event", "respond"]) {
       expect(catalog.tool("gcal", tool)?.tool.snapshot).toBeTypeOf("function")
     }

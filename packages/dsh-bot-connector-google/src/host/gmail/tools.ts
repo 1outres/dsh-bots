@@ -7,11 +7,13 @@ import type {
 } from "@1outres/dsh-bot-core"
 import {
   accountEmail,
+  approvedDraft,
   bounded,
   composeDraft,
   connectionOf,
   type DraftArguments,
   draftParameters as draftParametersOf,
+  draftSendingTool,
   headline,
   json,
   loadApproved,
@@ -35,7 +37,9 @@ import {
   forwardedAttachments,
   mimeOf,
   rawOf,
+  readDraft,
   readOriginal,
+  sendDraftMime,
   sendMime,
 } from "./io"
 import { METADATA_HEADERS, type ReadMessage, readMessage } from "./message"
@@ -102,6 +106,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         if (fact.source.kind === "file") {
           return run.environment.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
         }
+        if (fact.source.kind === "draft") throw new Error(`${fact.filename} belongs to a draft`)
         if (forwardedFrom === undefined)
           throw new Error(`${fact.filename} belongs to no forwarded message`)
         return forwardedAttachment(gmail, forwardedFrom, fact.source.index, fact.filename)
@@ -114,6 +119,34 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
       )
       return { text: `Sent message ${sent.id} (thread ${sent.threadId}).`, data: sent }
     })
+
+  const sendDraft = draftSendingTool<undefined, OAuthAccess>({
+    removal: "Gmail removes the draft when it sends it.",
+    find: (run, id) =>
+      as(run, async (gmail) => (await readDraft(gmail, id, accountEmail(run)))?.snapshot),
+    send: (run, id, shown) =>
+      google.as(connectionOf(run), async ({ gmail, gmailUpload }) => {
+        const read = await readDraft(gmail, id, accountEmail(run))
+        const { message } = approvedDraft(id, shown, read?.snapshot)
+        const attachments = await loadApproved(message.attachments, async (fact) => {
+          const part =
+            fact.source.kind === "draft" ? read?.content.attachments[fact.source.index] : undefined
+          if (part === undefined) throw new Error(`${fact.filename} is not a part of the draft`)
+          return part.data
+        })
+        const sent = await sendDraftMime(
+          gmail,
+          gmailUpload,
+          id,
+          mimeOf(message, attachments),
+          message.threadId,
+        )
+        return {
+          text: `Sent draft ${id} as message ${sent.id} (thread ${sent.threadId}).`,
+          data: { draftId: id, ...sent },
+        }
+      }),
+  })
 
   const labelPreview = (
     title: string,
@@ -465,7 +498,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
     tool({
       name: "create_draft",
       description:
-        "Save a draft (plain text). It is not sent: the user sends it from Gmail, or you send a message with gmail_send.",
+        "Save a draft (plain text). It is not sent: the user sends it from Gmail, or you send it with gmail_send_draft (asks first; the draft is removed after sending).",
       parameters: draftParameters,
       permission: "allow",
       preview: (args) => ({
@@ -528,6 +561,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         }),
     }),
     ...outgoingTools<undefined, OAuthAccess>({
+      serviceId: "gmail",
       replyDescription:
         "Reply to a message, in its thread: to its sender (or everyone with reply_all), subject 'Re: …', optionally quoting it. The preview shows the exact recipients and text.",
       original: (run, id, withText) =>
@@ -616,6 +650,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
           return { text: `Deleted draft ${args.draft_id}.`, data: { id: args.draft_id } }
         }),
     }),
+    sendDraft,
     tool({
       name: "delete_label",
       description: "Delete one of your labels (its messages stay).",

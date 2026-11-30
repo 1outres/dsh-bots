@@ -169,6 +169,7 @@ interface BotConnectorContext { bot, settings, environment, signal }
 | send                                                                                                                                                                                             | Ask   | create_event_with_attendees                                                                                                    | Ask   |
 | reply（snapshot あり）                                                                                                                                                                           | Ask   | update_event                                                                                                                   | Ask   |
 | forward（snapshot あり）                                                                                                                                                                         | Ask   | delete_event                                                                                                                   | Ask   |
+| send_draft（snapshot と recheck は下書きの中身。drafts.send で送り、Gmail が下書きを消す。bot-mail-proton.md 4.3）                                                                               | Ask   |                                                                                                                                |       |
 | trash / untrash / delete_draft / delete_label / create_filter / delete_filter                                                                                                                    | Ask   | respond                                                                                                                        | Ask   |
 | events_list / events_ack（届け方 queue のとき。10 章）                                                                                                                                           | Allow | events_list / events_ack                                                                                                       | Allow |
 
@@ -436,7 +437,7 @@ interface ConnectorEvent {
 ### 16.5 Gmail
 
 - 送信元の確認（`gmail/authentication.ts`）: 一番上の `Authentication-Results` の authserv-id が `mx.google.com` のときだけ読み、`dmarc=pass` で `header.from` が From のドメイン、または `dkim=pass` で `header.d`（無ければ `header.i` のドメイン）が From のドメインかその親なら verified。`SENT` ラベルのメールは `self`。From が 1 つの mailbox でなければ `anonymous`。
-- search は隠したものを除いて一行で件数を伝える（data に `hidden` 件数）。get_thread は隠すべきメッセージだけ伏せて件数を伝える。get_message / get_attachment / reply / forward / trash / untrash / 返信の下書き（`reply_to_message_id`）は隠すべきメールなら ID だけのエラー。list_drafts / get_draft は対象外。新着イベントには `sender` を付ける。
+- search は隠したものを除いて一行で件数を伝える（data に `hidden` 件数）。get_thread は隠すべきメッセージだけ伏せて件数を伝える。get_message / get_attachment / reply / forward / trash / untrash / 返信の下書き（`reply_to_message_id`）は隠すべきメールなら ID だけのエラー。list_drafts / get_draft / send_draft は対象外（send_draft は返信先を探さない。理由は bot-mail-proton.md 4.3）。新着イベントには `sender` を付ける。
 - `senders.recipients`: SENT の最近のメール（最大 200 件）の To / Cc / Bcc（自分を除く）を件数つきで返す。
 
 ### 16.6 Web

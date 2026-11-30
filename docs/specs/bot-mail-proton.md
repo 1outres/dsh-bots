@@ -334,6 +334,46 @@ interface ProtonMailAccess {
 
 - **メールサーバーの問題の文**: `MailOptions` に `describeServerError`（`(error: MailServerError) => string`）を足した。フォルダの規則と同じく必ず渡す設定で、ライブラリは既定の文を持たない。ツール（IMAP と SMTP）、新着のイベント、送信済みの宛先の読み取りで起きた `MailServerError` を、ライブラリが `explained`（`tools/context.ts`）でこの関数の文に直し、同じ problem のまま投げ直す。ほかの誤りはそのまま。サービスごとに自分の言葉を渡す（Proton は `describeBridgeError`）。
 
+### 4.3 下書きの送信（send_draft。`feat/send-draft`）
+
+調査の記録: `dsh-bots-wt/_notes/followups/send-draft.md`（その「Recommended」をそのまま入れた）。
+
+- **ツール**: `send_draft`（Ask、承認の期限は 7 日、`maxResultChars` は 256,000、`exclusive: "send-draft"`）。同じ下書きの承認は、待っている間は bot-core が 1 つにまとめる（同じ引数の Ask）。1 つ目の実行中に 2 つ目を承認しても、bot ごとに 1 本ずつ実行するので、2 つ目は送った下書きの記録で断られる。別の bot が同じアカウントの同じ下書きを同時に送る場合は、この直列化の外になる。引数は `draft_id` だけで、保存してある下書きを今の中身のまま送る。下書きのない新しいメールは、今までどおり send・reply・forward で送る（承認は 1 回で、下書きも残らない）。
+- **層**: 送れる下書きの決まり（`model/draft.ts`）とツールの組み立て（`tools/send-draft-tool.ts` の `draftSendingTool`）は `.` の入口に置き、Gmail もこれを使う。下書きを中立の形（`DraftContent`: ヘッダーの欄を元の順に、`threadId`、本文の形、添付）にするのはサービスの側。IMAP は postal-mime（`mime/parse.ts` の `parseDraft`）、Gmail は `format=full` の部品の木と `attachments.get`（`gmail/message.ts` の `draftContentOf`）で作る。Gmail は今までどおり postal-mime を読み込まない。
+- **送れる下書き**（`draftOutgoing`）: 次を満たさなければ理由つきで断る。別の形に直して送ることはしない。
+  - 本文はプレーンテキストだけ。HTML だけの下書き、`multipart/alternative`（HTML 版がある）、本文のない下書きは断る。Gmail や Proton の画面で書いた下書きはふつう HTML なので、今送れるのはおもにボットが作った下書き。
+  - inline の部品（`Content-Disposition: inline` か `Content-ID` があるもの）、名前のない添付、メディアタイプとして読めない添付は断る。
+  - Reply-To があれば断る（作成するメールの型に Reply-To がないため）。
+  - From はちょうど 1 つの mailbox で、アカウントのアドレスであること。Gmail はアカウントのアドレスだけで、送信用のエイリアス（send-as）は使わない。IMAP は `MailAccount.addresses` のどれか。
+  - To・Cc・Bcc は厳しく読む（`parseAddressList`。読めない部分が 1 つでもあれば断り、デコードするのは表示名だけ）。空の欄は宛先なしとして扱う。宛先が 1 つもなければ断る。
+  - Subject・In-Reply-To・References が 2 つ以上あれば断る。In-Reply-To は Message-ID 1 つ、References は Message-ID の並びだけを受け付ける。件名に制御文字（折り返しのタブを含む）があれば断る。本文は 100,000 文字まで（`MAX_ORIGINAL_TEXT`。`model/outgoing.ts` に移し、Gmail も同じ値を使う）。添付は合わせて 20 MiB まで。
+  - 残すのは To・Cc・Bcc・件名・本文・In-Reply-To・References・Gmail のスレッドと添付（sha256 つきの `AttachmentFact`。出どころは `{ kind: "draft", index }`）。下書きのほかのヘッダー（Date・Message-ID・`X-Pm-*` など）は送らない。
+  - サービスが自分で足した、下書き自身を指す参照を References から外す。どの参照かは `FolderPolicy.selfReference`（必ず指定する）で決める。Proton は `{ kind: "stable-id", domain: "protonmail.internalid" }` で、外すのは `<X-Pm-Internal-Id の値@protonmail.internalid>`。Bridge の SMTP は、下書きを指す内部の参照を「送ったあとでこの下書きを消す」と読む（v3.27.2 の `internal/services/smtp/smtp.go`）。そのまま送ると、Bridge がこちらの削除と競って下書きを消してしまう。ほかの内部の参照（返信先のメールなど）は残す。`stableIdHeader` がない下書きは断る。
+- **snapshot**: `DraftSnapshot`（`{ draft: { id, revision }, message }`）。`message` は送るメールそのもの（Bcc を含むすべての宛先、件名、本文、返信のヘッダー、添付の事実）。`revision` は、Gmail では下書きのメッセージの id（下書きを書き換えるたびに変わる）、IMAP では `<UIDVALIDITY>:<UID>`。Proton の画面で編集したときに Bridge が UID を変えるかはまだ確かめていないので、revision だけでなくすべての欄を比べる。
+- **プレビュー**: send と同じ形（From、To、Cc、Bcc、件名、返信先、添付と sha256、本文）に、「Draft」（id）と「After sending」（Gmail は「Gmail removes the draft when it sends it.」、IMAP は「The draft is deleted from Drafts.」）を足す。
+- **recheck**: 下書きを読み直し、`draftChanges` が変わった欄の名前（revision・from・to・cc・bcc・subject・body・in-reply-to・references・thread・attachments・attachment N）を返したら「draft <id> is not the one shown for approval any more (… differ)」で断る。下書きがなければ「draft <id> is not in the drafts any more: it was sent, deleted or replaced」で断る。
+- **execute**: バックエンドが同じ接続の中でもう一度読み、もう一度比べ（`approvedDraft`）、添付のバイト列を `loadApproved` で sha256 と照らし合わせる。それから承認したモデルで組み立てた MIME を送るので、送られるのはプレビューに出たものになる。Allow にしたとき（承認なしの呼び出し）は snapshot がないので、読んだものをそのまま送る。
+- **Gmail**: `drafts.get(format=full)` で読み、`drafts.send` に承認した MIME をアップロードする（`requestBody: { id, message: { threadId } }`、送信と同じ upload の URL）。Gmail は下書きの中身をこのバイト列で置き換えて送り、下書きを消すので、スレッドも残る。結果は「Sent draft <id> as message <id> (thread <id>).」。Gmail は `payload.headers` の値をデコードして返す前提（今までの読み方と同じ）なので、デコードには何もしない関数を渡す。
+- **IMAP**（1 つの IMAP の接続の中で）:
+  1. 下書きのフォルダを書き込みで開き、下書きを読み直す。
+  2. snapshot と比べる。
+  3. UIDPLUS がない（`ImapSession.canDeleteOne()` が false）なら、送る前に断る（snapshot でも断る）。
+  4. send・reply・forward と共通の `submitOutgoing`（`tools/deliver.ts`。From の確認、新しい Date と Message-ID、Bcc はエンベロープだけ、送信済みのコピー、Message-ID の記録）で送る。
+  5. 下書きの UID がまだあるかを `UID SEARCH` で確かめ、あれば `UID EXPUNGE` で消す。
+  - 結果の data に `draft: { id, state, reason? }` を入れる。`removed` は消した、`gone` は送ったあとで確かめたときにはもうなかった（推測ではなく SEARCH で確かめる）、`left` は消せなかったことを表す。`left` でもメールは送れているのでツールは成功にし、「Note: draft <id> could not be removed from Drafts (<理由>), but the message was sent, so do not send the draft again.」と書く。
+  - 送った下書きの id はメモリの記録（`createSentDrafts`。7 日・1000 件。`MailToolsOptions.sentDrafts`）に残す。SMTP が成功した直後、削除の前に記録する。snapshot・recheck・execute は、記録にある id を「draft <id> was already sent; delete it with <id>_delete_draft」で断る。記録はメモリだけなので、DSH を起動し直すと消える（送った Message-ID の記録と同じ）。
+- **送信元ポリシー**: send_draft は返信先のメールを探さず、送信元ポリシーも確かめない。理由は次のとおり。
+  - 送信元ポリシーはボットが何を読むかの決まりで、下書きはもともと対象外（list_drafts・get_draft と同じ。bot-connectors.md 16.5）。
+  - reply と違い、送るときに返信先から何も取らない（引用も宛先も作らない）ので、確かめ直すものがない。
+  - Message-ID で返信先を探しても、Message-ID は送る側が決められ、同じ値のメールが複数あり得るので、確かめとして弱い。
+  - 返信の下書きを作るとき（create_draft の `reply_to_message_id`）は、今までどおり送信元ポリシーを確かめる。ほかのクライアント（Gmail の画面など）で作った下書きは確かめていないことになるが、それでも送るのはオーナーが承認したものだけ。
+- **説明文**: create_draft を「It is not sent: the user sends it from <サービス>, or you send it with <id>_send_draft (asks first; the draft is removed after sending).」に変え、send に「To send a saved draft, use <id>_send_draft instead of sending a copy.」を足した。send_draft は「Send a saved draft exactly as it is now (plain text, its attachments, Bcc and reply headers). Refused if the draft changes before approval or has HTML.」。
+- **入れなかったもの**: create_draft・update_draft の添付、HTML の下書きの送信、Gmail の send-as。
+- **偽物**:
+  - `dev/fake-mail` の `mode: "proton"`: 下書きのフォルダ（`\Drafts`）への APPEND では In-Reply-To・References・`X-Pm-*` を消し、`X-Pm-Internal-Id`、`References: <id@protonmail.internalid>`、`X-Pm-Origin: internal`、`X-Pm-Content-Encryption: on-compose` を付けて保存する。SMTP は、References の `<id@protonmail.internalid>` が下書きを指していれば、送ったあとでその下書きを消す。どちらも Bridge のソースのとおりにした（下の「Proton の返信の下書き」）。`refuse(command, text)` と `allow(command)` で IMAP のコマンド（`UID EXPUNGE` など）を NO で断らせ、`onSubmission` で SMTP を受けた直後に手を入れられる（送ったあとで下書きがなくなった場合のテスト）。
+  - `dev/fake-google`: `drafts/send`（upload と JSON の raw）、MIME の部品の木（`multipart/alternative`、`text/html`、Content-Disposition・Content-ID）、テスト用の `createDraft`。
+- **Proton の返信の下書き**: Bridge は下書きの APPEND を Proton の `CreateDraft` に変え、その雛形には In-Reply-To・References・親のメールがない（v3.27.2 の `internal/services/imapservice/connector.go`）。そのため protonmail_create_draft で作った返信の下書きは、本物の Bridge では返信のヘッダーを失う見込みが高い。**これはソースを読んで分かったことで、本物の Bridge ではまだ確かめていない。** create_draft のふるまいはまだ変えず、偽物の `mode: "proton"` をソースのとおりにして、テストもこれを前提にした（`packages/dsh-bot-mail/test/tools.test.ts` の「loses the reply headers of a reply draft on a Bridge-like server」）。本物の Bridge で確かめることは 6 章に書いた。
+
 ## 5. Proton Mail コネクター（id `protonmail`、sessions `main`、connections `{ kind: "managed", provider: "proton" }`）
 
 ### 5.1 ツールと既定の権限
@@ -344,6 +384,7 @@ interface ProtonMailAccess {
 | send（添付は VM のファイル。sha256 を snapshot に取り、送る前に照合）                                                                                                                                                                                                                                                       | Ask   |
 | reply（snapshot: 元のメールのヘッダーと、quote のときは本文。recheck: Message-ID、件名、送信者）                                                                                                                                                                                                                            | Ask   |
 | forward（snapshot: 元の本文と、添付を含めるときはその sha256）                                                                                                                                                                                                                                                              | Ask   |
+| send_draft（snapshot: 送るメールと下書きの revision。recheck: 下書きのすべての欄。送ったあとで下書きを消す。4.3）                                                                                                                                                                                                           | Ask   |
 | trash / untrash / delete_draft / delete_folder / delete_label（それぞれ対象の snapshot つき）                                                                                                                                                                                                                               | Ask   |
 | events_list / events_ack（届け方が queue のとき）                                                                                                                                                                                                                                                                           | Allow |
 
@@ -378,7 +419,7 @@ interface ProtonMailAccess {
 ### 5.4 実装で確定したこと（`feat/proton-mail` の 3 段目）
 
 - コネクターの名前は「Proton Mail」、プロバイダーの id は `proton`、名前も「Proton Mail」で、案内（guide）はパッケージの README。
-- フォルダの規則: `INBOX`、`Sent`、`Drafts`、`Trash`、`Spam`、`Archive`、`All Mail`、`Labels/`、`Folders/`、`stableIdHeader: "X-Pm-Internal-Id"`、`sentCopy: "server-saves"`。
+- フォルダの規則: `INBOX`、`Sent`、`Drafts`、`Trash`、`Spam`、`Archive`、`All Mail`、`Labels/`、`Folders/`、`stableIdHeader: "X-Pm-Internal-Id"`、`selfReference: { kind: "stable-id", domain: "protonmail.internalid" }`（4.3）、`sentCopy: "server-saves"`。送った下書きの id の記録も 7 日、1000 件まで。
 - 送信元の判定はライブラリの `protonSender` をそのまま使い、パッケージでは足さない。送った Message-ID の記録は 7 日、1000 件まで。
 - コネクターのパッケージは imapflow・nodemailer・postal-mime を読み込まず、`@1outres/dsh-bot-mail`（`protonSender`）と `@1outres/dsh-bot-mail/imap`（ツール、イベント、送信済みの宛先、フォルダの規則の型）だけを使う。
 
@@ -400,6 +441,7 @@ interface ProtonMailAccess {
 - 外から送られた偽の `X-Pm-Origin` と `Authentication-Results: mail.protonmail.ch` を Proton が消すか（5.3）。lab のネットワークは外向きの 25 番ポートが塞がっているため、試せなかった。今は第三者の実験（[nanoclaw#4218](https://github.com/nanocoai/nanoclaw/issues/4218)）だけが根拠。
 - TOTP と 2 つ目のパスワードの手順（このアカウントでは出なかった）。偽の Bridge でだけ試した（2026-11-30 の確認用の DSH でも、このアカウントでは出なかった）。README にも書いた。
 - Sentry への送信が起きるか（テレメトリを切っても送るなら README に書く）。
+- 下書き（4.3）: Bridge が返す下書きのヘッダー・References・MIME の形。protonmail_create_draft の返信の下書きが In-Reply-To と References を失うか（ソースからはそう読める）。send_draft の SMTP と削除のあとで、送信済みにちょうど 1 通残り、下書きが残らないか。Proton の画面で編集した下書きの UID が変わるか。
 
 ## 7. 開発用の偽物
 

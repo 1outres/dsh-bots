@@ -5,6 +5,7 @@ import { withImap } from "../imap/session"
 import { connectionOf, sendersOf } from "../kit/tools"
 import type { ReadMessage } from "../model/message"
 import type { SenderJudge } from "../senders/sender"
+import type { SentDrafts } from "../state/sent-drafts"
 import type { SentMessages } from "../state/sent-messages"
 import type { FolderPolicy, MailService } from "./policy"
 
@@ -29,6 +30,7 @@ export async function explained<T>(options: MailOptions, work: () => Promise<T>)
 
 export interface MailToolsOptions extends MailOptions {
   readonly sent: SentMessages
+  readonly sentDrafts: SentDrafts
   readonly now: () => number
   readonly newId: () => string
 }

@@ -45,6 +45,7 @@ export function sendingTools<H extends MailAccount>(
 
   return [
     ...outgoingTools<undefined, H>({
+      serviceId: options.service.id,
       replyDescription:
         "Reply to a message: to its sender (or everyone with reply_all), subject 'Re: …', optionally quoting it. The preview shows the exact recipients and text.",
       original: (run, id, withText) => visibleOriginal(run, id, withText),

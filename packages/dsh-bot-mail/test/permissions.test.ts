@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { protonSender } from "../src/senders/proton"
+import { createSentDrafts } from "../src/state/sent-drafts"
 import { createSentMessages } from "../src/state/sent-messages"
 import { mailTools } from "../src/tools/tools"
 import { FOLDERS, SERVICE } from "./support/connector"
@@ -11,6 +12,7 @@ const tools = mailTools({
   sender: protonSender,
   senderVerification: { en: "Mail whose sender the test service could not verify" },
   sent: createSentMessages({ now: () => 0, keepMs: 1, limit: 1 }),
+  sentDrafts: createSentDrafts({ now: () => 0, keepMs: 1, limit: 1 }),
   now: () => 0,
   newId: () => "x",
 })
@@ -41,6 +43,7 @@ describe("the mail tools", () => {
       trash: "ask",
       untrash: "ask",
       delete_draft: "ask",
+      send_draft: "ask",
       delete_folder: "ask",
       delete_label: "ask",
     })
@@ -54,8 +57,12 @@ describe("the mail tools", () => {
     expect(tools.filter((tool) => tool.recheck !== undefined).map((tool) => tool.name)).toEqual([
       "delete_folder",
       "delete_label",
+      "send_draft",
       "reply",
       "forward",
+    ])
+    expect(tools.filter((tool) => tool.exclusive !== undefined).map((tool) => tool.name)).toEqual([
+      "send_draft",
     ])
   })
 
@@ -63,5 +70,14 @@ describe("the mail tools", () => {
     const search = tools.find((tool) => tool.name === "search")
     expect(search?.description).toContain("protonmail_get_message")
     expect(search?.description).toContain("All Mail")
+    expect(tools.find((tool) => tool.name === "create_draft")?.description).toBe(
+      "Save a draft (plain text). It is not sent: the user sends it from Proton Mail, or you send it with protonmail_send_draft (asks first; the draft is removed after sending).",
+    )
+    expect(tools.find((tool) => tool.name === "send")?.description).toContain(
+      "To send a saved draft, use protonmail_send_draft instead of sending a copy.",
+    )
+    expect(tools.find((tool) => tool.name === "send_draft")?.description).toBe(
+      "Send a saved draft exactly as it is now (plain text, its attachments, Bcc and reply headers). Refused if the draft changes before approval or has HTML.",
+    )
   })
 })

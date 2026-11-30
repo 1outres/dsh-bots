@@ -66,6 +66,9 @@ export interface FakeMailStore {
     options?: FakeDeliverOptions,
   ): FakeDelivery
   resetUidValidity(username: string, folder: string): number
+  rewrite(username: string, folder: string, uid: number, raw: string | Uint8Array): void
+  destroyMessage(username: string, folder: string, uid: number): void
+  onSubmission(listener: (submission: FakeSubmission) => void): void
   list(username: string, folder: string): readonly FakeStoredMessage[]
   status(
     username: string,
@@ -111,6 +114,9 @@ export interface FakeMail {
     options?: FakeDeliverOptions,
   ): FakeDelivery
   resetUidValidity(username: string, folder: string): number
+  refuse(command: string, text: string): void
+  allow(command: string): void
+  onSubmission(listener: (submission: FakeSubmission) => void): void
   close(): Promise<void>
 }
 
@@ -140,6 +146,8 @@ export function createFakeImap(options: {
 }): FakeServer & {
   readonly clientIds: readonly Readonly<Record<string, string>>[]
   readonly commands: readonly { readonly user?: string; readonly command: string }[]
+  refuse(command: string, text: string): void
+  allow(command: string): void
 }
 
 export function createFakeSmtp(options: {

@@ -1,6 +1,7 @@
 import type { BotConnector } from "@1outres/dsh-bot-core"
 import { protonSender } from "@1outres/dsh-bot-mail"
 import {
+  createSentDrafts,
   createSentMessages,
   type FolderPolicy,
   type MailAccount,
@@ -24,6 +25,7 @@ export const PROTON_FOLDERS: FolderPolicy = {
   labelPrefix: "Labels/",
   folderPrefix: "Folders/",
   stableIdHeader: "X-Pm-Internal-Id",
+  selfReference: { kind: "stable-id", domain: "protonmail.internalid" },
   sentCopy: "server-saves",
 }
 
@@ -62,6 +64,7 @@ export function protonConnector(deps: ProtonConnectorDeps): BotConnector<undefin
     sender: protonSender,
     senderVerification: PROTON_VERIFICATION,
     sent: createSentMessages({ now: deps.now, keepMs: SENT_KEEP_MS, limit: SENT_LIMIT }),
+    sentDrafts: createSentDrafts({ now: deps.now, keepMs: SENT_KEEP_MS, limit: SENT_LIMIT }),
     now: deps.now,
     newId: deps.newId,
   }

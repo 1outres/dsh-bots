@@ -9,6 +9,7 @@ import type { MailAccount, MailboxAccess } from "../../src/access/mailbox"
 import { mailEvents } from "../../src/events/poll"
 import { protonSender } from "../../src/senders/proton"
 import { mailSenders } from "../../src/senders/recipients"
+import { createSentDrafts } from "../../src/state/sent-drafts"
 import { createSentMessages } from "../../src/state/sent-messages"
 import type { ServerErrorText } from "../../src/tools/context"
 import type { FolderPolicy } from "../../src/tools/policy"
@@ -27,6 +28,7 @@ export const FOLDERS: FolderPolicy = {
   labelPrefix: "Labels/",
   folderPrefix: "Folders/",
   stableIdHeader: "X-Pm-Internal-Id",
+  selfReference: { kind: "stable-id", domain: "protonmail.internalid" },
   sentCopy: "server-saves",
 }
 
@@ -78,6 +80,7 @@ export function mailSetup(
   const account: MailAccount = { mailbox, addresses }
   let ids = 0
   const sent = createSentMessages({ now: () => NOW, keepMs: 60 * 60_000, limit: 100 })
+  const sentDrafts = createSentDrafts({ now: () => NOW, keepMs: 60 * 60_000, limit: 100 })
   const options = {
     service: SERVICE,
     folders,
@@ -85,6 +88,7 @@ export function mailSetup(
     sender: protonSender,
     senderVerification: { en: "Mail whose sender the test service could not verify" },
     sent,
+    sentDrafts,
     now: () => NOW,
     newId: () => `id${++ids}`,
   }

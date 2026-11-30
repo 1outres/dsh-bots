@@ -26,9 +26,10 @@ export type {
   OpenedFolder,
 } from "../imap/contract"
 export { IMAP_CLIENT, openImap, withImap } from "../imap/session"
-export { type ParsedMessage, parseMessage } from "../mime/parse"
+export { decodeHeaderWords, type ParsedMessage, parseDraft, parseMessage } from "../mime/parse"
 export { mailSenders } from "../senders/recipients"
 export { type Submission, type Submitted, submit } from "../smtp/submit"
+export { createSentDrafts, type SentDrafts } from "../state/sent-drafts"
 export {
   createSentMessages,
   type SentMessages,
@@ -42,5 +43,6 @@ export {
   type FolderPolicy,
   type MailService,
   placeOf,
+  type SelfReferencePolicy,
 } from "../tools/policy"
 export { mailTools } from "../tools/tools"

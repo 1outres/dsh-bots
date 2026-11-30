@@ -131,25 +131,38 @@ export function createFakeGoogle(options = {}) {
       value,
     }))
     if (format === "metadata") return { mimeType: "text/plain", headers }
-    const textPart = {
-      partId: "0",
-      mimeType: "text/plain",
+    const textPart = (type, text) => ({
+      mimeType: type,
       filename: "",
-      headers: [{ name: "Content-Type", value: 'text/plain; charset="UTF-8"' }],
-      body: { size: Buffer.byteLength(message.parsed.text), data: b64url(message.parsed.text) },
-    }
-    if (message.attachments.length === 0)
-      return { ...textPart, headers: [...headers, ...textPart.headers] }
+      headers: [{ name: "Content-Type", value: `${type}; charset="UTF-8"` }],
+      body: { size: Buffer.byteLength(text), data: b64url(text) },
+    })
+    const plain = textPart("text/plain", message.parsed.text)
+    const html =
+      message.parsed.html === undefined ? undefined : textPart("text/html", message.parsed.html)
+    const main =
+      html === undefined
+        ? plain
+        : message.parsed.alternative
+          ? { mimeType: "multipart/alternative", filename: "", headers: [], parts: [plain, html] }
+          : html
+    if (message.attachments.length === 0) return { ...main, headers: [...headers, ...main.headers] }
     return {
       mimeType: "multipart/mixed",
       headers,
       parts: [
-        textPart,
-        ...message.attachments.map((attachment, index) => ({
-          partId: String(index + 1),
+        main,
+        ...message.attachments.map((attachment) => ({
           mimeType: attachment.mimeType,
           filename: attachment.filename,
-          headers: [],
+          headers: [
+            ...(attachment.disposition === ""
+              ? []
+              : [{ name: "Content-Disposition", value: attachment.disposition }]),
+            ...(attachment.contentId === undefined
+              ? []
+              : [{ name: "Content-ID", value: attachment.contentId }]),
+          ],
           body: {
             size: attachment.data.length,
             attachmentId: `${attachment.attachmentId}.${randomBytes(3).toString("hex")}`,
@@ -508,6 +521,25 @@ export function createFakeGoogle(options = {}) {
         ).length,
       })
     }
+    if (segments[0] === "drafts" && segments[1] === "send" && method === "POST") {
+      const type = req.headers["content-type"] ?? ""
+      const [metadata, uploaded] = /^multipart\/related/i.test(type)
+        ? multipartRelated(body, type)
+        : [body.toString("utf8"), undefined]
+      const input = JSON.parse(metadata ?? "{}")
+      const draft = account.drafts.get(input.id)
+      if (draft === undefined) return fail(res, 404, "Requested entity was not found.")
+      const raw =
+        uploaded ??
+        (input.message?.raw === undefined
+          ? draft.message.raw
+          : Buffer.from(input.message.raw, "base64url").toString("utf8"))
+      account.drafts.delete(draft.id)
+      account.messages.delete(draft.message.id)
+      const sent = store(account, raw, ["SENT"], input.message?.threadId ?? draft.message.threadId)
+      account.sent.push({ id: sent.id, threadId: sent.threadId, raw })
+      return json(res, 200, { id: sent.id, threadId: sent.threadId, labelIds: sent.labelIds })
+    }
     if (segments[0] === "drafts") {
       const draftResource = (draft) => ({ id: draft.id, message: resource(draft.message) })
       if (segments[1] === undefined && method === "GET")
@@ -759,6 +791,14 @@ export function createFakeGoogle(options = {}) {
     },
     close: () => new Promise((resolve) => server.close(() => resolve(undefined))),
     sent: (email) => accounts.get(email)?.sent ?? [],
+    createDraft: (email, raw, threadId) => {
+      const account = accounts.get(email)
+      if (account === undefined) throw new Error(`no account ${email}`)
+      const message = store(account, raw, ["DRAFT"], threadId)
+      const draft = { id: id("r"), message }
+      account.drafts.set(draft.id, draft)
+      return { id: draft.id, messageId: message.id, threadId: message.threadId }
+    },
     insertEvent: (email, body, organizer) => {
       const account = accounts.get(email)
       return eventResource(

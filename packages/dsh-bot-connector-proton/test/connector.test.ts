@@ -9,7 +9,9 @@ describe("the Proton Mail connector", () => {
     expect(PROTON_FOLDERS).toMatchObject({
       sentCopy: "server-saves",
       stableIdHeader: "X-Pm-Internal-Id",
+      selfReference: { kind: "stable-id", domain: "protonmail.internalid" },
     })
+    expect(connector.tools.find((tool) => tool.name === "send_draft")?.permission).toBe("ask")
   })
 
   it("tells the mail server errors of Bridge in its own words", () => {

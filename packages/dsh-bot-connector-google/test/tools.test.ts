@@ -122,6 +122,153 @@ describe("every Gmail tool against the fake Google", () => {
   })
 })
 
+describe("sending a saved Gmail draft", () => {
+  const idOf = (reply: { readonly data?: unknown }) =>
+    (reply.data as { result: { id: string } }).result.id
+
+  it("asks first, then sends the approved draft with drafts.send in its thread", async () => {
+    const { setup, run, decide } = await aliceSetup()
+    const incoming = fake.deliver("alice@example.com", {
+      from: "Dave <dave@example.net>",
+      subject: "Lunch?",
+      text: "Friday?",
+    })
+    const draftId = idOf(
+      await run("gmail", "create_draft", {
+        bcc: ["carol@example.org"],
+        subject: "Re: Lunch?",
+        body: "Yes, Friday.",
+        reply_to_message_id: incoming.id,
+      }),
+    )
+    const before = fake.sent("alice@example.com").length
+    const { action, done } = await decide("gmail", "send_draft", { draft_id: draftId })
+    const fields = Object.fromEntries(
+      (action?.preview.fields ?? []).map((field) => [field.label, field.value]),
+    )
+    expect(fields).toMatchObject({
+      From: "alice@example.com",
+      To: "Dave <dave@example.net>",
+      Bcc: "carol@example.org",
+      Subject: "Re: Lunch?",
+      Draft: draftId,
+      "After sending": "Gmail removes the draft when it sends it.",
+    })
+    expect(fields["In reply to"]).toMatch(/^<in.+@sender\.example>$/)
+    expect(action?.preview.body).toBe("Yes, Friday.")
+    expect(done?.status.state).toBe("succeeded")
+    const sent = fake.sent("alice@example.com")
+    expect(sent).toHaveLength(before + 1)
+    expect(sent.at(-1)?.threadId).toBe(incoming.threadId)
+    expect(sent.at(-1)?.raw).toContain("Bcc: carol@example.org")
+    expect(sent.at(-1)?.raw).toContain(`In-Reply-To: ${fields["In reply to"]}`)
+    expect(fake.accounts.get("alice@example.com")?.drafts.has(draftId)).toBe(false)
+    expect(fake.requests).toContainEqual({
+      method: "POST",
+      path: "/upload/gmail/v1/users/me/drafts/send",
+      query: expect.any(String),
+    })
+    expect(setup.ledger.get(action?.id ?? "")?.status).toMatchObject({
+      result: { draftId, threadId: incoming.threadId },
+    })
+  })
+
+  it("sends the draft's attachments, read from Gmail and checked by sha256", async () => {
+    const { decide } = await aliceSetup()
+    const draft = fake.createDraft(
+      "alice@example.com",
+      [
+        "From: alice@example.com",
+        "To: bob@example.com",
+        "Subject: Numbers",
+        'Content-Type: multipart/mixed; boundary="b1"',
+        "",
+        "--b1",
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "See the file.",
+        "--b1",
+        'Content-Type: text/csv; name="numbers.csv"',
+        'Content-Disposition: attachment; filename="numbers.csv"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from("a,b\n1,2\n").toString("base64"),
+        "--b1--",
+        "",
+      ].join("\r\n"),
+    )
+    const { action, done } = await decide("gmail", "send_draft", { draft_id: draft.id })
+    expect(action?.preview.fields).toContainEqual({
+      label: "Attachment 1",
+      value: expect.stringMatching(/^numbers\.csv \(text\/csv, 8 B, sha256 [0-9a-f]{64}\)$/),
+    })
+    expect(done?.status.state).toBe("succeeded")
+    const raw = fake.sent("alice@example.com").at(-1)?.raw ?? ""
+    expect(raw).toContain('filename="numbers.csv"')
+    expect(raw).toContain(Buffer.from("a,b\n1,2\n").toString("base64"))
+  })
+
+  it("refuses a draft that changed while it waited, and sends nothing", async () => {
+    const { setup, run } = await aliceSetup()
+    const draftId = idOf(
+      await run("gmail", "create_draft", { to: ["bob@example.com"], subject: "Old", body: "old" }),
+    )
+    await ask(setup, call("gmail", "send_draft", { ...ACCOUNT, draft_id: draftId }))
+    const action = setup.ledger.list("b1").at(-1)
+    await run("gmail", "update_draft", {
+      draft_id: draftId,
+      to: ["bob@example.com"],
+      subject: "New",
+      body: "new",
+    })
+    const before = fake.sent("alice@example.com").length
+    const done = await approve(setup, action?.id ?? "")
+    expect(done?.status).toMatchObject({
+      state: "failed",
+      reason: `draft ${draftId} is not the one shown for approval any more (revision, subject, body, thread differ)`,
+    })
+    expect(fake.sent("alice@example.com")).toHaveLength(before)
+    expect(fake.accounts.get("alice@example.com")?.drafts.has(draftId)).toBe(true)
+  })
+
+  it("refuses an HTML draft and a draft from another address when asked", async () => {
+    const { run } = await aliceSetup()
+    const alternative = fake.createDraft(
+      "alice@example.com",
+      [
+        "From: alice@example.com",
+        "To: bob@example.com",
+        "Subject: Fancy",
+        'Content-Type: multipart/alternative; boundary="a1"',
+        "",
+        "--a1",
+        "Content-Type: text/plain",
+        "",
+        "plain",
+        "--a1",
+        "Content-Type: text/html",
+        "",
+        "<p>rich</p>",
+        "--a1--",
+        "",
+      ].join("\r\n"),
+    )
+    await expect(run("gmail", "send_draft", { draft_id: alternative.id })).rejects.toThrow(
+      "the draft has an HTML version",
+    )
+    const alias = fake.createDraft(
+      "alice@example.com",
+      ["From: alias@example.com", "To: bob@example.com", "Subject: s", "", "x", ""].join("\r\n"),
+    )
+    await expect(run("gmail", "send_draft", { draft_id: alias.id })).rejects.toThrow(
+      "alias@example.com is not an address of this account",
+    )
+    await expect(run("gmail", "send_draft", { draft_id: "r-missing" })).rejects.toThrow(
+      "there is no draft r-missing",
+    )
+  })
+})
+
 describe("every Calendar tool against the fake Google", () => {
   it("lists, searches and checks free time, and asks before changing or deleting an event with guests", async () => {
     const { run, decide } = await aliceSetup()

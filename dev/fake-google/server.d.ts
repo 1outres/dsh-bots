@@ -8,6 +8,7 @@ export interface FakeAccount {
     string,
     { readonly id: string; readonly threadId: string; labelIds: string[] }
   >
+  readonly drafts: Map<string, { readonly id: string; readonly message: { readonly id: string } }>
 }
 
 export interface FakeEvent {
@@ -36,6 +37,11 @@ export interface FakeGoogle {
       readonly threadId?: string
     },
   ): { readonly id: string; readonly threadId: string }
+  createDraft(
+    email: string,
+    raw: string,
+    threadId?: string,
+  ): { readonly id: string; readonly messageId: string; readonly threadId: string }
   listen(port?: number, host?: string): Promise<string>
   close(): Promise<void>
   sent(

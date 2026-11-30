@@ -51,6 +51,9 @@ export function createFakeMail(options = {}) {
     deliverInternal: (username, raw, deliverOptions) =>
       store.deliverInternal(username, raw, deliverOptions),
     resetUidValidity: (username, folder) => store.resetUidValidity(username, folder),
+    refuse: (command, text) => imap.refuse(command, text),
+    allow: (command) => imap.allow(command),
+    onSubmission: (listener) => store.onSubmission(listener),
     async close() {
       await Promise.all([imap.close(), smtp.close()])
     },

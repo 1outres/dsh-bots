@@ -64,6 +64,7 @@ export function createFakeImap(options) {
   const context = tls.createSecureContext({ cert: certificate, key })
   const clientIds = []
   const commands = []
+  const refusals = new Map()
   const sockets = new Set()
 
   const missing = new Set(options.withoutCapabilities ?? [])
@@ -510,6 +511,11 @@ export function createFakeImap(options) {
         return
       }
       const effective = name === "UID" ? (textOf(tokens[0]) ?? "").toUpperCase() : name
+      const refusal = refusals.get(name === "UID" ? `UID ${effective}` : name)
+      if (refusal !== undefined) {
+        reply(tag, "NO", refusal)
+        return
+      }
       const needsSelected = [
         "FETCH",
         "STORE",
@@ -680,6 +686,12 @@ export function createFakeImap(options) {
   return {
     clientIds,
     commands,
+    refuse(command, text) {
+      refusals.set(command, text)
+    },
+    allow(command) {
+      refusals.delete(command)
+    },
     listen(port = 0, host = "127.0.0.1") {
       return new Promise((resolve) => {
         server.listen(port, host, () => resolve(server.address().port))

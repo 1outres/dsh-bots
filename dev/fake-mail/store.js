@@ -15,7 +15,9 @@ export const BRIDGE_FOLDERS = [
 
 export const DELIMITER = "/"
 export const INTERNAL_ID = "X-Pm-Internal-Id"
+export const INTERNAL_REFERENCE = "protonmail.internalid"
 const PROTON_AUTHSERV_ID = "mail.protonmail.ch"
+const DRAFT_DROPPED = ["in-reply-to", "references"]
 
 function toBuffer(raw) {
   return Buffer.isBuffer(raw) ? raw : Buffer.from(raw instanceof Uint8Array ? raw : String(raw))
@@ -38,6 +40,7 @@ export function createMailStore(options = {}) {
   const flat = options.flat ?? ["Labels/"]
   const users = new Map()
   const submissions = []
+  const listeners = []
   let nextValidity = 100
   let nextKey = 1
 
@@ -92,15 +95,39 @@ export function createMailStore(options = {}) {
     return entry
   }
 
-  function newMessage(raw, flags, internalDate) {
+  const isDrafts = (folder) => folder.attributes.includes("\\Drafts")
+
+  function protonBytes(raw, id, draft) {
+    if (!draft) {
+      return rewriteHeaders(toBuffer(raw), {
+        drop: (name) => name === INTERNAL_ID.toLowerCase(),
+        prepend: [`${INTERNAL_ID}: ${id}`],
+      })
+    }
+    return rewriteHeaders(toBuffer(raw), {
+      drop: (name) => name.startsWith("x-pm-") || DRAFT_DROPPED.includes(name),
+      prepend: [
+        `${INTERNAL_ID}: ${id}`,
+        `References: <${id}@${INTERNAL_REFERENCE}>`,
+        "X-Pm-Origin: internal",
+        "X-Pm-Content-Encryption: on-compose",
+      ],
+    })
+  }
+
+  function newMessage(raw, flags, internalDate, draft = false) {
     const key = nextKey++
-    const bytes = proton
-      ? rewriteHeaders(toBuffer(raw), {
-          drop: (name) => name === INTERNAL_ID.toLowerCase(),
-          prepend: [`${INTERNAL_ID}: fake-${key}==`],
-        })
-      : toBuffer(raw)
+    const bytes = proton ? protonBytes(raw, `fake-${key}==`, draft) : toBuffer(raw)
     return { key, raw: bytes, flags: new Set(flags), internalDate: internalDate ?? new Date() }
+  }
+
+  function internalIdOf(message) {
+    const field = headerFields(message.raw).find((item) => item.name === INTERNAL_ID.toLowerCase())
+    return field?.value
+  }
+
+  function destroy(user, message) {
+    for (const folder of user.folders.values()) drop(folder, message)
   }
 
   function checkName(path) {
@@ -140,6 +167,27 @@ export function createMailStore(options = {}) {
     proton,
     allMail,
     submissions,
+    onSubmission(listener) {
+      listeners.push(listener)
+    },
+    submitted(submission) {
+      submissions.push(submission)
+      for (const listener of listeners) listener(submission)
+    },
+    rewrite(username, path, uid, raw) {
+      const entry = userOf(username)
+        .folders.get(path)
+        ?.entries.find((item) => item.uid === uid)
+      if (entry === undefined) throw new Error(`no message ${uid} in ${path}`)
+      entry.message.raw = toBuffer(raw)
+    },
+    destroyMessage(username, path, uid) {
+      const user = userOf(username)
+      const folder = user.folders.get(path)
+      const entry = folder?.entries.find((item) => item.uid === uid)
+      if (entry === undefined) throw new Error(`no message ${uid} in ${path}`)
+      destroy(user, entry.message)
+    },
     addUser({ username, password, addresses }) {
       const folders = new Map()
       for (const folder of options.folders ?? BRIDGE_FOLDERS) {
@@ -179,7 +227,25 @@ export function createMailStore(options = {}) {
       )
     },
     append(user, folder, raw, flags, internalDate) {
-      return place(user, folder, newMessage(raw, flags, internalDate))
+      return place(user, folder, newMessage(raw, flags, internalDate, isDrafts(folder)))
+    },
+    sendsDrafts(user, raw) {
+      if (!proton) return
+      const references = headerFields(toBuffer(raw))
+        .filter((field) => field.name === "references")
+        .flatMap((field) => field.value.split(/\s+/))
+      const ids = new Set(
+        references.flatMap((reference) => {
+          const match = /^<(.+)@([^@>]+)>$/.exec(reference)
+          return match !== null && match[2] === INTERNAL_REFERENCE ? [match[1]] : []
+        }),
+      )
+      for (const folder of user.folders.values()) {
+        if (!isDrafts(folder)) continue
+        for (const entry of [...folder.entries]) {
+          if (ids.has(internalIdOf(entry.message))) destroy(user, entry.message)
+        }
+      }
     },
     link(user, folder, message) {
       return place(user, folder, message)
@@ -193,7 +259,7 @@ export function createMailStore(options = {}) {
     expunge(user, folder, entries) {
       for (const entry of entries) {
         if (proton && destroying.includes(folder.path)) {
-          for (const other of user.folders.values()) drop(other, entry.message)
+          destroy(user, entry.message)
         } else {
           drop(folder, entry.message)
         }

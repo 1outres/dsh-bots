@@ -5,7 +5,7 @@ Gives the bots of DeepSeek Harness their owner's Proton Mail. Proton has no OAut
 It adds:
 
 - the connection provider `proton` (Proton Mail, a managed sign-in: bot-core keeps the accounts, Bridge keeps the Proton sessions),
-- the connector `protonmail`: search, read, threads, attachments, folders and labels, drafts (allowed); send, reply, forward, trash and deletes (they ask the owner first); new inbox mail as events,
+- the connector `protonmail`: search, read, threads, attachments, folders and labels, drafts (allowed); send, reply, forward, sending a saved draft, trash and deletes (they ask the owner first); new inbox mail as events,
 - the sign-in screen of Proton (email and password, the human check, the two-step code, the mailbox password), drawn in bot-core's account settings.
 
 ## Requirements
@@ -58,6 +58,10 @@ Use a Proton account made for the bot, or one you are ready to let the bot read.
 ## Licenses
 
 The package is `MIT AND GPL-3.0-or-later`: the plugin's own code is MIT (`LICENSE`). `proto/bridge.proto` is copied unchanged from [ProtonMail/proton-bridge](https://github.com/ProtonMail/proton-bridge/blob/v3.27.2/internal/frontend/grpc/bridge.proto) at tag v3.27.2 and is licensed GPL-3.0-or-later by Proton AG; the full text of the GPL is in `proto/COPYING` and the source is named in `proto/README.md`. Bridge itself (GPL-3.0) is downloaded from Proton at run time and is not part of this package.
+
+## Sending drafts
+
+`protonmail_send_draft` reads a saved plain-text draft again, sends it over SMTP as the owner approved it, and then deletes it from Drafts. It leaves out the reference to the draft itself that Bridge adds to References, so Bridge does not delete the draft on its own. If the draft cannot be deleted after sending, the tool still reports the mail as sent and refuses to send that draft again until DSH restarts. Bridge drops In-Reply-To and References when a draft is saved over IMAP (read from Bridge's source, not yet checked on a real Bridge), so a reply draft made with `protonmail_create_draft` may not stay in its conversation.
 
 ## Development
 

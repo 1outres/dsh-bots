@@ -12,6 +12,7 @@ export {
   buildMime,
   type ClientStamp,
   headerText,
+  isMediaType,
   isMessageId,
   type MimeAttachment,
   type MimeMessage,
@@ -42,6 +43,19 @@ export {
   workspacePath,
 } from "./model/attachments"
 export {
+  approvedDraft,
+  type DraftBody,
+  type DraftContent,
+  type DraftPart,
+  type DraftRules,
+  type DraftSnapshot,
+  draftChanges,
+  draftOutgoing,
+  draftRecheck,
+  draftSnapshotOf,
+  type SelfReference,
+} from "./model/draft"
+export {
   fieldsNamed,
   type HeaderField,
   type ReadAttachment,
@@ -56,6 +70,7 @@ export {
   composeSend,
   type DraftArguments,
   type ForwardArguments,
+  MAX_ORIGINAL_TEXT,
   type MessageArguments,
   type OriginalFacts,
   type Outgoing,
@@ -82,3 +97,8 @@ export {
   type OutgoingBackend,
   outgoingTools,
 } from "./tools/outgoing-tools"
+export {
+  type DraftSendingBackend,
+  draftSendingTool,
+  SEND_DRAFT_DESCRIPTION,
+} from "./tools/send-draft-tool"

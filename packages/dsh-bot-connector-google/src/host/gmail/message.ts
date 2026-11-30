@@ -1,4 +1,4 @@
-import { htmlText } from "@1outres/dsh-bot-mail"
+import { type DraftBody, type DraftContent, type DraftPart, htmlText } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
 
 export interface ReadMessage {
@@ -39,7 +39,10 @@ function header(part: Part | undefined, name: string): string | undefined {
 
 function decode(data: string | null | undefined, charset: string | undefined): string {
   if (data === null || data === undefined) return ""
-  const bytes = Buffer.from(data, "base64url")
+  return decodeBytes(Buffer.from(data, "base64url"), charset)
+}
+
+function decodeBytes(bytes: Uint8Array, charset: string | undefined): string {
   try {
     return new TextDecoder(charset ?? "utf-8").decode(bytes)
   } catch {
@@ -98,6 +101,75 @@ export function readMessage(message: gmail_v1.Schema$Message): ReadMessage {
     ...(message.internalDate ? { internalDate: Number(message.internalDate) } : {}),
     text: plain ?? (html === undefined ? "" : htmlText(html)),
     attachments,
+  }
+}
+
+export type Download = (attachmentId: string) => Promise<Uint8Array>
+
+interface DraftParts {
+  readonly plain: string[]
+  readonly attachments: DraftPart[]
+  html: boolean
+  alternative: boolean
+}
+
+async function dataOf(part: Part, download: Download): Promise<Uint8Array> {
+  const attachmentId = part.body?.attachmentId
+  if (attachmentId) return download(attachmentId)
+  return Buffer.from(part.body?.data ?? "", "base64url")
+}
+
+async function visitDraft(part: Part, found: DraftParts, download: Download): Promise<void> {
+  const type = (part.mimeType ?? "").toLowerCase()
+  if (type.startsWith("multipart/")) {
+    if (type === "multipart/alternative") found.alternative = true
+    for (const child of part.parts ?? []) await visitDraft(child, found, download)
+    return
+  }
+  const disposition = header(part, "Content-Disposition")?.split(";")[0]?.trim().toLowerCase()
+  const contentId = header(part, "Content-ID")
+  const body = !part.filename && disposition !== "attachment" && contentId === undefined
+  if (body && type === "text/html") {
+    found.html = true
+    return
+  }
+  if (body && type === "text/plain") {
+    found.plain.push(decodeBytes(await dataOf(part, download), charsetOf(part)))
+    return
+  }
+  found.attachments.push({
+    ...(part.filename ? { filename: part.filename } : {}),
+    mimeType: part.mimeType ?? "",
+    ...(disposition ? { disposition } : {}),
+    ...(contentId === undefined ? {} : { contentId }),
+    data: await dataOf(part, download),
+  })
+}
+
+function draftBodyOf(found: DraftParts): DraftBody {
+  if (found.html) {
+    return found.alternative || found.plain.length > 0 ? { kind: "alternative" } : { kind: "html" }
+  }
+  return found.plain.length === 0
+    ? { kind: "empty" }
+    : { kind: "plain", text: found.plain.join("\n") }
+}
+
+export async function draftContentOf(
+  message: gmail_v1.Schema$Message,
+  download: Download,
+): Promise<DraftContent> {
+  const found: DraftParts = { plain: [], attachments: [], html: false, alternative: false }
+  const top = message.payload ?? undefined
+  if (top !== undefined) await visitDraft(top, found, download)
+  return {
+    fields: (top?.headers ?? []).map((item) => ({
+      name: (item.name ?? "").toLowerCase(),
+      value: (item.value ?? "").trim(),
+    })),
+    ...(message.threadId ? { threadId: message.threadId } : {}),
+    body: draftBodyOf(found),
+    attachments: found.attachments,
   }
 }
 

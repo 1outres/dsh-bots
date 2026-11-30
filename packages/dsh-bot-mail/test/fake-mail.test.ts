@@ -100,4 +100,88 @@ describe("the fake mail server in Proton mode", () => {
       ),
     ).rejects.toThrow("From header")
   })
+
+  it("keeps a saved draft as Bridge does: no reply headers, and its own internal reference", async () => {
+    const { fake, access } = await world()
+    const draft = mail([
+      "X-Pm-Origin: external",
+      "From: bot@proton.me",
+      "To: ann@example.com",
+      "Subject: Re: Question",
+      "In-Reply-To: <q1@example.com>",
+      "References: <q0@example.com> <q1@example.com>",
+      "",
+      "answer",
+    ])
+    await withImap(access, signal(), (imap) =>
+      imap.append("Drafts", new TextEncoder().encode(draft), ["\\Draft", "\\Seen"]),
+    )
+    const [stored] = fake.store.list(BOT.username, "Drafts")
+    const id = `fake-${stored?.key}==`
+    expect(await fieldsOf(stored?.raw)).toEqual([
+      { name: "x-pm-internal-id", value: id },
+      { name: "references", value: `<${id}@protonmail.internalid>` },
+      { name: "x-pm-origin", value: "internal" },
+      { name: "x-pm-content-encryption", value: "on-compose" },
+      { name: "from", value: "bot@proton.me" },
+      { name: "to", value: "ann@example.com" },
+      { name: "subject", value: "Re: Question" },
+    ])
+    expect(stored?.raw.endsWith("\r\n\r\nanswer\r\n")).toBe(true)
+  })
+
+  it("deletes a draft that a sent message names in its References, as Bridge's SMTP does", async () => {
+    const { fake, access } = await world()
+    const saved = (subject: string) =>
+      withImap(access, signal(), (imap) =>
+        imap.append(
+          "Drafts",
+          new TextEncoder().encode(mail(["From: bot@proton.me", `Subject: ${subject}`, "", "x"])),
+          ["\\Draft"],
+        ),
+      )
+    await saved("kept")
+    await saved("sent")
+    const [kept, sent] = fake.store.list(BOT.username, "Drafts")
+    const { submit } = await import("../src/smtp/submit")
+    await submit(
+      access,
+      {
+        from: BOT.username,
+        recipients: ["ann@example.com"],
+        raw: new TextEncoder().encode(
+          mail([
+            "From: bot@proton.me",
+            "To: ann@example.com",
+            "Subject: sent",
+            `References: <other@example.com> <fake-${sent?.key}==@protonmail.internalid>`,
+            "",
+            "x",
+          ]),
+        ),
+      },
+      signal(),
+    )
+    expect(fake.store.list(BOT.username, "Drafts").map((item) => item.key)).toEqual([kept?.key])
+    expect(fake.store.list(BOT.username, "All Mail").map((item) => item.key)).not.toContain(
+      sent?.key,
+    )
+  })
+})
+
+describe("the fake mail server in plain mode", () => {
+  it("keeps a saved draft as it was given", async () => {
+    const { fake, access } = await world({ mode: "plain" })
+    const draft = mail([
+      "From: bot@proton.me",
+      "In-Reply-To: <q1@example.com>",
+      "Subject: s",
+      "",
+      "x",
+    ])
+    await withImap(access, signal(), (imap) =>
+      imap.append("Drafts", new TextEncoder().encode(draft), ["\\Draft"]),
+    )
+    expect(fake.store.list(BOT.username, "Drafts")[0]?.raw).toBe(draft)
+  })
 })

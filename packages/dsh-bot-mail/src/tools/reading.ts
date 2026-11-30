@@ -3,13 +3,12 @@ import { untrusted } from "../kit/text"
 import { parseMessage } from "../mime/parse"
 import { type LoadedAttachment, sha256Of, withinAttachmentLimit } from "../model/attachments"
 import type { ReadMessage } from "../model/message"
-import type { OriginalFacts } from "../model/outgoing"
+import { MAX_ORIGINAL_TEXT, type OriginalFacts } from "../model/outgoing"
 import { sizeLabel } from "../model/preview"
 import { formatMessageId, type MessageRef, openRef } from "./ids"
 import type { MailService } from "./policy"
 
 export const MAX_TEXT = 20_000
-export const MAX_ORIGINAL_TEXT = 100_000
 export const MAX_MESSAGE_BYTES = 40 * 1024 * 1024
 
 export interface MailItem {

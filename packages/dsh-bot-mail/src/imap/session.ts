@@ -106,7 +106,9 @@ function sessionOf(client: ImapFlow): ImapSession {
       raw: new Uint8Array(raw),
     }
   }
+  const canDeleteOne = () => client.capabilities.has("UIDPLUS")
   return {
+    canDeleteOne,
     folders: () =>
       attempt(async () =>
         (await client.list()).map(
@@ -224,7 +226,7 @@ function sessionOf(client: ImapFlow): ImapSession {
     expunge: (uids) =>
       attempt(async () => {
         current()
-        if (!client.capabilities.has("UIDPLUS")) {
+        if (!canDeleteOne()) {
           throw new MailServerError(
             "server",
             "the mail server has no UIDPLUS, so it cannot delete one message without the others",

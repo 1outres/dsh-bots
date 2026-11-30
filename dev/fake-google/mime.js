@@ -40,38 +40,47 @@ function parameter(value, name) {
   return plain === null ? undefined : decodeWords(plain[1])
 }
 
+function collect(headers, body, found) {
+  const type = headers.get("content-type") ?? "text/plain"
+  const boundary = parameter(type, "boundary")
+  if (/^multipart\//i.test(type) && boundary !== undefined) {
+    if (/^multipart\/alternative/i.test(type)) found.alternative = true
+    for (const part of body.split(`--${boundary}`).slice(1)) {
+      if (part.startsWith("--")) break
+      const inner = split(part.replace(/^\r\n/, "").replace(/\r\n$/, ""))
+      collect(headersOf(inner.head), inner.body, found)
+    }
+    return
+  }
+  const disposition = headers.get("content-disposition") ?? ""
+  const data = decodeBody(headers, body)
+  const kind = disposition.split(";")[0].trim().toLowerCase()
+  if (kind !== "attachment" && /^text\/plain/i.test(type) && found.text === undefined) {
+    found.text = data.toString("utf8").replace(/\r\n/g, "\n")
+  } else if (kind !== "attachment" && /^text\/html/i.test(type) && found.html === undefined) {
+    found.html = data.toString("utf8")
+  } else if (kind !== "" || !/^text\//i.test(type)) {
+    found.attachments.push({
+      filename: parameter(disposition, "filename") ?? parameter(type, "name") ?? "",
+      mimeType: type.split(";")[0].trim(),
+      disposition: kind,
+      contentId: headers.get("content-id"),
+      data,
+    })
+  }
+}
+
 export function parseMime(raw) {
   const { head, body } = split(raw)
   const headers = headersOf(head)
   const decoded = Object.fromEntries([...headers].map(([key, value]) => [key, decodeWords(value)]))
-  const type = headers.get("content-type") ?? "text/plain"
-  const boundary = parameter(type, "boundary")
-  if (!/^multipart\//i.test(type) || boundary === undefined) {
-    return {
-      headers: decoded,
-      text: decodeBody(headers, body).toString("utf8").replace(/\r\n/g, "\n"),
-      attachments: [],
-    }
+  const found = { text: undefined, html: undefined, alternative: false, attachments: [] }
+  collect(headers, body, found)
+  return {
+    headers: decoded,
+    text: found.text ?? "",
+    html: found.html,
+    alternative: found.alternative,
+    attachments: found.attachments,
   }
-  let text = ""
-  const attachments = []
-  const parts = body.split(`--${boundary}`).slice(1)
-  for (const part of parts) {
-    if (part.startsWith("--")) break
-    const { head: partHead, body: partBody } = split(part.replace(/^\r\n/, "").replace(/\r\n$/, ""))
-    const partHeaders = headersOf(partHead)
-    const partType = partHeaders.get("content-type") ?? "text/plain"
-    const disposition = partHeaders.get("content-disposition") ?? ""
-    const data = decodeBody(partHeaders, partBody)
-    if (/^attachment/i.test(disposition)) {
-      attachments.push({
-        filename: parameter(disposition, "filename") ?? parameter(partType, "name") ?? "attachment",
-        mimeType: partType.split(";")[0].trim(),
-        data,
-      })
-    } else if (/^text\/plain/i.test(partType) && text === "") {
-      text = data.toString("utf8").replace(/\r\n/g, "\n")
-    }
-  }
-  return { headers: decoded, text, attachments }
 }
