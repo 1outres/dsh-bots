@@ -1,6 +1,8 @@
 import type { BotChannelDescriptor } from "../../shared/channels"
+import { ProviderReadinessGroup } from "../accounts/ProviderReadiness"
 import { sharedViewOf } from "../channels-shared/model"
 import { SharedChannelGroup } from "../channels-shared/SharedChannelGroup"
+import { providerReady } from "../connections-view"
 import { OAuthClientGroup } from "../global-settings/ConnectionsSettings"
 import { useObservable } from "../hooks"
 import { IconExternal } from "../icons"
@@ -49,7 +51,7 @@ export function AccountsPage(props: StepProps) {
   const { t } = props
   const state = useObservable(props.connections)
   const providers = state.status === "ready" ? state.snapshot.providers : []
-  const done = providers.length > 0 && providers.every((provider) => provider.client.configured)
+  const done = providers.length > 0 && providers.every(providerReady)
   return (
     <>
       <div className="dshb-onboard-body">
@@ -68,14 +70,25 @@ export function AccountsPage(props: StepProps) {
         {state.status === "failed" && (
           <ErrorText>{t("connections.unavailable", { message: state.failure.message })}</ErrorText>
         )}
-        {providers.map((provider) => (
-          <OAuthClientGroup
-            key={provider.id}
-            t={t}
-            provider={provider}
-            connections={props.connections}
-          />
-        ))}
+        {providers.map((provider) =>
+          provider.method.kind === "oauth" ? (
+            <OAuthClientGroup
+              key={provider.id}
+              t={t}
+              provider={provider}
+              client={provider.method.client}
+              callbackPath={provider.method.callbackPath}
+              connections={props.connections}
+            />
+          ) : (
+            <ProviderReadinessGroup
+              key={provider.id}
+              t={t}
+              provider={provider}
+              readiness={provider.method.readiness}
+            />
+          ),
+        )}
       </div>
       <Actions>
         <BackButton t={t} back={props.back} />

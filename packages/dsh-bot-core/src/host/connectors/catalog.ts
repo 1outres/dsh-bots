@@ -31,11 +31,11 @@ const RESERVED_ID = "connector"
 const MAX_TOOL_NAME = 64
 const EXCLUSIVE = /^[a-z][a-z0-9_-]*$/
 
-export type CatalogConnector = BotConnector<unknown>
+export type CatalogConnector = BotConnector<unknown, unknown>
 
 export interface CatalogTool {
   readonly connector: CatalogConnector
-  readonly tool: BotConnectorToolDefinition<unknown>
+  readonly tool: BotConnectorToolDefinition<unknown, unknown>
   readonly name: string
   readonly waitMs: number
   readonly ttlMs: number
@@ -64,7 +64,7 @@ const PROVIDER = /^[a-z][a-z0-9-]*$/
 const isFunction = (value: unknown) => typeof value === "function"
 const nonEmpty = (value: unknown) => typeof value === "string" && value.trim() !== ""
 
-function timingProblem(tool: BotConnectorToolDefinition<unknown>): string | undefined {
+function timingProblem(tool: BotConnectorToolDefinition<unknown, unknown>): string | undefined {
   const { ask } = tool
   if (ask === undefined) return undefined
   const waitMs = ask.waitMs ?? DEFAULT_ASK_WAIT_MS
@@ -80,7 +80,7 @@ function timingProblem(tool: BotConnectorToolDefinition<unknown>): string | unde
 
 function toolProblem(
   connectorId: string,
-  tool: BotConnectorToolDefinition<unknown>,
+  tool: BotConnectorToolDefinition<unknown, unknown>,
 ): string | undefined {
   if (typeof tool !== "object" || tool === null) return "is not a tool"
   if (typeof tool.name !== "string" || !ID.test(tool.name)) {
@@ -188,12 +188,19 @@ function accountsProblem(connector: CatalogConnector): string | undefined {
     if (typeof connections.provider !== "string" || !PROVIDER.test(connections.provider)) {
       return "has connections whose provider is not a provider id"
     }
-    if (
-      !Array.isArray(connections.scopes) ||
-      connections.scopes.length === 0 ||
-      connections.scopes.some((scope) => typeof scope !== "string" || scope.trim() === "")
-    ) {
-      return "has connections without scopes"
+    if (connections.kind === "oauth") {
+      if (
+        !Array.isArray(connections.scopes) ||
+        connections.scopes.length === 0 ||
+        connections.scopes.some((scope) => typeof scope !== "string" || scope.trim() === "")
+      ) {
+        return "has connections without scopes"
+      }
+    } else if (connections.kind === "managed") {
+      if ("scopes" in connections)
+        return "has managed connections with scopes (only OAuth has scopes)"
+    } else {
+      return "has connections whose kind is not oauth or managed"
     }
   }
   const { senders } = connector
@@ -204,6 +211,14 @@ function accountsProblem(connector: CatalogConnector): string | undefined {
       return "has senders whose kind is not email"
     }
     if (!isFunction(senders.recipients)) return "has senders without recipients"
+    const verification = (senders as { verification?: unknown }).verification
+    if (
+      typeof verification !== "object" ||
+      verification === null ||
+      !nonEmpty((verification as { en?: unknown }).en)
+    ) {
+      return "has senders without a verification text"
+    }
   }
   if (events === undefined) return undefined
   if (connections === undefined) return "has events but no connections (events come from accounts)"

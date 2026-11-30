@@ -29,7 +29,7 @@ export const SENDERS_EN = {
   "senders.unknown.missing":
     "This account has no sender policy yet, so the bot cannot read its mail. Choose one.",
   "senders.unverified":
-    "Mail whose sender Gmail could not verify (DKIM or DMARC) never counts as allowed by a rule; deny rules hide it anyway.",
+    "{verification} never counts as allowed by a rule; deny rules hide it anyway.",
   "senders.inquiries": "Waiting for your decision",
   "senders.rules": "Rules",
   "senders.rules.none": "No rules yet",
@@ -135,7 +135,7 @@ export const SENDERS_JA: { readonly [Key in keyof typeof SENDERS_EN]: string } =
   "senders.unknown.missing":
     "このアカウントにはまだ送信元ポリシーがないため、ボットはメールを読めません。選んでください。",
   "senders.unverified":
-    "Gmail が送信元を確認できなかったメール（DKIM / DMARC）は、許可のルールがあっても許可されません。拒否のルールはそのまま効きます。",
+    "{verification}は、許可のルールがあっても許可されません。拒否のルールはそのまま効きます。",
   "senders.inquiries": "判断待ち",
   "senders.rules": "ルール",
   "senders.rules.none": "ルールはまだありません",

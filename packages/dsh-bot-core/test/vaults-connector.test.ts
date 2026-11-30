@@ -80,14 +80,14 @@ describe("connector tools that fill logins", () => {
       kind: "execute",
       callerSessionId: "s1",
     })
-    const filled: BotConnectorRun<unknown> = prepared.run
-    const plain: BotConnectorRun<unknown> = (
+    const filled: BotConnectorRun<unknown, unknown> = prepared.run
+    const plain: BotConnectorRun<unknown, unknown> = (
       await runs.prepare("a", read, { kind: "call" }, signal, {
         kind: "execute",
         callerSessionId: "s1",
       })
     ).run
-    const snapshot: BotConnectorRun<unknown> = (
+    const snapshot: BotConnectorRun<unknown, unknown> = (
       await runs.prepare("a", fill, { kind: "call" }, signal, {
         kind: "snapshot",
         callerSessionId: "s1",

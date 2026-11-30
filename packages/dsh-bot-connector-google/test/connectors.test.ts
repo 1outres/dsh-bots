@@ -101,11 +101,16 @@ describe("the Google connectors", () => {
 
   it("ask for Gmail (modify and filters) and Calendar (events, the calendar list, free/busy) only", () => {
     expect(gmailConnector(google).connections).toEqual({
+      kind: "oauth",
       provider: "google",
       scopes: [...GMAIL_SCOPES],
     })
     expect(GMAIL_SCOPES).not.toContain("https://mail.google.com/")
-    expect(calendarConnector(google, createOwnChanges(Date.now, 1)).connections?.scopes).toEqual([
+    expect(calendarConnector(google, createOwnChanges(Date.now, 1)).connections).toMatchObject({
+      kind: "oauth",
+    })
+    const calendar = calendarConnector(google, createOwnChanges(Date.now, 1)).connections
+    expect(calendar?.kind === "oauth" ? calendar.scopes : []).toEqual([
       "https://www.googleapis.com/auth/calendar.events",
       "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
       "https://www.googleapis.com/auth/calendar.freebusy",

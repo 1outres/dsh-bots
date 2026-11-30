@@ -8,6 +8,7 @@ import {
 } from "./oauth"
 import type { ConnectionProviders } from "./providers"
 import type { ConnectionStore } from "./store"
+import { messageOf, statusProblem } from "./texts"
 import type { ConnectionVault } from "./vault"
 
 export interface ConnectionTokensDeps {
@@ -34,31 +35,34 @@ interface Cached {
   readonly expiresAt: number
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTokens {
   const cache = new Map<string, Cached>()
   const flights = new Map<string, Promise<string>>()
 
-  const refuse = async (connectionId: string, status: ConnectionStatus, reason: string) => {
+  const refuse = async (
+    connectionId: string,
+    status: Exclude<ConnectionStatus, "active">,
+    reason: string,
+  ) => {
     cache.delete(connectionId)
     await deps.store.setStatus(connectionId, status, reason)
-    return new Error(
-      `this account must be signed in again in the bot's Connectors settings: ${reason}`,
-    )
+    return new Error(statusProblem("this account", status, reason))
   }
 
   const refresh = async (connectionId: string): Promise<string> => {
     const record = deps.store.get(connectionId)
     if (record === undefined) throw new Error("the account is no longer connected")
+    const { authority } = record
+    if (authority.kind !== "oauth") throw new Error("this account does not sign in with OAuth")
     const provider = deps.providers.get(record.provider)
     if (provider === undefined)
       throw new Error(`the provider "${record.provider}" is not registered now`)
-    if (provider.oauth.tokenEndpoint !== record.issuer) {
+    if (provider.kind !== "oauth") throw new Error(`${provider.name} does not sign in with OAuth`)
+    if (provider.oauth.tokenEndpoint !== authority.issuer) {
       throw await refuse(
         connectionId,
         "error",
-        `it was signed in at ${record.issuer}, not at the provider's current token endpoint`,
+        `it was signed in at ${authority.issuer}, not at the provider's current token endpoint`,
       )
     }
     const client = await deps.client(record.provider)
@@ -73,7 +77,7 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
     try {
       tokens = await refreshAccess(
         deps.fetch,
-        record.issuer,
+        authority.issuer,
         client,
         grant.refreshToken,
         deps.deadline(REFRESH_TIMEOUT_MS),
@@ -100,7 +104,7 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
       if (record === undefined) throw new Error("the account is no longer connected")
       if (record.status !== "active") {
         throw new Error(
-          `this account must be signed in again in the bot's Connectors settings (${record.status}${record.statusReason === undefined ? "" : `: ${record.statusReason}`})`,
+          `${statusProblem("this account", record.status, record.statusReason)} (${record.status})`,
         )
       }
       const cached = cache.get(connectionId)

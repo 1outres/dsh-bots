@@ -1,0 +1,8 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.remove`, `$receiver?.remove` },
+  $receiver <: or { `provider`, `$_.provider`, `$_?.provider` },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 88: do not remove an account at its provider here; go through host/connections/removals.ts, which keeps a pending removal until the provider confirms it."
+  )
+}

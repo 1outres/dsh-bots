@@ -4,10 +4,17 @@ import type {
   ConnectorJson,
   ConnectorPreviewField,
 } from "@1outres/dsh-bot-core"
+import {
+  bounded,
+  connectionOf,
+  json,
+  oneLine,
+  parseMailbox,
+  untrusted,
+} from "@1outres/dsh-bot-mail"
 import type { calendar_v3 } from "@googleapis/calendar"
-import { parseMailbox } from "../gmail/addresses"
 import type { Google } from "../google"
-import { bounded, connectionOf, json, oneLine, tool, untrusted } from "../kit"
+import { tool } from "../kit"
 import type { OwnChanges } from "./own"
 import { eventTime, instant, showTime } from "./times"
 

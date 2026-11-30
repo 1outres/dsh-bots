@@ -1,0 +1,9 @@
+or {
+  JsStringLiteralExpression() as $flag where { $flag <: r"(?s).*--log-(?:imap|smtp).*" },
+  JsTemplateExpression() as $flag where { $flag <: r"(?s).*--log-(?:imap|smtp).*" }
+} where {
+  register_diagnostic(
+    span = $flag,
+    message = "Design rule 95: never start Bridge with --log-imap or --log-smtp; they write decrypted mail to Bridge's logs."
+  )
+}

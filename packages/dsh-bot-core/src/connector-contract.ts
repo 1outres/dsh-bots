@@ -1,5 +1,10 @@
 import type { InferArgs, ParameterSchemaSpec } from "@deepseek-ai/dsh-tools"
-import type { ConnectionAccount, ConnectorConnectionInfo } from "./shared/connections"
+import type {
+  ConnectionAccount,
+  ConnectionProviderReadiness,
+  ConnectorConnectionInfo,
+  ManagedSignInStep,
+} from "./shared/connections"
 import type {
   BotCreationOption,
   ConnectorEventKind,
@@ -16,13 +21,13 @@ import type {
 } from "./shared/connectors"
 import type { BotEnvironmentMinimum } from "./shared/environment"
 import type { ConnectorSender, SenderRecipient } from "./shared/senders"
-import type { BotVaultAccess } from "./vault-contract"
+import type { BotVaultAccess, SecretBytes } from "./vault-contract"
 
 export type * from "./shared/connections"
 export type * from "./shared/connectors"
 export type * from "./shared/senders"
 
-export interface BotConnector<A = undefined> {
+export interface BotConnector<A = undefined, H = OAuthAccess> {
   readonly id: string
   readonly name: string
   readonly description?: ConnectorText
@@ -34,9 +39,9 @@ export interface BotConnector<A = undefined> {
   readonly creationOption?: BotCreationOption
   readonly attachment?: BotConnectorAttachmentSource<A>
   readonly connections?: BotConnectorConnections
-  readonly events?: BotConnectorEvents
-  readonly senders?: BotConnectorSenderSource
-  readonly tools: readonly BotConnectorToolDefinition<A>[]
+  readonly events?: BotConnectorEvents<H>
+  readonly senders?: BotConnectorSenderSource<H>
+  readonly tools: readonly BotConnectorToolDefinition<A, H>[]
   readonly panel?: BotConnectorPanel
   readonly status?: BotConnectorStatusSource
 }
@@ -69,19 +74,95 @@ export interface BotConnectorStatusSource {
   subscribe(listener: (botId: string) => void): () => void
 }
 
-export interface BotConnectorConnections {
-  readonly provider: string
-  readonly scopes: readonly string[]
-}
+export type BotConnectorConnections =
+  | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
+  | { readonly kind: "managed"; readonly provider: string }
 
-export interface BotConnectionProvider {
+export type BotConnectionProvider =
+  | BotOAuthConnectionProvider
+  | BotManagedConnectionProvider<unknown>
+
+export interface BotConnectionProviderBase {
   readonly id: string
   readonly name: string
-  readonly oauth: BotConnectionOAuth
   readonly development?: boolean
   readonly guide?: string
+}
+
+export interface BotOAuthConnectionProvider extends BotConnectionProviderBase {
+  readonly kind: "oauth"
+  readonly oauth: BotConnectionOAuth
   identify(accessToken: string, signal: AbortSignal): Promise<ConnectionAccount>
 }
+
+export interface BotManagedConnectionProvider<H> extends BotConnectionProviderBase {
+  readonly kind: "managed"
+  readonly readiness: ManagedReadinessSource
+  readonly signIn: ManagedSignIn
+  readonly accounts: ManagedAccountStates
+  open(account: ManagedAccount, signal: AbortSignal): Promise<ManagedOpening<H>>
+  remove(account: ManagedAccount, signal: AbortSignal): Promise<ManagedRemoval>
+}
+
+export interface ManagedReadinessSource {
+  read(): ConnectionProviderReadiness
+  subscribe(listener: () => void): () => void
+}
+
+export interface ManagedAccount {
+  readonly connectionId: string
+  readonly subject: string
+  readonly reference: ConnectorJson
+}
+
+export interface ManagedSignIn {
+  begin(request: ManagedSignInRequest, signal: AbortSignal): Promise<ManagedSignInSession>
+}
+
+export interface ManagedSignInRequest {
+  readonly again?: ManagedAccount
+}
+
+export interface ManagedSignInSession {
+  readonly first: ManagedSignInStep
+  submit(stepId: string, answer: ManagedAnswer, signal: AbortSignal): Promise<ManagedSignInTurn>
+  end(outcome: ManagedSignInOutcome): Promise<void>
+}
+
+export type ManagedSignInOutcome = "kept" | "discarded" | "stopped"
+
+export type ManagedSignInTurn =
+  | { readonly kind: "step"; readonly step: ManagedSignInStep; readonly problem?: ConnectorText }
+  | {
+      readonly kind: "done"
+      readonly account: ConnectionAccount
+      readonly reference: ConnectorJson
+    }
+  | { readonly kind: "failed"; readonly reason: ConnectorText }
+
+export interface ManagedAnswer {
+  readonly text: Readonly<Record<string, string>>
+  readonly secrets: Readonly<Record<string, SecretBytes>>
+}
+
+export interface ManagedAccountStates {
+  read(subject: string): ManagedAccountState
+  subscribe(listener: (subject: string) => void): () => void
+}
+
+export type ManagedAccountState =
+  | { readonly kind: "active" }
+  | { readonly kind: "signed-out"; readonly reason: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "failing"; readonly reason: string }
+
+export type ManagedOpening<H> =
+  | { readonly ok: true; readonly access: H; release(): Promise<void> }
+  | { readonly ok: false; readonly reason: string }
+
+export type ManagedRemoval =
+  | { readonly removed: true }
+  | { readonly removed: false; readonly reason: string }
 
 export interface BotConnectionOAuth {
   readonly authorizationEndpoint: string
@@ -91,20 +172,25 @@ export interface BotConnectionOAuth {
   readonly authorizationParameters?: Readonly<Record<string, string>>
 }
 
-export interface BotConnectorConnection {
+export interface OAuthAccess {
+  token(options?: { readonly refresh?: boolean }): Promise<string>
+}
+
+export interface BotConnectorConnection<H = OAuthAccess> {
   readonly info: ConnectorConnectionInfo
-  accessToken(options?: { readonly refresh?: boolean }): Promise<string>
+  readonly access: H
 }
 
 export type ConnectorSenderKind = "email"
 
-export interface BotConnectorSenderSource {
+export interface BotConnectorSenderSource<H = OAuthAccess> {
   readonly kind: ConnectorSenderKind
-  recipients(lookup: BotConnectorRecipientLookup): Promise<BotConnectorRecipients>
+  readonly verification: ConnectorText
+  recipients(lookup: BotConnectorRecipientLookup<H>): Promise<BotConnectorRecipients>
 }
 
-export interface BotConnectorRecipientLookup {
-  readonly connection: BotConnectorConnection
+export interface BotConnectorRecipientLookup<H = OAuthAccess> {
+  readonly connection: BotConnectorConnection<H>
   readonly limit: number
   readonly signal: AbortSignal
 }
@@ -124,18 +210,18 @@ export interface BotConnectorSenderScreen {
   note(): string | undefined
 }
 
-export interface BotConnectorEvents {
+export interface BotConnectorEvents<H = OAuthAccess> {
   readonly kinds: readonly ConnectorEventKind[]
   readonly delivery: "notify" | "queue"
   readonly intervalMs: number
   poll(
-    source: BotConnectorEventSource,
+    source: BotConnectorEventSource<H>,
     cursor: ConnectorJson | undefined,
   ): Promise<BotConnectorPoll>
 }
 
-export interface BotConnectorEventSource {
-  readonly connection: BotConnectorConnection
+export interface BotConnectorEventSource<H = OAuthAccess> {
+  readonly connection: BotConnectorConnection<H>
   readonly signal: AbortSignal
 }
 
@@ -252,11 +338,11 @@ export type BotConnectorTrigger =
       readonly snapshot?: ConnectorJson
     }
 
-export interface BotConnectorRun<A = undefined> extends BotConnectorContext {
+export interface BotConnectorRun<A = undefined, H = OAuthAccess> extends BotConnectorContext {
   readonly trigger: BotConnectorTrigger
   readonly attachment: A
   readonly caller?: BotConnectorCaller
-  readonly connection?: BotConnectorConnection
+  readonly connection?: BotConnectorConnection<H>
   readonly senders?: BotConnectorSenders
   readonly vault?: BotVaultAccess
 }
@@ -304,7 +390,7 @@ export interface BotConnectorJsonSchema {
 
 export type BotConnectorJsonArgs = { readonly [key: string]: ConnectorJson }
 
-export interface BotConnectorToolBase<Args, A> {
+export interface BotConnectorToolBase<Args, A, H> {
   readonly name: string
   readonly description: string
   readonly permission: ConnectorPermission
@@ -313,38 +399,39 @@ export interface BotConnectorToolBase<Args, A> {
   readonly readOnly?: boolean
   readonly maxResultChars?: number
   readonly vault?: true
-  snapshot?(args: Args, run: BotConnectorRun<A>): Promise<ConnectorJson>
+  snapshot?(args: Args, run: BotConnectorRun<A, H>): Promise<ConnectorJson>
   preview(args: Args, snapshot: ConnectorJson | undefined): ConnectorPreview
-  recheck?(args: Args, run: BotConnectorRun<A>): Promise<BotConnectorRecheck>
-  execute(args: Args, run: BotConnectorRun<A>): Promise<BotConnectorResult>
+  recheck?(args: Args, run: BotConnectorRun<A, H>): Promise<BotConnectorRecheck>
+  execute(args: Args, run: BotConnectorRun<A, H>): Promise<BotConnectorResult>
 }
 
 export interface BotConnectorTool<
   S extends ParameterSchemaSpec = ParameterSchemaSpec,
   A = undefined,
-> extends BotConnectorToolBase<InferArgs<S>, A> {
+  H = OAuthAccess,
+> extends BotConnectorToolBase<InferArgs<S>, A, H> {
   readonly parameters: S
   readonly inputSchema?: never
 }
 
-export interface BotConnectorSchemaTool<A = undefined>
-  extends BotConnectorToolBase<BotConnectorJsonArgs, A> {
+export interface BotConnectorSchemaTool<A = undefined, H = OAuthAccess>
+  extends BotConnectorToolBase<BotConnectorJsonArgs, A, H> {
   readonly inputSchema: BotConnectorJsonSchema
   readonly parameters?: never
 }
 
-export type BotConnectorToolDefinition<A = undefined> =
-  | BotConnectorTool<ParameterSchemaSpec, A>
-  | BotConnectorSchemaTool<A>
+export type BotConnectorToolDefinition<A = undefined, H = OAuthAccess> =
+  | BotConnectorTool<ParameterSchemaSpec, A, H>
+  | BotConnectorSchemaTool<A, H>
 
-export function connectorTools<A = undefined>() {
+export function connectorTools<A = undefined, H = OAuthAccess>() {
   return {
     tool<const S extends ParameterSchemaSpec>(
-      tool: BotConnectorTool<S, A>,
-    ): BotConnectorToolDefinition<A> {
-      return tool as BotConnectorTool<ParameterSchemaSpec, A>
+      tool: BotConnectorTool<S, A, H>,
+    ): BotConnectorToolDefinition<A, H> {
+      return tool as BotConnectorTool<ParameterSchemaSpec, A, H>
     },
-    schemaTool(tool: BotConnectorSchemaTool<A>): BotConnectorToolDefinition<A> {
+    schemaTool(tool: BotConnectorSchemaTool<A, H>): BotConnectorToolDefinition<A, H> {
       return tool
     },
   }

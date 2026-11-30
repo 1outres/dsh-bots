@@ -1,3 +1,5 @@
+import type { ConnectorText } from "./connectors"
+
 export type ConnectionStatus = "active" | "needs-reauth" | "revoked" | "error"
 
 export const CONNECTION_STATUSES: readonly ConnectionStatus[] = [
@@ -13,22 +15,33 @@ export interface ConnectionAccount {
   readonly displayName?: string
 }
 
+export type ConnectionMethod = "oauth" | "managed"
+
 export interface ConnectorConnectionInfo {
   readonly id: string
   readonly provider: string
+  readonly method: ConnectionMethod
   readonly services: readonly string[]
   readonly label: string
   readonly account: ConnectionAccount
-  readonly grantedScopes: readonly string[]
   readonly status: ConnectionStatus
   readonly statusReason?: string
   readonly createdAt: number
   readonly authorizedAt: number
 }
 
-export interface ConnectionView extends ConnectorConnectionInfo {
+export interface OAuthConnectionView extends ConnectorConnectionInfo {
+  readonly method: "oauth"
+  readonly grantedScopes: readonly string[]
   readonly bots: readonly string[]
 }
+
+export interface ManagedConnectionView extends ConnectorConnectionInfo {
+  readonly method: "managed"
+  readonly bots: readonly string[]
+}
+
+export type ConnectionView = OAuthConnectionView | ManagedConnectionView
 
 export interface ConnectionServiceView {
   readonly connectorId: string
@@ -42,15 +55,46 @@ export interface OAuthClientView {
   readonly configured: boolean
 }
 
+export type ConnectionProviderReadiness =
+  | { readonly state: "preparing"; readonly step?: string }
+  | { readonly state: "ready" }
+  | { readonly state: "failed"; readonly reason: string }
+
+export type ConnectionMethodView =
+  | { readonly kind: "oauth"; readonly client: OAuthClientView; readonly callbackPath: string }
+  | { readonly kind: "managed"; readonly readiness: ConnectionProviderReadiness }
+
 export interface ConnectionProviderView {
   readonly id: string
   readonly name: string
   readonly services: readonly ConnectionServiceView[]
-  readonly client: OAuthClientView
-  readonly callbackPath: string
+  readonly method: ConnectionMethodView
   readonly development: boolean
   readonly guide?: string
 }
+
+export type ManagedSignInFieldKind = "text" | "email" | "secret" | "code"
+
+export const MANAGED_SECRET_FIELD_KINDS: readonly ManagedSignInFieldKind[] = ["secret", "code"]
+
+export const MAX_SIGN_IN_FIELD_LENGTH = 1024
+
+export type ManagedSignInField =
+  | {
+      readonly key: string
+      readonly kind: "text" | "email"
+      readonly required: boolean
+      readonly value?: string
+    }
+  | { readonly key: string; readonly kind: "secret" | "code"; readonly required: boolean }
+
+export type ManagedSignInStep =
+  | {
+      readonly kind: "form"
+      readonly id: string
+      readonly fields: readonly ManagedSignInField[]
+    }
+  | { readonly kind: "open-url"; readonly id: string; readonly url: string }
 
 export interface ConnectionAttemptView {
   readonly id: string
@@ -66,13 +110,31 @@ export interface ConnectionAttemptView {
 export type ConnectionAttemptState =
   | { readonly kind: "waiting" }
   | { readonly kind: "exchanging" }
+  | { readonly kind: "step"; readonly stepId: string }
+  | { readonly kind: "submitting"; readonly stepId: string }
   | { readonly kind: "connected"; readonly connectionId: string; readonly at: number }
-  | { readonly kind: "failed"; readonly reason: string; readonly at: number }
+  | { readonly kind: "failed"; readonly reason: ConnectorText; readonly at: number }
+  | { readonly kind: "cancelled"; readonly at: number }
+
+export type ConnectionAttemptDetail =
+  | {
+      readonly live: true
+      readonly attempt: ConnectionAttemptView
+      readonly step: ManagedSignInStep
+      readonly problem?: ConnectorText
+    }
+  | { readonly live: false; readonly attempt: ConnectionAttemptView }
+
+export const MANAGED_ATTEMPT_FAILED: ConnectorText = {
+  en: "The sign-in did not finish.",
+  ja: "サインインは完了しませんでした。",
+}
 
 export interface BotConnectionsSnapshot {
   readonly providers: readonly ConnectionProviderView[]
   readonly connections: readonly ConnectionView[]
   readonly attempts: readonly ConnectionAttemptView[]
+  readonly removals: readonly ConnectionRemovalView[]
 }
 
 export type OAuthSecretChange =
@@ -94,6 +156,24 @@ export interface ConnectionAuthorizeRequest {
   readonly origin: string
 }
 
+export type ConnectionBeginRequest =
+  | {
+      readonly provider: string
+      readonly services: readonly string[]
+      readonly label?: string
+      readonly botId?: string
+    }
+  | {
+      readonly provider: string
+      readonly connectionId: string
+      readonly label?: string
+      readonly botId?: string
+    }
+
+export interface ConnectionStepAnswer {
+  readonly values: Readonly<Record<string, string>>
+}
+
 export interface ConnectionAuthorization {
   readonly attemptId: string
   readonly url: string
@@ -101,16 +181,31 @@ export interface ConnectionAuthorization {
   readonly expiresAt: number
 }
 
-export interface ConnectionRemoval {
+export type ConnectionRemoval =
+  | { readonly connectionId: string; readonly revoked: true }
+  | { readonly connectionId: string; readonly revoked: false; readonly reason: string }
+
+export interface ConnectionRemovalView {
   readonly connectionId: string
-  readonly revoked: boolean
-  readonly reason?: string
+  readonly provider: string
+  readonly label: string
+  readonly email?: string
+  readonly since: number
+  readonly problem?: string
 }
 
 export interface BotConnectionsApi {
   watch(signal?: AbortSignal): AsyncIterable<BotConnectionsSnapshot>
   configureClient(provider: string, change: OAuthClientChange): Promise<ConnectionProviderView>
   authorize(request: ConnectionAuthorizeRequest): Promise<ConnectionAuthorization>
+  begin(request: ConnectionBeginRequest): Promise<ConnectionAttemptView>
+  submit(
+    attemptId: string,
+    stepId: string,
+    answer: ConnectionStepAnswer,
+  ): Promise<ConnectionAttemptView>
+  cancel(attemptId: string): Promise<ConnectionAttemptView>
+  watchAttempt(attemptId: string, signal?: AbortSignal): AsyncIterable<ConnectionAttemptDetail>
   rename(connectionId: string, label: string): Promise<ConnectionView>
   assign(botId: string, connectionId: string, assigned: boolean): Promise<ConnectionView>
   disconnect(connectionId: string): Promise<ConnectionRemoval>

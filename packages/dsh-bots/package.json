@@ -37,6 +37,7 @@
     "@1outres/dsh-bot-connector-browser": "workspace:*",
     "@1outres/dsh-bot-connector-desktop": "workspace:*",
     "@1outres/dsh-bot-connector-google": "workspace:*",
+    "@1outres/dsh-bot-connector-proton": "workspace:*",
     "@1outres/dsh-bot-core": "workspace:*",
     "@1outres/dsh-bot-discord": "workspace:*",
     "@1outres/dsh-bot-matrix": "workspace:*",

@@ -83,6 +83,7 @@ export const SETTINGS_CSS = `
 .dshb-dsh-settings { display: flex; flex-direction: column; }
 .dshb-settings-groups { display: flex; flex-direction: column; min-width: 0; }
 .dshb-settings-groups > .dshb-ui-page-title + .dshb-ui-group { margin-top: 8px; }
+.dshb-connections-provider + .dshb-connections-provider { margin-top: 24px; }
 .dshb-general-identity[data-kind="block"] { flex-direction: row; align-items: flex-start; gap: 16px; padding: 16px; }
 .dshb-general-preview { flex: none; display: inline-flex; }
 .dshb-environment-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

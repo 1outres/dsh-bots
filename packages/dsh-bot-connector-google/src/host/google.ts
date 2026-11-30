@@ -59,7 +59,7 @@ export function createGoogle(endpoints: GoogleEndpoints): Google {
   return {
     async as(connection, work) {
       const attempt = async (refresh: boolean) =>
-        work(apis(await connection.accessToken({ refresh })))
+        work(apis(await connection.access.token({ refresh })))
       try {
         try {
           return await attempt(false)

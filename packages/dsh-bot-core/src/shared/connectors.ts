@@ -326,10 +326,9 @@ export interface ConnectorToolDescriptor {
   readonly permission: ConnectorPermission
 }
 
-export interface ConnectorConnectionsDescriptor {
-  readonly provider: string
-  readonly scopes: readonly string[]
-}
+export type ConnectorConnectionsDescriptor =
+  | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
+  | { readonly kind: "managed"; readonly provider: string }
 
 export interface ConnectorEventKind {
   readonly kind: string
@@ -344,6 +343,7 @@ export interface ConnectorEventsDescriptor {
 
 export interface ConnectorSendersDescriptor {
   readonly kind: "email"
+  readonly verification: ConnectorText
 }
 
 export const CONNECTOR_PANEL_ICONS = ["desktop", "browser", "mail", "calendar", "files"] as const

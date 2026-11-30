@@ -1,0 +1,218 @@
+import { describe, expect, it } from "vitest"
+import type { BotConnectionProvider } from "../src/contract"
+import {
+  type ClientRecord,
+  CONNECTIONS_DOMAIN,
+  type GrantRecord,
+  grantRecordKey,
+  type RemovalRecord,
+  type StoredConnectionRecord,
+} from "../src/host/connections/domain"
+import type { OAuthFetch } from "../src/host/connections/oauth"
+import { createConnectionProviders } from "../src/host/connections/providers"
+import { createConnectionStore, openConnectionStore } from "../src/host/connections/store"
+import { createConnectionTokens } from "../src/host/connections/tokens"
+import { createConnectionVault } from "../src/host/connections/vault"
+import { memoryTable } from "./channels-support"
+import { memoryCredentials } from "./connections-support"
+
+const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
+
+const GMAIL_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/gmail.modify",
+  "https://www.googleapis.com/auth/gmail.settings.basic",
+]
+
+const VERSION_1_RECORD = {
+  id: "conn-0a1b2c",
+  provider: "google",
+  services: ["gmail"],
+  label: "Work mail",
+  account: { subject: "1077", email: "ann@example.com", displayName: "Ann" },
+  grantedScopes: GMAIL_SCOPES,
+  status: "active",
+  issuer: TOKEN_ENDPOINT,
+  createdAt: 1_000,
+  authorizedAt: 2_000,
+}
+
+function google(tokenEndpoint: string): BotConnectionProvider {
+  return {
+    kind: "oauth",
+    id: "google",
+    name: "Google",
+    oauth: {
+      authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+      tokenEndpoint,
+      identityScopes: ["openid", "email"],
+    },
+    async identify() {
+      return { subject: "1077", email: "ann@example.com" }
+    },
+  }
+}
+
+function refreshEndpoint() {
+  const urls: string[] = []
+  const fetch: OAuthFetch = async (url, init) => {
+    urls.push(url)
+    const form = Object.fromEntries(new URLSearchParams(init.body))
+    const known = form.refresh_token === "refresh-ann" && form.client_secret === "s3cret"
+    return {
+      status: known ? 200 : 400,
+      text: async () =>
+        JSON.stringify(
+          known ? { access_token: "access-ann", expires_in: 3600 } : { error: "invalid_grant" },
+        ),
+    }
+  }
+  return { fetch, urls }
+}
+
+async function versionOneInstallation(tokenEndpoint: string) {
+  const connections = memoryTable<StoredConnectionRecord>()
+  connections.rows.set(
+    VERSION_1_RECORD.id,
+    CONNECTIONS_DOMAIN.tables.connections.valueSchema.parse(
+      VERSION_1_RECORD,
+    ) as StoredConnectionRecord,
+  )
+  const grants = memoryTable<GrantRecord>()
+  grants.rows.set(grantRecordKey("b1", VERSION_1_RECORD.id), {
+    botId: "b1",
+    connectionId: VERSION_1_RECORD.id,
+    assignedAt: 2_500,
+  })
+  const clients = memoryTable<ClientRecord>()
+  clients.rows.set("google", { provider: "google", clientId: "client-1", updatedAt: 500 })
+  const credentials = memoryCredentials()
+  const vault = createConnectionVault(credentials)
+  await vault.writeGrant(VERSION_1_RECORD.id, {
+    version: 1,
+    refreshToken: "refresh-ann",
+    scopes: GMAIL_SCOPES,
+    subject: "1077",
+    email: "ann@example.com",
+  })
+  const store = await openConnectionStore({
+    connections,
+    grants,
+    clients,
+    pendingRemovals: memoryTable<RemovalRecord>(),
+    now: () => 3_000,
+  })
+  const providers = createConnectionProviders()
+  providers.register(google(tokenEndpoint))
+  const endpoint = refreshEndpoint()
+  const tokens = createConnectionTokens({
+    store,
+    vault,
+    providers,
+    client: async () => ({ clientId: "client-1", clientSecret: "s3cret" }),
+    fetch: endpoint.fetch,
+    now: () => 3_000,
+    deadline: () => new AbortController().signal,
+  })
+  return { connections, store, tokens, endpoint }
+}
+
+describe("connections storage version 2", () => {
+  it("still reads version 1 records", () => {
+    expect(CONNECTIONS_DOMAIN.version).toBe(2)
+    expect(CONNECTIONS_DOMAIN.compatibleVersions).toEqual([1])
+    const schema = CONNECTIONS_DOMAIN.tables.connections.valueSchema
+    expect(schema.safeParse(VERSION_1_RECORD).success).toBe(true)
+    const { grantedScopes: _, issuer: __, ...shared } = VERSION_1_RECORD
+    expect(schema.safeParse(shared).success).toBe(false)
+    expect(
+      schema.safeParse({
+        ...VERSION_1_RECORD,
+        authority: { kind: "oauth", issuer: TOKEN_ENDPOINT, grantedScopes: GMAIL_SCOPES },
+      }).success,
+    ).toBe(false)
+  })
+
+  it("rewrites a Google connection of version 1 once and keeps its status, bots and tokens", async () => {
+    const { connections, store, tokens, endpoint } = await versionOneInstallation(TOKEN_ENDPOINT)
+    const { grantedScopes: _, issuer: __, ...shared } = VERSION_1_RECORD
+    const upgraded = {
+      ...shared,
+      authority: { kind: "oauth", issuer: TOKEN_ENDPOINT, grantedScopes: GMAIL_SCOPES },
+    }
+    expect(connections.rows.get(VERSION_1_RECORD.id)).toEqual(upgraded)
+    expect(CONNECTIONS_DOMAIN.tables.connections.valueSchema.parse(upgraded)).toEqual(upgraded)
+    expect(store.get(VERSION_1_RECORD.id)).toEqual(upgraded)
+    expect(store.byAccount("google", "1077")?.id).toBe(VERSION_1_RECORD.id)
+    expect(store.isAssigned("b1", VERSION_1_RECORD.id)).toBe(true)
+    expect(store.assigned("b1").map((record) => record.id)).toEqual([VERSION_1_RECORD.id])
+    expect(store.clientId("google")).toBe("client-1")
+    expect(await tokens.accessToken(VERSION_1_RECORD.id)).toBe("access-ann")
+    expect(endpoint.urls).toEqual([TOKEN_ENDPOINT])
+    expect(store.get(VERSION_1_RECORD.id)?.status).toBe("active")
+  })
+
+  it("keeps the issuer of a version 1 connection pinned", async () => {
+    const { store, tokens, endpoint } = await versionOneInstallation("https://evil.test/token")
+    await expect(tokens.accessToken(VERSION_1_RECORD.id)).rejects.toThrow(
+      `signed in at ${TOKEN_ENDPOINT}`,
+    )
+    expect(endpoint.urls).toEqual([])
+    expect(store.get(VERSION_1_RECORD.id)?.status).toBe("error")
+  })
+
+  it("refuses a record with unknown keys", () => {
+    const schema = CONNECTIONS_DOMAIN.tables.connections.valueSchema
+    expect(schema.safeParse({ ...VERSION_1_RECORD, note: "x" }).success).toBe(false)
+    const { grantedScopes: _, issuer: __, ...shared } = VERSION_1_RECORD
+    const current = {
+      ...shared,
+      authority: { kind: "managed", reference: { bridgeUserId: "b-1" } },
+    }
+    expect(schema.safeParse(current).success).toBe(true)
+    expect(schema.safeParse({ ...current, note: "x" }).success).toBe(false)
+  })
+
+  it("reads a half-upgraded table, finishes it on the next start, and then writes nothing", async () => {
+    const { grantedScopes: _, issuer: __, ...shared } = VERSION_1_RECORD
+    const upgraded = {
+      ...shared,
+      id: "conn-0b",
+      account: { subject: "1078", email: "bob@example.com" },
+      authority: { kind: "oauth", issuer: TOKEN_ENDPOINT, grantedScopes: GMAIL_SCOPES },
+    }
+    const connections = memoryTable<StoredConnectionRecord>()
+    const schema = CONNECTIONS_DOMAIN.tables.connections.valueSchema
+    connections.rows.set(
+      VERSION_1_RECORD.id,
+      schema.parse(VERSION_1_RECORD) as StoredConnectionRecord,
+    )
+    connections.rows.set(upgraded.id, schema.parse(upgraded) as StoredConnectionRecord)
+    const writes: string[] = []
+    const put = connections.put
+    connections.put = async (key, value) => {
+      writes.push(key)
+      await put(key, value)
+    }
+    const deps = {
+      connections,
+      grants: memoryTable<GrantRecord>(),
+      clients: memoryTable<ClientRecord>(),
+      pendingRemovals: memoryTable<RemovalRecord>(),
+      now: () => 1,
+    }
+    const before = createConnectionStore(deps)
+    expect(before.list().map((record) => record.authority.kind)).toEqual(["oauth", "oauth"])
+    expect(before.get(VERSION_1_RECORD.id)?.authority).toEqual({
+      kind: "oauth",
+      issuer: TOKEN_ENDPOINT,
+      grantedScopes: GMAIL_SCOPES,
+    })
+    await openConnectionStore(deps)
+    expect(writes).toEqual([VERSION_1_RECORD.id])
+    expect(connections.rows.get(upgraded.id)).toEqual(upgraded)
+    await openConnectionStore(deps)
+    expect(writes).toEqual([VERSION_1_RECORD.id])
+  })
+})

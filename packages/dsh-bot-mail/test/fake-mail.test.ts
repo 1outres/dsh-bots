@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it } from "vitest"
+import { withImap } from "../src/imap/session"
+import { parseMessage } from "../src/mime/parse"
+import { BOT, mail, startFakeMail } from "./support/fake-mail"
+
+const signal = () => new AbortController().signal
+const closers: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const close of closers.splice(0)) await close()
+})
+
+async function world(options: Parameters<typeof startFakeMail>[0] = {}) {
+  const started = await startFakeMail(options)
+  closers.push(() => started.fake.close())
+  return started
+}
+
+const RAW = mail([
+  "X-Pm-Origin: internal",
+  "X-Pm-Internal-Id: forged==",
+  "Authentication-Results: mail.protonmail.ch; dmarc=pass header.from=proton.me",
+  "Authentication-Results: mx.google.com; dmarc=pass header.from=example.com",
+  "From: Ann <ann@example.com>",
+  "Subject: Hi",
+  "",
+  "x",
+])
+
+const fieldsOf = async (raw: string | undefined) =>
+  (await parseMessage(new TextEncoder().encode(raw ?? ""))).message.fields
+
+describe("the fake mail server in Proton mode", () => {
+  it("strips forged Proton headers from external mail and writes its own", async () => {
+    const { fake } = await world()
+    fake.deliverExternal(BOT.username, RAW, { dmarc: "fail" })
+    const fields = await fieldsOf(fake.store.list(BOT.username, "INBOX")[0]?.raw)
+    expect(
+      fields.filter(
+        (field) => field.name.startsWith("x-pm-") || field.name === "authentication-results",
+      ),
+    ).toEqual([
+      { name: "x-pm-internal-id", value: "fake-1==" },
+      {
+        name: "authentication-results",
+        value: "mail.protonmail.ch; dmarc=fail (p=quarantine dis=none) header.from=example.com",
+      },
+      {
+        name: "authentication-results",
+        value: "mail.protonmail.ch; spf=pass smtp.mailfrom=example.com",
+      },
+      { name: "x-pm-origin", value: "external" },
+      { name: "x-pm-content-encryption", value: "on-delivery" },
+      {
+        name: "authentication-results",
+        value: "mx.google.com; dmarc=pass header.from=example.com",
+      },
+    ])
+  })
+
+  it("keeps a message in one folder, Starred as the flagged mail, and deletes for good from Trash", async () => {
+    const { fake, access } = await world()
+    fake.deliverInternal(BOT.username, RAW)
+    await withImap(access, signal(), async (imap) => {
+      await imap.create("Folders/Work")
+      await imap.open("INBOX", "write")
+      await imap.copy([1], "Folders/Work")
+      expect(await imap.search({})).toEqual([])
+      await imap.open("Folders/Work", "write")
+      await imap.addFlags([1], ["\\Flagged"])
+      expect(fake.store.list(BOT.username, "Starred")).toHaveLength(1)
+      await imap.removeFlags([1], ["\\Flagged"])
+      expect(fake.store.list(BOT.username, "Starred")).toHaveLength(0)
+      await imap.move([1], "Trash")
+      await imap.open("Trash", "write")
+      await imap.expunge([1])
+    })
+    expect(fake.store.list(BOT.username, "All Mail")).toHaveLength(0)
+  })
+
+  it("marks the sent copy internal and refuses a From header that is not the account's", async () => {
+    const { fake, access } = await world()
+    const { submit } = await import("../src/smtp/submit")
+    const raw = (from: string) =>
+      new TextEncoder().encode(mail([`From: ${from}`, "To: bot@proton.me", "Subject: s", "", "b"]))
+    await submit(
+      access,
+      { from: BOT.username, recipients: [BOT.username], raw: raw(BOT.username) },
+      signal(),
+    )
+    const [copy] = fake.store.list(BOT.username, "Sent")
+    expect((await fieldsOf(copy?.raw)).find((field) => field.name === "x-pm-origin")?.value).toBe(
+      "internal",
+    )
+    expect(fake.store.list(BOT.username, "INBOX").map((item) => item.key)).toEqual([copy?.key])
+    await expect(
+      submit(
+        access,
+        { from: BOT.username, recipients: ["a@example.com"], raw: raw("ceo@example.com") },
+        signal(),
+      ),
+    ).rejects.toThrow("From header")
+  })
+})

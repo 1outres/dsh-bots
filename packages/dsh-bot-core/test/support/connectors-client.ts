@@ -100,6 +100,12 @@ export function idleConnections(): import("../../src/client/connections-model").
     subscribe: () => () => {},
     configureClient: unused,
     authorize: unused,
+    begin: unused,
+    submit: unused,
+    cancel: unused,
+    watchAttempt: () => {
+      throw new Error("unused")
+    },
     rename: unused,
     assign: unused,
     disconnect: unused,

@@ -32,6 +32,14 @@
                   "**/dsh-bot-*/lib/**"
                 ],
                 "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+              },
+              {
+                "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+              },
+              {
+                "group": ["postal-mime", "postal-mime/**"],
+                "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
               }
             ]
           }
@@ -197,6 +205,30 @@
       ]
     },
     {
+      "path": "./.biome/plugins/88-provider-open.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/connections/**",
+        "packages/dsh-bot-core/src/host/connectors/**",
+        "!packages/dsh-bot-core/src/host/connections/access.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/88-provider-remove.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/connections/**",
+        "packages/dsh-bot-core/src/host/connectors/**",
+        "!packages/dsh-bot-core/src/host/connections/removals.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/88-managed-sign-in.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/connections/**",
+        "packages/dsh-bot-core/src/host/connectors/**",
+        "!packages/dsh-bot-core/src/host/connections/managed-signin.ts"
+      ]
+    },
+    {
       "path": "./.biome/plugins/58-vault-writes.grit",
       "includes": [
         "packages/dsh-bot-core/src/**",
@@ -266,6 +298,45 @@
       "includes": [
         "packages/dsh-bot-vault-1password/src/**",
         "!packages/dsh-bot-vault-1password/src/cli/install.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/91-proton-process.grit",
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/process.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/92-proton-grpc.grit",
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/grpc.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/93-proton-environment.grit",
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host-environment.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/94-proton-openpgp.grit",
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/signature.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/95-bridge-log-flags.grit",
+      "includes": ["packages/dsh-bot-connector-proton/src/**"]
+    },
+    {
+      "path": "./.biome/plugins/96-proton-file-writes.grit",
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/install.ts"
       ]
     },
     {
@@ -369,6 +440,7 @@
         "!packages/dsh-bot-discord/src/index.ts",
         "!packages/dsh-bot-matrix/src/index.ts",
         "!packages/dsh-bot-connector-google/src/index.ts",
+        "!packages/dsh-bot-connector-proton/src/index.ts",
         "!packages/dsh-bot-web/src/index.ts",
         "!packages/dsh-bot-connector-desktop/src/index.ts",
         "!packages/dsh-bot-connector-browser/src/index.ts",
@@ -413,7 +485,7 @@
     },
     {
       "path": "./.biome/plugins/26-host-clock.grit",
-      "includes": ["packages/*/src/host/**"]
+      "includes": ["packages/*/src/host/**", "packages/dsh-bot-mail/src/**"]
     },
     {
       "path": "./.biome/plugins/29-shared-readonly.grit",
@@ -474,6 +546,261 @@
                       "@deepseek-ai/dsh-credentials/**"
                     ],
                     "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/**",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/process.ts",
+        "!packages/dsh-bot-connector-proton/src/host-environment.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/install.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/layout.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/config-file.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/keychain.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/host-check.ts",
+        "!packages/dsh-bot-connector-proton/src/host/bridge/lock-holder.ts",
+        "!packages/dsh-bot-connector-proton/src/host/proton/certificate.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  },
+                  {
+                    "group": ["node:child_process", "child_process"],
+                    "message": "Design rule 91: only src/host/bridge/process.ts imports node:child_process; it starts Bridge, gpg and pass without a shell, with only the environment and directory it is given."
+                  },
+                  {
+                    "group": ["node:fs", "node:fs/promises", "fs", "fs/promises"],
+                    "message": "Design rule 96: only the files that set up Bridge's directories and install it touch the file system (install.ts, layout.ts, config-file.ts, keychain.ts, host-check.ts, lock-holder.ts, certificate.ts)."
+                  },
+                  {
+                    "group": ["node:process", "process"],
+                    "message": "Design rule 93: only src/host-environment.ts reads the Host's process; import nothing from node:process elsewhere."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dsh-bot-connector-proton/src/host/bridge/process.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  },
+                  {
+                    "group": ["node:fs", "node:fs/promises", "fs", "fs/promises"],
+                    "message": "Design rule 96: only the files that set up Bridge's directories and install it touch the file system (install.ts, layout.ts, config-file.ts, keychain.ts, host-check.ts, lock-holder.ts, certificate.ts)."
+                  },
+                  {
+                    "group": ["node:process", "process"],
+                    "message": "Design rule 93: only src/host-environment.ts reads the Host's process; import nothing from node:process elsewhere."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/dsh-bot-connector-proton/src/host/bridge/install.ts",
+        "packages/dsh-bot-connector-proton/src/host/bridge/layout.ts",
+        "packages/dsh-bot-connector-proton/src/host/bridge/config-file.ts",
+        "packages/dsh-bot-connector-proton/src/host/bridge/keychain.ts",
+        "packages/dsh-bot-connector-proton/src/host/bridge/host-check.ts",
+        "packages/dsh-bot-connector-proton/src/host/bridge/lock-holder.ts",
+        "packages/dsh-bot-connector-proton/src/host/proton/certificate.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  },
+                  {
+                    "group": ["node:child_process", "child_process"],
+                    "message": "Design rule 91: only src/host/bridge/process.ts imports node:child_process; it starts Bridge, gpg and pass without a shell, with only the environment and directory it is given."
+                  },
+                  {
+                    "group": ["node:process", "process"],
+                    "message": "Design rule 93: only src/host-environment.ts reads the Host's process; import nothing from node:process elsewhere."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dsh-bot-connector-proton/src/host-environment.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  },
+                  {
+                    "group": ["node:child_process", "child_process"],
+                    "message": "Design rule 91: only src/host/bridge/process.ts imports node:child_process; it starts Bridge, gpg and pass without a shell, with only the environment and directory it is given."
+                  },
+                  {
+                    "group": ["node:fs", "node:fs/promises", "fs", "fs/promises"],
+                    "message": "Design rule 96: only the files that set up Bridge's directories and install it touch the file system (install.ts, layout.ts, config-file.ts, keychain.ts, host-check.ts, lock-holder.ts, certificate.ts)."
                   }
                 ]
               }
@@ -539,6 +866,14 @@
                       "discord-api-types/**"
                     ],
                     "message": "Design rule 33: only the discord.js adapter (src/host/discordjs/) may import discord.js and its packages; the channel's logic uses the plain contract in src/host/discord.ts, so it stays testable and the library stays replaceable."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -617,6 +952,14 @@
                   {
                     "group": ["**/servers/synapse", "**/servers/tuwunel", "./synapse", "./tuwunel"],
                     "message": "Design rule 83: import a homeserver kind only from src/host/servers/index.ts; elsewhere take the MatrixServer from MATRIX_SERVERS, so a new kind is one file there and nothing else branches on it."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -676,6 +1019,14 @@
                   {
                     "group": ["**/servers/synapse", "**/servers/tuwunel", "./synapse", "./tuwunel"],
                     "message": "Design rule 83: import a homeserver kind only from src/host/servers/index.ts; elsewhere take the MatrixServer from MATRIX_SERVERS, so a new kind is one file there and nothing else branches on it."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -744,6 +1095,14 @@
                   {
                     "group": ["**/servers/synapse", "**/servers/tuwunel", "./synapse", "./tuwunel"],
                     "message": "Design rule 83: import a homeserver kind only from src/host/servers/index.ts; elsewhere take the MatrixServer from MATRIX_SERVERS, so a new kind is one file there and nothing else branches on it."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -819,6 +1178,14 @@
                   {
                     "group": ["**/servers/synapse", "**/servers/tuwunel", "./synapse", "./tuwunel"],
                     "message": "Design rule 83: import a homeserver kind only from src/host/servers/index.ts; elsewhere take the MatrixServer from MATRIX_SERVERS, so a new kind is one file there and nothing else branches on it."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -887,6 +1254,14 @@
                   {
                     "group": ["markdown-it", "markdown-it/**"],
                     "message": "Design rule 82: only src/host/format/ may import markdown-it; the rest of the channel turns Markdown into Matrix HTML through matrixText(), so the renderer's options stay in one place."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -946,6 +1321,14 @@
                   {
                     "group": ["**/servers/synapse", "**/servers/tuwunel", "./synapse", "./tuwunel"],
                     "message": "Design rule 83: import a homeserver kind only from src/host/servers/index.ts; elsewhere take the MatrixServer from MATRIX_SERVERS, so a new kind is one file there and nothing else branches on it."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -997,6 +1380,207 @@
                       "child_process"
                     ],
                     "message": "Design rule 35: a channel plugin must not touch the Host's file system or processes; attachments reach the bot through deliver() (bot-core saves them in the bot's environment) and files leave as the 'file' outputs bot-core sends for what the Main session presents, because a bot's files live only in its environment."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/dsh-bot-mail/src/**",
+        "!packages/dsh-bot-mail/src/imap/**",
+        "!packages/dsh-bot-mail/src/smtp/**",
+        "!packages/dsh-bot-mail/src/mime/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dsh-bot-mail/src/imap/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dsh-bot-mail/src/smtp/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dsh-bot-mail/src/mime/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   }
                 ]
               }
@@ -1021,6 +1605,14 @@
                   {
                     "group": ["node:crypto", "crypto"],
                     "message": "Design rule 14: only src/index.ts and host/preset/compose.ts may import node:crypto; take ids from an injected newId(), so modules stay deterministic."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1060,6 +1652,14 @@
                   {
                     "group": ["node:crypto", "crypto"],
                     "message": "Design rule 14: only src/index.ts and host/preset/compose.ts may import node:crypto; take ids from an injected newId(), so modules stay deterministic."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1099,6 +1699,14 @@
                   {
                     "group": ["node:fs", "node:fs/**", "fs", "fs/**", "node:os", "os"],
                     "message": "Design rule 14: only src/index.ts may import node:fs and node:os; inject the file system or home directory as a dependency, so modules stay testable."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1145,6 +1753,14 @@
                   {
                     "group": ["node:crypto", "crypto"],
                     "message": "Design rule 14: only src/index.ts and host/preset/compose.ts may import node:crypto; take ids from an injected newId(), so modules stay deterministic."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1199,6 +1815,14 @@
                   {
                     "group": ["@deepseek-ai/*", "@deepseek-ai/*/**"],
                     "message": "Design rule 9: shared/ must not import @deepseek-ai packages; keep shared/ as plain types and functions, so it stays browser-safe and free of DSH versions."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1238,6 +1862,14 @@
                   {
                     "group": ["@deepseek-ai/dsh-client-ui-*", "@deepseek-ai/dsh-client-ui-*/**"],
                     "message": "Design rule 30: client/ must not import @deepseek-ai/dsh-client-ui-* packages; reach them through the injected Cordis services, because they are not bundled with this plugin."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1247,7 +1879,7 @@
       }
     },
     {
-      "includes": ["packages/*/src/host/**"],
+      "includes": ["packages/*/src/host/**", "packages/dsh-bot-mail/src/**"],
       "linter": {
         "rules": {
           "style": {

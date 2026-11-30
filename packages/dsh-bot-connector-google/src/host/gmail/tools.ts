@@ -1,38 +1,44 @@
 import type {
   BotConnectorRun,
-  BotConnectorSenders,
   BotConnectorToolDefinition,
   ConnectorJson,
   ConnectorPreview,
+  OAuthAccess,
 } from "@1outres/dsh-bot-core"
+import {
+  accountEmail,
+  bounded,
+  composeDraft,
+  connectionOf,
+  type DraftArguments,
+  draftParameters as draftParametersOf,
+  headline,
+  json,
+  loadApproved,
+  MAX_ATTACHMENT_BYTES,
+  messageFactFields,
+  type Outgoing,
+  oneLine,
+  outgoingTools,
+  sendersOf,
+  sizeLabel,
+  untrusted,
+  withNote,
+  workspacePath,
+} from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
 import type { Google } from "../google"
-import { accountEmail, bounded, connectionOf, json, oneLine, tool, untrusted } from "../kit"
-import {
-  type AttachmentFact,
-  composeForward,
-  composeMessage,
-  composeReply,
-  composeSend,
-  type OriginalFacts,
-  type Outgoing,
-  previewOf,
-  sizeLabel,
-} from "./compose"
+import { tool } from "../kit"
 import {
   downloadAttachment,
   forwardedAttachment,
   forwardedAttachments,
-  type LoadedAttachment,
-  loadApproved,
-  MAX_ATTACHMENT_BYTES,
   mimeOf,
-  readFiles,
+  rawOf,
   readOriginal,
   sendMime,
 } from "./io"
-import { headline, METADATA_HEADERS, type ReadMessage, readMessage } from "./message"
-import { rawOf } from "./mime"
+import { METADATA_HEADERS, type ReadMessage, readMessage } from "./message"
 import { senderOf } from "./sender"
 
 const MAX_TEXT = 20_000
@@ -83,31 +89,6 @@ function summaryOf(message: ReadMessage) {
     labelIds: [...message.labelIds],
   }
 }
-
-interface MailSnapshot {
-  readonly from: string
-  readonly original?: OriginalFacts
-  readonly attachments: readonly AttachmentFact[]
-}
-
-function snapshotOf(snapshot: ConnectorJson | undefined): MailSnapshot {
-  const value: unknown = snapshot === undefined ? undefined : JSON.parse(JSON.stringify(snapshot))
-  const facts = value as Partial<MailSnapshot> | undefined
-  if (typeof facts?.from !== "string" || !Array.isArray(facts.attachments)) {
-    throw new Error("the action has no snapshot of its message")
-  }
-  return facts as MailSnapshot
-}
-
-const factsOf = (loaded: readonly LoadedAttachment[]) => loaded.map((item) => item.fact)
-
-function sendersOf(run: BotConnectorRun): BotConnectorSenders {
-  if (run.senders === undefined) throw new Error("the account's sender policy is not available")
-  return run.senders
-}
-
-const withNote = (text: string, note: string | undefined) =>
-  note === undefined ? text : `${text}\n${note}`
 
 type MessageCheck = (messageId: string) => Promise<void>
 
@@ -163,15 +144,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
   const messageFields = (
     args: { readonly message_id: string },
     snapshot: ConnectorJson | undefined,
-  ) => {
-    const facts = (snapshot ?? {}) as { from?: string; subject?: string; date?: string }
-    return [
-      { label: "Message", value: args.message_id },
-      { label: "From", value: oneLine(facts.from ?? "") },
-      { label: "Subject", value: oneLine(facts.subject ?? "") },
-      { label: "Date", value: facts.date ?? "" },
-    ]
-  }
+  ) => messageFactFields(args.message_id, snapshot)
 
   return [
     tool({
@@ -316,9 +289,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         as(run, async (gmail) => {
           await visibleOf(gmail, run, args.message_id)
           const data = await downloadAttachment(gmail, args.message_id, args.attachment_id)
-          const path = args.path.startsWith("/")
-            ? args.path
-            : `${run.environment.workspace}/${args.path}`
+          const path = workspacePath(run.environment, args.path)
           await run.environment.writeFile(path, data)
           return {
             text: `Saved ${sizeLabel(data.byteLength)} to ${path}.`,
@@ -556,170 +527,20 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
           return { text: JSON.stringify(filters, null, 2), data: { filters } }
         }),
     }),
-    tool({
-      name: "send",
-      description:
-        "Send a new plain-text email from the account. Everything sent is in the arguments: no signature or anything else is added. Attachments are files of your environment.",
-      parameters: {
-        to: { ...strings("Recipients: 'name <address>' or 'address'."), required: true },
-        cc: strings("Cc recipients."),
-        bcc: strings("Bcc recipients."),
-        subject: { type: "string", required: true },
-        body: { type: "string", required: true, description: "The whole text of the message." },
-        attachments: strings(
-          "Paths of files in your environment to attach (relative to your workspace).",
-        ),
-      },
-      permission: "ask",
-      ask: { ttlMs: 7 * 24 * 60 * 60_000 },
-      async snapshot(args, run) {
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
-        const snapshot: MailSnapshot = { from: accountEmail(run), attachments: factsOf(loaded) }
-        composeSend(args, snapshot.from, snapshot.attachments)
-        return json(snapshot)
-      },
-      preview(args, snapshot) {
-        const facts = snapshotOf(snapshot)
-        return previewOf("Send this email?", composeSend(args, facts.from, facts.attachments))
-      },
-      async execute(args, run) {
-        const facts =
-          run.trigger.kind === "approval"
-            ? snapshotOf(run.trigger.snapshot)
-            : {
-                from: accountEmail(run),
-                attachments: factsOf(await readFiles(run.environment, args.attachments ?? [])),
-              }
-        return deliver(run, composeSend(args, facts.from, facts.attachments))
-      },
-    }),
-    tool({
-      name: "reply",
-      description:
+    ...outgoingTools<undefined, OAuthAccess>({
+      replyDescription:
         "Reply to a message, in its thread: to its sender (or everyone with reply_all), subject 'Re: …', optionally quoting it. The preview shows the exact recipients and text.",
-      parameters: {
-        message_id: { type: "string", required: true, description: "The message replied to." },
-        body: { type: "string", required: true },
-        reply_all: {
-          type: "boolean",
-          required: true,
-          description: "Also to everyone the message went to.",
-        },
-        quote: {
-          type: "boolean",
-          required: true,
-          description: "Quote the message below the reply.",
-        },
-        cc: strings("Further Cc recipients."),
-        attachments: strings("Paths of files in your environment to attach."),
-      },
-      permission: "ask",
-      ask: { ttlMs: 7 * 24 * 60 * 60_000 },
-      maxResultChars: 256_000,
-      snapshot: (args, run) =>
+      original: (run, id, withText) =>
         as(run, async (gmail) => {
-          await visibleOf(gmail, run, args.message_id)
-          const original = await readOriginal(gmail, args.message_id, args.quote)
-          const loaded = await readFiles(run.environment, args.attachments ?? [])
-          const snapshot: MailSnapshot = {
-            from: accountEmail(run),
-            original,
-            attachments: factsOf(loaded),
-          }
-          composeReply(args, snapshot.from, original, snapshot.attachments)
-          return json(snapshot)
+          await visibleOf(gmail, run, id)
+          return readOriginal(gmail, id, withText)
         }),
-      preview(args, snapshot) {
-        const facts = snapshotOf(snapshot)
-        if (facts.original === undefined) throw new Error("the snapshot has no original message")
-        return previewOf(
-          "Send this reply?",
-          composeReply(args, facts.from, facts.original, facts.attachments),
-          [
-            {
-              label: "Original",
-              value: `${oneLine(facts.original.from)} · ${oneLine(facts.original.subject)} · ${facts.original.date}`,
-            },
-          ],
-        )
-      },
-      recheck: (args, run) => sameOriginal(run, args.message_id),
-      async execute(args, run) {
-        if (run.trigger.kind === "approval") {
-          const facts = snapshotOf(run.trigger.snapshot)
-          if (facts.original === undefined) throw new Error("the snapshot has no original message")
-          return deliver(run, composeReply(args, facts.from, facts.original, facts.attachments))
-        }
-        const original = await as(run, async (gmail) => {
-          await visibleOf(gmail, run, args.message_id)
-          return readOriginal(gmail, args.message_id, args.quote)
-        })
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
-        return deliver(run, composeReply(args, accountEmail(run), original, factsOf(loaded)))
-      },
-    }),
-    tool({
-      name: "forward",
-      description:
-        "Forward a message with its text (and, with include_attachments, its attachments) below an optional comment. The preview shows exactly what is sent.",
-      parameters: {
-        message_id: { type: "string", required: true },
-        to: { ...strings("Recipients."), required: true },
-        cc: strings("Cc recipients."),
-        bcc: strings("Bcc recipients."),
-        comment: { type: "string", description: "Your text above the forwarded message." },
-        include_attachments: { type: "boolean", required: true },
-      },
-      permission: "ask",
-      ask: { ttlMs: 7 * 24 * 60 * 60_000 },
-      maxResultChars: 256_000,
-      snapshot: (args, run) =>
+      forwarded: (run, id) =>
         as(run, async (gmail) => {
-          await visibleOf(gmail, run, args.message_id)
-          const original = await readOriginal(gmail, args.message_id, true)
-          const loaded = args.include_attachments
-            ? await forwardedAttachments(gmail, args.message_id)
-            : []
-          const snapshot: MailSnapshot = {
-            from: accountEmail(run),
-            original,
-            attachments: factsOf(loaded),
-          }
-          composeForward(args, snapshot.from, original, snapshot.attachments)
-          return json(snapshot)
+          await visibleOf(gmail, run, id)
+          return forwardedAttachments(gmail, id)
         }),
-      preview(args, snapshot) {
-        const facts = snapshotOf(snapshot)
-        if (facts.original === undefined) throw new Error("the snapshot has no original message")
-        return previewOf(
-          "Forward this email?",
-          composeForward(args, facts.from, facts.original, facts.attachments),
-        )
-      },
-      recheck: (args, run) => sameOriginal(run, args.message_id),
-      async execute(args, run) {
-        const facts =
-          run.trigger.kind === "approval"
-            ? snapshotOf(run.trigger.snapshot)
-            : await as(run, async (gmail) => {
-                await visibleOf(gmail, run, args.message_id)
-                return {
-                  from: accountEmail(run),
-                  original: await readOriginal(gmail, args.message_id, true),
-                  attachments: factsOf(
-                    args.include_attachments
-                      ? await forwardedAttachments(gmail, args.message_id)
-                      : [],
-                  ),
-                }
-              })
-        if (facts.original === undefined) throw new Error("the snapshot has no original message")
-        return deliver(
-          run,
-          composeForward(args, facts.from, facts.original, facts.attachments),
-          args.message_id,
-        )
-      },
+      deliver,
     }),
     tool({
       name: "trash",
@@ -903,66 +724,19 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         }),
     }),
   ]
-
-  async function sameOriginal(run: BotConnectorRun, messageId: string) {
-    const facts = snapshotOf(
-      run.trigger.kind === "approval" ? run.trigger.snapshot : undefined,
-    ).original
-    if (facts === undefined)
-      return { proceed: false as const, reason: "the snapshot has no original message" }
-    const now = await as(run, (gmail) => readOriginal(gmail, messageId, false))
-    const changed = (["messageId", "subject", "from", "threadId"] as const).filter(
-      (key) => now[key] !== facts[key],
-    )
-    return changed.length === 0
-      ? { proceed: true as const }
-      : {
-          proceed: false as const,
-          reason: `the original message is not the one shown for approval any more (${changed.join(", ")} differ)`,
-        }
-  }
 }
 
-const draftParameters = {
-  to: { type: "array", items: { type: "string" }, description: "Recipients." },
-  cc: { type: "array", items: { type: "string" } },
-  bcc: { type: "array", items: { type: "string" } },
-  subject: { type: "string", required: true },
-  body: { type: "string", required: true },
-  reply_to_message_id: {
-    type: "string",
-    description: "Make it a reply in this message's thread (recipients default to its sender).",
-  },
-} as const
+const draftParameters = draftParametersOf(
+  "Make it a reply in this message's thread (recipients default to its sender).",
+)
 
 async function draftOf(
   gmail: gmail_v1.Gmail,
-  args: {
-    readonly to?: readonly string[]
-    readonly cc?: readonly string[]
-    readonly bcc?: readonly string[]
-    readonly subject: string
-    readonly body: string
-    readonly reply_to_message_id?: string
-  },
+  args: DraftArguments,
   from: string,
   check: MessageCheck,
 ): Promise<Outgoing> {
-  const written = composeMessage(args, from, [])
-  if (args.reply_to_message_id === undefined) return written
+  if (args.reply_to_message_id === undefined) return composeDraft(args, from, undefined)
   await check(args.reply_to_message_id)
-  const original = await readOriginal(gmail, args.reply_to_message_id, false)
-  const reply = composeReply(
-    { body: args.body, reply_all: false, quote: false },
-    from,
-    original,
-    [],
-  )
-  return {
-    ...reply,
-    ...(args.to === undefined ? {} : { to: written.to }),
-    cc: written.cc,
-    bcc: written.bcc,
-    subject: written.subject,
-  }
+  return composeDraft(args, from, await readOriginal(gmail, args.reply_to_message_id, false))
 }

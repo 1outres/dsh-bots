@@ -1,0 +1,79 @@
+{
+  "name": "@1outres/dsh-bot-connector-proton",
+  "version": "0.4.2",
+  "description": "Gives the bots of DeepSeek Harness their owner's Proton Mail: runs the official Proton Mail Bridge on the Host, signs bot accounts in, and offers tools that read and act on the mail over IMAP and SMTP, sending and other outside actions only after the owner approves, and new mail as events.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1outres/dsh-bots.git",
+    "directory": "packages/dsh-bot-connector-proton"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "proto",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "prepublishOnly": "node ../../scripts/build.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "bot",
+    "connector",
+    "proton-mail",
+    "proton-bridge",
+    "deepseek-harness"
+  ],
+  "license": "MIT AND GPL-3.0-or-later",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "dsh": "0.2.2-rc.5",
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@1outres/dsh-bot-core": "workspace:^0.4.2",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@1outres/dsh-bot-core": "workspace:*",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5"
+  },
+  "dependencies": {
+    "@1outres/dsh-bot-mail": "workspace:*",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "openpgp": "6.3.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@1outres/dsh-bot-core",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  }
+}

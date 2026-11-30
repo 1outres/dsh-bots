@@ -1,0 +1,24 @@
+import type { BotManagedConnectionProvider, ManagedReadinessSource } from "@1outres/dsh-bot-core"
+import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
+import { PROTON_NAME, PROTON_PROVIDER } from "../../shared/proton"
+import type { ProtonState } from "./state"
+
+export const PROTON_GUIDE =
+  "https://github.com/1outres/dsh-bots/blob/main/packages/dsh-bot-connector-proton/README.md"
+
+export function protonProvider(
+  readiness: ManagedReadinessSource,
+  state: ProtonState,
+): BotManagedConnectionProvider<MailAccount> {
+  return {
+    kind: "managed",
+    id: PROTON_PROVIDER,
+    name: PROTON_NAME,
+    guide: PROTON_GUIDE,
+    readiness,
+    signIn: state.signIn,
+    accounts: state.accounts,
+    open: (account, signal) => state.open(account, signal),
+    remove: (account, signal) => state.remove(account, signal),
+  }
+}

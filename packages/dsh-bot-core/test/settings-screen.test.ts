@@ -1,6 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { createSignInSeats } from "../src/client/accounts/sign-in-slot"
 import { createChannelsHub } from "../src/client/channels-hub"
 import type { ChannelsModel } from "../src/client/channels-model"
 import { createConnectorsHub } from "../src/client/connectors-hub"
@@ -89,6 +90,7 @@ function screen(extra: SettingsSection[] = []) {
     renderToStaticMarkup(
       createElement(SettingsScreen, {
         t,
+        signInSeats: createSignInSeats(),
         bots: value(READY),
         flow,
         sections,

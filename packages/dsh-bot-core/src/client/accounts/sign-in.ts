@@ -7,7 +7,7 @@ import type {
 import type { ConnectionsFeed } from "../connections-model"
 import { attemptOf, openSignIn } from "../connections-view"
 
-export interface SignInRequest {
+export interface OAuthSignInRequest {
   readonly services: readonly string[]
   readonly label?: string
   readonly connectionId?: string
@@ -17,7 +17,7 @@ export interface SignIn {
   readonly attempt: ConnectionAttemptView | undefined
   readonly link: string | undefined
   readonly starting: boolean
-  start(request: SignInRequest): Promise<void>
+  start(request: OAuthSignInRequest): Promise<void>
 }
 
 export function useSignIn(options: {

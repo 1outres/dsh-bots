@@ -1,0 +1,10 @@
+or {
+  JsModuleSource() as $source where { $source <: r"[\"']@grpc/.*[\"']" },
+  JsStringLiteralExpression() as $source where { $source <: r"[\"']@grpc/.*[\"']" },
+  JsTemplateExpression() as $source where { $source <: r"`@grpc/.*`" }
+} where {
+  register_diagnostic(
+    span = $source,
+    message = "Design rule 92: only src/host/bridge/grpc.ts speaks Bridge's gRPC API; it pins the server's certificate, sends the token and turns Bridge's messages into the types of src/host/bridge/api.ts."
+  )
+}

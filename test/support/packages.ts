@@ -1,6 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { build } from "esbuild"
+// @ts-expect-error
+import { hostBuildOptions } from "../../scripts/build-options.mjs"
+import { packageKind } from "../../scripts/package-kinds.mjs"
 
 export interface PackageManifest {
   name: string
@@ -36,6 +40,10 @@ export const MAX_ICON_BYTES = 256 * 1024
 export const BUILD_SCRIPT = "node ../../scripts/build.mjs"
 
 const PROPER_NOUNS = new Set(["DSH", "Discord", "Slack", "Telegram", "X"])
+const PROPER_NAMES = ["Proton Mail"]
+const LICENSES: Readonly<Record<string, string>> = {
+  "dsh-bot-connector-proton": "MIT AND GPL-3.0-or-later",
+}
 
 export function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T
@@ -45,10 +53,22 @@ export function readManifest(directory: string): PackageManifest {
   return readJson<PackageManifest>(join(directory, "package.json"))
 }
 
-export function pluginDirectoryNames(root: string): string[] {
+function prefixedDirectoryNames(root: string): string[] {
   return readdirSync(join(root, "packages"))
     .filter((name) => name.startsWith(PLUGIN_PREFIX))
     .sort()
+}
+
+export function pluginDirectoryNames(root: string): string[] {
+  return prefixedDirectoryNames(root).filter((name) => packageKind(name) === "plugin")
+}
+
+export function libraryDirectoryNames(root: string): string[] {
+  return prefixedDirectoryNames(root).filter((name) => packageKind(name) === "library")
+}
+
+export function builtDirectoryNames(root: string): string[] {
+  return prefixedDirectoryNames(root)
 }
 
 export function rowIdOf(directoryName: string): string {
@@ -82,7 +102,8 @@ export function commonManifestProblems(
   if (manifest.name !== `${SCOPE}/${directoryName}`) problems.push(`name is ${manifest.name}`)
   if (manifest.version !== reference.version) problems.push(`version ${manifest.version} differs`)
   if (manifest.type !== "module") problems.push("type is not module")
-  if (manifest.license !== "MIT") problems.push("license is not MIT")
+  const license = LICENSES[directoryName] ?? "MIT"
+  if (manifest.license !== license) problems.push(`license is not ${license}`)
   if (!existsSync(join(directory, "LICENSE"))) problems.push("LICENSE file is missing")
   if (manifest.repository?.url !== REPOSITORY_URL) problems.push("repository url differs")
   if (manifest.repository?.directory !== `packages/${directoryName}`) {
@@ -91,11 +112,20 @@ export function commonManifestProblems(
   if (JSON.stringify(manifest.engines) !== JSON.stringify(reference.engines)) {
     problems.push("engines differ from the bundle")
   }
+  if (manifest.exports?.["./package.json"] !== "./package.json") {
+    problems.push("exports lacks ./package.json")
+  }
+  return problems
+}
+
+export function shownManifestProblems(directory: string): string[] {
+  const manifest = readManifest(directory)
+  const problems: string[] = []
   if (manifest.dsh?.bundle?.patch?.[0] !== "./cordis.patch.yml") {
     problems.push("dsh.bundle.patch does not start with ./cordis.patch.yml")
   }
-  for (const key of ["./locale/*.json", "./package.json"]) {
-    if (manifest.exports?.[key] !== key) problems.push(`exports lacks ${key}`)
+  if (manifest.exports?.["./locale/*.json"] !== "./locale/*.json") {
+    problems.push("exports lacks ./locale/*.json")
   }
   if (manifest.exports?.["./icon"] !== "./icon.svg") problems.push("exports lacks ./icon")
   for (const file of missingFrom(manifest.files, [
@@ -135,6 +165,70 @@ export function pluginManifestProblems(directory: string, directoryName: string)
   const patch = readFileSync(join(directory, "cordis.patch.yml"), "utf8")
   const row = `    - id: ${rowIdOf(directoryName)}\n      name: "${manifest.name}"`
   if (!patch.includes(row)) problems.push("cordis.patch.yml does not insert its own row")
+  return problems
+}
+
+export function libraryManifestProblems(directory: string): string[] {
+  const manifest = readManifest(directory)
+  const problems: string[] = []
+  if (manifest.main !== "lib/index.js") problems.push("main is not lib/index.js")
+  const entriesDirectory = join(directory, "src", "entries")
+  const entries = existsSync(entriesDirectory)
+    ? readdirSync(entriesDirectory)
+        .filter((file) => file.endsWith(".ts"))
+        .map((file) => file.slice(0, -".ts".length))
+    : []
+  const expected = [".", "./package.json", ...entries.map((entry) => `./${entry}`)].sort()
+  if (JSON.stringify(Object.keys(manifest.exports ?? {}).sort()) !== JSON.stringify(expected)) {
+    problems.push(`exports are not ${expected.join(", ")}`)
+  }
+  for (const entry of entries) {
+    if (manifest.exports?.[`./${entry}`] !== `./lib/${entry}.js`) {
+      problems.push(`exports ./${entry} is not ./lib/${entry}.js`)
+    }
+  }
+  if (manifest.exports?.["."] !== "./lib/index.js") problems.push("exports . is not ./lib/index.js")
+  if (JSON.stringify(manifest.files) !== '["lib","src"]') problems.push("files is not [lib, src]")
+  if (manifest.scripts?.prepublishOnly !== BUILD_SCRIPT) problems.push("prepublishOnly differs")
+  if (manifest.dsh !== undefined) problems.push("a library has no dsh field")
+  if (manifest.peerDependencies?.["@deepseek-ai/cordis"] !== undefined) {
+    problems.push("a library does not need @deepseek-ai/cordis")
+  }
+  for (const keyword of missingFrom(manifest.keywords, ["dsh", "deepseek-harness"])) {
+    problems.push(`keywords lack ${keyword}`)
+  }
+  if ((manifest.keywords ?? []).includes("dsh-plugin")) problems.push("keywords name dsh-plugin")
+  return problems
+}
+
+const PLUGIN_ENTRY_NAMES = ["apply", "inject", "name", "Config", "reusable", "usage", "filter"]
+
+export async function libraryEntryProblems(directory: string): Promise<string[]> {
+  const entriesDirectory = join(directory, "src", "entries")
+  const entries = [
+    "src/index.ts",
+    ...(existsSync(entriesDirectory)
+      ? readdirSync(entriesDirectory)
+          .filter((file) => file.endsWith(".ts"))
+          .sort()
+          .map((file) => `src/entries/${file}`)
+      : []),
+  ]
+  const problems: string[] = []
+  for (const entry of entries) {
+    const result = await build({
+      ...hostBuildOptions(join(directory, entry), "out.js"),
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+    })
+    const exported = Object.values(result.metafile?.outputs ?? {}).flatMap(
+      (output) => output.exports,
+    )
+    for (const name of PLUGIN_ENTRY_NAMES.filter((item) => exported.includes(item))) {
+      problems.push(`${entry} exports the plugin entry ${name}`)
+    }
+  }
   return problems
 }
 
@@ -247,7 +341,7 @@ export function displayTextProblems(directory: string): string[] {
   }
   const title = english?.meta?.title
   if (typeof title === "string") {
-    const capitalized = title
+    const capitalized = PROPER_NAMES.reduce((text, name) => text.replaceAll(name, "name"), title)
       .split(" ")
       .slice(1)
       .filter((word) => /^[A-Z][a-z]/.test(word) && !PROPER_NOUNS.has(word))

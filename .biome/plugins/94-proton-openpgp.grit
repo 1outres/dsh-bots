@@ -1,0 +1,10 @@
+or {
+  JsModuleSource() as $source where { $source <: r"[\"']openpgp(?:/.*)?[\"']" },
+  JsStringLiteralExpression() as $source where { $source <: r"[\"']openpgp(?:/.*)?[\"']" },
+  JsTemplateExpression() as $source where { $source <: r"`openpgp(?:/.*)?`" }
+} where {
+  register_diagnostic(
+    span = $source,
+    message = "Design rule 94: only src/host/bridge/signature.ts checks OpenPGP signatures, against the key pinned in src/host/bridge/release.ts."
+  )
+}

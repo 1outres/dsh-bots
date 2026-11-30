@@ -1,3 +1,4 @@
+import { htmlText } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
 
 export interface ReadMessage {
@@ -56,22 +57,6 @@ function walk(part: Part | undefined, visit: (part: Part) => void) {
   for (const child of part.parts ?? []) walk(child, visit)
 }
 
-export function htmlText(html: string): string {
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-}
-
 export function readMessage(message: gmail_v1.Schema$Message): ReadMessage {
   let plain: string | undefined
   let html: string | undefined
@@ -114,14 +99,6 @@ export function readMessage(message: gmail_v1.Schema$Message): ReadMessage {
     text: plain ?? (html === undefined ? "" : htmlText(html)),
     attachments,
   }
-}
-
-export function headline(message: ReadMessage): string {
-  return [
-    `From: ${message.from ?? "(unknown)"}`,
-    `Subject: ${message.subject ?? "(no subject)"}`,
-    ...(message.date === undefined ? [] : [`Date: ${message.date}`]),
-  ].join(" · ")
 }
 
 export const METADATA_HEADERS = [

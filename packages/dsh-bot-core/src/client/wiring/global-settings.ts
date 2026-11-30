@@ -1,9 +1,10 @@
+import { type SignInHostFace, SignInSlotHost } from "../accounts/sign-in-slot"
 import {
   GlobalSettingsScreen,
   type GlobalSettingsScreenFace,
 } from "../global-settings/GlobalSettingsScreen"
 import type { ClientContext } from "../types"
-import { overlay } from "./dialogs"
+import { overlay, SIGN_IN_CHILDREN } from "./dialogs"
 import type { SettingsScreens } from "./screens"
 
 export function wireGlobalSettings(ctx: ClientContext, screens: SettingsScreens): void {
@@ -11,7 +12,20 @@ export function wireGlobalSettings(ctx: ClientContext, screens: SettingsScreens)
   overlay(
     ctx,
     "bot-core.global-settings",
-    () => ({ flow, sections, stack: screens.stack }) satisfies GlobalSettingsScreenFace,
+    () =>
+      ({
+        flow,
+        sections,
+        stack: screens.stack,
+        signInSeats: screens.signInSeats,
+      }) satisfies GlobalSettingsScreenFace,
     GlobalSettingsScreen,
+  )
+  overlay(
+    ctx,
+    "bot-core.connection-sign-in",
+    () => ({ seats: screens.signInSeats }) satisfies SignInHostFace,
+    SignInSlotHost,
+    SIGN_IN_CHILDREN,
   )
 }

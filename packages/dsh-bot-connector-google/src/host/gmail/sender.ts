@@ -1,5 +1,5 @@
 import type { ConnectorSender } from "@1outres/dsh-bot-core"
-import { readMailboxes } from "./addresses"
+import { readMailboxes } from "@1outres/dsh-bot-mail"
 import { verifiesFrom } from "./authentication"
 import type { ReadMessage } from "./message"
 

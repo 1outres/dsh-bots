@@ -1,12 +1,17 @@
 import { defineConnectorTool } from "../src/connector-contract"
-import type {
-  BotConnector,
-  BotConnectorConnection,
-  BotConnectorEnvironment,
-  BotConnectorRun,
-} from "../src/contract"
+import type { BotConnector, BotConnectorEnvironment, BotConnectorRun } from "../src/contract"
+import type { OpenedConnection } from "../src/host/connections/access"
 import { createConnectorAccounts } from "../src/host/connections/accounts"
-import type { ClientRecord, ConnectionRecord, GrantRecord } from "../src/host/connections/domain"
+import type {
+  ClientRecord,
+  ConnectionRecord,
+  GrantRecord,
+  RemovalRecord,
+} from "../src/host/connections/domain"
+import {
+  type ConnectionProviders,
+  createConnectionProviders,
+} from "../src/host/connections/providers"
 import { connectionInfo, createConnectionStore } from "../src/host/connections/store"
 import { createConnectorAttachments } from "../src/host/connectors/attachments"
 import { createConnectorBroker, type PeerTurnMark } from "../src/host/connectors/broker"
@@ -168,8 +173,9 @@ export function brokerSetup(
     environment?: (botId: string) => EnvironmentState
     connectorEnvironment?: BotConnectorEnvironment
     images?: ImageServices
-    connection?: (record: ConnectionRecord) => BotConnectorConnection
+    connection?: (record: ConnectionRecord, signal: AbortSignal) => Promise<OpenedConnection>
     vault?: (context: VaultAccessContext) => VaultRun
+    providers?: ConnectionProviders
   } = {},
 ) {
   const clock = manualClock()
@@ -195,9 +201,11 @@ export function brokerSetup(
     connections: memoryTable<ConnectionRecord>(),
     grants: memoryTable<GrantRecord>(),
     clients: memoryTable<ClientRecord>(),
+    pendingRemovals: memoryTable<RemovalRecord>(),
     now: clock.now,
   })
-  const accounts = createConnectorAccounts(connectionStore)
+  const providers = options.providers ?? createConnectionProviders()
+  const accounts = createConnectorAccounts({ store: connectionStore, providers })
   let eventIds = 0
   const eventStore = createEventStore({
     events: memoryTable<EventRecord>(),
@@ -261,12 +269,17 @@ export function brokerSetup(
     senders: (connectionId) => senderPolicies.senders(connectionId),
     connection:
       options.connection ??
-      ((record) => ({
-        info: connectionInfo(record),
-        async accessToken() {
-          tokens.push(record.id)
-          return `token-${record.id}`
+      (async (record) => ({
+        connection: {
+          info: connectionInfo(record),
+          access: {
+            async token() {
+              tokens.push(record.id)
+              return `token-${record.id}`
+            },
+          },
         },
+        release: async () => {},
       })),
   })
 
@@ -350,13 +363,14 @@ export function brokerSetup(
     spec: (_botId: string) => DEFAULT_BOT_ENVIRONMENT_SPEC as BotEnvironmentSpec | undefined,
     subscribeSpecs: (_listener: (botId: string) => void) => () => {},
     connectionStore,
+    providers,
     accounts,
     eventStore,
     senderStore,
     senderPolicies,
     tokens,
     subscribeAccounts,
-    usableAccounts: (botId: string, connector: BotConnector<unknown>) =>
+    usableAccounts: (botId: string, connector: BotConnector<unknown, unknown>) =>
       accounts.usable(botId, connector).map((record) => record.id),
     waiting: (botId: string, connectorId: string) => eventStore.unread(botId, connectorId).length,
     own,

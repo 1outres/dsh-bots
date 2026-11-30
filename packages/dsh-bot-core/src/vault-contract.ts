@@ -6,6 +6,7 @@ import type {
   VaultSetupField,
   VaultSite,
 } from "./shared/vaults"
+import { base64Bytes } from "./vault-base64"
 
 export type * from "./shared/vaults"
 
@@ -46,6 +47,18 @@ export class SecretBytes {
     } finally {
       bytes.fill(0)
     }
+  }
+
+  copy(): SecretBytes {
+    const bytes = this.#bytes
+    if (bytes === undefined) throw new Error("this secret was already used")
+    return SecretBytes.from(bytes.slice())
+  }
+
+  base64(): SecretBytes {
+    const bytes = this.#bytes
+    if (bytes === undefined) throw new Error("this secret was already used")
+    return new SecretBytes(base64Bytes(bytes))
   }
 
   wipe(): void {

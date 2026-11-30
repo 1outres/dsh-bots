@@ -18,7 +18,7 @@ export function gmailConnector(google: Google): BotConnector {
       ja: "ボットの Google アカウントとしてメールを読み、ラベルを付け、下書きします。送信・返信・転送・ゴミ箱・フィルタは先に確認します。",
     },
     sessions: "main",
-    connections: { provider: GOOGLE_PROVIDER, scopes: [...GMAIL_SCOPES] },
+    connections: { kind: "oauth", provider: GOOGLE_PROVIDER, scopes: [...GMAIL_SCOPES] },
     events: gmailEvents(google),
     senders: gmailSenders(google),
     tools: gmailTools(google),
@@ -34,7 +34,7 @@ export function calendarConnector(google: Google, own: OwnChanges): BotConnector
       ja: "ボットの Google アカウントとして予定を読み、空き時間を調べ、参加者のいない予定を管理します。参加者に届く操作は先に確認します。",
     },
     sessions: "main",
-    connections: { provider: GOOGLE_PROVIDER, scopes: [...CALENDAR_SCOPES] },
+    connections: { kind: "oauth", provider: GOOGLE_PROVIDER, scopes: [...CALENDAR_SCOPES] },
     events: calendarEvents(google, own),
     tools: calendarTools(google, own),
   }

@@ -12,6 +12,10 @@ export interface TextInputProps {
   readonly autoFocus?: boolean
   readonly width?: "fill" | "compact"
   readonly secret?: boolean
+  readonly type?: "text" | "email" | "password"
+  readonly autoComplete?: string
+  readonly inputMode?: "numeric"
+  readonly name?: string
   readonly marks?: DataMarks
 }
 
@@ -26,8 +30,10 @@ export function TextInput(props: TextInputProps) {
     >
       <input
         className="dshb-ui-field-input"
-        type={props.secret === true ? "password" : "text"}
-        autoComplete={props.secret === true ? "off" : undefined}
+        type={props.type ?? (props.secret === true ? "password" : "text")}
+        autoComplete={props.autoComplete ?? (props.secret === true ? "off" : undefined)}
+        inputMode={props.inputMode}
+        name={props.name}
         aria-label={props.label}
         value={value}
         placeholder={props.placeholder}

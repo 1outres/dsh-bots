@@ -31,7 +31,10 @@ describe("Google sign-in", () => {
       services: ["gmail", "gcal"],
       status: "active",
     })
-    expect(connection?.grantedScopes).toContain("https://www.googleapis.com/auth/gmail.modify")
+    expect(connection?.authority).toMatchObject({ kind: "oauth" })
+    expect(
+      connection?.authority.kind === "oauth" ? connection.authority.grantedScopes : [],
+    ).toContain("https://www.googleapis.com/auth/gmail.modify")
     expect(JSON.stringify(setup.panel.snapshot())).not.toMatch(/1\/\/refresh-|fake-secret/)
     await ready(setup)
     expect(setup.readiness.state("b1", "gmail").state).toBe("ready")

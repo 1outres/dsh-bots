@@ -52,6 +52,7 @@ import type { BotVaultProvider, VaultKit } from "./vault-contract"
 import type { BotWebBackend } from "./web-contract"
 
 export type * from "./channel-contract"
+export type * from "./connection-sign-in-contract"
 export * from "./connector-contract"
 export type * from "./connector-panel-contract"
 export type * from "./mains-contract"
@@ -151,8 +152,8 @@ export interface Bot {
   >(channel: BotChannel<F, S>): () => void
   channels(): readonly BotChannel[]
 
-  registerConnector<A>(connector: BotConnector<A>): () => void
-  connectors(): readonly BotConnector<unknown>[]
+  registerConnector<A, H>(connector: BotConnector<A, H>): () => void
+  connectors(): readonly BotConnector<unknown, unknown>[]
   registerConnectionProvider(provider: BotConnectionProvider): () => void
   connectionProviders(): readonly BotConnectionProvider[]
   connectorStates(botId: string): readonly BotConnectorView[]

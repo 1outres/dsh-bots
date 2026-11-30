@@ -32,6 +32,8 @@ Each is a small React component with its CSS in `client/ui/styles.ts`; every sec
 
 Headings: modal title `h2` (16px / 500), page or detail title `h3` (16px / 500), group title `h4` (the 13px style above). Never `h5`.
 
+A plugin cannot import these components (bot-core has no client entry for them), so where bot-core hosts a plugin's screen it hands them over: the sign-in slot `bot-core.connection.sign-in` gets `ui` (`Row`, `BlockRow`, `LinkRow`, `Button`, `Input`; `ConnectionSignInUi` in `connection-sign-in-contract.ts`), and the provider's screen draws only with them.
+
 ## Settings modal (`settings-frame/`)
 
 Both the dsh-bots settings and a bot's settings use `SettingsFrame`, which becomes a large popover:

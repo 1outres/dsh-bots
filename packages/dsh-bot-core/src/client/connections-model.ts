@@ -1,7 +1,10 @@
 import type {
   BotConnectionsSnapshot,
+  ConnectionAttemptDetail,
+  ConnectionAttemptView,
   ConnectionAuthorization,
   ConnectionAuthorizeRequest,
+  ConnectionBeginRequest,
   ConnectionProviderView,
   ConnectionRemoval,
   ConnectionView,
@@ -33,6 +36,18 @@ export type ConnectionsState =
 export interface ConnectionsOperations {
   configureClient(provider: string, change: OAuthClientChange): Promise<ConnectionProviderView>
   authorize(request: ConnectionAuthorizeRequest): Promise<ConnectionAuthorization>
+  begin(request: ConnectionBeginRequest): Promise<ConnectionAttemptView>
+  submit(
+    attemptId: string,
+    stepId: string,
+    values: Readonly<Record<string, string>>,
+  ): Promise<ConnectionAttemptView>
+  cancel(attemptId: string): Promise<ConnectionAttemptView>
+  watchAttempt(
+    attemptId: string,
+    listener: (detail: ConnectionAttemptDetail) => void,
+    failed: (message: string) => void,
+  ): () => void
   rename(connectionId: string, label: string): Promise<ConnectionView>
   assign(botId: string, connectionId: string, assigned: boolean): Promise<ConnectionView>
   disconnect(connectionId: string): Promise<ConnectionRemoval>
@@ -100,6 +115,31 @@ export function createConnectionsModel(mount: Promise<RemoteMount>): Connections
     configureClient: (provider, change) =>
       call((remote) => remote.configureClient(provider, change)),
     authorize: (request) => call((remote) => remote.authorize(request)),
+    begin: (request) => call((remote) => remote.begin(request)),
+    submit: (attemptId, stepId, values) =>
+      call((remote) => remote.submit(attemptId, stepId, { values })),
+    cancel: (attemptId) => call((remote) => remote.cancel(attemptId)),
+    watchAttempt(attemptId, listener, failed) {
+      let stopped = false
+      let watching: StreamHandle<ConnectionAttemptDetail> | undefined
+      void (async () => {
+        try {
+          const connections = await connectionsOf(mount)
+          if (stopped) return
+          watching = connections.watchAttempt(attemptId)
+          for await (const detail of watching) {
+            if (stopped) return
+            listener(detail)
+          }
+        } catch (error) {
+          if (!stopped) failed(messageOf(error))
+        }
+      })()
+      return () => {
+        stopped = true
+        watching?.dispose()
+      }
+    },
     rename: (connectionId, label) => call((remote) => remote.rename(connectionId, label)),
     assign: (botId, connectionId, assigned) =>
       call((remote) => remote.assign(botId, connectionId, assigned)),
@@ -121,6 +161,11 @@ export function createConnectionsFeed(open: () => ConnectionsModel): Connections
     extend: (followed) => ({
       configureClient: async (provider, change) => followed().configureClient(provider, change),
       authorize: async (request) => followed().authorize(request),
+      begin: async (request) => followed().begin(request),
+      submit: async (attemptId, stepId, values) => followed().submit(attemptId, stepId, values),
+      cancel: async (attemptId) => followed().cancel(attemptId),
+      watchAttempt: (attemptId, listener, failed) =>
+        followed().watchAttempt(attemptId, listener, failed),
       rename: async (connectionId, label) => followed().rename(connectionId, label),
       assign: async (botId, connectionId, assigned) =>
         followed().assign(botId, connectionId, assigned),

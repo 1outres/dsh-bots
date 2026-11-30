@@ -13,7 +13,9 @@ export interface CompiledArguments {
   readonly check: ArgumentsCheck
 }
 
-export function compileArguments(tool: BotConnectorToolDefinition<unknown>): CompiledArguments {
+export function compileArguments(
+  tool: BotConnectorToolDefinition<unknown, unknown>,
+): CompiledArguments {
   const { parameters, inputSchema } = tool
   if ((parameters === undefined) === (inputSchema === undefined)) {
     throw new Error("it needs exactly one of parameters and inputSchema")

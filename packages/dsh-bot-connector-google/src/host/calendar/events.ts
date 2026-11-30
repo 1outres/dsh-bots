@@ -1,7 +1,7 @@
 import type { BotConnectorEvents, ConnectorEvent, ConnectorJson } from "@1outres/dsh-bot-core"
+import { oneLine } from "@1outres/dsh-bot-mail"
 import type { calendar_v3 } from "@googleapis/calendar"
 import { type Google, googleStatus } from "../google"
-import { oneLine } from "../kit"
 import type { OwnChanges } from "./own"
 import { showTime } from "./times"
 

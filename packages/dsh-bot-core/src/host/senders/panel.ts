@@ -1,4 +1,3 @@
-import type { BotConnectorConnection } from "../../connector-contract"
 import {
   type BotSendersSnapshot,
   MAX_SENDER_RECIPIENT_SCAN,
@@ -7,6 +6,7 @@ import {
   type SenderRecipient,
   type SenderRecipientsView,
 } from "../../shared/senders"
+import type { OpenedConnection } from "../connections/access"
 import type { ConnectionRecord } from "../connections/domain"
 import type { ConnectionStore } from "../connections/store"
 import type { RemoteCaller } from "../connectors/approvals"
@@ -18,7 +18,7 @@ export interface SenderPanelDeps {
   connections: Pick<ConnectionStore, "get" | "list">
   catalog: Pick<ConnectorCatalog, "get">
   account(connectionId: string): string
-  connection(record: ConnectionRecord): BotConnectorConnection
+  connection(record: ConnectionRecord, signal: AbortSignal): Promise<OpenedConnection>
   deadline(ms: number): AbortSignal
 }
 
@@ -158,11 +158,18 @@ export function createSenderPanel(deps: SenderPanelDeps): SenderPanel {
         throw new Error(`the account does not give ${connector.name} access`)
       }
       const deadline = deps.deadline(RECIPIENTS_TIMEOUT_MS)
-      const result: unknown = await connector.senders.recipients({
-        connection: deps.connection(record),
-        limit: MAX_SENDER_RECIPIENT_SCAN,
-        signal: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
-      })
+      const scan = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+      const opened = await deps.connection(record, scan)
+      let result: unknown
+      try {
+        result = await connector.senders.recipients({
+          connection: opened.connection,
+          limit: MAX_SENDER_RECIPIENT_SCAN,
+          signal: scan,
+        })
+      } finally {
+        await opened.release()
+      }
       return { connectionId, ...recipientsOf(result) }
     },
   }

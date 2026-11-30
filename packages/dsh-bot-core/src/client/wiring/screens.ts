@@ -1,3 +1,4 @@
+import { createSignInSeats, type SignInSeats } from "../accounts/sign-in-slot"
 import { createGlobalSettingsFlow, type GlobalSettingsFlow } from "../global-settings/flow"
 import {
   createGlobalSettingsSections,
@@ -16,6 +17,7 @@ export interface SettingsScreens {
   readonly bot: { readonly flow: SettingsFlow; readonly sections: SettingsSections }
   readonly global: { readonly flow: GlobalSettingsFlow; readonly sections: GlobalSettingsSections }
   readonly stack: Observable<readonly SettingsScreenId[]>
+  readonly signInSeats: SignInSeats
   openSettings(botId: string, section?: string, detail?: string): void
   openGlobalSettings(section?: string, detail?: string): void
   dispose(): void
@@ -36,6 +38,7 @@ export function createSettingsScreens(
     bot: { flow: bot, sections: botSections },
     global: { flow: global, sections: globalSections },
     stack,
+    signInSeats: createSignInSeats(),
     openSettings: (botId, section, detail) =>
       openAlone([global], () => bot.open(botId, section, detail)),
     openGlobalSettings: (section, detail) => global.open(section, detail),

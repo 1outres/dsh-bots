@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ボットの Proton Mail 連携",
+    "description": "公式の Proton Mail Bridge を Host で動かし、ボットがオーナーの Proton Mail を使えるようにします。Bridge はこのプラグインが取得・検証して起動します。アカウントはボットの「コネクター」設定でサインインします。送信など外に届く操作はあなたの許可のあとに実行し、新着メールをイベントとして届けます。Proton の有料プランと Linux x86_64 の Host が必要です。"
+  }
+}

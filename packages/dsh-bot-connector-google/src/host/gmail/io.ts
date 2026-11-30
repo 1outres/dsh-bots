@@ -1,75 +1,23 @@
-import { createHash } from "node:crypto"
-import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
+import {
+  buildMime,
+  type LoadedAttachment,
+  type MimeAttachment,
+  type MimeOptions,
+  mimeMessageOf,
+  type OriginalFacts,
+  type Outgoing,
+  sha256Of,
+  withinAttachmentLimit,
+} from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
-import type { AttachmentFact, OriginalFacts, Outgoing } from "./compose"
 import { readMessage } from "./message"
-import { buildMime, type MimeAttachment } from "./mime"
 
-export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 export const MAX_ORIGINAL_TEXT = 100_000
 
-const TYPES: Readonly<Record<string, string>> = {
-  pdf: "application/pdf",
-  txt: "text/plain",
-  md: "text/markdown",
-  csv: "text/csv",
-  json: "application/json",
-  html: "text/html",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  zip: "application/zip",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-}
+const GMAIL_UPLOAD: MimeOptions = { bcc: "header", stamp: { kind: "server" } }
 
-export function mimeTypeOf(filename: string): string {
-  const extension = /\.([A-Za-z0-9]+)$/.exec(filename)?.[1]?.toLowerCase()
-  return (extension === undefined ? undefined : TYPES[extension]) ?? "application/octet-stream"
-}
-
-const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex")
-
-export interface LoadedAttachment {
-  readonly fact: AttachmentFact
-  readonly data: Uint8Array
-}
-
-function within(attachments: readonly { readonly size: number }[]) {
-  const total = attachments.reduce((sum, item) => sum + item.size, 0)
-  if (total > MAX_ATTACHMENT_BYTES) {
-    throw new Error(
-      `the attachments are larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MiB together`,
-    )
-  }
-}
-
-export async function readFiles(
-  environment: BotConnectorEnvironment,
-  paths: readonly string[],
-): Promise<LoadedAttachment[]> {
-  const loaded: LoadedAttachment[] = []
-  for (const path of paths) {
-    const absolute = path.startsWith("/") ? path : `${environment.workspace}/${path}`
-    const data = await environment.readFile(absolute, { maxBytes: MAX_ATTACHMENT_BYTES })
-    const filename = absolute.split("/").pop() ?? "attachment"
-    loaded.push({
-      fact: {
-        source: { kind: "file", path: absolute },
-        filename,
-        mimeType: mimeTypeOf(filename),
-        size: data.byteLength,
-        sha256: sha256(data),
-      },
-      data,
-    })
-    within(loaded.map((item) => item.fact))
-  }
-  return loaded
+export function rawOf(mime: string): string {
+  return Buffer.from(mime, "utf8").toString("base64url")
 }
 
 export async function downloadAttachment(
@@ -116,7 +64,7 @@ export async function forwardedAttachments(
 ): Promise<LoadedAttachment[]> {
   const response = await gmail.users.messages.get({ userId: "me", id: messageId, format: "full" })
   const message = readMessage(response.data)
-  within(message.attachments)
+  withinAttachmentLimit(message.attachments)
   const loaded: LoadedAttachment[] = []
   for (const [index, attachment] of message.attachments.entries()) {
     const data = await downloadAttachment(gmail, messageId, attachment.attachmentId)
@@ -126,7 +74,7 @@ export async function forwardedAttachments(
         filename: attachment.filename,
         mimeType: attachment.mimeType,
         size: data.byteLength,
-        sha256: sha256(data),
+        sha256: sha256Of(data),
       },
       data,
     })
@@ -134,35 +82,8 @@ export async function forwardedAttachments(
   return loaded
 }
 
-export async function loadApproved(
-  facts: readonly AttachmentFact[],
-  read: (fact: AttachmentFact) => Promise<Uint8Array>,
-): Promise<MimeAttachment[]> {
-  const loaded: MimeAttachment[] = []
-  for (const fact of facts) {
-    const data = await read(fact)
-    if (sha256(data) !== fact.sha256) {
-      throw new Error(
-        `${fact.filename} changed since it was shown for approval, so nothing was sent`,
-      )
-    }
-    loaded.push({ filename: fact.filename, mimeType: fact.mimeType, data })
-  }
-  return loaded
-}
-
 export function mimeOf(message: Outgoing, attachments: readonly MimeAttachment[]): string {
-  return buildMime({
-    from: message.from,
-    to: message.to,
-    cc: message.cc,
-    bcc: message.bcc,
-    subject: message.subject,
-    body: message.body,
-    ...(message.inReplyTo === undefined ? {} : { inReplyTo: message.inReplyTo }),
-    ...(message.references === undefined ? {} : { references: message.references }),
-    attachments,
-  })
+  return buildMime(mimeMessageOf(message, attachments), GMAIL_UPLOAD)
 }
 
 export async function sendMime(

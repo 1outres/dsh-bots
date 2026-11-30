@@ -1,11 +1,11 @@
 import type {
-  BotConnectorConnection,
   BotConnectorContext,
   BotConnectorEnvironment,
   BotConnectorRun,
   BotConnectorSenders,
   BotConnectorTrigger,
 } from "../../connector-contract"
+import type { OpenedConnection } from "../connections/access"
 import type { ConnectionRecord } from "../connections/domain"
 import type { VaultAccessContext, VaultRun } from "../vaults/access"
 import type { ConnectorAttachments } from "./attachments"
@@ -14,7 +14,7 @@ import type { RunImages } from "./images"
 import type { ConnectorSettings } from "./settings"
 
 export interface PreparedRun {
-  readonly run: BotConnectorRun<unknown>
+  readonly run: BotConnectorRun<unknown, unknown>
   readonly images?: RunImages
   release(): void
 }
@@ -31,7 +31,7 @@ export interface ConnectorRunsDeps {
   environment(botId: string): BotConnectorEnvironment
   attachments: Pick<ConnectorAttachments, "get">
   images(sessionId: string, signal: AbortSignal): RunImages
-  connection(record: ConnectionRecord): BotConnectorConnection
+  connection(record: ConnectionRecord, signal: AbortSignal): Promise<OpenedConnection>
   senders(connectionId: string): BotConnectorSenders
   vault(context: VaultAccessContext): VaultRun
 }
@@ -92,20 +92,25 @@ export function createConnectorRuns(deps: ConnectorRunsDeps): ConnectorRuns {
               signal,
             })
           : undefined
-      const run: BotConnectorRun<unknown> = {
+      const opened =
+        connection === undefined ? undefined : await deps.connection(connection, signal)
+      const run: BotConnectorRun<unknown, unknown> = {
         ...base,
         trigger,
         attachment,
         ...(images === undefined || callerSessionId === undefined
           ? {}
           : { caller: { sessionId: callerSessionId, images: images.images } }),
-        ...(connection === undefined ? {} : { connection: deps.connection(connection) }),
+        ...(opened === undefined ? {} : { connection: opened.connection }),
         ...(connection === undefined || connector.senders === undefined
           ? {}
           : { senders: deps.senders(connection.id) }),
         ...(vault === undefined ? {} : { vault: vault.access }),
       }
-      const release = () => vault?.release()
+      const release = () => {
+        vault?.release()
+        void opened?.release()
+      }
       return images === undefined ? { run, release } : { run, images, release }
     },
   }

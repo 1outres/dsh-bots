@@ -103,7 +103,7 @@ const GMAIL: [string, ConnectorPermission, boolean?][] = [
   ),
 ]
 const googleAccounts = (scope: string) => ({
-  connections: { provider: "google", scopes: [scope] },
+  connections: { kind: "oauth" as const, provider: "google", scopes: [scope] },
   events: {
     kinds: [{ kind: "changed", label: { en: "Changed" } }],
     delivery: "notify" as const,

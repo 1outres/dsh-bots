@@ -1,5 +1,9 @@
 import { useState } from "react"
-import type { BotConnectorView } from "../../shared/connectors"
+import type {
+  BotConnectorView,
+  ConnectorSendersDescriptor,
+  ConnectorText,
+} from "../../shared/connectors"
 import {
   checkSenderMatch,
   coversFreemail,
@@ -11,6 +15,7 @@ import {
   type SenderMatchKind,
   type SenderPolicy,
   type SenderPolicyView,
+  type SenderRecipient,
   type SenderRecipientsView,
   type SenderRule,
   type SenderUnknown,
@@ -45,6 +50,7 @@ import type { SettingsSectionProps } from "./sections"
 
 export interface SenderPolicyPageProps {
   readonly t: Translate
+  text(value: ConnectorText): string
   readonly view: BotConnectorView
   readonly connectionId: string
   readonly senders: SendersFeed
@@ -85,6 +91,21 @@ function useSave(t: Translate) {
   return { busy, error, run }
 }
 
+export function recipientLabel(recipient: SenderRecipient): string {
+  const name = recipient.name?.trim()
+  return name === undefined || name === "" || name.toLowerCase() === recipient.address.toLowerCase()
+    ? recipient.address
+    : `${name} <${recipient.address}>`
+}
+
+export function unverifiedLine(
+  t: Translate,
+  text: (value: ConnectorText) => string,
+  senders: ConnectorSendersDescriptor,
+): string {
+  return t("senders.unverified", { verification: text(senders.verification) })
+}
+
 export function SenderPolicyPage(props: SenderPolicyPageProps) {
   const { t, senders, connectionId } = props
   const state = useObservable(senders)
@@ -112,6 +133,11 @@ export function SenderPolicyPage(props: SenderPolicyPageProps) {
       )}
       <UnknownGroup
         t={t}
+        unverified={
+          props.view.connector.senders === undefined
+            ? undefined
+            : unverifiedLine(t, props.text, props.view.connector.senders)
+        }
         account={account}
         busy={save.busy}
         pick={(unknown) => void save.run(() => senders.setUnknown(connectionId, unknown))}
@@ -158,6 +184,7 @@ function answerOf(senders: SendersFeed) {
 
 function UnknownGroup(props: {
   readonly t: Translate
+  readonly unverified: string | undefined
   readonly account: SenderPolicyView
   readonly busy: boolean
   pick(unknown: SenderUnknown): void
@@ -195,7 +222,7 @@ function UnknownGroup(props: {
           marks={{ "data-dshb-sender-past": "" }}
         />
       )}
-      <Row label={t("senders.unverified")} density="compact" />
+      {props.unverified !== undefined && <Row label={props.unverified} density="compact" />}
     </Group>
   )
 }
@@ -462,11 +489,7 @@ function RecipientsGroup(props: {
           {open.map((recipient) => (
             <Row
               key={recipient.address}
-              label={
-                recipient.name === undefined
-                  ? recipient.address
-                  : `${recipient.name} <${recipient.address}>`
-              }
+              label={recipientLabel(recipient)}
               meta={format.count("senders.recipients.messages", recipient.messages)}
               density="compact"
               marks={{ "data-dshb-sender-recipient": recipient.address }}

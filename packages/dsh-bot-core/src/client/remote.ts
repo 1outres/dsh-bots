@@ -4,7 +4,11 @@ import type {
   BotChannelsApi,
   BotChannelsSnapshot,
 } from "../shared/channels"
-import type { BotConnectionsApi, BotConnectionsSnapshot } from "../shared/connections"
+import type {
+  BotConnectionsApi,
+  BotConnectionsSnapshot,
+  ConnectionAttemptDetail,
+} from "../shared/connections"
 import type {
   BotConnectorActionsApi,
   BotConnectorActionsSnapshot,
@@ -87,8 +91,10 @@ export interface BotConnectorActionsRemote
   watchWaiting(): StreamHandle<ConnectorWaitingSnapshot>
 }
 
-export interface BotConnectionsRemote extends Remoted<Omit<BotConnectionsApi, "watch">> {
+export interface BotConnectionsRemote
+  extends Remoted<Omit<BotConnectionsApi, "watch" | "watchAttempt">> {
   watch(): StreamHandle<BotConnectionsSnapshot>
+  watchAttempt(attemptId: string): StreamHandle<ConnectionAttemptDetail>
 }
 
 export interface BotConnectorStreamsRemote {

@@ -1,0 +1,10 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or {
+    `spawn`, `spawnSync`, `exec`, `execFile`, `execFileSync`, `execSync`, `fork`,
+    `$_.spawn`, `$_.spawnSync`, `$_.execFile`, `$_.execFileSync`, `$_.execSync`, `$_.fork`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 91: do not start a process here; run Bridge, gpg and pass through src/host/bridge/process.ts, which starts a program without a shell and with only the environment it is given."
+  )
+}

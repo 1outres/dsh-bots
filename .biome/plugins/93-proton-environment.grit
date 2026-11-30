@@ -1,0 +1,13 @@
+or {
+  `process.env`,
+  `process[$_]`,
+  `globalThis.process`,
+  `const $_ = process`,
+  `let $_ = process`,
+  `var $_ = process`
+} as $env where {
+  register_diagnostic(
+    span = $env,
+    message = "Design rule 93: do not read process.env in the Proton connector; only src/host-environment.ts reads PATH, XDG_RUNTIME_DIR, NIX_LD and NIX_LD_LIBRARY_PATH, and src/host/bridge/environment.ts builds Bridge's whole environment."
+  )
+}

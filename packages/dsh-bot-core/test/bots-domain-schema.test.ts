@@ -181,17 +181,33 @@ function typeOf(node: JsonSchema, defs: Record<string, JsonSchema>, seen: string
   return typeof node.type === "string" ? node.type : "unknown"
 }
 
+function fieldsOf(
+  schema: JsonSchema,
+  defs: Record<string, JsonSchema>,
+): Record<string, FieldSummary> {
+  const required = new Set((schema.required as string[] | undefined) ?? [])
+  return Object.fromEntries(
+    Object.entries((schema.properties ?? {}) as Record<string, JsonSchema>).map(
+      ([field, value]) => [field, { required: required.has(field), type: typeOf(value, defs) }],
+    ),
+  )
+}
+
 function snapshotOf(domain: DomainSpec): DomainSnapshot {
   const tables: DomainSnapshot["tables"] = {}
   for (const [table, spec] of Object.entries(domain.tables)) {
     const schema = z.toJSONSchema(spec.valueSchema, { io: "input", unrepresentable: "any" })
     const defs = (schema.$defs ?? {}) as Record<string, JsonSchema>
-    const required = new Set(schema.required ?? [])
-    tables[table] = Object.fromEntries(
-      Object.entries((schema.properties ?? {}) as Record<string, JsonSchema>).map(
-        ([field, value]) => [field, { required: required.has(field), type: typeOf(value, defs) }],
-      ),
-    )
+    const shapes = (schema.anyOf ?? schema.oneOf) as JsonSchema[] | undefined
+    tables[table] =
+      shapes === undefined
+        ? fieldsOf(schema as JsonSchema, defs)
+        : Object.fromEntries(
+            shapes.map((shape, index) => [
+              `[shape ${index + 1}]`,
+              { required: true, type: typeOf(shape, defs) },
+            ]),
+          )
   }
   return { name: domain.name, version: domain.version, tables }
 }

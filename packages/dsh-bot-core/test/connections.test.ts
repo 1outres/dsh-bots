@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest"
 import { defineConnectorTool } from "../src/connector-contract"
 import type { BotConnectionProvider, BotConnector, BotConnectorRun } from "../src/contract"
 import { createOAuthClients } from "../src/host/connections/clients"
+import { createSignInCompletion } from "../src/host/connections/complete-signin"
 import type { ConnectionRecord } from "../src/host/connections/domain"
+import { createManagedSignIns } from "../src/host/connections/managed-signin"
 import type { OAuthFetch } from "../src/host/connections/oauth"
+import { createOAuthSignIn } from "../src/host/connections/oauth-signin"
 import { createConnectionPanel } from "../src/host/connections/panel"
 import { createConnectionProviders } from "../src/host/connections/providers"
 import { createConnectionServices } from "../src/host/connections/services"
-import { createConnectionSignIn } from "../src/host/connections/signin"
 import { createConnectionTokens } from "../src/host/connections/tokens"
 import {
   type ConnectionCredentialRecords,
@@ -81,6 +83,7 @@ function memoryCredentials(): ConnectionCredentialRecords & { records: Map<strin
 }
 
 const PROVIDER: BotConnectionProvider = {
+  kind: "oauth",
   id: "acme",
   name: "Acme",
   oauth: {
@@ -104,7 +107,7 @@ function mailbox(log: string[] = []): BotConnector {
     id: "inbox",
     name: "Inbox",
     sessions: "main",
-    connections: { provider: "acme", scopes: ["mail.read"] },
+    connections: { kind: "oauth", provider: "acme", scopes: ["mail.read"] },
     tools: [
       defineConnectorTool({
         name: "read",
@@ -114,7 +117,7 @@ function mailbox(log: string[] = []): BotConnector {
         preview: (args) => ({ title: `Read ${args.id}?`, fields: [] }),
         async execute(args, run: BotConnectorRun) {
           log.push(
-            `read ${args.id} as ${run.connection?.info.account.email} ${await run.connection?.accessToken()}`,
+            `read ${args.id} as ${run.connection?.info.account.email} ${await run.connection?.access.token()}`,
           )
           return { data: { id: args.id } }
         },
@@ -136,15 +139,15 @@ function mailbox(log: string[] = []): BotConnector {
 }
 
 function signInSetup() {
-  const setup = brokerSetup()
+  const providers = createConnectionProviders()
+  const setup = brokerSetup({ providers })
   const endpoint = fakeTokenEndpoint()
   const credentials = memoryCredentials()
   const vault = createConnectionVault(credentials)
-  const providers = createConnectionProviders()
   providers.register(PROVIDER)
   const connector = mailbox(setup.log)
   setup.catalog.register(connector)
-  const services = createConnectionServices(setup.catalog)
+  const services = createConnectionServices(setup.catalog, providers)
   const clients = createOAuthClients({ store: setup.connectionStore, vault, warn: () => {} })
   const tokens = createConnectionTokens({
     store: setup.connectionStore,
@@ -157,30 +160,51 @@ function signInSetup() {
   })
   let secrets = 0
   let ids = 0
-  const signIn = createConnectionSignIn({
+  const requests = {
     providers,
     services,
     store: setup.connectionStore,
+    exists: (botId: string) => setup.bots.has(botId),
+  }
+  const complete = createSignInCompletion({
+    store: setup.connectionStore,
+    senders: { start: (connectionId) => setup.senderStore.start(connectionId, "connected") },
+    exists: (botId) => setup.bots.has(botId),
+    newConnectionId: () => `conn-${++ids}`,
+    now: setup.clock.now,
+  })
+  const signIn = createOAuthSignIn({
+    ...requests,
+    complete,
     vault,
     tokens,
-    senders: { start: (connectionId) => setup.senderStore.start(connectionId, "connected") },
     client: (provider) => clients.credentials(provider),
-    exists: (botId) => setup.bots.has(botId),
     fetch: endpoint.fetch,
     secret: () => `secret-${++secrets}`,
     challenge: (verifier) => `challenge-of-${verifier}`,
-    newConnectionId: () => `conn-${++ids}`,
     newAttemptId: () => `att-${++ids}`,
     now: setup.clock.now,
     later: setup.clock.later,
     deadline: () => new AbortController().signal,
+  })
+  const managed = createManagedSignIns({
+    ...requests,
+    complete,
+    newAttemptId: () => `att-${++ids}`,
+    now: setup.clock.now,
+    later: setup.clock.later,
+    deadline: () => new AbortController().signal,
+    warn: () => {},
   })
   const panel = createConnectionPanel({
     providers,
     services,
     store: setup.connectionStore,
     clients,
-    signIn,
+    oauth: signIn,
+    managed,
+    providerReadiness: { subscribeReadiness: () => () => {} },
+    removals: { remove: async () => ({ revoked: true }), views: () => [] },
     vault,
     tokens,
     fetch: endpoint.fetch,
@@ -311,7 +335,7 @@ describe("connection sign-in", () => {
       account: { subject: "ann", email: "ann@acme.test" },
       services: ["inbox"],
       status: "active",
-      issuer: "https://oauth.acme.test/token",
+      authority: { kind: "oauth", issuer: "https://oauth.acme.test/token" },
     })
     expect(setup.connectionStore.isAssigned("b1", connection?.id ?? "")).toBe(true)
     expect(setup.credentials.records.get(`bot-core/connection-${connection?.id}`)).toMatchObject({
@@ -415,7 +439,7 @@ describe("connection tokens", () => {
     const [connection] = setup.connectionStore.list()
     await setup.connectionStore.put({
       ...(connection as ConnectionRecord),
-      issuer: "https://evil.test/token",
+      authority: { kind: "oauth", issuer: "https://evil.test/token", grantedScopes: [] },
     })
     setup.tokens.forget(connection?.id ?? "")
     await expect(setup.tokens.accessToken(connection?.id ?? "")).rejects.toThrow(

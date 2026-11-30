@@ -1,8 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
+import { buildEntryProblems } from "../scripts/package-kinds.mjs"
 import {
   BUNDLE_DIRECTORY,
   clientDictionaryProblems,
@@ -11,12 +20,16 @@ import {
   displayResourceProblems,
   displayTextProblems,
   entryExportProblems,
+  libraryDirectoryNames,
+  libraryEntryProblems,
+  libraryManifestProblems,
   type PackageManifest,
   pluginDirectoryNames,
   pluginManifestProblems,
   readManifest,
   rowIdOf,
   SCOPE,
+  shownManifestProblems,
   tileColorOf,
 } from "./support/packages"
 
@@ -24,7 +37,9 @@ const root = fileURLToPath(new URL("..", import.meta.url))
 const bundleDirectory = join(root, "packages", BUNDLE_DIRECTORY)
 const bundle = readManifest(bundleDirectory)
 const plugins = pluginDirectoryNames(root)
-const packageDirectories = [...plugins, BUNDLE_DIRECTORY]
+const libraries = libraryDirectoryNames(root)
+const shownDirectories = [...plugins, BUNDLE_DIRECTORY]
+const packageDirectories = [...plugins, ...libraries, BUNDLE_DIRECTORY]
 
 const MIN_TILE_DISTANCE = 48
 
@@ -33,6 +48,7 @@ describe.each(plugins)("%s", (directoryName) => {
 
   it("shares the repository manifest conventions", () => {
     expect(commonManifestProblems(directory, directoryName, bundle)).toEqual([])
+    expect(shownManifestProblems(directory)).toEqual([])
     expect(pluginManifestProblems(directory, directoryName)).toEqual([])
   })
 
@@ -46,9 +62,70 @@ describe.each(plugins)("%s", (directoryName) => {
   })
 })
 
+describe.each(libraries)("%s (library)", (directoryName) => {
+  const directory = join(root, "packages", directoryName)
+
+  it("shares the repository manifest conventions of a library", async () => {
+    expect(commonManifestProblems(directory, directoryName, bundle)).toEqual([])
+    expect(libraryManifestProblems(directory)).toEqual([])
+    expect(await libraryEntryProblems(directory)).toEqual([])
+    expect(displayTextProblems(directory)).toEqual([])
+  })
+
+  it("is no plugin: no locale, icon, cordis.patch or plugin entry", () => {
+    expect(
+      ["locale", "icon.svg", "cordis.patch.yml"].filter((name) =>
+        existsSync(join(directory, name)),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe("libraryEntryProblems", () => {
+  const structure = join(root, "test", "fixtures", "structure", "packages")
+
+  it("finds a plugin entry exported by any entry point, however it is written", async () => {
+    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-bad"))).toEqual([
+      "src/index.ts exports the plugin entry apply",
+      "src/entries/extra.ts exports the plugin entry inject",
+    ])
+    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-good"))).toEqual([])
+  })
+})
+
+describe("the package kinds", () => {
+  it("let a library build only its src/index.ts and src/entries/", () => {
+    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts"])).toEqual([])
+    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts", "src/entries/imap.ts"])).toEqual([])
+    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts", "src/client/index"])).toEqual([
+      "dsh-bot-mail is a library: it builds only src/index.ts and src/entries/, not src/client/index",
+    ])
+    expect(buildEntryProblems("dsh-bot-vm", ["src/index.ts", "src/entries/x.ts"])).toEqual([
+      "dsh-bot-vm is a plugin: src/entries/x.ts is only for libraries",
+    ])
+    expect(buildEntryProblems("dsh-bot-mail", [])).toEqual([
+      "dsh-bot-mail is a library: it needs src/index.ts",
+    ])
+    expect(buildEntryProblems("dsh-bot-vm", ["src/index.ts", "src/client/index"])).toEqual([])
+  })
+
+  it("know every package directory", () => {
+    const named = readdirSync(join(root, "packages"))
+      .filter((name) => name !== BUNDLE_DIRECTORY)
+      .sort()
+    expect([...plugins, ...libraries].sort()).toEqual(named)
+  })
+
+  it("list the mail library as a library", () => {
+    expect(libraries).toEqual(["dsh-bot-mail"])
+    expect(plugins).not.toContain("dsh-bot-mail")
+  })
+})
+
 describe(BUNDLE_DIRECTORY, () => {
   it("shares the repository manifest conventions", () => {
     expect(commonManifestProblems(bundleDirectory, BUNDLE_DIRECTORY, bundle)).toEqual([])
+    expect(shownManifestProblems(bundleDirectory)).toEqual([])
   })
 
   it("ships an en and ja title, description and icon", () => {
@@ -90,7 +167,7 @@ describe("every package", () => {
   })
 
   it("has an icon tile color no other package is close to", () => {
-    const tiles = packageDirectories.map((name) => {
+    const tiles = shownDirectories.map((name) => {
       const svg = readFileSync(join(root, "packages", name, "icon.svg"), "utf8")
       return [name, tileColorOf(svg) ?? "#000000"] as const
     })

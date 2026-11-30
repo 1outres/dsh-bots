@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { BotConnector, BotConnectorPoll, ConnectorEvent } from "../src/contract"
 import type { ConnectionRecord } from "../src/host/connections/domain"
+import { connectionInfo } from "../src/host/connections/store"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import { createEventDelivery } from "../src/host/events/delivery"
 import { createEventPoller } from "../src/host/events/poller"
@@ -13,9 +14,12 @@ const connection = (id: string, subject: string): ConnectionRecord => ({
   services: ["feed"],
   label: `${subject}@acme.test`,
   account: { subject, email: `${subject}@acme.test` },
-  grantedScopes: ["feed.read"],
+  authority: {
+    kind: "oauth",
+    issuer: "https://oauth.acme.test/token",
+    grantedScopes: ["feed.read"],
+  },
   status: "active",
-  issuer: "https://oauth.acme.test/token",
   createdAt: 1,
   authorizedAt: 1,
 })
@@ -35,14 +39,14 @@ function feedConnector(script: (cursor: ConnectorJson | undefined) => BotConnect
     id: "feed",
     name: "Feed",
     sessions: "main",
-    connections: { provider: "acme", scopes: ["feed.read"] },
+    connections: { kind: "oauth", provider: "acme", scopes: ["feed.read"] },
     events: {
       kinds: [{ kind: "feed.item", label: { en: "New item" } }],
       delivery: "notify",
       intervalMs: 60_000,
       async poll(source, cursor) {
         polls.push(cursor)
-        await source.connection.accessToken()
+        await source.connection.access.token()
         const result = script(cursor)
         if (result instanceof Error) throw result
         return result
@@ -85,7 +89,10 @@ async function eventsSetup(
       connections: setup.connectionStore,
       subscribers,
       store: setup.eventStore,
-      connection: (record) => ({ info: record, accessToken: async () => "t" }),
+      connection: async (record) => ({
+        connection: { info: connectionInfo(record), access: { token: async () => "t" } },
+        release: async () => {},
+      }),
       later: setup.clock.later,
       deadline: () => new AbortController().signal,
       now: setup.clock.now,

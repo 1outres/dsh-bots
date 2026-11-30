@@ -28,6 +28,8 @@ export function providersOf(
 
 export type ProviderStanding =
   | { readonly kind: "unconfigured" }
+  | { readonly kind: "preparing" }
+  | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "reauth"; readonly count: number }
   | { readonly kind: "none" }
   | { readonly kind: "connected"; readonly count: number }
@@ -37,7 +39,14 @@ export function providerStanding(
   provider: ConnectionProviderView,
   botId: string,
 ): ProviderStanding {
-  if (!provider.client.configured) return { kind: "unconfigured" }
+  const { method } = provider
+  if (method.kind === "oauth" && !method.client.configured) return { kind: "unconfigured" }
+  if (method.kind === "managed" && method.readiness.state === "preparing") {
+    return { kind: "preparing" }
+  }
+  if (method.kind === "managed" && method.readiness.state === "failed") {
+    return { kind: "failed", reason: method.readiness.reason }
+  }
   const { assigned } = accountsFor(snapshot, provider.id, botId)
   if (assigned.length === 0) return { kind: "none" }
   return assigned.some((connection) => connection.status !== "active")
@@ -53,10 +62,12 @@ export function accountsFor(snapshot: BotConnectionsSnapshot, provider: string, 
   }
 }
 
-export const redirectUriOf = (
-  origin: string,
-  provider: Pick<ConnectionProviderView, "callbackPath">,
-) => `${origin}${provider.callbackPath}`
+export const redirectUriOf = (origin: string, callbackPath: string) => `${origin}${callbackPath}`
+
+export function providerReady(provider: ConnectionProviderView): boolean {
+  const { method } = provider
+  return method.kind === "oauth" ? method.client.configured : method.readiness.state === "ready"
+}
 
 export const attemptOf = (
   snapshot: BotConnectionsSnapshot,

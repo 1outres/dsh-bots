@@ -1,0 +1,13 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or {
+    `writeFile`, `writeFileSync`, `appendFile`, `appendFileSync`, `createWriteStream`,
+    `copyFile`, `copyFileSync`, `cp`, `cpSync`, `symlink`, `symlinkSync`, `truncate`, `truncateSync`,
+    `$_.writeFile`, `$_.writeFileSync`, `$_.appendFile`, `$_.appendFileSync`, `$_.createWriteStream`,
+    `$_.copyFile`, `$_.copyFileSync`, `$_.cp`, `$_.cpSync`, `$_.symlink`, `$_.symlinkSync`,
+    `$_.truncate`, `$_.truncateSync`, `$_.write`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 96: do not write files in the Proton connector; only src/host/bridge/install.ts writes the verified bridge, and Bridge, gpg and pass write their own files."
+  )
+}

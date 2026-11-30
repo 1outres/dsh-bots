@@ -3,19 +3,24 @@ import type { BotTable } from "../registry"
 import {
   type ClientRecord,
   type ConnectionRecord,
+  currentConnectionRecord,
   type GrantRecord,
   grantRecordKey,
+  isFirstVersion,
+  type RemovalRecord,
+  type StoredConnectionRecord,
 } from "./domain"
 
 export function connectionInfo(record: ConnectionRecord): ConnectorConnectionInfo {
-  const { issuer: _, ...info } = record
-  return info
+  const { authority, ...info } = record
+  return { ...info, method: authority.kind }
 }
 
 export interface ConnectionStoreDeps {
-  connections: BotTable<ConnectionRecord>
+  connections: BotTable<StoredConnectionRecord>
   grants: BotTable<GrantRecord>
   clients: BotTable<ClientRecord>
+  pendingRemovals: BotTable<RemovalRecord>
   now(): number
 }
 
@@ -34,7 +39,17 @@ export interface ConnectionStore {
   purgeBots(keep: (botId: string) => boolean): Promise<void>
   clientId(provider: string): string | undefined
   setClientId(provider: string, clientId: string | undefined): Promise<void>
+  removals(): readonly RemovalRecord[]
+  putRemoval(record: RemovalRecord): Promise<void>
+  dropRemoval(connectionId: string): Promise<void>
   subscribe(listener: () => void): () => void
+}
+
+export async function openConnectionStore(deps: ConnectionStoreDeps): Promise<ConnectionStore> {
+  for (const [key, record] of [...deps.connections.entries()]) {
+    if (isFirstVersion(record)) await deps.connections.put(key, currentConnectionRecord(record))
+  }
+  return createConnectionStore(deps)
 }
 
 export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStore {
@@ -52,26 +67,30 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
     await serial(work)
     changed()
   }
+  const read = (connectionId: string) => {
+    const stored = deps.connections.get(connectionId)
+    return stored === undefined ? undefined : currentConnectionRecord(stored)
+  }
   const all = () =>
     [...deps.connections.entries()]
-      .map(([, record]) => record)
+      .map(([, record]) => currentConnectionRecord(record))
       .sort((a, b) => a.createdAt - b.createdAt)
   const grants = () => [...deps.grants.entries()].map(([, record]) => record)
   const require = (connectionId: string) => {
-    const record = deps.connections.get(connectionId)
+    const record = read(connectionId)
     if (record === undefined) throw new Error(`no connection "${connectionId}"`)
     return record
   }
 
   return {
-    get: (connectionId) => deps.connections.get(connectionId),
+    get: read,
     list: all,
     byAccount: (provider, subject) =>
       all().find((record) => record.provider === provider && record.account.subject === subject),
     put: (record) => write(() => deps.connections.put(record.id, record)),
     setStatus(connectionId, status, reason) {
       return write(async () => {
-        const record = deps.connections.get(connectionId)
+        const record = read(connectionId)
         if (record === undefined) return
         if (record.status === status && record.statusReason === reason) return
         const { statusReason: _, ...rest } = record
@@ -141,6 +160,12 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
         else await deps.clients.put(provider, { provider, clientId, updatedAt: deps.now() })
       })
     },
+    removals: () =>
+      [...deps.pendingRemovals.entries()]
+        .map(([, record]) => record)
+        .sort((a, b) => a.since - b.since),
+    putRemoval: (record) => write(() => deps.pendingRemovals.put(record.connectionId, record)),
+    dropRemoval: (connectionId) => write(() => deps.pendingRemovals.delete(connectionId)),
     subscribe(listener) {
       listeners.add(listener)
       return () => {

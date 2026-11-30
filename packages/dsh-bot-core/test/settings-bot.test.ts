@@ -15,7 +15,7 @@ import { timeZoneChoices } from "../src/client/time-zones"
 import { ButtonRow, RowMenu, TextArea } from "../src/client/ui"
 import type { TextDraft } from "../src/client/ui/text-draft"
 import { providerProblem } from "../src/host/connections/providers"
-import type { ConnectionProviderView } from "../src/shared/connections"
+import type { ConnectionProviderView, OAuthClientView } from "../src/shared/connections"
 import { bot, t, value } from "./support/client"
 import { idleConnections } from "./support/connectors-client"
 
@@ -127,27 +127,33 @@ describe("time zones", () => {
 })
 
 describe("dsh-bots Accounts", () => {
-  const provider: ConnectionProviderView = {
+  const configured: OAuthClientView = { clientId: "id", secretSet: true, configured: true }
+  const provider = (client: OAuthClientView): ConnectionProviderView => ({
     id: "google",
     name: "Google",
     services: [],
-    client: { clientId: "id", secretSet: true, configured: true },
-    callbackPath: "/bot-core/oauth/callback",
+    method: { kind: "oauth", client, callbackPath: "/bot-core/oauth/callback" },
     development: false,
     guide: "https://example.com/guide",
-  }
-  const render = (client: ConnectionProviderView["client"]) =>
+  })
+  const render = (client: OAuthClientView) =>
     renderToStaticMarkup(
       createElement(ConnectionsSettings, {
         t,
         page: { detail: null, open() {}, back() {} },
         close: () => {},
         confirm: async () => false,
+        text: (value) => value.en,
         connections: {
           ...idleConnections(),
           getSnapshot: () => ({
             status: "ready" as const,
-            snapshot: { providers: [{ ...provider, client }], connections: [], attempts: [] },
+            snapshot: {
+              providers: [provider(client)],
+              connections: [],
+              attempts: [],
+              removals: [],
+            },
           }),
         },
       }),
@@ -156,7 +162,7 @@ describe("dsh-bots Accounts", () => {
   it("sets the OAuth client up in rows saved on their own, then lists the accounts", () => {
     vi.stubGlobal("window", { location: { origin: "http://dsh" } })
     vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
-    const html = render(provider.client)
+    const html = render(configured)
     expect(html).toContain('data-dshb-oauth="google"')
     expect(html).toContain("http://dsh/bot-core/oauth/callback")
     expect(html).toContain("data-dshb-oauth-copy")
@@ -168,7 +174,7 @@ describe("dsh-bots Accounts", () => {
     expect(html).not.toContain('type="submit"')
     expect(render({ secretSet: false, configured: false })).not.toContain("data-dshb-connections=")
     vi.stubGlobal("navigator", {})
-    expect(render(provider.client)).not.toContain("data-dshb-oauth-copy")
+    expect(render(configured)).not.toContain("data-dshb-oauth-copy")
     vi.unstubAllGlobals()
   })
 })
@@ -176,6 +182,7 @@ describe("dsh-bots Accounts", () => {
 describe("providers", () => {
   it("take a setup guide only at an https address", () => {
     const base = {
+      kind: "oauth" as const,
       id: "p",
       name: "P",
       oauth: {

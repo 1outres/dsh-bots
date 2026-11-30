@@ -62,21 +62,27 @@ import {
   createSharedSecretVault,
 } from "./host/channels/vault"
 import { cleanupBotSessions } from "./host/cleanup"
+import { createConnectionAccess } from "./host/connections/access"
 import { createConnectorAccounts } from "./host/connections/accounts"
 import { CALLBACK_HEADERS, callbackPage } from "./host/connections/callback-page"
 import { createOAuthClients } from "./host/connections/clients"
+import { createSignInCompletion } from "./host/connections/complete-signin"
 import {
   type ClientRecord,
   CONNECTIONS_DOMAIN,
-  type ConnectionRecord,
   type GrantRecord,
+  type RemovalRecord,
+  type StoredConnectionRecord,
 } from "./host/connections/domain"
+import { createManagedSignIns } from "./host/connections/managed-signin"
+import { createManagedStatus } from "./host/connections/managed-status"
 import type { OAuthFetch } from "./host/connections/oauth"
+import { createOAuthSignIn } from "./host/connections/oauth-signin"
 import { createConnectionPanel } from "./host/connections/panel"
 import { createConnectionProviders } from "./host/connections/providers"
+import { createConnectionRemovals } from "./host/connections/removals"
 import { createConnectionServices } from "./host/connections/services"
-import { createConnectionSignIn } from "./host/connections/signin"
-import { connectionInfo, createConnectionStore } from "./host/connections/store"
+import { openConnectionStore } from "./host/connections/store"
 import { createConnectionTokens } from "./host/connections/tokens"
 import { type ConnectionCredentialRecords, createConnectionVault } from "./host/connections/vault"
 import { createConnectorApprovals } from "./host/connectors/approvals"
@@ -809,9 +815,10 @@ function guardKeysOf(material: GuardKeyMaterial): GuardKeys {
 }
 
 interface ConnectionsDomain {
-  table(name: "connections"): BotTable<ConnectionRecord>
+  table(name: "connections"): BotTable<StoredConnectionRecord>
   table(name: "grants"): BotTable<GrantRecord>
   table(name: "clients"): BotTable<ClientRecord>
+  table(name: "removals"): BotTable<RemovalRecord>
   close(): Promise<void>
 }
 
@@ -1272,10 +1279,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     )
   const connectionsDomain = await services.storageDomain.open(CONNECTIONS_DOMAIN)
   ctx.effect(() => () => void connectionsDomain.close(), "bot-core: connections storage domain")
-  const connectionStore = createConnectionStore({
+  const connectionStore = await openConnectionStore({
     connections: connectionsDomain.table("connections"),
     grants: connectionsDomain.table("grants"),
     clients: connectionsDomain.table("clients"),
+    pendingRemovals: connectionsDomain.table("removals"),
     now: Date.now,
   })
   const onboardingDomain = await services.storageDomain.open(ONBOARDING_DOMAIN)
@@ -1313,8 +1321,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   ctx.effect(() => () => releaseNotes.dispose(), "bot-core: release notes")
   const connectionProviders = createConnectionProviders()
-  const connectionServices = createConnectionServices(connectorCatalog)
-  const connectorAccounts = createConnectorAccounts(connectionStore)
+  const connectionServices = createConnectionServices(connectorCatalog, connectionProviders)
+  const connectorAccounts = createConnectorAccounts({
+    store: connectionStore,
+    providers: connectionProviders,
+  })
   let credentialRecords: ConnectionCredentialRecords | undefined
   const credentials = (): ConnectionCredentialRecords => {
     if (credentialRecords === undefined) {
@@ -1338,11 +1349,33 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
     deadline: (ms) => AbortSignal.timeout(ms),
   })
-  const connectionOf = (record: ConnectionRecord) => ({
-    info: connectionInfo(record),
-    accessToken: (options?: { readonly refresh?: boolean }) =>
-      connectionTokens.accessToken(record.id, options),
+  const connectionOf = createConnectionAccess({
+    providers: connectionProviders,
+    store: connectionStore,
+    tokens: connectionTokens,
+    warn,
   })
+  const managedStatus = createManagedStatus({
+    providers: connectionProviders,
+    store: connectionStore,
+    warn,
+  })
+  ctx.effect(() => managedStatus.start(), "bot-core: managed connection status")
+  const connectionRemovals = createConnectionRemovals({
+    providers: connectionProviders,
+    store: connectionStore,
+    readiness: managedStatus,
+    deadline: (ms) => AbortSignal.timeout(ms),
+    now: Date.now,
+    warn,
+  })
+  ctx.effect(() => connectionRemovals.start(), "bot-core: pending account removals")
+  const loadOAuthClients = () => {
+    if (credentialRecords === undefined) return
+    for (const provider of connectionProviders.list()) {
+      if (provider.kind === "oauth") void oauthClients.load(provider.id)
+    }
+  }
   const accountName = (connectionId: string) => {
     const record = connectionStore.get(connectionId)
     return record === undefined ? connectionId : connectionName(record)
@@ -1372,7 +1405,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       .credentials
     credentialsCtx.effect(() => {
       credentialRecords = records
-      for (const provider of connectionProviders.list()) void oauthClients.load(provider.id)
+      loadOAuthClients()
       return () => {
         credentialRecords = undefined
       }
@@ -2537,6 +2570,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         }
       }),
       connectionStore.subscribe(() => readiness.sync()),
+      managedStatus.subscribeReadiness(() => readiness.sync()),
     ]
     return () => {
       for (const off of offs) off()
@@ -3044,11 +3078,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       senderStore.subscribe(() => {
         for (const botId of botIds()) eventDelivery.sync(botId)
       }),
-      connectionProviders.subscribe(() => {
-        for (const provider of connectionProviders.list()) {
-          if (credentialRecords !== undefined) void oauthClients.load(provider.id)
-        }
-      }),
+      connectionProviders.subscribe(loadOAuthClients),
     ]
     return () => {
       for (const off of offs) off()
@@ -3056,25 +3086,45 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       eventDelivery.dispose()
     }
   }, "bot-core: connector events")
-  const connectionSignIn = createConnectionSignIn({
+  const signInRequests = {
     providers: connectionProviders,
     services: connectionServices,
     store: connectionStore,
+    exists: (botId: string) => table.get(botId) !== undefined,
+  }
+  const completeSignIn = createSignInCompletion({
+    store: connectionStore,
     senders: { start: (connectionId) => senderStore.start(connectionId, "connected") },
+    exists: (botId) => table.get(botId) !== undefined,
+    newConnectionId: () => `conn-${randomBytes(6).toString("hex")}`,
+    now: Date.now,
+  })
+  const newAttemptId = () => `att-${randomBytes(6).toString("hex")}`
+  const oauthSignIn = createOAuthSignIn({
+    ...signInRequests,
+    complete: completeSignIn,
     vault: connectionVault,
     tokens: connectionTokens,
     client: (provider) => oauthClients.credentials(provider),
-    exists: (botId) => table.get(botId) !== undefined,
     fetch: oauthFetch,
     secret: () => randomBytes(32).toString("base64url"),
     challenge: (verifier) => createHash("sha256").update(verifier).digest("base64url"),
-    newConnectionId: () => `conn-${randomBytes(6).toString("hex")}`,
-    newAttemptId: () => `att-${randomBytes(6).toString("hex")}`,
+    newAttemptId,
     now: Date.now,
     later: (ms, work) => later(work, ms),
     deadline: (ms) => AbortSignal.timeout(ms),
   })
-  ctx.effect(() => () => connectionSignIn.dispose(), "bot-core: sign-in attempts")
+  ctx.effect(() => () => oauthSignIn.dispose(), "bot-core: OAuth sign-in attempts")
+  const managedSignIns = createManagedSignIns({
+    ...signInRequests,
+    complete: completeSignIn,
+    newAttemptId,
+    now: Date.now,
+    later: (ms, work) => later(work, ms),
+    deadline: (ms) => AbortSignal.timeout(ms),
+    warn,
+  })
+  ctx.effect(() => () => managedSignIns.dispose(), "bot-core: managed sign-in attempts")
   new BotConnectionsRemoteService(
     ctx,
     createConnectionPanel({
@@ -3082,7 +3132,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       services: connectionServices,
       store: connectionStore,
       clients: oauthClients,
-      signIn: connectionSignIn,
+      oauth: oauthSignIn,
+      managed: managedSignIns,
+      providerReadiness: managedStatus,
+      removals: connectionRemovals,
       vault: connectionVault,
       tokens: connectionTokens,
       fetch: oauthFetch,
@@ -3101,7 +3154,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
           async resource(request) {
             if (request.method !== "GET")
               return new Response(null, { status: 204, headers: CALLBACK_HEADERS })
-            const outcome = await connectionSignIn.callback(new URL(request.url).searchParams)
+            const outcome = await oauthSignIn.callback(new URL(request.url).searchParams)
             const page = outcome.ok
               ? callbackPage(
                   `${outcome.provider} account connected`,

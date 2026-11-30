@@ -1,6 +1,7 @@
 import type { OAuthClientChange, OAuthClientView } from "../../shared/connections"
 import type { ClientCredentials } from "./oauth"
 import type { ConnectionStore } from "./store"
+import { messageOf } from "./texts"
 import type { ConnectionVault } from "./vault"
 
 export interface OAuthClientsDeps {
@@ -19,8 +20,6 @@ export interface OAuthClients {
 
 const CLIENT_ID = /^[\x21-\x7e]{1,512}$/
 const MAX_SECRET = 512
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function parseChange(input: unknown): OAuthClientChange {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {

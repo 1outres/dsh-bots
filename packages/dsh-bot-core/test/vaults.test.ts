@@ -90,6 +90,22 @@ describe("SecretBytes", () => {
       expect(shown).toContain("[secret]")
     }
   })
+
+  it("gives a new secret with the base64 text of its bytes and stays usable", async () => {
+    for (const text of ["", "a", "ab", "abc", "pässwörd+/="]) {
+      const secret = SecretBytes.from(encode(text))
+      const encoded = secret.base64()
+      expect(encoded).toBeInstanceOf(SecretBytes)
+      expect(encoded.length).toBe(Buffer.from(text).toString("base64").length)
+      expect(String(encoded)).toBe("[secret]")
+      expect(await textOf(encoded)).toBe(Buffer.from(text).toString("base64"))
+      expect(secret.spent).toBe(false)
+      expect(await textOf(secret)).toBe(text)
+    }
+    const spent = SecretBytes.from(encode("gone"))
+    spent.wipe()
+    expect(() => spent.base64()).toThrow("already used")
+  })
 })
 
 describe("vault bytes", () => {

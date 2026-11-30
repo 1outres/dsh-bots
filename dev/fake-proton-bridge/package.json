@@ -1,0 +1,7 @@
+{
+  "name": "dsh-fake-proton-bridge",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "description": "Verification only: a fake Proton Mail Bridge for the Proton connector's tests. It speaks the part of Bridge's gRPC API the connector uses, with the same handshake (grpcServerConfig.json, pinned certificate, server-token), and serves IMAP and SMTP through dev/fake-mail. Never published or bundled."
+}

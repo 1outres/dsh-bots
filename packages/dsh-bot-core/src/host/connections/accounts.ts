@@ -2,7 +2,9 @@ import { connectionName } from "../../shared/connections"
 import type { BotConnectorAccount, ConnectorJson } from "../../shared/connectors"
 import type { CatalogConnector } from "../connectors/catalog"
 import type { ConnectionRecord } from "./domain"
+import type { ConnectionProviders } from "./providers"
 import type { ConnectionStore } from "./store"
+import { notReadyReason, statusProblem } from "./texts"
 
 export type AccountResolution =
   | { readonly ok: true; readonly connection: ConnectionRecord }
@@ -23,9 +25,25 @@ export interface ConnectorAccounts {
 const grants = (record: ConnectionRecord, connector: CatalogConnector) =>
   record.services.includes(connector.id)
 
-export function createConnectorAccounts(
-  store: Pick<ConnectionStore, "assigned" | "get" | "isAssigned">,
-): ConnectorAccounts {
+export interface ConnectorAccountsDeps {
+  store: Pick<ConnectionStore, "assigned" | "get" | "isAssigned">
+  providers: Pick<ConnectionProviders, "get">
+}
+
+export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorAccounts {
+  const { store } = deps
+  const providerProblem = (connector: CatalogConnector): string | undefined => {
+    const { connections } = connector
+    if (connections === undefined) return undefined
+    const provider = deps.providers.get(connections.provider)
+    if (provider === undefined) return undefined
+    if (provider.kind !== connections.kind) {
+      return `${connector.name} uses ${connections.kind} accounts, but ${provider.name} is a ${provider.kind} provider`
+    }
+    if (provider.kind !== "managed") return undefined
+    const readiness = provider.readiness.read()
+    return readiness.state === "ready" ? undefined : notReadyReason(provider.name, readiness)
+  }
   const assigned = (botId: string, connector: CatalogConnector) => {
     const provider = connector.connections?.provider
     return provider === undefined
@@ -34,10 +52,12 @@ export function createConnectorAccounts(
   }
   const check = (record: ConnectionRecord, connector: CatalogConnector): AccountResolution => {
     const name = connectionName(record)
+    const unusable = providerProblem(connector)
+    if (unusable !== undefined) return { ok: false, reason: unusable }
     if (record.status !== "active") {
       return {
         ok: false,
-        reason: `the account ${name} must be signed in again by the user in the bot's Connectors settings (${record.status})`,
+        reason: `${statusProblem(`the account ${name}`, record.status, record.statusReason)} (${record.status})`,
       }
     }
     if (!grants(record, connector)) {
@@ -102,10 +122,15 @@ export function createConnectorAccounts(
     },
     problem(botId, connector) {
       if (connector.connections === undefined) return undefined
+      const unusable = providerProblem(connector)
+      if (unusable !== undefined) return unusable
       const mine = assigned(botId, connector)
       if (mine.length === 0) return "connect an account in the bot's Connectors settings"
-      if (mine.every((record) => !check(record, connector).ok)) {
-        return "every account of this bot must be signed in again (or grant this connector's access)"
+      const verdicts = mine.map((record) => check(record, connector))
+      if (verdicts.every((verdict) => !verdict.ok)) {
+        return `no account of this bot can be used now: ${verdicts
+          .map((verdict) => (verdict.ok ? "" : verdict.reason))
+          .join("; ")}`
       }
       return undefined
     },

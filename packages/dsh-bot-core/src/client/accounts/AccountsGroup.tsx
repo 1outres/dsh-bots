@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type {
   BotConnectionsSnapshot,
@@ -7,8 +7,9 @@ import type {
   ConnectionView,
 } from "../../shared/connections"
 import { MAX_CONNECTION_LABEL } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import type { ConnectionsFeed } from "../connections-model"
-import { accountLabel } from "../connections-view"
+import { accountLabel, providerReady } from "../connections-view"
 import type { MessageKey } from "../i18n"
 import { localeFormat } from "../locale-format"
 import { failureText } from "../settings/failure-text"
@@ -27,7 +28,11 @@ import {
 } from "../ui"
 import type { PillTone } from "../ui/StatusPill"
 import { AccountRow } from "./AccountRow"
-import { type SignInRequest, useSignIn } from "./sign-in"
+import { isLive } from "./attempt-state"
+import { useManagedSignIn } from "./managed-sign-in"
+import { useSignIn } from "./sign-in"
+import { SignInSeat } from "./sign-in-slot"
+import { signInOwner } from "./sign-in-ui"
 
 export interface AccountsGroupProps {
   readonly t: Translate
@@ -36,6 +41,7 @@ export interface AccountsGroupProps {
   readonly connections: ConnectionsFeed
   readonly confirm: FrameSectionProps["confirm"]
   readonly bot?: BotView
+  text(text: ConnectorText): string
 }
 
 const ATTEMPT: Readonly<
@@ -54,6 +60,16 @@ const ATTEMPT: Readonly<
     label: "connections.attempt.exchanging",
     state: "connections.attempt.state.exchanging",
   },
+  step: {
+    tone: "busy",
+    label: "connections.attempt.step",
+    state: "connections.attempt.state.step",
+  },
+  submitting: {
+    tone: "busy",
+    label: "connections.attempt.submitting",
+    state: "connections.attempt.state.submitting",
+  },
   connected: {
     tone: "success",
     label: "connections.attempt.connected",
@@ -64,6 +80,34 @@ const ATTEMPT: Readonly<
     label: "connections.attempt.failed",
     state: "connections.attempt.state.failed",
   },
+  cancelled: {
+    tone: "idle",
+    label: "connections.attempt.cancelled",
+    state: "connections.attempt.state.cancelled",
+  },
+}
+
+export interface AttemptLook {
+  readonly label: string
+  readonly tone: PillTone
+  readonly state: string
+}
+
+export function attemptLook(
+  t: Translate,
+  text: (value: ConnectorText) => string,
+  state: ConnectionAttemptView["state"],
+  managedFailure?: ConnectorText,
+): AttemptLook {
+  const look = ATTEMPT[state.kind]
+  return {
+    label:
+      state.kind === "failed"
+        ? t(look.label, { reason: text(managedFailure ?? state.reason) })
+        : t(look.label),
+    tone: look.tone,
+    state: t(look.state),
+  }
 }
 
 export function AccountsGroup({
@@ -73,17 +117,19 @@ export function AccountsGroup({
   connections,
   confirm,
   bot,
+  text,
 }: AccountsGroupProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const signIn = useSignIn({
-    provider,
-    connections,
-    snapshot,
-    ...(bot === undefined ? {} : { botId: bot.id }),
-  })
+  const botId = bot === undefined ? {} : { botId: bot.id }
+  const oauth = useSignIn({ provider, connections, snapshot, ...botId })
+  const managed = useManagedSignIn({ provider, connections, snapshot, ...botId })
+  const managedFailure =
+    managed.detail?.attempt.state.kind === "failed"
+      ? managed.detail.attempt.state.reason
+      : undefined
   const mine = snapshot.connections.filter((connection) => connection.provider === provider.id)
   const accounts =
     bot === undefined
@@ -105,7 +151,21 @@ export function AccountsGroup({
       setBusy(false)
     }
   }
-  const start = (request: SignInRequest) => run(() => signIn.start(request))
+  const add = (request: { readonly services: readonly string[]; readonly label?: string }) =>
+    run(() => (provider.method.kind === "oauth" ? oauth.start(request) : managed.begin(request)))
+  const signInAgain = (connection: ConnectionView) =>
+    run(() =>
+      provider.method.kind === "oauth"
+        ? oauth.start({
+            services:
+              connection.services.length > 0
+                ? connection.services
+                : provider.services.map((service) => service.connectorId),
+            connectionId: connection.id,
+          })
+        : managed.begin({ connectionId: connection.id }),
+    )
+  const removals = snapshot.removals.filter((removal) => removal.provider === provider.id)
   const disconnect = (connection: ConnectionView) =>
     run(async () => {
       const confirmed = await confirm({
@@ -120,7 +180,7 @@ export function AccountsGroup({
       })
       if (!confirmed) return
       const removal = await connections.disconnect(connection.id)
-      if (!removal.revoked && removal.reason !== undefined) {
+      if (!removal.revoked) {
         setNotice(t("connections.removed.unconfirmed", { reason: removal.reason }))
       }
     })
@@ -129,7 +189,7 @@ export function AccountsGroup({
       () => connections.rename(connection.id, label),
       (cause) => failureText(t, cause),
     )
-  const attempt = signIn.attempt
+  const attempt = provider.method.kind === "oauth" ? oauth.attempt : managed.attempt
   return (
     <>
       <Group title={t("connections.group")} marks={{ "data-dshb-connections": provider.id }}>
@@ -152,39 +212,45 @@ export function AccountsGroup({
                   },
                 })}
             rename={(label) => rename(connection, label)}
-            signInAgain={() =>
-              void start({
-                services:
-                  connection.services.length > 0
-                    ? connection.services
-                    : provider.services.map((service) => service.connectorId),
-                connectionId: connection.id,
-              })
-            }
+            signInAgain={() => void signInAgain(connection)}
             disconnect={() => void disconnect(connection)}
           />
         ))}
         {attempt !== undefined && attempt.state.kind !== "connected" && (
           <Row
-            label={t(ATTEMPT[attempt.state.kind].label)}
-            meta={attempt.state.kind === "failed" ? attempt.state.reason : undefined}
-            metaTone={attempt.state.kind === "failed" ? "danger" : undefined}
+            label={attemptLook(t, text, attempt.state, managedFailure).label}
             trailing={
               <StatusPill
-                tone={ATTEMPT[attempt.state.kind].tone}
-                label={t(ATTEMPT[attempt.state.kind].state)}
+                tone={attemptLook(t, text, attempt.state, managedFailure).tone}
+                label={attemptLook(t, text, attempt.state, managedFailure).state}
               />
             }
             marks={{ "data-dshb-connections-attempt": attempt.state.kind }}
           />
         )}
-        {signIn.link !== undefined && (
+        {provider.method.kind === "oauth" && oauth.link !== undefined && (
           <LinkRow
             label={t("connections.connect.link", { provider: provider.name })}
             meta={t("connections.connect.blocked")}
-            href={signIn.link}
+            href={oauth.link}
           />
         )}
+        {provider.method.kind === "managed" && managed.problem !== undefined && (
+          <Row
+            label={<span className="dshb-ui-error">{managed.problem}</span>}
+            marks={{ "data-dshb-connections-attempt-error": "" }}
+          />
+        )}
+        {removals.map((removal) => (
+          <Row
+            key={removal.connectionId}
+            label={removal.label}
+            meta={t("connections.removal.pending", { provider: provider.name })}
+            description={removal.problem}
+            trailing={<StatusPill tone="warning" label={t("connections.removal.state")} />}
+            marks={{ "data-dshb-connections-removal": removal.connectionId }}
+          />
+        ))}
         {notice !== null && <Row label={notice} />}
         {error !== null && (
           <Row
@@ -192,7 +258,7 @@ export function AccountsGroup({
             marks={{ "data-dshb-connections-error": "" }}
           />
         )}
-        {bot !== undefined && provider.client.configured && !adding && (
+        {bot !== undefined && providerReady(provider) && !adding && (
           <AddRow
             label={t("connections.add")}
             disabled={busy}
@@ -206,13 +272,59 @@ export function AccountsGroup({
           <AddAccount
             t={t}
             provider={provider}
-            busy={busy || signIn.starting}
+            busy={busy || oauth.starting}
             onCancel={() => setAdding(false)}
-            onStart={(request) => void start(request).then(() => setAdding(false))}
+            onStart={(request) => void add(request).then(() => setAdding(false))}
           />
         </Group>
       )}
+      {provider.method.kind === "managed" &&
+        managed.attempt !== undefined &&
+        isLive(managed.attempt) && (
+          <ManagedSignInScreen t={t} provider={provider} signIn={managed} />
+        )}
     </>
+  )
+}
+
+function ManagedSignInScreen(props: {
+  readonly t: Translate
+  readonly provider: ConnectionProviderView
+  readonly signIn: ReturnType<typeof useManagedSignIn>
+}) {
+  const { t, provider, signIn } = props
+  const owner = useMemo(
+    () => signInOwner(provider, signIn),
+    [provider, signIn.detail, signIn.begin, signIn.submit, signIn.cancel],
+  )
+  const live = signIn.attempt?.state.kind === "step" || signIn.attempt?.state.kind === "submitting"
+  const fallback = useMemo(
+    () => (
+      <Row
+        label={t("connections.signIn.missing", { provider: provider.name })}
+        trailing={
+          live ? (
+            <Button
+              variant="row"
+              onClick={() => void signIn.cancel()}
+              marks={{ "data-dshb-connections-sign-in-cancel": "" }}
+            >
+              {t("form.cancel")}
+            </Button>
+          ) : undefined
+        }
+        marks={{ "data-dshb-connections-sign-in-missing": "" }}
+      />
+    ),
+    [t, provider.name, live, signIn.cancel],
+  )
+  return (
+    <Group
+      title={t("connections.signIn.title", { provider: provider.name })}
+      marks={{ "data-dshb-connections-sign-in": provider.id }}
+    >
+      <SignInSeat owner={owner} fallback={fallback} />
+    </Group>
   )
 }
 
@@ -221,7 +333,7 @@ function AddAccount(props: {
   readonly provider: ConnectionProviderView
   readonly busy: boolean
   onCancel(): void
-  onStart(request: SignInRequest): void
+  onStart(request: { readonly services: readonly string[]; readonly label?: string }): void
 }) {
   const { t, provider, busy } = props
   const [services, setServices] = useState<readonly string[]>(
@@ -281,7 +393,12 @@ function AddAccount(props: {
         >
           {busy
             ? t("connections.connect.starting")
-            : t("connections.connect.start", { provider: provider.name })}
+            : t(
+                provider.method.kind === "oauth"
+                  ? "connections.connect.start"
+                  : "connections.connect.begin",
+                { provider: provider.name },
+              )}
         </Button>
       </div>
     </>

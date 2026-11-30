@@ -1,0 +1,7 @@
+{
+  "name": "dsh-fake-mail",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "description": "Verification only: an in-memory IMAP and SMTP server for the mail library's tests, and for the fake Proton Mail Bridge. Never published or bundled."
+}

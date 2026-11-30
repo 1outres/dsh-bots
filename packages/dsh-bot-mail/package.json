@@ -1,0 +1,52 @@
+{
+  "name": "@1outres/dsh-bot-mail",
+  "version": "0.4.2",
+  "description": "A mail library for the connectors of the dsh-bots bots of DeepSeek Harness: IMAP and SMTP with a pinned certificate, MIME, Authentication-Results, connector tools over IMAP folders, and new mail as events. It is not a plugin.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1outres/dsh-bots.git",
+    "directory": "packages/dsh-bot-mail"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./imap": "./lib/imap.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src"
+  ],
+  "scripts": {
+    "prepublishOnly": "node ../../scripts/build.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-library",
+    "bot",
+    "mail",
+    "imap",
+    "smtp",
+    "deepseek-harness"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "dsh": "0.2.2-rc.5",
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@1outres/dsh-bot-core": "workspace:^0.4.2"
+  },
+  "devDependencies": {
+    "@1outres/dsh-bot-core": "workspace:*"
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2",
+    "nodemailer": "^10.6.1",
+    "postal-mime": "^4.2.1"
+  }
+}

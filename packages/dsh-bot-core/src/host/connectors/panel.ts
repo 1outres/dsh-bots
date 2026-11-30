@@ -69,10 +69,14 @@ export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
     ...(connector.connections === undefined
       ? {}
       : {
-          connections: {
-            provider: connector.connections.provider,
-            scopes: [...connector.connections.scopes],
-          },
+          connections:
+            connector.connections.kind === "oauth"
+              ? {
+                  kind: "oauth",
+                  provider: connector.connections.provider,
+                  scopes: [...connector.connections.scopes],
+                }
+              : { kind: "managed", provider: connector.connections.provider },
         }),
     ...(connector.events === undefined
       ? {}
@@ -83,7 +87,14 @@ export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
             intervalMs: connector.events.intervalMs,
           },
         }),
-    ...(connector.senders === undefined ? {} : { senders: { kind: connector.senders.kind } }),
+    ...(connector.senders === undefined
+      ? {}
+      : {
+          senders: {
+            kind: connector.senders.kind,
+            verification: connector.senders.verification,
+          },
+        }),
     ...(connector.panel === undefined
       ? {}
       : {

@@ -1,7 +1,11 @@
+import type { BotConnectionProvider } from "../../connector-contract"
 import {
   type BotConnectionsSnapshot,
   CONNECTION_CALLBACK_PATH,
+  type ConnectionAttemptDetail,
+  type ConnectionAttemptView,
   type ConnectionAuthorization,
+  type ConnectionMethodView,
   type ConnectionProviderView,
   type ConnectionRemoval,
   type ConnectionView,
@@ -10,11 +14,15 @@ import {
 import type { RemoteCaller } from "../connectors/approvals"
 import type { OAuthClients } from "./clients"
 import type { ConnectionRecord } from "./domain"
+import type { ManagedSignIns } from "./managed-signin"
+import type { ManagedStatus } from "./managed-status"
 import { type OAuthFetch, revokeToken } from "./oauth"
+import type { OAuthSignIn } from "./oauth-signin"
 import type { ConnectionProviders } from "./providers"
+import type { ConnectionRemovals } from "./removals"
 import type { ConnectionServices } from "./services"
-import type { ConnectionSignIn } from "./signin"
-import type { ConnectionStore } from "./store"
+import { type ConnectionStore, connectionInfo } from "./store"
+import { messageOf } from "./texts"
 import type { ConnectionTokens } from "./tokens"
 import type { ConnectionVault } from "./vault"
 
@@ -23,7 +31,13 @@ export interface ConnectionPanelDeps {
   services: ConnectionServices
   store: ConnectionStore
   clients: Pick<OAuthClients, "view" | "configure" | "subscribe">
-  signIn: Pick<ConnectionSignIn, "start" | "attempts" | "subscribe">
+  oauth: Pick<OAuthSignIn, "start" | "attempts" | "subscribe">
+  managed: Pick<
+    ManagedSignIns,
+    "begin" | "submit" | "cancel" | "cancelFor" | "detail" | "attempts" | "subscribe"
+  >
+  providerReadiness: Pick<ManagedStatus, "subscribeReadiness">
+  removals: Pick<ConnectionRemovals, "remove" | "views">
   vault: Pick<ConnectionVault, "grant" | "removeGrant">
   tokens: Pick<ConnectionTokens, "forget">
   fetch: OAuthFetch
@@ -40,6 +54,15 @@ export interface ConnectionPanel {
     change: unknown,
   ): Promise<ConnectionProviderView>
   authorize(caller: RemoteCaller | undefined, request: unknown): Promise<ConnectionAuthorization>
+  begin(caller: RemoteCaller | undefined, request: unknown): Promise<ConnectionAttemptView>
+  submit(
+    caller: RemoteCaller | undefined,
+    attemptId: unknown,
+    stepId: unknown,
+    answer: unknown,
+  ): Promise<ConnectionAttemptView>
+  cancel(caller: RemoteCaller | undefined, attemptId: unknown): Promise<ConnectionAttemptView>
+  attempt(caller: RemoteCaller | undefined, attemptId: unknown): ConnectionAttemptDetail
   rename(
     caller: RemoteCaller | undefined,
     connectionId: string,
@@ -57,26 +80,40 @@ export interface ConnectionPanel {
 
 const REVOKE_TIMEOUT_MS = 15_000
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 function owner(caller: RemoteCaller | undefined) {
   if (caller?.kind !== "owner") throw new Error("only the owner of this DSH manages connections")
 }
 
+type Removal = { readonly revoked: true } | { readonly revoked: false; readonly reason: string }
+
 export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPanel {
   const viewOf = (record: ConnectionRecord): ConnectionView => {
-    const { issuer: _, ...info } = record
-    return { ...info, bots: deps.store.botsOf(record.id).filter((botId) => deps.exists(botId)) }
+    const info = connectionInfo(record)
+    const bots = deps.store.botsOf(record.id).filter((botId) => deps.exists(botId))
+    return record.authority.kind === "oauth"
+      ? { ...info, method: "oauth", grantedScopes: record.authority.grantedScopes, bots }
+      : { ...info, method: "managed", bots }
   }
-  const providerView = (id: string): ConnectionProviderView => {
+  const methodOf = (provider: BotConnectionProvider): ConnectionMethodView =>
+    provider.kind === "oauth"
+      ? {
+          kind: "oauth",
+          client: deps.clients.view(provider.id),
+          callbackPath: CONNECTION_CALLBACK_PATH,
+        }
+      : { kind: "managed", readiness: provider.readiness.read() }
+  const requireProvider = (id: string) => {
     const provider = deps.providers.get(id)
     if (provider === undefined) throw new Error(`the provider "${id}" is not registered`)
+    return provider
+  }
+  const providerView = (id: string): ConnectionProviderView => {
+    const provider = requireProvider(id)
     return {
       id,
       name: provider.name,
       services: deps.services.of(id),
-      client: deps.clients.view(id),
-      callbackPath: CONNECTION_CALLBACK_PATH,
+      method: methodOf(provider),
       development: provider.development === true,
       ...(provider.guide === undefined ? {} : { guide: provider.guide }),
     }
@@ -86,21 +123,61 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
     if (record === undefined) throw new Error("no such connection")
     return record
   }
+  const revoke = async (record: ConnectionRecord): Promise<Removal> => {
+    const provider = deps.providers.get(record.provider)
+    const endpoint = provider?.kind === "oauth" ? provider.oauth.revocationEndpoint : undefined
+    if (endpoint === undefined) {
+      return {
+        revoked: false,
+        reason: "the provider offers no revocation; remove the access in the account's settings",
+      }
+    }
+    try {
+      const grant = await deps.vault.grant(record.id)
+      await revokeToken(deps.fetch, endpoint, grant.refreshToken, deps.deadline(REVOKE_TIMEOUT_MS))
+      return { revoked: true }
+    } catch (error) {
+      return {
+        revoked: false,
+        reason: `the provider did not confirm the revocation (${messageOf(error)}); remove the access in the account's settings`,
+      }
+    }
+  }
   return {
     snapshot: () => ({
       providers: deps.providers.list().map((provider) => providerView(provider.id)),
       connections: deps.store.list().map(viewOf),
-      attempts: deps.signIn.attempts(),
+      attempts: [...deps.oauth.attempts(), ...deps.managed.attempts()].sort(
+        (a, b) => b.startedAt - a.startedAt,
+      ),
+      removals: deps.removals.views(),
     }),
     async configureClient(caller, provider, change) {
       owner(caller)
-      providerView(provider)
+      const found = requireProvider(provider)
+      if (found.kind !== "oauth") throw new Error(`${found.name} does not sign in with OAuth`)
       await deps.clients.configure(provider, change)
       return providerView(provider)
     },
     async authorize(caller, request) {
       owner(caller)
-      return deps.signIn.start(request)
+      return deps.oauth.start(request)
+    },
+    async begin(caller, request) {
+      owner(caller)
+      return deps.managed.begin(request)
+    },
+    async submit(caller, attemptId, stepId, answer) {
+      owner(caller)
+      return deps.managed.submit(attemptId, stepId, answer)
+    },
+    async cancel(caller, attemptId) {
+      owner(caller)
+      return deps.managed.cancel(attemptId)
+    },
+    attempt(caller, attemptId) {
+      owner(caller)
+      return deps.managed.detail(attemptId)
     },
     async rename(caller, connectionId, label) {
       owner(caller)
@@ -121,37 +198,29 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
     async disconnect(caller, connectionId) {
       owner(caller)
       const record = require(connectionId)
-      const endpoint = deps.providers.get(record.provider)?.oauth.revocationEndpoint
-      let revoked = false
-      let reason: string | undefined
-      if (endpoint === undefined) {
-        reason = "the provider offers no revocation; remove the access in the account's settings"
-      } else {
-        try {
-          const grant = await deps.vault.grant(record.id)
-          await revokeToken(
-            deps.fetch,
-            endpoint,
-            grant.refreshToken,
-            deps.deadline(REVOKE_TIMEOUT_MS),
-          )
-          revoked = true
-        } catch (error) {
-          reason = `the provider did not confirm the revocation (${messageOf(error)}); remove the access in the account's settings`
-        }
+      const { authority } = record
+      const detach = async () => {
+        await deps.store.remove(record.id)
+        await deps.senders.forget(record.id)
       }
+      if (authority.kind === "managed") {
+        deps.managed.cancelFor(record.id)
+        return { connectionId: record.id, ...(await deps.removals.remove(record, detach)) }
+      }
+      const removal = await revoke(record)
       deps.tokens.forget(record.id)
       await deps.vault.removeGrant(record.id)
-      await deps.store.remove(record.id)
-      await deps.senders.forget(record.id)
-      return { connectionId: record.id, revoked, ...(reason === undefined ? {} : { reason }) }
+      await detach()
+      return { connectionId: record.id, ...removal }
     },
     subscribe(listener) {
       const offs = [
         deps.providers.subscribe(listener),
         deps.store.subscribe(listener),
         deps.clients.subscribe(listener),
-        deps.signIn.subscribe(listener),
+        deps.oauth.subscribe(listener),
+        deps.managed.subscribe(listener),
+        deps.providerReadiness.subscribeReadiness(() => listener()),
       ]
       return () => {
         for (const off of offs) off()

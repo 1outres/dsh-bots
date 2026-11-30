@@ -97,6 +97,7 @@ export function ConnectorsSection(props: SettingsSectionProps & ConnectorsSectio
       return (
         <SenderPolicyPage
           t={t}
+          text={props.text}
           view={view}
           connectionId={shown.connectionId}
           senders={props.senders}
@@ -117,6 +118,7 @@ export function ConnectorsSection(props: SettingsSectionProps & ConnectorsSectio
           connections={connections}
           confirm={props.confirm}
           openGlobalSettings={props.openConnectionSettings}
+          text={props.text}
         />
       )
     }
@@ -170,10 +172,15 @@ export function ConnectorsSection(props: SettingsSectionProps & ConnectorsSectio
 const STANDING: Readonly<
   Record<
     ProviderStanding["kind"],
-    { readonly tone: "warning" | "idle" | "success"; readonly label: MessageKey }
+    {
+      readonly tone: "warning" | "idle" | "success" | "busy" | "danger"
+      readonly label: MessageKey
+    }
   >
 > = {
   unconfigured: { tone: "warning", label: "connections.standing.unconfigured" },
+  preparing: { tone: "busy", label: "connections.standing.preparing" },
+  failed: { tone: "danger", label: "connections.standing.failed" },
   reauth: { tone: "warning", label: "connections.standing.reauth" },
   none: { tone: "idle", label: "connections.standing.none" },
   connected: { tone: "success", label: "connections.standing.connected" },
@@ -223,9 +230,11 @@ function ProviderRows(props: {
             key={provider.id}
             label={provider.name}
             meta={
-              standing.kind === "unconfigured"
-                ? undefined
-                : localeFormat(t).count("connections.count", count)
+              standing.kind === "connected" ||
+              standing.kind === "reauth" ||
+              standing.kind === "none"
+                ? localeFormat(t).count("connections.count", count)
+                : undefined
             }
             trailing={
               <StatusPill

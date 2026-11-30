@@ -1,6 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+import { createSignInSeats } from "../src/client/accounts/sign-in-slot"
 import {
   DshSettingsPage,
   leaveForGlobalSettings,
@@ -33,7 +34,13 @@ function setup() {
   const flow = createGlobalSettingsFlow(store, sections)
   const render = (translate: Translate = t) =>
     renderToStaticMarkup(
-      createElement(GlobalSettingsScreen, { t: translate, flow, sections, stack: value(stack) }),
+      createElement(GlobalSettingsScreen, {
+        t: translate,
+        flow,
+        sections,
+        stack: value(stack),
+        signInSeats: createSignInSeats(),
+      }),
     )
   let stack: readonly SettingsScreenId[] = ["global"]
   const cover = (next: readonly SettingsScreenId[]) => {

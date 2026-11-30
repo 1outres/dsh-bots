@@ -15,6 +15,7 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"],
     "paths": {
+      "@1outres/dsh-bot-mail/*": ["./packages/dsh-bot-mail/src/entries/*.ts"],
       "@1outres/dsh-bot-*": ["./packages/dsh-bot-*/src/index.ts"]
     }
   },

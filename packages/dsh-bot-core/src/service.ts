@@ -251,8 +251,8 @@ export interface BotManagedSessionsBackend {
 }
 
 export interface BotConnectorsBackend {
-  register(connector: BotConnector<unknown>): () => void
-  list(): readonly BotConnector<unknown>[]
+  register(connector: BotConnector<unknown, unknown>): () => void
+  list(): readonly BotConnector<unknown, unknown>[]
   states(botId: string): readonly BotConnectorView[]
   configure(
     botId: string,
@@ -302,11 +302,11 @@ export class BotService extends Service implements Bot {
     return this[BACKEND].channels.list()
   }
 
-  registerConnector<A>(connector: BotConnector<A>): () => void {
-    return this[BACKEND].connectors.register(connector as BotConnector<unknown>)
+  registerConnector<A, H>(connector: BotConnector<A, H>): () => void {
+    return this[BACKEND].connectors.register(connector as BotConnector<unknown, unknown>)
   }
 
-  connectors(): readonly BotConnector<unknown>[] {
+  connectors(): readonly BotConnector<unknown, unknown>[] {
     return this[BACKEND].connectors.list()
   }
 

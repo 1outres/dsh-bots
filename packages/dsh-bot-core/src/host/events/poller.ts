@@ -1,9 +1,6 @@
-import type {
-  BotConnectorConnection,
-  BotConnectorPoll,
-  ConnectorEvent,
-} from "../../connector-contract"
+import type { BotConnectorPoll, ConnectorEvent } from "../../connector-contract"
 import type { ConnectorJson } from "../../shared/connectors"
+import type { OpenedConnection } from "../connections/access"
 import type { ConnectionRecord } from "../connections/domain"
 import type { ConnectionStore } from "../connections/store"
 import type { CatalogConnector, ConnectorCatalog } from "../connectors/catalog"
@@ -20,7 +17,7 @@ export interface EventPollerDeps {
     connectorId: string,
     events: readonly ConnectorEvent[],
   ): Promise<readonly ConnectorEvent[]>
-  connection(record: ConnectionRecord): BotConnectorConnection
+  connection(record: ConnectionRecord, signal: AbortSignal): Promise<OpenedConnection>
   later(ms: number, work: () => void): () => void
   deadline(ms: number): AbortSignal
   now(): number
@@ -102,10 +99,13 @@ export function createEventPoller(deps: EventPollerDeps): EventPoller {
     if (events === undefined || record === undefined) return
     const signal = AbortSignal.any([stream.controller.signal, deps.deadline(POLL_TIMEOUT_MS)])
     const cursor = deps.store.cursor(connectionId, connector.id)
-    const result: unknown = await events.poll(
-      { connection: deps.connection(record), signal },
-      cursor,
-    )
+    const opened = await deps.connection(record, signal)
+    let result: unknown
+    try {
+      result = await events.poll({ connection: opened.connection, signal }, cursor)
+    } finally {
+      await opened.release()
+    }
     const problem = pollProblem(result)
     if (problem !== undefined) throw new Error(problem)
     const polled = result as BotConnectorPoll

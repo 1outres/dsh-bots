@@ -267,8 +267,11 @@ const googleProvider: ConnectionProviderView = {
   id: "google",
   name: "Google",
   services: [{ connectorId: "probe", name: "Probe", scopes: [] }],
-  client: { clientId: "id", secretSet: true, configured: true },
-  callbackPath: "/cb",
+  method: {
+    kind: "oauth",
+    client: { clientId: "id", secretSet: true, configured: true },
+    callbackPath: "/cb",
+  },
   development: true,
 }
 
@@ -277,6 +280,7 @@ const alice: ConnectionView = {
   provider: "google",
   services: ["probe"],
   label: "Alice",
+  method: "oauth",
   account: { subject: "1", email: "alice@example.com" },
   grantedScopes: [],
   status: "needs-reauth",
@@ -454,13 +458,21 @@ describe("ConnectorsSection", () => {
 
   it("heads the list with the providers' accounts, a row of the same height while they load", () => {
     const google = probeView({
-      descriptor: { ...probeDescriptor, connections: { provider: "google", scopes: [] } },
+      descriptor: {
+        ...probeDescriptor,
+        connections: { kind: "oauth", provider: "google", scopes: [] },
+      },
     })
     expect(render(ready(google))).toContain("connections.standing.loading")
     const html = render(
       ready(google),
       null,
-      readyConnections({ providers: [googleProvider], connections: [alice], attempts: [] }),
+      readyConnections({
+        providers: [googleProvider],
+        connections: [alice],
+        attempts: [],
+        removals: [],
+      }),
     )
     expect(html).toContain('data-dshb-provider="google"')
     expect(html).toContain('data-dshb-provider-standing="reauth"')
@@ -470,12 +482,20 @@ describe("ConnectorsSection", () => {
 
   it("shows a provider's page: the bot's accounts with their switch and menu, and Add account", () => {
     const google = probeView({
-      descriptor: { ...probeDescriptor, connections: { provider: "google", scopes: [] } },
+      descriptor: {
+        ...probeDescriptor,
+        connections: { kind: "oauth", provider: "google", scopes: [] },
+      },
     })
     const html = render(
       ready(google),
       accountsDetail("google"),
-      readyConnections({ providers: [googleProvider], connections: [alice], attempts: [] }),
+      readyConnections({
+        providers: [googleProvider],
+        connections: [alice],
+        attempts: [],
+        removals: [],
+      }),
     )
     expect(html).toContain('data-dshb-accounts-page="google"')
     expect(html).toContain("connections.dev")
@@ -489,9 +509,19 @@ describe("ConnectorsSection", () => {
       ready(google),
       accountsDetail("google"),
       readyConnections({
-        providers: [{ ...googleProvider, client: { secretSet: false, configured: false } }],
+        providers: [
+          {
+            ...googleProvider,
+            method: {
+              kind: "oauth",
+              client: { secretSet: false, configured: false },
+              callbackPath: "/cb",
+            },
+          },
+        ],
         connections: [],
         attempts: [],
+        removals: [],
       }),
     )
     expect(unset).toContain("data-dshb-connections-setup")

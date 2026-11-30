@@ -26,10 +26,14 @@ import type {
 import type {
   BotConnectionsApi,
   BotConnectionsSnapshot,
+  ConnectionAttemptDetail,
+  ConnectionAttemptView,
   ConnectionAuthorization,
   ConnectionAuthorizeRequest,
+  ConnectionBeginRequest,
   ConnectionProviderView,
   ConnectionRemoval,
+  ConnectionStepAnswer,
   ConnectionView,
   OAuthClientChange,
 } from "../shared/connections"
@@ -656,6 +660,40 @@ export class BotConnectionsRemoteService extends TypertRemoteService implements 
   @Remote
   authorize(request: ConnectionAuthorizeRequest): Promise<ConnectionAuthorization> {
     return this[CONNECTIONS].authorize(this.ctx.invocation?.peer.principal, request)
+  }
+
+  @Remote
+  begin(request: ConnectionBeginRequest): Promise<ConnectionAttemptView> {
+    return this[CONNECTIONS].begin(this.ctx.invocation?.peer.principal, request)
+  }
+
+  @Remote
+  submit(
+    attemptId: string,
+    stepId: string,
+    answer: ConnectionStepAnswer,
+  ): Promise<ConnectionAttemptView> {
+    return this[CONNECTIONS].submit(this.ctx.invocation?.peer.principal, attemptId, stepId, answer)
+  }
+
+  @Remote
+  cancel(attemptId: string): Promise<ConnectionAttemptView> {
+    return this[CONNECTIONS].cancel(this.ctx.invocation?.peer.principal, attemptId)
+  }
+
+  @Remote({ mode: "stream" })
+  async *watchAttempt(
+    attemptId: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<ConnectionAttemptDetail> {
+    const panel = this[CONNECTIONS]
+    const caller = this.ctx.invocation?.peer.principal
+    panel.attempt(caller, attemptId)
+    yield* watchStream(
+      () => panel.attempt(caller, attemptId),
+      (listener) => panel.subscribe(listener),
+      signal,
+    )
   }
 
   @Remote

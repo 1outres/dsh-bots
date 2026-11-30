@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { oauthConnection } from "../../dsh-bot-core/test/connections-support"
+import { gmailConnector } from "../src/host/connectors"
+import { GOOGLE_ENDPOINTS } from "../src/host/endpoints"
 import { verifiesFrom } from "../src/host/gmail/authentication"
 import { readMessage } from "../src/host/gmail/message"
 import { senderOf } from "../src/host/gmail/sender"
+import { createGoogle } from "../src/host/google"
 import {
   approve,
   ask,
@@ -179,6 +183,39 @@ describe("Gmail under a sender policy", () => {
     ).rejects.toThrow("hidden by the sender policy")
   })
 
+  it("checks the sender again before an approved reply is sent", async () => {
+    const { setup, connectionId } = await askingSetup()
+    const rule = { match: { kind: "address" as const, value: "gina@friends.example" } }
+    await setup.senderPolicies.putRules(connectionId, [{ ...rule, verdict: "allow" }], {
+      kind: "web",
+    })
+    const friend = fake.deliver("alice@example.com", {
+      from: "gina@friends.example",
+      subject: "recheck",
+      text: "hello",
+      verified: true,
+    })
+    await ask(
+      setup,
+      call("gmail", "reply", {
+        account: "alice@example.com",
+        message_id: friend.id,
+        body: "hi",
+        reply_all: false,
+        quote: false,
+      }),
+    )
+    const action = setup.ledger.list("b1").find((item) => item.status.state === "pending")
+    const before = fake.sent("alice@example.com").length
+    await setup.senderPolicies.putRules(connectionId, [{ ...rule, verdict: "deny" }], {
+      kind: "web",
+    })
+    const done = await approve(setup, action?.id ?? "")
+    expect(done?.status.state).not.toBe("succeeded")
+    expect(JSON.stringify(done?.status)).toContain("hidden by the sender policy")
+    expect(fake.sent("alice@example.com")).toHaveLength(before)
+  })
+
   it("holds new mail from a verified stranger until the owner answers, and drops forged mail", async () => {
     const { setup, connectionId } = await askingSetup()
     const poller = setup.poller()
@@ -237,13 +274,9 @@ describe("Gmail under a sender policy", () => {
     }
     const record = setup.connectionStore.list()[0]
     if (record === undefined) throw new Error("no account")
-    const { issuer: _, ...info } = record
     const senders = connectorOf(setup, "gmail").senders
     const listed = await senders?.recipients({
-      connection: {
-        info,
-        accessToken: (options) => setup.connectionTokens.accessToken(record.id, options),
-      },
+      connection: oauthConnection(setup.connectionTokens, record),
       limit: 200,
       signal: signal(),
     })
@@ -254,5 +287,12 @@ describe("Gmail under a sender policy", () => {
         { address: "carol@example.org", messages: 1 },
       ]),
     )
+  })
+
+  it("says how Gmail verifies senders, in the words it always used", () => {
+    expect(gmailConnector(createGoogle(GOOGLE_ENDPOINTS)).senders?.verification).toEqual({
+      en: "Mail whose sender Gmail could not verify (DKIM or DMARC)",
+      ja: "Gmail が送信元を確認できなかったメール（DKIM / DMARC）",
+    })
   })
 })

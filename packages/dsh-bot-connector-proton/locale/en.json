@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Proton Mail for bots",
+    "description": "Lets bots use the owner's Proton Mail through the official Proton Mail Bridge, which this plugin downloads, checks and runs on the Host. Sign accounts in from the bot's Connectors settings; sending and other outside actions wait for your approval, and new mail arrives as events. Needs a paid Proton plan and a Linux x86_64 Host."
+  }
+}

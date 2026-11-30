@@ -6,7 +6,7 @@ import { build } from "esbuild"
 import { describe, expect, it } from "vitest"
 // @ts-expect-error
 import { hostBuildOptions } from "../scripts/build-options.mjs"
-import { pluginDirectoryNames } from "./support/packages"
+import { builtDirectoryNames } from "./support/packages"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 
@@ -14,10 +14,11 @@ function hostEntries(directory: string): string[] {
   const entries: string[] = []
   const index = join(directory, "src", "index.ts")
   if (existsSync(index)) entries.push(index)
-  const plugins = join(directory, "src", "plugins")
-  if (existsSync(plugins)) {
-    for (const file of readdirSync(plugins).filter((name) => name.endsWith(".ts"))) {
-      entries.push(join(plugins, file))
+  for (const folder of ["plugins", "entries"]) {
+    const path = join(directory, "src", folder)
+    if (!existsSync(path)) continue
+    for (const file of readdirSync(path).filter((name) => name.endsWith(".ts"))) {
+      entries.push(join(path, file))
     }
   }
   return entries
@@ -54,7 +55,7 @@ const packageOf = (specifier: string) =>
 const isBuiltin = (specifier: string) =>
   specifier.startsWith("node:") || builtinModules.includes(packageOf(specifier))
 
-describe.each(pluginDirectoryNames(root))("%s host bundles", (name) => {
+describe.each(builtDirectoryNames(root))("%s host bundles", (name) => {
   it("contain no other package's code", async () => {
     const foreign: string[] = []
     for (const entry of hostEntries(join(root, "packages", name))) {
@@ -84,5 +85,30 @@ describe.each(pluginDirectoryNames(root))("%s host bundles", (name) => {
       }
     }
     expect(undeclared).toEqual([])
+  })
+})
+
+const PROTOCOL_PACKAGES = ["imapflow", "nodemailer", "postal-mime"]
+
+describe("the mail library's entry points", () => {
+  const mail = join(root, "packages", "dsh-bot-mail", "src")
+
+  it("keep the protocol libraries out of the main entry", async () => {
+    const imports = (await runtimeImports(join(mail, "index.ts"))).map(packageOf)
+    expect(imports.filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
+  })
+
+  it("load them only from the IMAP entry", async () => {
+    const imports = new Set((await runtimeImports(join(mail, "entries", "imap.ts"))).map(packageOf))
+    expect(PROTOCOL_PACKAGES.filter((name) => imports.has(name))).toEqual(PROTOCOL_PACKAGES)
+  })
+
+  it("let the Google connector load only the main entry", async () => {
+    const entry = join(root, "packages", "dsh-bot-connector-google", "src", "index.ts")
+    const imports = [...new Set(await runtimeImports(entry))]
+    expect(imports.filter((specifier) => specifier.startsWith("@1outres/dsh-bot-mail"))).toEqual([
+      "@1outres/dsh-bot-mail",
+    ])
+    expect(imports.map(packageOf).filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
   })
 })

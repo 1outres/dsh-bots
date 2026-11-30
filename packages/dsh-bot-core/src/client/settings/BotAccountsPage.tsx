@@ -1,6 +1,8 @@
 import type { BotView } from "../../shared/bots"
 import type { BotConnectionsSnapshot, ConnectionProviderView } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import { AccountsGroup } from "../accounts/AccountsGroup"
+import { ReadinessRow } from "../accounts/ProviderReadiness"
 import type { ConnectionsFeed } from "../connections-model"
 import type { Translate } from "../types"
 import { Button, Group, PageTitle, Row, StatusPill, Tag } from "../ui"
@@ -14,16 +16,23 @@ export interface BotAccountsPageProps {
   readonly connections: ConnectionsFeed
   readonly confirm: SettingsSectionProps["confirm"]
   openGlobalSettings(): void
+  text(text: ConnectorText): string
 }
 
 export function BotAccountsPage(props: BotAccountsPageProps) {
   const { t, provider } = props
+  const { method } = provider
   return (
     <div className="dshb-settings-groups" data-dshb-accounts-page={provider.id}>
       <PageTitle tag={provider.development ? <Tag>{t("connections.dev")}</Tag> : undefined}>
         {provider.name}
       </PageTitle>
-      {!provider.client.configured && (
+      {method.kind === "managed" && method.readiness.state !== "ready" && (
+        <Group>
+          <ReadinessRow t={t} provider={provider} readiness={method.readiness} />
+        </Group>
+      )}
+      {method.kind === "oauth" && !method.client.configured && (
         <Group>
           <Row
             label={t("connections.client")}
@@ -49,6 +58,7 @@ export function BotAccountsPage(props: BotAccountsPageProps) {
         connections={props.connections}
         confirm={props.confirm}
         bot={props.bot}
+        text={props.text}
       />
     </div>
   )

@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react"
 import type { BotView } from "../../shared/bots"
 import { Avatar } from "../Avatar"
+import { type SignInSeats, SignInSeatsProvider } from "../accounts/sign-in-slot"
 import { useObservable } from "../hooks"
 import { type BotsState, snapshotOf } from "../session-classification"
 import type { FrameControls } from "../settings-frame/flow"
@@ -16,6 +17,7 @@ export interface SettingsScreenFace {
   readonly flow: SettingsFlow
   readonly sections: SettingsSections
   readonly stack: Observable<readonly SettingsScreenId[]>
+  readonly signInSeats: SignInSeats
 }
 
 export function SettingsScreen(props: SettingsScreenFace & { readonly t: Translate }) {
@@ -27,16 +29,18 @@ export function SettingsScreen(props: SettingsScreenFace & { readonly t: Transla
   const section = sections.find((item) => item.id === target?.section)
   if (target === null || bot === undefined || section === undefined) return null
   return (
-    <BotScreen
-      key={bot.id}
-      t={props.t}
-      flow={props.flow}
-      target={target}
-      bot={bot}
-      sections={sections}
-      section={section}
-      covered={stack.at(-1) !== "bot"}
-    />
+    <SignInSeatsProvider seats={props.signInSeats}>
+      <BotScreen
+        key={bot.id}
+        t={props.t}
+        flow={props.flow}
+        target={target}
+        bot={bot}
+        sections={sections}
+        section={section}
+        covered={stack.at(-1) !== "bot"}
+      />
+    </SignInSeatsProvider>
   )
 }
 

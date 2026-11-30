@@ -1,51 +1,15 @@
 {
   "name": "dsh_bot_connections",
-  "version": 1,
+  "version": 2,
   "tables": {
     "connections": {
-      "id": {
+      "[shape 1]": {
         "required": true,
-        "type": "string"
+        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } }"
       },
-      "provider": {
+      "[shape 2]": {
         "required": true,
-        "type": "string"
-      },
-      "services": {
-        "required": true,
-        "type": "string[]"
-      },
-      "label": {
-        "required": true,
-        "type": "string"
-      },
-      "account": {
-        "required": true,
-        "type": "{ subject: string; email?: string; displayName?: string }"
-      },
-      "grantedScopes": {
-        "required": true,
-        "type": "string[]"
-      },
-      "status": {
-        "required": true,
-        "type": "\"active\" | \"needs-reauth\" | \"revoked\" | \"error\""
-      },
-      "statusReason": {
-        "required": false,
-        "type": "string"
-      },
-      "issuer": {
-        "required": true,
-        "type": "string"
-      },
-      "createdAt": {
-        "required": true,
-        "type": "number"
-      },
-      "authorizedAt": {
-        "required": true,
-        "type": "number"
+        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string; createdAt: number; authorizedAt: number; grantedScopes: string[]; issuer: string }"
       }
     },
     "grants": {
@@ -74,6 +38,40 @@
       "updatedAt": {
         "required": true,
         "type": "number"
+      }
+    },
+    "removals": {
+      "connectionId": {
+        "required": true,
+        "type": "string"
+      },
+      "provider": {
+        "required": true,
+        "type": "string"
+      },
+      "subject": {
+        "required": true,
+        "type": "string"
+      },
+      "reference": {
+        "required": true,
+        "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+      },
+      "label": {
+        "required": true,
+        "type": "string"
+      },
+      "email": {
+        "required": false,
+        "type": "string"
+      },
+      "since": {
+        "required": true,
+        "type": "number"
+      },
+      "problem": {
+        "required": false,
+        "type": "string"
       }
     }
   }

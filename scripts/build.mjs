@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { build, context } from "esbuild"
 import { clientBuildOptions, hostBuildOptions } from "./build-options.mjs"
 import { HOST_SETUP_BUNDLE_DIR, writeHostSetupBundle } from "./host-setup-bundle.mjs"
+import { buildEntryProblems } from "./package-kinds.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const packagesRoot = join(root, "packages")
@@ -70,7 +71,17 @@ async function pluginEntries(targetDir) {
     .map((file) => join(pluginDir, file))
 }
 
-async function buildPluginEntries(name, entries, outDir) {
+async function libraryEntries(targetDir) {
+  const entriesDir = join(targetDir, "entries")
+  if (!(await fileExists(entriesDir))) return []
+  const files = await readdir(entriesDir)
+  return files
+    .filter((file) => file.endsWith(".ts"))
+    .sort()
+    .map((file) => join(entriesDir, file))
+}
+
+async function buildHostEntries(name, entries, outDir) {
   for (const entry of entries) {
     const script = basename(entry, ".ts")
     const label = `${name}/lib/${script}.js`
@@ -185,12 +196,25 @@ async function buildPackage(name) {
   const standalone = await standaloneEntries(targetDir)
   const workers = await workerEntries(targetDir)
   const pluginFiles = await pluginEntries(targetDir)
+  const libraryFiles = await libraryEntries(targetDir)
+  const problems = buildEntryProblems(name, [
+    ...(hasHost ? ["src/index.ts"] : []),
+    ...(clientEntry === undefined ? [] : ["src/client/index"]),
+    ...[
+      ["standalone", standalone],
+      ["worker", workers],
+      ["plugins", pluginFiles],
+      ["entries", libraryFiles],
+    ].flatMap(([folder, files]) => files.map((file) => `src/${folder}/${basename(file)}`)),
+  ])
+  if (problems.length > 0) throw new Error(problems.join("; "))
   if (
     !hasHost &&
     clientEntry === undefined &&
     standalone.length === 0 &&
     workers.length === 0 &&
-    pluginFiles.length === 0
+    pluginFiles.length === 0 &&
+    libraryFiles.length === 0
   ) {
     return
   }
@@ -209,6 +233,7 @@ async function buildPackage(name) {
     ["standalone", standalone],
     ["worker", workers],
     ["plugins", pluginFiles],
+    ["entries", libraryFiles],
   ]) {
     for (const file of files) claim(basename(file, ".ts"), `src/${folder}/${basename(file)}`)
   }
@@ -217,7 +242,8 @@ async function buildPackage(name) {
 
   await buildStandaloneScripts(name, standalone, outDir)
   await buildWorkerScripts(name, workers, outDir)
-  await buildPluginEntries(name, pluginFiles, outDir)
+  await buildHostEntries(name, pluginFiles, outDir)
+  await buildHostEntries(name, libraryFiles, outDir)
 
   if (hasHost) {
     const options = hostBuildOptions(hostEntry, join(outDir, "index.js"))

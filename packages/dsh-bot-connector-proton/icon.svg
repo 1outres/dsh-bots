@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Proton Mail for bots</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#3B1F99"/>
+  <rect x="13" y="19" width="38" height="27" rx="4" fill="#FFFFFF"/>
+  <path d="M15 22l17 13 17-13" stroke="#6D4AFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="47" cy="44" r="8" fill="#6D4AFF"/>
+  <path d="M43.5 44.5l2.5 2.5 4.5-5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

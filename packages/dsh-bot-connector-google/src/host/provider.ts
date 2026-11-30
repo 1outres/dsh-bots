@@ -1,4 +1,4 @@
-import type { BotConnectionProvider, ConnectionAccount } from "@1outres/dsh-bot-core"
+import type { BotOAuthConnectionProvider, ConnectionAccount } from "@1outres/dsh-bot-core"
 import type { GoogleEndpoints } from "./endpoints"
 import type { HttpFetch } from "./google"
 import { IDENTITY_SCOPES } from "./scopes"
@@ -8,8 +8,9 @@ export const GOOGLE_PROVIDER = "google"
 export function googleProvider(
   endpoints: GoogleEndpoints,
   fetch: HttpFetch,
-): BotConnectionProvider {
+): BotOAuthConnectionProvider {
   return {
+    kind: "oauth",
     id: GOOGLE_PROVIDER,
     name: "Google",
     guide: "https://github.com/1outres/dsh-bots/blob/main/docs/google-connector-setup.md",

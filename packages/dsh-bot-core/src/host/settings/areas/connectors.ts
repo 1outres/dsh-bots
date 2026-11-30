@@ -42,9 +42,9 @@ const PERMISSION_LABEL: Readonly<Record<ConnectorPermission, BotChannelText>> = 
   disallow: { en: "Disallow", ja: "禁止" },
 }
 
-const DELIVERY_LABEL = {
+export const DELIVERY_LABEL = {
   off: { en: "Off", ja: "オフ" },
-  notify: { en: "Tell the Main session", ja: "メインセッションに伝える" },
+  notify: { en: "Tell the Main session", ja: "Main セッションに伝える" },
   queue: { en: "Keep for the bot to fetch", ja: "ボットが取りに来るまで保つ" },
 } as const satisfies Readonly<Record<(typeof CONNECTOR_EVENT_DELIVERIES)[number], BotChannelText>>
 

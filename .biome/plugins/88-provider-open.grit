@@ -1,0 +1,8 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.open`, `$receiver?.open` },
+  $receiver <: or { `provider`, `$_.provider`, `$_?.provider` },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 88: do not open a managed connection here; go through host/connections/access.ts, which checks the account's status and the provider's readiness and releases what it opened."
+  )
+}

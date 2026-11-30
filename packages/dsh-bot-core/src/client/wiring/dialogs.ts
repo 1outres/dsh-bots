@@ -1,5 +1,6 @@
 import type { BotCreationOffer } from "../../shared/bots"
 import type { BotChannelDefault } from "../../shared/channels"
+import { CONNECTION_SIGN_IN_SLOT } from "../accounts/sign-in-slot"
 import { CreateBotDialog, type CreateBotFace } from "../CreateBotDialog"
 import type { CreationSources } from "../creation/use-creation-form"
 import { SLOT } from "../dsh/slots"
@@ -30,15 +31,29 @@ export function overlay(
   id: string,
   inject: () => object,
   component: Parameters<ClientContext["slots"]["register"]>[1],
+  children?: Readonly<Record<string, { readonly kind: "keyed"; readonly scope: "root" }>>,
 ): void {
   ctx.effect(
     () =>
       ctx.slots.inject(SLOT.shellOverlay, () =>
-        ctx.slots.register({ name: SLOT.shellOverlay, id, locale: NAMESPACE, inject }, component),
+        ctx.slots.register(
+          {
+            name: SLOT.shellOverlay,
+            id,
+            locale: NAMESPACE,
+            inject,
+            ...(children === undefined ? {} : { children }),
+          },
+          component,
+        ),
       ),
     `bot-core: ${id} overlay`,
   )
 }
+
+export const SIGN_IN_CHILDREN = {
+  [CONNECTION_SIGN_IN_SLOT]: { kind: "keyed", scope: "root" },
+} as const
 
 export async function creationOptions(mount: Promise<RemoteMount>): Promise<BotCreationOffer> {
   const mounted = await mount

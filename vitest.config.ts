@@ -16,7 +16,13 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@1outres\/(dsh-bot-connector-[a-z-]+)$/,
+        find: /^@1outres\/dsh-bot-mail\/([a-z-]+)$/,
+        replacement: fileURLToPath(
+          new URL("./packages/dsh-bot-mail/src/entries/$1.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@1outres\/(dsh-bot-connector-[a-z-]+|dsh-bot-mail)$/,
         replacement: fileURLToPath(new URL("./packages/$1/src/index.ts", import.meta.url)),
       },
     ],

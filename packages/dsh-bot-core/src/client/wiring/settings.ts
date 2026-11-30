@@ -82,7 +82,12 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         order: 200,
         label: (t) => t("global.connections"),
         icon: IconConnectors,
-        component: (props) => createElement(ConnectionsSettings, { ...props, connections }),
+        component: (props) =>
+          createElement(ConnectionsSettings, {
+            ...props,
+            connections,
+            text: (value) => ctx.locale.resolveText({ ...value }),
+          }),
       }),
     "bot-core: connections settings",
   )
@@ -135,7 +140,14 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
   overlay(
     ctx,
     "bot-core.settings",
-    () => ({ bots, flow, sections, stack: screens.stack }) satisfies SettingsScreenFace,
+    () =>
+      ({
+        bots,
+        flow,
+        sections,
+        stack: screens.stack,
+        signInSeats: screens.signInSeats,
+      }) satisfies SettingsScreenFace,
     SettingsScreen,
   )
   overlay(
