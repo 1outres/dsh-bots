@@ -1,3 +1,4 @@
+import { storageClosed } from "../storage/lifetime"
 import type { NoticeTopic } from "./domain"
 import type { NoticeEntry, NoticeOutbox } from "./outbox"
 
@@ -244,6 +245,7 @@ export function createNoticeDelivery(deps: NoticeDeliveryDeps): NoticeDelivery {
       if (entry === undefined) return
       states.get(entry.botId)?.handed.delete(entry.id)
       deps.outbox.delivered(entry.id).catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: could not mark notice "${entry.id}" delivered: ${messageOf(error)}`)
       })
     },

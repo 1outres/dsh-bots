@@ -1,5 +1,6 @@
 import type { ConnectionStatus, ConnectorConnectionInfo } from "../../shared/connections"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import {
   type ClientRecord,
   type ConnectionRecord,
@@ -17,6 +18,7 @@ export function connectionInfo(record: ConnectionRecord): ConnectorConnectionInf
 }
 
 export interface ConnectionStoreDeps {
+  readonly queue: WriteQueue
   connections: BotTable<StoredConnectionRecord>
   grants: BotTable<GrantRecord>
   clients: BotTable<ClientRecord>
@@ -54,17 +56,11 @@ export async function openConnectionStore(deps: ConnectionStoreDeps): Promise<Co
 
 export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStore {
   const listeners = new Set<() => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const changed = () => {
     for (const listener of [...listeners]) listener()
   }
   const write = async (work: () => Promise<unknown>) => {
-    await serial(work)
+    await deps.queue.run(work)
     changed()
   }
   const read = (connectionId: string) => {

@@ -32,7 +32,6 @@ import type { ConnectorNotice } from "../src/host/connectors/texts"
 import type { CursorRecord, EventRecord } from "../src/host/events/domain"
 import { createEventStore } from "../src/host/events/store"
 import { createConnectorOwnTools } from "../src/host/events/tools"
-import { createSaveQueue } from "../src/host/save-queue"
 import {
   SENDER_MIGRATION_KEY,
   type SenderInquiryRecord,
@@ -45,6 +44,7 @@ import type { VaultAccessContext, VaultRun } from "../src/host/vaults/access"
 import type { ConnectorAction } from "../src/shared/connectors"
 import { type BotEnvironmentSpec, DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
 import { memoryTable } from "./channels-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 const refusingVault = (): VaultRun => ({
   access: {
@@ -186,18 +186,28 @@ export function brokerSetup(
   const actions = memoryTable<ConnectorAction>()
   for (const [id, action] of options.actions ?? []) actions.rows.set(id, action)
   const records = memoryTable<PermissionRecord>()
-  const permissions = createConnectorPermissions({ records, catalog, now: clock.now })
-  const ledger = createConnectorLedger({ actions, warn: (message) => log.push(`warn ${message}`) })
+  const permissions = createConnectorPermissions({
+    queue: writeQueue(),
+    records,
+    catalog,
+    now: clock.now,
+  })
+  const ledger = createConnectorLedger({
+    queue: writeQueue(),
+    actions,
+    warn: (message) => log.push(`warn ${message}`),
+  })
   const settingsRecords = memoryTable<SettingsRecord>()
   const settings = createConnectorSettings({
     records: settingsRecords,
     catalog,
-    queue: createSaveQueue(),
+    queue: writeQueue(),
     spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
     now: clock.now,
   })
   const attachments = createConnectorAttachments({ warn: (message) => log.push(`warn ${message}`) })
   const connectionStore = createConnectionStore({
+    queue: writeQueue(),
     connections: memoryTable<ConnectionRecord>(),
     grants: memoryTable<GrantRecord>(),
     clients: memoryTable<ClientRecord>(),
@@ -208,6 +218,7 @@ export function brokerSetup(
   const accounts = createConnectorAccounts({ store: connectionStore, providers })
   let eventIds = 0
   const eventStore = createEventStore({
+    queue: writeQueue(),
     events: memoryTable<EventRecord>(),
     cursors: memoryTable<CursorRecord>(),
     newId: () => `evt-${++eventIds}`,
@@ -219,6 +230,7 @@ export function brokerSetup(
   const senderMigrations = memoryTable<SenderMigrationRecord>()
   senderMigrations.rows.set(SENDER_MIGRATION_KEY, { connections: [], at: clock.now() })
   const senderStore = createSenderStore({
+    queue: writeQueue(),
     senderPolicies: memoryTable<SenderPolicyRecord>(),
     senderInquiries: memoryTable<SenderInquiryRecord>(),
     senderMigrations,
@@ -226,6 +238,7 @@ export function brokerSetup(
   })
   let senderIds = 0
   const senderPolicies = createSenderPolicies({
+    lock: operationLock(),
     store: senderStore,
     release: async (release) => {
       await eventStore.admit({

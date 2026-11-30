@@ -1,7 +1,9 @@
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { JobRecord, RunRecord, ScheduleJob, ScheduleRun } from "./domain"
 
 export interface ScheduleStoreDeps {
+  readonly queue: WriteQueue
   jobs: BotTable<JobRecord>
   runs: BotTable<RunRecord>
   readonly keepRuns: number
@@ -26,12 +28,6 @@ function stored<V extends object>(value: V & { readonly id?: string }): V {
 }
 
 export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const allRuns = () =>
     [...deps.runs.entries()].map(([id, record]): ScheduleRun => ({ ...record, id }))
   const runsOf = (jobId: string) =>
@@ -55,13 +51,13 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
       return record === undefined ? undefined : { ...record, id }
     },
     putJob: (id, record) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const value = stored(record)
         await deps.jobs.put(id, value)
         return { ...value, id }
       }),
     deleteJob: (id) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await deps.jobs.delete(id)
         await dropEnded(id, 0)
       }),
@@ -73,7 +69,7 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
     runOfSession: (sessionId) => allRuns().find((run) => run.sessionId === sessionId),
     running: () => allRuns().filter((run) => run.state === "running"),
     putRun: (id, record) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const value = stored(record)
         if (value.state !== "running" && deps.jobs.get(value.jobId) === undefined) {
           await deps.runs.delete(id)
@@ -84,7 +80,7 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
         return { ...value, id }
       }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const [id, record] of [...deps.jobs.entries()]) {
           if (!keep(record.botId)) await deps.jobs.delete(id)
         }

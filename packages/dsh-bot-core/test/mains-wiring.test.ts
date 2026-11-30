@@ -15,6 +15,7 @@ import { type BotTable, createBotRegistry } from "../src/host/registry"
 import { DEFAULT_BOT_MODELS } from "../src/shared/models"
 import type { PluginRow } from "../src/shared/preset"
 import { CAPABILITIES, inboundMessage, mainFeed } from "./channels-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 describe("the /new command", () => {
   it("is for owners only and needs a channel that names its owners", () => {
@@ -256,6 +257,8 @@ describe("replaceMain", () => {
     let next = 0
     const sessions = new Map<string, BotSessionRecord>()
     const bots = createBotRegistry({
+      queue: writeQueue(),
+      lock: operationLock(),
       table: memoryTable(),
       sessions: memoryTable(sessions),
       admit: () => {},

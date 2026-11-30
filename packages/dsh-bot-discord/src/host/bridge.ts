@@ -19,6 +19,7 @@ import {
   type DiscordMessage,
   MESSAGES_PAGE_LIMIT,
 } from "./discord"
+import { domainClosed } from "./domain"
 import type { FetchUrl } from "./download"
 import type { DiscordSettings } from "./fields"
 import { formatForDiscord } from "./format"
@@ -88,7 +89,7 @@ export function createDiscordBridge(deps: DiscordBridgeDeps): BotChannelConnecti
   let closing: Promise<void> | undefined
   const closed = () => closing !== undefined || link.signal.aborted
   const warnUnlessClosed = (what: string) => (error: unknown) => {
-    if (!closed()) deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
+    if (!closed() && !domainClosed(error)) deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
   }
   const inbound = createSerialQueue()
   const outbound = createSerialQueue()

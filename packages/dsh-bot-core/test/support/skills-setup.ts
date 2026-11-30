@@ -5,6 +5,7 @@ import { createReviewSessions } from "../../src/host/skills/review"
 import { createSkillStore } from "../../src/host/skills/store"
 import type { BotSessionKind } from "../../src/internal"
 import { memorySkillsFs, memoryTable } from "./skills-fs"
+import { writeQueue } from "./storage"
 
 export const WORKSPACE = "/home/bot/workspace"
 export const signal = new AbortController().signal
@@ -27,6 +28,7 @@ export function setup() {
   const reviews = createReviewSessions()
   const curators = createCuratorSessions()
   const store = createSkillStore({
+    queue: writeQueue(),
     skillHistory: memoryTable(),
     skillUsage: memoryTable(),
     skillSettings: memoryTable(),

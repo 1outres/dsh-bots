@@ -1,4 +1,5 @@
 import type { BotModelChoice, BotModelSelection } from "../../shared/models"
+import { createKeyedSerial } from "../serial"
 import type { BotModelStore } from "./store"
 
 export interface ModelAgent {
@@ -18,7 +19,7 @@ export interface MainModelApplier {
 }
 
 export function createMainModelApplier(deps: MainModelDeps): MainModelApplier {
-  const chains = new Map<string, Promise<void>>()
+  const chains = createKeyedSerial<string>()
 
   const run = async (botId: string) => {
     if (!deps.store.has(botId)) return
@@ -42,14 +43,6 @@ export function createMainModelApplier(deps: MainModelDeps): MainModelApplier {
   }
 
   return {
-    apply(botId) {
-      const next = (chains.get(botId) ?? Promise.resolve()).then(() => run(botId))
-      const settled = next.catch(() => {})
-      chains.set(botId, settled)
-      void settled.then(() => {
-        if (chains.get(botId) === settled) chains.delete(botId)
-      })
-      return next
-    },
+    apply: (botId) => chains.run(botId, () => run(botId)),
   }
 }

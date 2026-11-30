@@ -1,0 +1,27 @@
+JsCallExpression(callee = $callee, arguments = $arguments) where {
+  $callee <: or { `$_.effect`, `$_?.effect` },
+  $arguments <: JsCallArguments(args = [$setup, ...]),
+  $setup <: or { JsArrowFunctionExpression(body = $body), JsFunctionExpression(body = $body) },
+  or {
+    and {
+      $body <: JsIdentifierExpression() as $dropped,
+      register_diagnostic(
+        span = $dropped,
+        message = "Design rule 98: write an effect's disposer inline instead of passing a function by name, so the rules that check disposers (no void, no floating promise) can see it."
+      )
+    },
+    and {
+      or {
+        $body <: or { JsArrowFunctionExpression() as $disposer, JsFunctionExpression() as $disposer },
+        $body <: contains JsReturnStatement(
+          argument = or { JsArrowFunctionExpression() as $disposer, JsFunctionExpression() as $disposer }
+        )
+      },
+      $disposer <: contains `void $_` as $dropped,
+      register_diagnostic(
+        span = $dropped,
+        message = "Design rule 98: do not drop a promise with void in an effect's disposer; return it or await it, so Cordis waits for it before the plugin loads again and logs its failure."
+      )
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import type { ConnectorAction, ConnectorActionState } from "../src/shared/connectors"
 import { memoryTable } from "./channels-support"
 import { brokerSetup, mailConnector, manualClock } from "./connectors-support"
+import { writeQueue } from "./support/storage"
 
 const origin = { kind: "web" } as const
 const events: Record<ConnectorActionEvent["kind"], ConnectorActionEvent> = {
@@ -159,7 +160,12 @@ describe("connector permissions", () => {
     const catalog = createConnectorCatalog()
     catalog.register(mailConnector())
     const records = memoryTable<PermissionRecord>()
-    const permissions = createConnectorPermissions({ records, catalog, now: () => 7 })
+    const permissions = createConnectorPermissions({
+      queue: writeQueue(),
+      records,
+      catalog,
+      now: () => 7,
+    })
     const changes: string[] = []
     permissions.subscribe((botId) => changes.push(botId))
     expect(permissions.effective("b", "mail", "send")).toBe("ask")

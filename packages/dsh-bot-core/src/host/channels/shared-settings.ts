@@ -10,12 +10,15 @@ import {
   withSecretValues,
 } from "../../shared/channels"
 import type { BotTable } from "../registry"
+import type { OperationLock, WriteQueue } from "../storage/lifetime"
 import type { SharedChannelRecord } from "./domain"
 import type { SharedSecretVault } from "./vault"
 
 export interface SharedSettingsDeps {
   shared: BotTable<SharedChannelRecord>
   vault: SharedSecretVault
+  readonly queue: WriteQueue
+  readonly lock: OperationLock
   now(): number
   warn(message: string): void
 }
@@ -60,12 +63,7 @@ function currentValues(
 export function createSharedSettings(deps: SharedSettingsDeps): SharedSettings {
   const listeners = new Set<(channelId: string) => void>()
   const revisions = new Map<string, number>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
+  const { queue, lock } = deps
   const changed = (channelId: string) => {
     revisions.set(channelId, (revisions.get(channelId) ?? 0) + 1)
     for (const listener of [...listeners]) listener(channelId)
@@ -113,19 +111,21 @@ export function createSharedSettings(deps: SharedSettingsDeps): SharedSettings {
     },
     revision: (channelId) => revisions.get(channelId) ?? 0,
     configure(channel, change) {
-      return serial(async () => {
+      return lock.run(async () => {
         const before = await deps.vault.read(channel.id)
         const secrets = secretsAfterChange(channel.shared.fields, before, change.secrets)
         const secretsChanged =
           Object.keys(before).length !== Object.keys(secrets).length ||
           Object.entries(secrets).some(([key, value]) => before[key] !== value)
         if (secretsChanged) await deps.vault.write(channel.id, secrets)
-        await store(channel, {
-          values: change.values,
-          secrets: Object.keys(secrets),
-          newBots: change.newBots,
+        await queue.run(async () => {
+          await store(channel, {
+            values: change.values,
+            secrets: Object.keys(secrets),
+            newBots: change.newBots,
+          })
+          changed(channel.id)
         })
-        changed(channel.id)
       })
     },
     async resolve(channel) {
@@ -153,19 +153,21 @@ export function createSharedSettings(deps: SharedSettingsDeps): SharedSettings {
       )
     },
     upgrade(channel) {
-      return serial(async () => {
-        const record = deps.shared.get(channel.id)
-        if (record === undefined || (record.settingsVersion ?? 1) >= versionOf(channel)) return
-        const current = currentValues(record, channel)
-        if (current === undefined) return
-        for (const note of current.notes) {
-          deps.warn(
-            `bot-core: shared settings of channel "${channel.id}" upgraded to version ${versionOf(channel)}: ${note}`,
-          )
-        }
-        await store(channel, { ...record, values: current.values })
-        changed(channel.id)
-      })
+      return lock.run(() =>
+        queue.run(async () => {
+          const record = deps.shared.get(channel.id)
+          if (record === undefined || (record.settingsVersion ?? 1) >= versionOf(channel)) return
+          const current = currentValues(record, channel)
+          if (current === undefined) return
+          for (const note of current.notes) {
+            deps.warn(
+              `bot-core: shared settings of channel "${channel.id}" upgraded to version ${versionOf(channel)}: ${note}`,
+            )
+          }
+          await store(channel, { ...record, values: current.values })
+          changed(channel.id)
+        }),
+      )
     },
     subscribe(listener) {
       listeners.add(listener)

@@ -18,6 +18,7 @@ import { createSharedSettings } from "../src/host/channels/shared-settings"
 import type { SecretVault, SharedSecretVault } from "../src/host/channels/vault"
 import type { BotTable } from "../src/host/registry"
 import type { BotChannelField } from "../src/shared/channels"
+import { operationLock, writeQueue } from "./support/storage"
 
 export const FIELDS = [
   {
@@ -100,7 +101,14 @@ export function sharedChannels(
 ) {
   const records = memoryTable<SharedChannelRecord>()
   const vault = memorySharedVault()
-  const settings = createSharedSettings({ shared: records, vault, now: () => 9, warn: () => {} })
+  const settings = createSharedSettings({
+    queue: writeQueue(),
+    lock: operationLock(),
+    shared: records,
+    vault,
+    now: () => 9,
+    warn: () => {},
+  })
   const panel = createSharedChannelPanel({
     channels,
     channel: (id) => channels().find((channel) => channel.id === id),

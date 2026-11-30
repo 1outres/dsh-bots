@@ -9,6 +9,7 @@ import {
   withSecretValues,
 } from "../../shared/channels"
 import type { BotTable } from "../registry"
+import type { OperationLock, WriteQueue } from "../storage/lifetime"
 import { settingsVersionOf } from "./catalog"
 import { type ChannelRecord, channelRecordKey } from "./domain"
 import type { SecretVault } from "./vault"
@@ -16,6 +17,8 @@ import type { SecretVault } from "./vault"
 export interface ChannelSettingsDeps {
   records: BotTable<ChannelRecord>
   vault: SecretVault
+  readonly queue: WriteQueue
+  readonly lock: OperationLock
   now(): number
   warn(message: string): void
 }
@@ -81,12 +84,8 @@ function upgradedOf(record: ChannelRecord, channel: SettingsChannel): Upgraded {
 export function createChannelSettings(deps: ChannelSettingsDeps): ChannelSettings {
   const listeners = new Set<(botId: string, channelId: string) => void>()
   const revisions = new Map<string, number>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
+  const { queue, lock } = deps
+  const locked = <T>(job: () => Promise<T>): Promise<T> => lock.run(() => queue.run(job))
   const changed = (botId: string, channelId: string, reconnect: boolean) => {
     if (reconnect) {
       const key = channelRecordKey(botId, channelId)
@@ -180,26 +179,28 @@ export function createChannelSettings(deps: ChannelSettingsDeps): ChannelSetting
     },
     revision: (botId, channelId) => revisions.get(channelRecordKey(botId, channelId)) ?? 0,
     configure(botId, channel, change) {
-      return serial(async () => {
+      return lock.run(async () => {
         const before = await deps.vault.read(botId, channel.id)
         const secrets = secretsAfter(before, channel, change)
         const secretsChanged =
           Object.keys(before).length !== Object.keys(secrets).length ||
           Object.entries(secrets).some(([key, value]) => before[key] !== value)
-        const reconnect = !onlyProfileSyncChanged(
-          view(botId, channel),
-          channel,
-          change,
-          secretsChanged,
-        )
         if (secretsChanged) await deps.vault.write(botId, channel.id, secrets)
-        await store(botId, channel, {
-          enabled: change.enabled,
-          values: change.values,
-          secrets: Object.keys(secrets),
-          profileSync: change.profileSync,
+        await queue.run(async () => {
+          const reconnect = !onlyProfileSyncChanged(
+            view(botId, channel),
+            channel,
+            change,
+            secretsChanged,
+          )
+          await store(botId, channel, {
+            enabled: change.enabled,
+            values: change.values,
+            secrets: Object.keys(secrets),
+            profileSync: change.profileSync,
+          })
+          changed(botId, channel.id, reconnect)
         })
-        changed(botId, channel.id, reconnect)
       })
     },
     async resolve(botId, channel) {
@@ -223,7 +224,7 @@ export function createChannelSettings(deps: ChannelSettingsDeps): ChannelSetting
       return withSecrets(channel, change.values, secretsAfter(stored, channel, change))
     },
     markInitialFailed(botId, channel, failure) {
-      return serial(async () => {
+      return locked(async () => {
         const current = view(botId, channel)
         await store(botId, channel, {
           enabled: false,
@@ -238,7 +239,7 @@ export function createChannelSettings(deps: ChannelSettingsDeps): ChannelSetting
       })
     },
     upgrade(channel) {
-      return serial(async () => {
+      return locked(async () => {
         const current = settingsVersionOf(channel)
         for (const [, record] of [...deps.records.entries()]) {
           if (record.channelId !== channel.id || (record.settingsVersion ?? 1) >= current) continue
@@ -255,12 +256,14 @@ export function createChannelSettings(deps: ChannelSettingsDeps): ChannelSetting
       })
     },
     purge(keep) {
-      return serial(async () => {
-        for (const [key, record] of [...deps.records.entries()]) {
-          if (keep(record.botId)) continue
+      return lock.run(async () => {
+        const gone = [...deps.records.entries()].filter(([, record]) => !keep(record.botId))
+        for (const [key, record] of gone) {
           await deps.vault.write(record.botId, record.channelId, {})
-          await deps.records.delete(key)
-          changed(record.botId, record.channelId, true)
+          await queue.run(async () => {
+            await deps.records.delete(key)
+            changed(record.botId, record.channelId, true)
+          })
         }
       })
     },

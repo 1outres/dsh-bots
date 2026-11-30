@@ -13,6 +13,7 @@ import {
 } from "../../shared/connectors"
 import type { ConnectorAccounts } from "../connections/accounts"
 import type { ConnectionRecord } from "../connections/domain"
+import { storageClosed } from "../storage/lifetime"
 import { isOpen } from "./action"
 import type { CatalogTool, ConnectorCatalog } from "./catalog"
 import type { Deadlines } from "./deadlines"
@@ -164,6 +165,7 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
     const notice = endedNotice(action)
     if (notice === undefined) return
     deps.notify(action.botId, notice).catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(
         `bot-core: could not queue the notice of connector action "${action.id}": ${messageOf(error)}`,
       )
@@ -316,6 +318,7 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
     running.add(actionId)
     void execute(action, entry)
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: connector action "${actionId}" did not run: ${messageOf(error)}`)
       })
       .finally(() => running.delete(actionId))

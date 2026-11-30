@@ -16,3 +16,8 @@ export const DISCORD_DOMAIN = {
     inquiry_cards: { valueSchema: inquiryCardSchema },
   },
 } as const
+
+export const domainClosed = (error: unknown): boolean =>
+  error instanceof Error &&
+  error.name === "DomainError" &&
+  (error as Error & { readonly code?: unknown }).code === "closed"

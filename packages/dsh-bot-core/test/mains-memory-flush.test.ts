@@ -11,6 +11,7 @@ import {
 } from "../src/shared/mains"
 import { memoryTable } from "./channels-support"
 import { MINUTE, mainControllerSetup, NOON } from "./mains-support"
+import { writeQueue } from "./support/storage"
 
 async function setup() {
   const context = await mainControllerSetup()
@@ -171,6 +172,7 @@ describe("the memory write-out setting", () => {
     const settings = memoryTable<StoredMainSettings>()
     await settings.put(MAIN_DEFAULTS_KEY, { ...stored, quietMinutes: 7 })
     const store = await openMainStore({
+      queue: writeQueue(),
       mainSettings: settings,
       mainOverrides: memoryTable(),
       mainActivity: memoryTable(),

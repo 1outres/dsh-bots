@@ -9,6 +9,7 @@ import {
   type BotSettingsHistoryView,
   sameSettingJson,
 } from "../../shared/settings"
+import type { OperationLock } from "../storage/lifetime"
 import type { SettingsCatalog } from "./catalog"
 import type { SettingChangeStore } from "./store"
 
@@ -17,6 +18,7 @@ export interface SettingsPanelDeps {
   catalog: Pick<SettingsCatalog, "get">
   exists(botId: string): boolean
   deadline(): AbortSignal
+  readonly lock: OperationLock
   now(): number
   warn(message: string): void
 }
@@ -162,12 +164,6 @@ export function createSettingsPanel(deps: SettingsPanelDeps): SettingsPanel {
     )
     return { botId, rows }
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   return {
     view,
     follow(botId) {
@@ -185,7 +181,7 @@ export function createSettingsPanel(deps: SettingsPanelDeps): SettingsPanel {
       }
     },
     revert: (botId, changeId) =>
-      serial(async (): Promise<BotSettingRevertResult> => {
+      deps.lock.run(async (): Promise<BotSettingRevertResult> => {
         requireBot(botId)
         const change = deps.store.get(botId, changeId)
         if (change === undefined) return { reverted: false, reason: NOT_FOUND }

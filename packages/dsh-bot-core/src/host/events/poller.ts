@@ -4,6 +4,7 @@ import type { OpenedConnection } from "../connections/access"
 import type { ConnectionRecord } from "../connections/domain"
 import type { ConnectionStore } from "../connections/store"
 import type { CatalogConnector, ConnectorCatalog } from "../connectors/catalog"
+import { storageClosed } from "../storage/lifetime"
 import type { EventStore } from "./store"
 
 export interface EventPollerDeps {
@@ -139,6 +140,7 @@ export function createEventPoller(deps: EventPollerDeps): EventPoller {
           stream.status = { lastPolledAt: deps.now() }
         },
         (error: unknown) => {
+          if (storageClosed(error)) return
           const message = messageOf(error)
           if (stream.status.lastError !== message) {
             deps.warn(
@@ -212,6 +214,7 @@ export function createEventPoller(deps: EventPollerDeps): EventPoller {
       for (const { connectionId, connectorId } of forgotten) {
         if (deps.store.cursor(connectionId, connectorId) === undefined) continue
         deps.store.dropCursor(connectionId, connectorId).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(`bot-core: could not forget an events cursor: ${messageOf(error)}`)
         })
       }

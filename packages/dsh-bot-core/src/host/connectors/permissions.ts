@@ -4,10 +4,12 @@ import type {
   ConnectorToolPermission,
 } from "../../shared/connectors"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { ConnectorCatalog } from "./catalog"
 import { type PermissionRecord, permissionRecordKey } from "./domain"
 
 export interface ConnectorPermissionsDeps {
+  readonly queue: WriteQueue
   records: BotTable<PermissionRecord>
   catalog: Pick<ConnectorCatalog, "tools" | "tool">
   now(): number
@@ -34,12 +36,6 @@ export interface ConnectorPermissions {
 
 export function createConnectorPermissions(deps: ConnectorPermissionsDeps): ConnectorPermissions {
   const listeners = new Set<(botId: string) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const changed = (botId: string) => {
     for (const listener of [...listeners]) listener(botId)
   }
@@ -87,7 +83,7 @@ export function createConnectorPermissions(deps: ConnectorPermissionsDeps): Conn
       })
     },
     set(botId, change) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const entry = deps.catalog.tool(change.connectorId, change.tool)
         if (entry === undefined) {
           throw new Error(
@@ -114,7 +110,7 @@ export function createConnectorPermissions(deps: ConnectorPermissionsDeps): Conn
       })
     },
     purge(keep, keepAccount) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const gone = new Set<string>()
         for (const [key, record] of [...deps.records.entries()]) {
           const connectionKept =

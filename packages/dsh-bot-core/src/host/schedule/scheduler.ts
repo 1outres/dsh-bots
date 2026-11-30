@@ -1,3 +1,4 @@
+import { storageClosed } from "../storage/lifetime"
 import type { ScheduleJob } from "./domain"
 import { isArmed } from "./jobs"
 import type { ScheduleStore } from "./store"
@@ -25,6 +26,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   const sync = () => {
     void tick().catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(
         `bot-core: could not run due schedule jobs: ${error instanceof Error ? error.message : String(error)}`,
       )

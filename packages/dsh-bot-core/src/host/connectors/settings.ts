@@ -9,14 +9,14 @@ import {
 } from "../../shared/connectors"
 import type { BotEnvironmentSpec } from "../../shared/environment"
 import type { BotTable } from "../registry"
-import type { SaveQueue } from "../save-queue"
+import type { WriteQueue } from "../storage/lifetime"
 import type { CatalogConnector, ConnectorCatalog } from "./catalog"
 import { type SettingsRecord, settingsRecordKey } from "./domain"
 
 export interface ConnectorSettingsDeps {
   records: BotTable<SettingsRecord>
   catalog: Pick<ConnectorCatalog, "get" | "list">
-  queue: SaveQueue
+  queue: WriteQueue
   spec(botId: string): BotEnvironmentSpec | undefined
   now(): number
 }
@@ -39,7 +39,6 @@ export interface ConnectorSettings {
 
 export function createConnectorSettings(deps: ConnectorSettingsDeps): ConnectorSettings {
   const listeners = new Set<(botId: string, connectorId: string) => void>()
-  const serial = deps.queue
   const changed = (botId: string, connectorId: string) => {
     for (const listener of [...listeners]) listener(botId, connectorId)
   }
@@ -74,7 +73,7 @@ export function createConnectorSettings(deps: ConnectorSettingsDeps): ConnectorS
 
   return {
     migrateDeliveries() {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         for (const [key, record] of [...deps.records.entries()]) {
           if (record.events !== undefined) continue
           await deps.records.put(key, { ...record, events: "off" })
@@ -100,7 +99,7 @@ export function createConnectorSettings(deps: ConnectorSettingsDeps): ConnectorS
       return deliveryOf(record)
     },
     configure(botId, connector, change) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         admit(botId, connector, change.enabled)
         const record = recordOf(botId, connector.id)
         const events =
@@ -117,7 +116,7 @@ export function createConnectorSettings(deps: ConnectorSettingsDeps): ConnectorS
       })
     },
     purge(keep) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         for (const [key, record] of [...deps.records.entries()]) {
           if (keep(record.botId)) continue
           await deps.records.delete(key)

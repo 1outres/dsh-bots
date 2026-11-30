@@ -6,6 +6,8 @@ import {
   type MainRotationReason,
   type MainRotationRefusal,
 } from "../../shared/mains"
+import { createKeyedSerial } from "../serial"
+import { storageClosed } from "../storage/lifetime"
 import { decideMain, type MainDecision, type MainTrigger } from "./decide"
 import type { MainPreparations } from "./preparations"
 import { FRESH_ACTIVITY, type MainActivity, type MainStore } from "./store"
@@ -73,7 +75,6 @@ interface Entry {
   poked: boolean
   retryAt: number | undefined
   failures: number
-  writing: Promise<void> | undefined
 }
 
 type Attempt =
@@ -87,6 +88,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 export function createMainController(deps: MainControllerDeps): MainController {
   const entries = new Map<string, Entry>()
+  const writes = createKeyedSerial<string>()
   const listeners = new Set<(botId: string) => void>()
   let disposed = false
 
@@ -100,7 +102,6 @@ export function createMainController(deps: MainControllerDeps): MainController {
         poked: false,
         retryAt: undefined,
         failures: 0,
-        writing: undefined,
       }
       entries.set(botId, entry)
     }
@@ -289,19 +290,15 @@ export function createMainController(deps: MainControllerDeps): MainController {
     sessionId: string,
     change: (current: MainActivity) => MainActivity,
   ) => {
-    const entry = entryOf(bot.id)
-    const write = (entry.writing ?? Promise.resolve())
-      .then(() => deps.store.updateActivity(bot.id, sessionId, change))
+    writes
+      .run(bot.id, () => deps.store.updateActivity(bot.id, sessionId, change))
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(
           `bot-core: could not record the Main activity of bot "${bot.name}": ${messageOf(error)}`,
         )
       })
-      .finally(() => {
-        if (entry.writing === write) entry.writing = undefined
-        poke(bot.id)
-      })
-    entry.writing = write
+      .finally(() => poke(bot.id))
   }
 
   const evaluate = (botId: string) => {
@@ -309,7 +306,7 @@ export function createMainController(deps: MainControllerDeps): MainController {
     entry.timer?.()
     entry.timer = undefined
     if (disposed || entry.maintenance !== undefined || entry.inputs > 0) return
-    if (entry.writing !== undefined) return
+    if (writes.pending(botId) !== undefined) return
     const bot = deps.bot(botId)
     if (bot === undefined) return
     const decision = decide(bot, "tick")
@@ -374,8 +371,9 @@ export function createMainController(deps: MainControllerDeps): MainController {
           await entry.maintenance.done
           continue
         }
-        if (entry.writing !== undefined) {
-          await entry.writing
+        const writing = writes.pending(botId)
+        if (writing !== undefined) {
+          await writing
           continue
         }
         const bot = deps.bot(botId)

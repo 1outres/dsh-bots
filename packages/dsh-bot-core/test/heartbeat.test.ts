@@ -17,7 +17,6 @@ import { hasHeartbeatTasks } from "../src/host/heartbeat/tasks"
 import { heartbeatNotice } from "../src/host/heartbeat/texts"
 import { nextBeatAt, withinActiveHours } from "../src/host/heartbeat/timing"
 import { workspaceRefusal } from "../src/host/managed/authority"
-import { createSaveQueue } from "../src/host/save-queue"
 import { createHeartbeatArea } from "../src/host/settings/areas/heartbeat"
 import { settingsTurnOf } from "../src/host/settings/authority"
 import { inputPartyOf } from "../src/host/turns/parties"
@@ -29,6 +28,7 @@ import {
   parseHeartbeatSettings,
 } from "../src/shared/heartbeat"
 import { memoryTable } from "./channels-support"
+import { writeQueue } from "./support/storage"
 
 const at = (iso: string) => Date.parse(iso)
 const TOKYO = "Asia/Tokyo"
@@ -156,7 +156,7 @@ describe("heartbeat settings", () => {
 
   it("stores per bot, reads the defaults otherwise, and forgets deleted bots", async () => {
     const rows = memoryTable<HeartbeatSettingsRecord>()
-    const store = createHeartbeatStore({ heartbeatSettings: rows })
+    const store = createHeartbeatStore({ queue: writeQueue(), heartbeatSettings: rows })
     const changed: string[] = []
     store.subscribe((botId) => changed.push(botId))
     expect(store.get("a")).toEqual(DEFAULT_HEARTBEAT)
@@ -169,7 +169,7 @@ describe("heartbeat settings", () => {
 
   it("is an area of bot_settings that the bot may change freely", async () => {
     const rows = memoryTable<HeartbeatSettingsRecord>()
-    const store = createHeartbeatStore({ heartbeatSettings: rows })
+    const store = createHeartbeatStore({ queue: writeQueue(), heartbeatSettings: rows })
     const panel = createHeartbeatPanel({
       store,
       heartbeats: { status: () => ({ pending: false }) },
@@ -546,7 +546,7 @@ describe("connector event deliveries", () => {
         get: (id) => [withEvents, plain].find((connector) => connector.id === id),
         list: () => [withEvents, plain],
       },
-      queue: createSaveQueue(),
+      queue: writeQueue(),
       spec: () => undefined,
       now: () => 1,
     })

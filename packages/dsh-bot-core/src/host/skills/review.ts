@@ -1,3 +1,5 @@
+import { storageClosed } from "../storage/lifetime"
+
 export const REVIEW_STEPS = 10
 export const REVIEW_QUIET_MS = 30_000
 
@@ -73,6 +75,7 @@ export function createSkillReviews(deps: SkillReviewDeps): SkillReviews {
     deps
       .run(entry.botId, sessionId)
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: the skill review of session "${sessionId}" failed: ${String(error)}`)
       })
       .finally(() => {

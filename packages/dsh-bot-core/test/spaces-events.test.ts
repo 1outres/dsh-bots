@@ -6,6 +6,7 @@ import { createSpaceEvents } from "../src/host/spaces/events"
 import { SPACE_LIMITS, type SpaceRecord, spaceIdOf } from "../src/shared/spaces"
 import { memoryTable } from "./support/skills-fs"
 import { call, spacesHarness } from "./support/spaces"
+import { writeQueue } from "./support/storage"
 
 const ID = spaceIdOf("b1", "demo")
 
@@ -129,6 +130,7 @@ describe("withdrawing space notices", () => {
     const notices = memoryTable<NoticeRecord>()
     let id = 0
     const outbox = createNoticeOutbox({
+      queue: writeQueue(),
       notices,
       shield: async (_botId, notice) => notice,
       newId: () => {

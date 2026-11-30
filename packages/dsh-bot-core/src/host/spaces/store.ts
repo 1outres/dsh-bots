@@ -9,9 +9,11 @@ import {
   spaceIdOf,
 } from "../../shared/spaces"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { SPACE_SETTINGS_KEY } from "./domain"
 
 export interface SpaceStoreDeps {
+  readonly queue: WriteQueue
   readonly spaces: BotTable<SpaceRecord>
   readonly revisions: BotTable<SpaceRevision>
   readonly access: BotTable<SpaceAccessRecord>
@@ -80,12 +82,6 @@ export const jsonBytes = (value: SpaceJson) =>
 export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
   const { spaces, revisions, access, kv, spaceSettings } = deps
   const listeners = new Set<(change: SpaceStoreChange) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const emit = (change: SpaceStoreChange) => {
     for (const listener of [...listeners]) listener(change)
   }
@@ -130,14 +126,14 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
         .sort(byCreation),
     get: (spaceId) => spaces.get(spaceId),
     create: (record) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const spaceId = spaceIdOf(record.botId, record.slug)
         if (spaces.get(spaceId) !== undefined) throw new Error(`the space "${spaceId}" exists`)
         await spaces.put(spaceId, record)
         spaceChanged(record)
       }),
     update: (spaceId, change, at) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const before = require(spaceId)
         const next: SpaceRecord = { ...before, ...change, updatedAt: at }
         await spaces.put(spaceId, next)
@@ -147,7 +143,7 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
     revision: (spaceId, number) => revisions.get(revisionKey(spaceId, number)),
     revisions: revisionsOf,
     publish: (spaceId, revision, at) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const before = require(spaceId)
         await revisions.put(revisionKey(spaceId, revision.number), revision)
         const next: SpaceRecord = {
@@ -182,13 +178,13 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
     access: (hash) => access.get(hash),
     accesses: accessesOf,
     grant: (hash, record) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const space = require(record.spaceId)
         await access.put(hash, record)
         spaceChanged(space)
       }),
     revoke: (hashes, at) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const touched = new Set<string>()
         for (const hash of hashes) {
           const record = access.get(hash)
@@ -217,7 +213,7 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
       return { keys, bytes }
     },
     kvWrite: (spaceId, writes) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const space = require(spaceId)
         for (const write of writes) {
           if (write.op === "set") {
@@ -234,7 +230,7 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
         })
       }),
     discard: (spaceId) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const record = spaces.get(spaceId)
         if (record === undefined) return undefined
         await remove(record)
@@ -242,7 +238,7 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
         return record
       }),
     forget: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const gone = [...spaces.entries()]
           .map(([, record]) => record)
           .filter((record) => !keep(record.botId))
@@ -254,7 +250,7 @@ export function createSpaceStore(deps: SpaceStoreDeps): SpaceStore {
       }),
     settings: () => spaceSettings.get(SPACE_SETTINGS_KEY),
     setSettings: (settings) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await spaceSettings.put(SPACE_SETTINGS_KEY, settings)
         emit({ kind: "settings" })
       }),

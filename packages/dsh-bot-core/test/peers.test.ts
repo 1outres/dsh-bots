@@ -19,6 +19,7 @@ import {
   parseMemberRole,
 } from "../src/shared/peers"
 import { memoryTable } from "./channels-support"
+import { writeQueue } from "./support/storage"
 
 const OWNER = { kind: "owner" }
 
@@ -29,6 +30,7 @@ function setup(options: { kept?: number } = {}) {
     peerMessages: memoryTable<PeerMessageRecord>(),
   }
   const store = createPeerStore({
+    queue: writeQueue(),
     ...tables,
     keptMessages: options.kept ?? 500,
   })

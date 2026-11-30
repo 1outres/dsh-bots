@@ -10,6 +10,7 @@ import {
   parseModelsChange,
   sameModelChoice,
 } from "../src/shared/models"
+import { writeQueue } from "./support/storage"
 
 const light = { kind: "fixed", provider: "p", model: "light" } as const
 
@@ -72,7 +73,11 @@ describe("parseModelsChange", () => {
 describe("the model store", () => {
   it("gives bots without a row the defaults and completes rows missing a role", async () => {
     const rows = new Map<string, BotModelsRecord>([["b", { roles: { main: light }, updatedAt: 1 }]])
-    const store = createBotModelStore({ models: memoryTable(rows), now: () => 5 })
+    const store = createBotModelStore({
+      queue: writeQueue(),
+      models: memoryTable(rows),
+      now: () => 5,
+    })
     expect(() => store.get("b")).toThrow(/lack utility, delegates/)
     await store.migrate(["a", "b"])
     expect(store.get("a")).toEqual({ models: DEFAULT_BOT_MODELS, mainPending: false })
@@ -81,7 +86,7 @@ describe("the model store", () => {
   })
 
   it("marks a main change pending until the Main took that very choice", async () => {
-    const store = createBotModelStore({ models: memoryTable(), now: () => 5 })
+    const store = createBotModelStore({ queue: writeQueue(), models: memoryTable(), now: () => 5 })
     await store.create("a", DEFAULT_BOT_MODELS)
     expect((await store.configure("a", { utility: light })).mainPending).toBe(false)
     expect((await store.configure("a", { main: light })).mainPending).toBe(true)
@@ -97,7 +102,7 @@ describe("the model store", () => {
   })
 
   it("forgets deleted bots", async () => {
-    const store = createBotModelStore({ models: memoryTable(), now: () => 5 })
+    const store = createBotModelStore({ queue: writeQueue(), models: memoryTable(), now: () => 5 })
     await store.create("a", DEFAULT_BOT_MODELS)
     await store.create("b", DEFAULT_BOT_MODELS)
     await store.purge((botId) => botId === "a")
@@ -107,7 +112,7 @@ describe("the model store", () => {
 
 describe("the Main model applier", () => {
   it("records the pending main on a live Main only, and keeps it pending when DSH cannot run it", async () => {
-    const store = createBotModelStore({ models: memoryTable(), now: () => 5 })
+    const store = createBotModelStore({ queue: writeQueue(), models: memoryTable(), now: () => 5 })
     await store.create("a", DEFAULT_BOT_MODELS)
     await store.configure("a", { main: light })
     const selected: unknown[] = []

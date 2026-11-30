@@ -15,6 +15,7 @@ import { createConnectionTokens } from "../src/host/connections/tokens"
 import { createConnectionVault } from "../src/host/connections/vault"
 import { memoryTable } from "./channels-support"
 import { memoryCredentials } from "./connections-support"
+import { writeQueue } from "./support/storage"
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 
@@ -97,6 +98,7 @@ async function versionOneInstallation(tokenEndpoint: string) {
     email: "ann@example.com",
   })
   const store = await openConnectionStore({
+    queue: writeQueue(),
     connections,
     grants,
     clients,
@@ -200,6 +202,7 @@ describe("connections storage version 2", () => {
       grants: memoryTable<GrantRecord>(),
       clients: memoryTable<ClientRecord>(),
       pendingRemovals: memoryTable<RemovalRecord>(),
+      queue: writeQueue(),
       now: () => 1,
     }
     const before = createConnectionStore(deps)

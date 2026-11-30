@@ -14,6 +14,7 @@ import {
   parseChannelSettingsRef,
 } from "../src/shared/channels"
 import { CAPABILITIES, memoryTable, memoryVault, SENDER, sharedChannels } from "./channels-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 const PICK_FIELDS = [
   {
@@ -87,6 +88,8 @@ function setup(channel: BotChannel) {
   const vault = memoryVault()
   const warnings: string[] = []
   const settings = createChannelSettings({
+    queue: writeQueue(),
+    lock: operationLock(),
     records,
     vault,
     now: () => 9,

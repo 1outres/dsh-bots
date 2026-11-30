@@ -21,7 +21,8 @@
     "@deepseek-ai/dsh-scope is a root devDependency only for packages/dsh-bot-core/test/prompt-scope.test.ts, which mounts bot-core's prompt row under a real preset scope to prove its system-prompt/assemble listener reaches the bot's Agents only.",
     "The @deepseek-ai/dsh-api-*, dsh-client-* and dsh-util-workspace-path root devDependencies are the DSH packages whose sources packages/dsh-bot-core/src/client/upstream.ts lists, pinned at UPSTREAM_DSH_VERSION: packages/dsh-bot-core/test/shell-upstream.test.ts reads them from here. No published package depends on them.",
     "@grpc/grpc-js and @grpc/proto-loader are root devDependencies only for dev/fake-proton-bridge, the fake Proton Mail Bridge the Proton connector's tests start as a separate Node process (dev/ is not a workspace package). The connector itself lists them in its own dependencies.",
-    "@deepseek-ai/dsh-storage is a root devDependency only for the storage-names tests of bot-core, Discord and Matrix, which check every storage domain and table name against the name rule of DSH storage (UNIT_NAME_RE). No published package depends on it."
+    "@deepseek-ai/dsh-storage is a root devDependency only for the storage-names tests of bot-core, Discord and Matrix, which check every storage domain and table name against the name rule of DSH storage (UNIT_NAME_RE). No published package depends on it.",
+    "@deepseek-ai/dsh-storage-domain is a root devDependency only for bot-core tests that run its storage lifetime and stores against DSH's real domain facility (packages/dsh-bot-core/test/support/storage-facility.ts), so a test sees the same already-open and closed rules as DSH. bot-core itself never imports it (the Host provides storageDomain), so no published package depends on it."
   ],
   "devDependencies": {
     "@biomejs/biome": "^2.6.5",
@@ -50,6 +51,7 @@
     "@deepseek-ai/dsh-client-ui-workspace": "0.2.2-rc.5",
     "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
     "@deepseek-ai/dsh-storage": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
     "@deepseek-ai/dsh-util-workspace-path": "0.2.2-rc.5",
     "@deepseek-ai/dsh-working-directory": "0.2.2-rc.5",
     "@grpc/grpc-js": "^1.14.7",

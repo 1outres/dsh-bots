@@ -63,7 +63,7 @@ const matrixFetch: MatrixFetch = async (url, init) => {
 
 export async function apply(ctx: Context): Promise<void> {
   const domain = await serviceOf<StorageDomains>(ctx, STORAGE).open(MATRIX_DOMAIN)
-  ctx.effect(() => () => void domain.close(), "bot-matrix: storage domain")
+  ctx.effect(() => () => domain.close(), "bot-matrix: storage domain")
   const timers = new Set<ReturnType<typeof setTimeout>>()
   ctx.effect(
     () => () => {

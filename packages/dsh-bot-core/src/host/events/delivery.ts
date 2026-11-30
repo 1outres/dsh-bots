@@ -1,4 +1,5 @@
 import type { ConnectorEventDelivery } from "../../shared/connections"
+import { storageClosed } from "../storage/lifetime"
 import type { EventRecord } from "./domain"
 import type { EventStore } from "./store"
 import { type EventGroup, eventNotice } from "./texts"
@@ -64,6 +65,7 @@ export function createEventDelivery(deps: EventDeliveryDeps): EventDelivery {
       deps.later(deps.batchMs, () => {
         timers.delete(botId)
         flush(botId).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(
             `bot-core: could not tell bot "${botId}" of its connector events: ${messageOf(error)}`,
           )

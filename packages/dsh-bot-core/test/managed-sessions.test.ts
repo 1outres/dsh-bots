@@ -16,6 +16,7 @@ import type { BotInteraction, BotInteractionAnswer } from "../src/shared/interac
 import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotModelChoice } from "../src/shared/models"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
+import { writeQueue } from "./support/storage"
 
 function memoryTable<V>() {
   const map = new Map<string, V>()
@@ -46,7 +47,7 @@ function world() {
   const members: Record<string, string> = { ws1: "w1", ws2: "w1", ws3: "w2" }
   const grants = new Set(["a/w1"])
   const sessions = createManagedSessions({
-    store: createManagedStore({ managedSessions: table }),
+    store: createManagedStore({ queue: writeQueue(), managedSessions: table }),
     botOfSession: (sessionId) => owners[sessionId],
     workspaceOfSession: (sessionId) => members[sessionId],
     granted: (botId, workspaceId) => grants.has(`${botId}/${workspaceId}`),

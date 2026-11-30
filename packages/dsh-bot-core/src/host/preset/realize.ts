@@ -3,6 +3,7 @@ import type { BotOverlay, BotPresetPreview, BotPresetState } from "../../shared/
 import { botPresetId, DEFAULT_TEMPLATE_ID } from "../../shared/preset"
 import type { BotToolExecution } from "../../shared/tool-execution"
 import { parseOverlay } from "../domain"
+import { createKeyedSerial } from "../serial"
 import { composeBotPreset, composeRows } from "./compose"
 import type {
   BotPresetComposition,
@@ -108,7 +109,7 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
   const duplicateRetryMs = deps.duplicateRetryMs ?? 500
   const entries = new Map<string, Entry>()
   const known = new Set<string>()
-  const queues = new Map<string, Promise<unknown>>()
+  const queues = createKeyedSerial<string>()
   const listeners = new Set<(botId: string) => void>()
   const timers = new Set<() => void>()
   const duplicateRetries = new Map<string, number>()
@@ -124,16 +125,7 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
     timers.add(cancel)
   }
 
-  const enqueue = <T>(botId: string, work: () => Promise<T>): Promise<T> => {
-    const previous = queues.get(botId) ?? Promise.resolve()
-    const next = previous.then(work, work)
-    const tail = next.catch(() => {})
-    queues.set(botId, tail)
-    void tail.then(() => {
-      if (queues.get(botId) === tail) queues.delete(botId)
-    })
-    return next
-  }
+  const enqueue = <T>(botId: string, work: () => Promise<T>): Promise<T> => queues.run(botId, work)
 
   const listen = (listener: (botId: string) => void) => {
     listeners.add(listener)
@@ -457,7 +449,7 @@ export function createPresetRealizer(deps: PresetRealizerDeps): PresetRealizer {
       })
       try {
         while (!expired && !closed) {
-          const queue = queues.get(botId)
+          const queue = queues.pending(botId)
           const state = stateOf(botId)
           const pending = state?.ready === false && state.pending === true
           if (queue === undefined && !pending) return

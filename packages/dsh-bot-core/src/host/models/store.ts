@@ -7,9 +7,11 @@ import {
   sameModelChoice,
 } from "../../shared/models"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { BotModelsRecord } from "./domain"
 
 export interface BotModelStoreDeps {
+  readonly queue: WriteQueue
   readonly models: BotTable<BotModelsRecord>
   now(): number
 }
@@ -62,12 +64,6 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
   const publish = (botId: string) => {
     for (const listener of [...listeners]) listener(botId)
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const require = (botId: string): BotModelsRecord => {
     const record = models.get(botId)
     if (record === undefined) throw new Error(`bot "${botId}" has no model settings`)
@@ -84,7 +80,7 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
 
   return {
     migrate: (botIds) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const botId of botIds) {
           const record = models.get(botId)
           if (record === undefined) {
@@ -97,14 +93,14 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
     get: (botId) => view(botId, require(botId)),
     has: (botId) => models.get(botId) !== undefined,
     create: (botId, settings) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         if (models.get(botId) !== undefined) {
           throw new Error(`bot "${botId}" already has model settings`)
         }
         await write(botId, { roles: rolesOf(settings), updatedAt: deps.now() })
       }),
     configure: (botId, change) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const current = require(botId)
         const next: BotModelsRecord = {
           roles: rolesOf({ ...settingsOf(botId, current.roles), ...change }),
@@ -117,7 +113,7 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
         return view(botId, next)
       }),
     markApplied: (botId, applied) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const current = models.get(botId)
         if (current?.mainPending !== true) return
         if (!sameModelChoice(settingsOf(botId, current.roles).main, applied)) return
@@ -125,13 +121,13 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
         await write(botId, { ...rest, updatedAt: deps.now() })
       }),
     discard: (botId) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         if (models.get(botId) === undefined) return
         await models.delete(botId)
         publish(botId)
       }),
     purge: (exists) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const [botId] of [...models.entries()]) {
           if (exists(botId)) continue
           await models.delete(botId)

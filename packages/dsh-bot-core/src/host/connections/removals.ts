@@ -1,4 +1,5 @@
 import type { ConnectionRemovalView } from "../../shared/connections"
+import { storageClosed } from "../storage/lifetime"
 import type { ConnectionRecord, RemovalRecord } from "./domain"
 import type { ManagedStatus } from "./managed-status"
 import type { ConnectionProviders } from "./providers"
@@ -94,6 +95,7 @@ export function createConnectionRemovals(deps: ConnectionRemovalsDeps): Connecti
     for (const tombstone of deps.store.removals()) {
       if (tombstone.provider !== providerId) continue
       attempt(tombstone).catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: could not retry removing an account: ${messageOf(error)}`)
       })
     }

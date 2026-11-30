@@ -8,6 +8,7 @@ import {
   startingSenderPolicy,
 } from "../../shared/senders"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import {
   SENDER_MIGRATION_KEY,
   type SenderInquiryRecord,
@@ -16,6 +17,7 @@ import {
 } from "./domain"
 
 export interface SenderStoreDeps {
+  readonly queue: WriteQueue
   senderPolicies: BotTable<SenderPolicyRecord>
   senderInquiries: BotTable<SenderInquiryRecord>
   senderMigrations: BotTable<SenderMigrationRecord>
@@ -42,14 +44,8 @@ export interface SenderStore {
 
 export function createSenderStore(deps: SenderStoreDeps): SenderStore {
   const listeners = new Set<() => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const write = async (work: () => Promise<unknown>) => {
-    await serial(work)
+    await deps.queue.run(work)
     for (const listener of [...listeners]) listener()
   }
   const recordOf = (connectionId: string, policy: SenderPolicy): SenderPolicyRecord => ({

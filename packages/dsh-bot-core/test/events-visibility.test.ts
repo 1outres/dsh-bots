@@ -4,11 +4,13 @@ import { createEventStore } from "../src/host/events/store"
 import { eventVisible, visibleEvents } from "../src/host/events/visibility"
 import type { ConnectorSender, SenderPolicy } from "../src/shared/senders"
 import { memoryTable } from "./channels-support"
+import { writeQueue } from "./support/storage"
 
 const carol: ConnectorSender = { kind: "external", address: "carol@example.com", verified: true }
 
 function setup(policy: { current: SenderPolicy | undefined }) {
   const store = createEventStore({
+    queue: writeQueue(),
     events: memoryTable(),
     cursors: memoryTable(),
     newId: (() => {

@@ -22,6 +22,7 @@ import {
   startingSenderPolicy,
 } from "../src/shared/senders"
 import { memoryTable } from "./channels-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 const rule = (
   kind: "address" | "domain",
@@ -171,9 +172,10 @@ function sendersSetup() {
     senderInquiries: memoryTable<SenderInquiryRecord>(),
     senderMigrations: memoryTable<SenderMigrationRecord>(),
   }
-  const store = createSenderStore({ ...tables, now: () => now })
+  const store = createSenderStore({ queue: writeQueue(), ...tables, now: () => now })
   const released: SenderRelease[] = []
   const policies = createSenderPolicies({
+    lock: operationLock(),
     store,
     release: async (release) => {
       released.push(release)

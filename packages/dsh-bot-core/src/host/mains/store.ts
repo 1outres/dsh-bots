@@ -4,6 +4,7 @@ import {
   type MainRotationSettings,
 } from "../../shared/mains"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import {
   MAIN_DEFAULTS_KEY,
   type MainActivityRecord,
@@ -12,6 +13,7 @@ import {
 } from "./domain"
 
 export interface MainStoreDeps {
+  readonly queue: WriteQueue
   mainSettings: BotTable<StoredMainSettings>
   mainOverrides: BotTable<StoredMainOverride>
   mainActivity: BotTable<MainActivityRecord>
@@ -55,12 +57,6 @@ export async function openMainStore(deps: MainStoreDeps): Promise<MainStore> {
   const publish = (botId: string | undefined) => {
     for (const listener of [...listeners]) listener(botId)
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const activity = (botId: string, sessionId: string): MainActivity => {
     const stored = deps.mainActivity.get(botId)
     if (stored === undefined || stored.sessionId !== sessionId) return FRESH_ACTIVITY
@@ -70,27 +66,27 @@ export async function openMainStore(deps: MainStoreDeps): Promise<MainStore> {
   return {
     defaults: () => deps.mainSettings.get(MAIN_DEFAULTS_KEY) as MainRotationSettings,
     setDefaults: (settings) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await deps.mainSettings.put(MAIN_DEFAULTS_KEY, settings)
         publish(undefined)
         return settings
       }),
     override: (botId) => deps.mainOverrides.get(botId) ?? {},
     setOverride: (botId, override) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         if (Object.keys(override).length === 0) await deps.mainOverrides.delete(botId)
         else await deps.mainOverrides.put(botId, override)
         publish(botId)
       }),
     activity,
     updateActivity: (botId, sessionId, change) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const next = change(activity(botId, sessionId))
         await deps.mainActivity.put(botId, { sessionId, ...next })
         publish(botId)
       }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const [botId] of [...deps.mainOverrides.entries()]) {
           if (!keep(botId)) await deps.mainOverrides.delete(botId)
         }

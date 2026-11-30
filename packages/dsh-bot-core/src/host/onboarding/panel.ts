@@ -6,6 +6,7 @@ import type {
   BotOnboardingView,
 } from "../../shared/onboarding"
 import { isVersion } from "../../shared/release-notes"
+import type { OperationLock } from "../storage/lifetime"
 import type { WelcomeChannelSetup, WelcomeChannels } from "./channels"
 import type { ReleaseNotesKeeper } from "./notes"
 import type { OnboardingStore } from "./store"
@@ -30,6 +31,7 @@ export interface OnboardingPanelDeps {
   readonly channels: Pick<WelcomeChannels, "descriptors" | "parse" | "apply" | "subscribe">
   create(input: BotCreateInput): Promise<string>
   discard(botId: string): Promise<void>
+  readonly lock: OperationLock
   now(): number
 }
 
@@ -66,20 +68,21 @@ export function createOnboardingPanel(deps: OnboardingPanelDeps): OnboardingPane
       if (twice !== undefined) {
         throw bad(`channel "${twice.channelId}" is both drafted and set up for new bots`)
       }
-      const record = await store.change(async (current) => {
-        if (current.welcome.status !== "open") {
+      const record = await deps.lock.run(async () => {
+        if (store.current().welcome.status !== "open") {
           throw refuse(
             "bot-onboarding/closed",
             "the welcome guide has already created a bot or finished",
           )
         }
-        return tracking(current, await createWith(input, setups), deps.now())
+        const id = await createWith(input, setups)
+        return store.change((current) => tracking(current, id, deps.now()))
       })
       if (record.welcome.status !== "creating") throw new Error("the welcome guide is not creating")
       return { id: record.welcome.botId }
     },
     async finishWelcome() {
-      await store.change((current) => finishing(current, deps.now()))
+      await deps.lock.run(() => store.change((current) => finishing(current, deps.now())))
       return view()
     },
     async acknowledgeReleaseNotes(shown) {

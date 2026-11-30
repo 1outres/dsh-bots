@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { ScheduleToolName, ScheduleToolRequest, ScheduleToolResponse } from "../../internal"
+import { storageClosed } from "../storage/lifetime"
 import type { ScheduleJob } from "./domain"
 import {
   changedJob,
@@ -136,6 +137,7 @@ export function createScheduleTools(deps: ScheduleToolsDeps): ScheduleTools {
           throw new InvalidScheduleError(`a run of "${job.name}" is still running`)
         }
         deps.runner.start(job, "manual", now).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(`bot-core: the run of schedule job "${job.id}" failed: ${String(error)}`)
         })
         return {

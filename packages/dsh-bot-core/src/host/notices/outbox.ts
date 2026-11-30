@@ -1,7 +1,9 @@
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { type NoticeRecord, type NoticeSpace, type NoticeTopic, PEER_ORIGIN_TOPICS } from "./domain"
 
 export interface NoticeOutboxDeps {
+  readonly queue: WriteQueue
   notices: BotTable<NoticeRecord>
   shield(
     botId: string,
@@ -76,12 +78,6 @@ export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
   for (const [id, record] of deps.notices.entries()) memory.set(id, { ...record, id })
   const listeners = new Set<(botId: string) => void>()
   const deliveredListeners = new Set<(entry: NoticeEntry) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const ordered = (entries: Iterable<NoticeEntry>) =>
     [...entries].sort((a, b) => a.createdAt - b.createdAt)
   const take = (noticeId: string): NoticeEntry | undefined => {
@@ -105,7 +101,7 @@ export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
         ...originFields(origin),
         createdAt: deps.now(),
       }
-      await serial(() => deps.notices.put(id, record))
+      await deps.queue.run(() => deps.notices.put(id, record))
       const entry = { ...record, id }
       memory.set(id, entry)
       for (const listener of [...listeners]) listener(botId)
@@ -118,18 +114,18 @@ export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
     async delivered(noticeId) {
       const entry = take(noticeId)
       if (entry === undefined) return
-      await serial(() => deps.notices.delete(noticeId))
+      await deps.queue.run(() => deps.notices.delete(noticeId))
       for (const listener of [...deliveredListeners]) listener(entry)
     },
     async withdraw(noticeId) {
       if (take(noticeId) === undefined) return false
-      await serial(() => deps.notices.delete(noticeId))
+      await deps.queue.run(() => deps.notices.delete(noticeId))
       return true
     },
     async purge(keep) {
       const gone = [...memory.values()].filter((entry) => !keep(entry.botId))
       for (const entry of gone) memory.delete(entry.id)
-      await serial(async () => {
+      await deps.queue.run(async () => {
         for (const entry of gone) await deps.notices.delete(entry.id)
       })
     },

@@ -4,6 +4,7 @@ import type {
   HeartbeatSettings,
   HeartbeatStatus,
 } from "../../shared/heartbeat"
+import { storageClosed } from "../storage/lifetime"
 import { decideBeat, type HeartbeatFileRead, type HeartbeatWaiting } from "./decide"
 import { heartbeatNotice } from "./texts"
 import { nextBeatAt, withinActiveHours } from "./timing"
@@ -119,6 +120,7 @@ export function createHeartbeats(deps: HeartbeatsDeps): Heartbeats {
     beat.again = false
     run(botId, beat)
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: the heartbeat of bot "${botId}" failed: ${messageOf(error)}`)
       })
       .finally(() => {

@@ -9,6 +9,7 @@ import { SPACE_LIMITS, spaceIdOf } from "../../shared/spaces"
 import type { OwnerApprovals } from "../interactions/owner-approval"
 import type { NoticeSpace } from "../notices/domain"
 import type { BotTable } from "../registry"
+import type { OperationLock, WriteQueue } from "../storage/lifetime"
 import { createSpaceAccess, type SpaceAccess } from "./access"
 import { openSpaceBlobs, type SpaceBlobIo } from "./blobs"
 import { createSpaceEvents } from "./events"
@@ -29,8 +30,15 @@ export interface BotSpacesTables {
   readonly spaceSettings: BotTable<SpaceSettingsRecord>
 }
 
+export interface BotSpacesStorage {
+  readonly spaces: WriteQueue
+  readonly blobs: WriteQueue
+  readonly lock: OperationLock
+}
+
 export interface BotSpacesDeps {
   readonly tables: BotSpacesTables
+  readonly storage: BotSpacesStorage
   readonly blobIo: SpaceBlobIo
   sha256Hex(bytes: Uint8Array): string
   randomToken(): string
@@ -74,8 +82,12 @@ export interface BotSpaces {
 }
 
 export async function openBotSpaces(deps: BotSpacesDeps): Promise<BotSpaces> {
-  const store = createSpaceStore(deps.tables)
-  const blobs = await openSpaceBlobs({ io: deps.blobIo, sha256: deps.sha256Hex })
+  const store = createSpaceStore({ ...deps.tables, queue: deps.storage.spaces })
+  const blobs = await openSpaceBlobs({
+    io: deps.blobIo,
+    sha256: deps.sha256Hex,
+    queue: deps.storage.blobs,
+  })
   const encoder = new TextEncoder()
   const access = createSpaceAccess({
     store,
@@ -106,6 +118,7 @@ export async function openBotSpaces(deps: BotSpacesDeps): Promise<BotSpaces> {
     live,
     events,
     kv,
+    lock: deps.storage.lock,
     place: deps.place,
     now: deps.now,
     warn: deps.warn,

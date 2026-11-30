@@ -6,6 +6,7 @@ import { createScheduler } from "../src/host/schedule/scheduler"
 import { createScheduleStore } from "../src/host/schedule/store"
 import { memoryTable } from "./channels-support"
 import { manualClock } from "./connectors-support"
+import { writeQueue } from "./support/storage"
 
 export const NOW = Date.parse("2026-11-23T10:00:00Z")
 export const MINUTE = 60_000
@@ -32,7 +33,7 @@ export function scheduleSetup() {
   const clock = manualClock(NOW)
   const jobs = memoryTable<JobRecord>()
   const runs = memoryTable<RunRecord>()
-  const store = createScheduleStore({ jobs, runs, keepRuns: 3 })
+  const store = createScheduleStore({ queue: writeQueue(), jobs, runs, keepRuns: 3 })
   const notices: ScheduleNotice[] = []
   const prompts: { sessionId: string; text: string }[] = []
   const archived: string[] = []

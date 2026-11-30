@@ -49,6 +49,7 @@ const onboardingPanels = vi.hoisted(() => [] as OnboardingPanel[])
 const environmentHostPanels = vi.hoisted(() => [] as EnvironmentHostPanel[])
 const skillPanels = vi.hoisted(() => [] as SkillPanel[])
 const notesPanels = vi.hoisted(() => [] as NotesPanel[])
+const channelRemotes = vi.hoisted(() => [] as unknown[])
 const starters = vi.hoisted(() => [] as ((botId: string) => Promise<{ sessionId: string }>)[])
 const followups = vi.hoisted(() => [] as { sessionId: string; text: string; summary: string }[])
 vi.mock("../src/host/remote", () => ({
@@ -84,6 +85,11 @@ vi.mock("../src/host/remote", () => ({
   BotSettingsRemoteService: class {},
   BotHeartbeatRemoteService: class {},
   BotSpacesRemoteService: class {},
+  BotChannelsRemoteService: class {
+    constructor(_ctx: unknown, panels: unknown) {
+      channelRemotes.push(panels)
+    }
+  },
   BotSkillsRemoteService: class {
     constructor(_ctx: unknown, panel: SkillPanel) {
       skillPanels.push(panel)
@@ -169,6 +175,118 @@ const lastEvent = (session: FakeAgent["session"], type: string) =>
 const directoryChanges = (agent: FakeAgent) =>
   agent.session.events.filter((event) => event.type === "working-directory/change")
 
+function gate() {
+  let release: () => void = () => {}
+  let reach: () => void = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const reached = new Promise<void>((resolve) => {
+    reach = resolve
+  })
+  return { released, release, reached, reach }
+}
+
+function domainError(code: "already-open" | "closed", name: string) {
+  return Object.assign(
+    new Error(`domain '${name}' is ${code === "closed" ? "closed" : "already open"}`),
+    {
+      name: "DomainError",
+      code,
+    },
+  )
+}
+
+function storageFake(mapOf: (domain: string, table: string) => Map<string, unknown>) {
+  const log: string[] = []
+  const reserved = new Set<string>()
+  const writeHolds = new Map<string, ReturnType<typeof gate>>()
+  const closeHolds = new Map<string, ReturnType<typeof gate>>()
+  const open = (name: string) => {
+    if (reserved.has(name)) {
+      log.push(`already-open ${name}`)
+      throw domainError("already-open", name)
+    }
+    reserved.add(name)
+    log.push(`open ${name}`)
+    let disposing = false
+    let closed = false
+    let chain: Promise<void> = Promise.resolve()
+    let closing: Promise<void> | undefined
+    const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
+      if (disposing) return Promise.reject(domainError("closed", name))
+      const result = chain.then(job)
+      chain = result.then(
+        () => {},
+        () => {},
+      )
+      return result
+    }
+    const readable = () => {
+      if (closed) throw domainError("closed", name)
+    }
+    const held = async (table: string) => {
+      const hold = writeHolds.get(`${name}:${table}`)
+      if (hold === undefined) return
+      writeHolds.delete(`${name}:${table}`)
+      hold.reach()
+      await hold.released
+    }
+    return {
+      table: (table: string) => {
+        const map = mapOf(name, table)
+        return {
+          get: (key: string) => {
+            readable()
+            return map.get(key)
+          },
+          entries: () => {
+            readable()
+            return map.entries()
+          },
+          put: (key: string, value: unknown) =>
+            enqueue(async () => {
+              await held(table)
+              map.set(key, value)
+            }),
+          delete: (key: string) =>
+            enqueue(async () => {
+              await held(table)
+              return map.delete(key)
+            }),
+        }
+      },
+      close: () => {
+        closing ??= (async () => {
+          disposing = true
+          await chain
+          await closeHolds.get(name)?.released
+          closeHolds.delete(name)
+          closed = true
+          reserved.delete(name)
+          log.push(`closed ${name}`)
+        })()
+        return closing
+      },
+    }
+  }
+  return {
+    open,
+    log,
+    reserved: () => [...reserved],
+    holdWrite(domain: string, table: string) {
+      const hold = gate()
+      writeHolds.set(`${domain}:${table}`, hold)
+      return hold
+    },
+    holdClose(domain: string) {
+      const hold = gate()
+      closeHolds.set(domain, hold)
+      return hold
+    },
+  }
+}
+
 function host(rows: Map<string, BotRecord>, root: Context) {
   const log: string[] = []
   const memberships = new Map<string, BotSessionRecord>()
@@ -182,6 +300,9 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     }
     return map
   }
+  const storage = storageFake((domain, name) =>
+    domain !== "dsh_bots" ? otherTable(domain, name) : name === "sessions" ? memberships : rows,
+  )
   const vmDirs = new Set(["/home/bot/workspace", "/home/bot/workspace/sub"])
   const vmFs = {
     resolve: async (path: string, options?: { cwd?: string }) =>
@@ -294,26 +415,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
       },
     },
     storageDomain: {
-      open: async (spec: { name: string }) => ({
-        table: (name: string) => {
-          const map = (
-            spec.name !== "dsh_bots"
-              ? otherTable(spec.name, name)
-              : name === "sessions"
-                ? memberships
-                : rows
-          ) as Map<string, unknown>
-          return {
-            get: (key: string) => map.get(key),
-            entries: () => map.entries(),
-            put: async (key: string, value: unknown) => {
-              map.set(key, value)
-            },
-            delete: async (key: string) => map.delete(key),
-          }
-        },
-        close: async () => {},
-      }),
+      open: async (spec: { name: string }) => storage.open(spec.name),
     },
     workspaceRegistry: {
       archivedSessionIds: [] as string[],
@@ -406,7 +508,10 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     },
     agentPresets: {
       register: async (preset: { id: string; plugins: { id: string }[] }) => {
-        if (presets.has(preset.id)) throw new Error(`Duplicate agent preset: ${preset.id}`)
+        if (presets.has(preset.id)) {
+          log.push(`duplicate ${preset.id}`)
+          throw new Error(`Duplicate agent preset: ${preset.id}`)
+        }
         presets.set(preset.id, preset)
         log.push(`register ${preset.id}`)
         return async () => {
@@ -467,6 +572,10 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   }
   return {
     services,
+    storage,
+    seed: (domain: string, table: string, key: string, value: unknown) => {
+      otherTable(domain, table).set(key, value)
+    },
     profileDefault,
     log,
     presets,
@@ -1605,11 +1714,10 @@ describe("bot-core apply", () => {
     const h = await start(rows)
     await flush()
     h.setReleaseDelay(50)
-    const dispose = h.fiber.dispose()
-    const reload = h.load()
-    await dispose
-    await reload
+    await h.fiber.dispose()
+    await h.load()
     await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(h.log).toContain("duplicate bot-a")
     expect(h.presets.has("bot-a")).toBe(true)
   })
 
@@ -1672,6 +1780,96 @@ describe("bot-core apply", () => {
     botOf(ctx).onPresetChange((id) => changed.push(id))
     await botOf(ctx).configurePreset("a", { overlay: [{ op: "remove", id: "tool-web" }] })
     expect(changed).toContain("a")
+  })
+
+  describe("storage domains", () => {
+    it("reloads right after a write that was still pending, without already-open", async () => {
+      const rows = new Map([["a", bot()]])
+      const h = await start(rows)
+      await flush()
+      const held = h.storage.holdWrite("dsh_bots", "bots")
+      const configured = botOf(h.ctx).configurePreset("a", {
+        overlay: [{ op: "remove", id: "tool-web" }],
+      })
+      await held.reached
+      const restarted = h.fiber.restart()
+      await flush()
+      held.release()
+      await restarted
+      await Promise.allSettled([configured])
+      expect(h.storage.log.filter((entry) => entry.startsWith("already-open"))).toEqual([])
+      expect(rows.get("a")?.overlay).toEqual([{ op: "remove", id: "tool-web" }])
+      expect(botOf(h.ctx).botIds()).toEqual(["a"])
+    })
+
+    it("stores a change that waited in a store's queue behind a pending write when it reloads", async () => {
+      const h = await start(new Map([["a", bot()]]))
+      await flush()
+      const panel = mainPanels.at(-1)
+      if (panel === undefined) throw new Error("no Main Remote")
+      const defaults = panel.defaults()
+      const held = h.storage.holdWrite("dsh_bot_mains", "settings")
+      const first = panel.setDefaults({ ...defaults, quietMinutes: 21 })
+      await held.reached
+      const second = panel.setDefaults({ ...defaults, quietMinutes: 22 })
+      const restarted = h.fiber.restart()
+      await flush()
+      held.release()
+      await restarted
+      await first
+      await second
+      expect(h.storage.log.filter((entry) => entry.startsWith("already-open"))).toEqual([])
+      expect(h.otherTables.get("dsh_bot_mains:settings")?.get("defaults")).toMatchObject({
+        quietMinutes: 22,
+      })
+    })
+
+    it("waits for its domains to close when its fiber is disposed", async () => {
+      const h = await start(new Map([["a", bot()]]))
+      await flush()
+      const held = h.storage.holdClose("dsh_bots")
+      let disposed = false
+      const disposing = h.fiber.dispose().then(() => {
+        disposed = true
+      })
+      await flush()
+      expect(disposed).toBe(false)
+      held.release()
+      await disposing
+      expect(h.storage.reserved()).toEqual([])
+    })
+
+    it("reopens the channels domain when credentials come back while a channel write is pending", async () => {
+      const h = await start(new Map([["a", bot()]]), [], {
+        before: (harness) =>
+          harness.seed("dsh_bot_channels", "channels", "gone/x", {
+            botId: "gone",
+            channelId: "x",
+            enabled: false,
+            values: {},
+            secrets: [],
+            updatedAt: 1,
+          }),
+      })
+      await flush()
+      const credentials = fake("credentials", {
+        readRecord: async () => undefined,
+        modifyRecord: async () => undefined,
+        deleteRecord: async () => {},
+        listRecords: async () => [],
+      })
+      const held = h.storage.holdWrite("dsh_bot_channels", "channels")
+      const provided = h.ctx.plugin(credentials)
+      await provided
+      await held.reached
+      const loaded = channelRemotes.length
+      const withdrawn = provided.dispose()
+      setTimeout(held.release, 30)
+      await withdrawn
+      await h.ctx.plugin(credentials)
+      await vi.waitFor(() => expect(channelRemotes.length).toBe(loaded + 1), { timeout: 2_000 })
+      expect(h.storage.log.filter((entry) => entry.startsWith("already-open"))).toEqual([])
+    })
   })
 
   it("unregisters every bot preset on unload", async () => {

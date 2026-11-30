@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import type { CatalogConnector } from "../src/host/connectors/catalog"
 import type { BotRecord, BotSessionRecord } from "../src/host/domain"
 import { type BotTable, createBotRegistry, migrateToolExecutions } from "../src/host/registry"
+import { createStorageLifetime, storageClosed, type WriteQueue } from "../src/host/storage/lifetime"
 import type { BotEnvironmentSpec } from "../src/shared/environment"
 import { DEFAULT_BOT_MODELS } from "../src/shared/models"
+import { operationLock, writeQueue } from "./support/storage"
 
 function memoryTable<V>(rows = new Map<string, V>()): BotTable<V> {
   return {
@@ -26,6 +28,8 @@ function registry(
     failSpec?: boolean
     rows?: Map<string, BotRecord>
     sessions?: Map<string, BotSessionRecord>
+    holdMain?: Promise<void>
+    queue?: WriteQueue
   } = {},
 ) {
   let id = 0
@@ -42,6 +46,8 @@ function registry(
   const rows = options.rows ?? new Map<string, BotRecord>()
   const sessions = options.sessions ?? new Map<string, BotSessionRecord>()
   const bots = createBotRegistry({
+    queue: options.queue ?? writeQueue(),
+    lock: operationLock(),
     table: memoryTable(rows),
     sessions: memoryTable(sessions),
     admit: () => {
@@ -81,6 +87,7 @@ function registry(
       discard: async () => {},
     },
     startMain: async (bot) => {
+      await options.holdMain
       const fail =
         typeof options.failMain === "function" ? options.failMain(bot.id) : options.failMain
       const sessionId = `s${++session}`
@@ -743,6 +750,69 @@ describe("bot registry", () => {
     expect(rows.size).toBe(2)
     await bots.remove(id, "creating", ignore)
     expect(rows.has(id)).toBe(false)
+  })
+
+  it("removes a bot being created only after a Main it is starting has started", async () => {
+    let release = () => {}
+    const holdMain = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { bots } = registry({ holdMain })
+    const id = await bots.create({
+      name: "New",
+      avatar,
+      workstation: false,
+      language: "en",
+      timezone: "Asia/Tokyo",
+      channels: [],
+    })
+    const repairing = bots.repairMains([id])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    let settled = false
+    const removing = bots.remove(id, "creating", ignore).finally(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBe(false)
+    release()
+    await repairing
+    await expect(removing).rejects.toThrow("delete it instead")
+    expect(bots.get(id)?.mainSessionId).toBe("s1")
+  })
+
+  it("removes a bot whose Main failed to start while the removal waited, with that session", async () => {
+    let release = () => {}
+    const holdMain = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { bots } = registry({ holdMain, failMain: true })
+    const id = await bots.create({
+      name: "New",
+      avatar,
+      workstation: false,
+      language: "en",
+      timezone: "Asia/Tokyo",
+      channels: [],
+    })
+    const repairing = bots.repairMains([id])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const removed: string[][] = []
+    const removing = bots.remove(id, "creating", (bot) => removed.push([...bot.sessionIds]))
+    release()
+    await repairing
+    await removing
+    expect(removed).toEqual([["s1"]])
+  })
+
+  it("reports forgetting sessions after storage closed as unloading, not as a failure", async () => {
+    const lifetime = createStorageLifetime()
+    const { bots } = registry({ queue: lifetime.queue() })
+    await lifetime.close()
+    const failure = await bots.forget(["s1", "s2"]).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    expect(storageClosed(failure)).toBe(true)
   })
 
   it("forgets every session it can, and reports the others together", async () => {

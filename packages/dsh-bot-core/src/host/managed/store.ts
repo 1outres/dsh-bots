@@ -1,8 +1,10 @@
 import type { BotManagedSession } from "../../shared/managed-sessions"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { ManagedSessionRecord } from "./domain"
 
 export interface ManagedStoreDeps {
+  readonly queue: WriteQueue
   readonly managedSessions: BotTable<ManagedSessionRecord>
 }
 
@@ -25,12 +27,6 @@ export function createManagedStore(deps: ManagedStoreDeps): ManagedStore {
   const publish = () => {
     for (const listener of [...listeners]) listener()
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
 
   return {
     list: (botId) =>
@@ -43,20 +39,20 @@ export function createManagedStore(deps: ManagedStoreDeps): ManagedStore {
       return record === undefined ? undefined : viewOf(sessionId, record)
     },
     put: (sessionId, record) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await deps.managedSessions.put(sessionId, record)
         publish()
         return viewOf(sessionId, record)
       }),
     delete: (sessionId) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         if (deps.managedSessions.get(sessionId) === undefined) return false
         await deps.managedSessions.delete(sessionId)
         publish()
         return true
       }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         let changed = false
         for (const [sessionId, record] of [...deps.managedSessions.entries()]) {
           if (keep(record.botId)) continue

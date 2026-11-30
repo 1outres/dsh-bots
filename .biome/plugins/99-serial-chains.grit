@@ -1,0 +1,15 @@
+or {
+  `$chain.then($work, $work)` as $found where { $work <: JsIdentifierExpression() },
+  JsAssignmentExpression(right = $tail) as $found where {
+    $tail <: or { `$_.catch(() => {})`, `$_.catch(() => undefined)` }
+  },
+  JsVariableDeclarator(initializer = JsInitializerClause(expression = $tail)) as $found where {
+    $tail <: or { `$_.catch(() => {})`, `$_.catch(() => undefined)` }
+  },
+  `($_ ?? Promise.resolve()).$_($...)` as $found
+} where {
+  register_diagnostic(
+    span = $found,
+    message = "Design rule 99: do not build a serial chain here; take a write queue or an operation lock from the storage lifetime (host/storage/lifetime.ts), or a keyed serial line from host/serial.ts for work that is not storage."
+  )
+}

@@ -7,6 +7,7 @@ import type {
 } from "../../internal"
 import { authorshipOf } from "../channels/header"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "../prompt/session-kind"
+import { createKeyedSerial } from "../serial"
 import { mentionsIn, nameTable } from "./matching"
 import type { NotesPlace, NotesView } from "./notebook"
 import { createNotebook } from "./notebook"
@@ -65,7 +66,7 @@ export interface BotNotes {
 export function createBotNotes<A extends KindAgent>(deps: BotNotesDeps<A>): BotNotes {
   const states = new Map<string, BotNotesState>()
   const failures = new Map<string, string>()
-  const queues = new Map<string, Promise<unknown>>()
+  const queues = createKeyedSerial<string>()
   const listeners = new Set<(botId: string) => void>()
   const pinnedTexts = new Map<string, string>()
   const renderPinnedOf = (view: NotesView) => {
@@ -87,28 +88,18 @@ export function createBotNotes<A extends KindAgent>(deps: BotNotesDeps<A>): BotN
     return state
   }
 
-  const withNotes = <T>(botId: string, work: (state: BotNotesState) => Promise<T>): Promise<T> => {
-    const previous = queues.get(botId) ?? Promise.resolve()
-    const next = previous
-      .catch(() => undefined)
-      .then(async () => {
-        const state = stateOf(botId)
-        const before = state.notebook.current()
-        try {
-          return await work(state)
-        } finally {
-          if (state.notebook.current() !== before) {
-            for (const listener of [...listeners]) listener(botId)
-          }
+  const withNotes = <T>(botId: string, work: (state: BotNotesState) => Promise<T>): Promise<T> =>
+    queues.run(botId, async () => {
+      const state = stateOf(botId)
+      const before = state.notebook.current()
+      try {
+        return await work(state)
+      } finally {
+        if (state.notebook.current() !== before) {
+          for (const listener of [...listeners]) listener(botId)
         }
-      })
-    const settled = next.catch(() => undefined)
-    queues.set(botId, settled)
-    void settled.then(() => {
-      if (queues.get(botId) === settled) queues.delete(botId)
+      }
     })
-    return next
-  }
 
   const kindOf = (botId: string, token: string, agentId: string): BotSessionKind => {
     if (!deps.sealed(botId, token)) {

@@ -1,4 +1,5 @@
 import type { EnvironmentFileSystem } from "../files"
+import { storageClosed } from "../storage/lifetime"
 import { readWorkspaceFile } from "../workspace-file"
 import type { ChannelOutlets, FileDelivery } from "./outlets"
 import type { PresentedFile } from "./presented"
@@ -41,6 +42,7 @@ export function createPresentedDelivery(deps: PresentedDeliveryDeps): PresentedD
         return notice === undefined ? undefined : deps.notify(botId, notice)
       })
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(
           `bot-core: could not tell bot "${botId}" which presented files were not sent: ${messageOf(error)}`,
         )

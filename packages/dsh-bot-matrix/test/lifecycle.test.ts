@@ -219,4 +219,37 @@ describe("Matrix sync", () => {
     expect(saved).toEqual(["n1"])
     expect(states).toEqual(["healthy", "unhealthy", "refused"])
   })
+
+  it("stops without a warning when the channel's storage closes because it is unloading", async () => {
+    const states: string[] = []
+    const warnings: string[] = []
+    let calls = 0
+    const stop = new AbortController()
+    await runSyncLoop({
+      api: {
+        sync: async () => {
+          calls += 1
+          if (calls > 2) stop.abort()
+          return { nextBatch: "n1", joined: new Map(), invited: new Map(), left: new Set() }
+        },
+      },
+      scheduler: immediate,
+      signal: stop.signal,
+      since: () => "old",
+      handle: async () => {},
+      saved: async () => {
+        throw Object.assign(new Error("domain 'dsh_bot_matrix' is closed"), {
+          name: "DomainError",
+          code: "closed",
+        })
+      },
+      healthy: () => states.push("healthy"),
+      unhealthy: () => states.push("unhealthy"),
+      refused: () => states.push("refused"),
+      warn: (message) => warnings.push(message),
+    })
+    expect(calls).toBe(1)
+    expect(states).toEqual([])
+    expect(warnings).toEqual([])
+  })
 })

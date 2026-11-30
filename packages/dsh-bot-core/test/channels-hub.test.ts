@@ -27,6 +27,7 @@ import {
   sharedChannels,
 } from "./channels-support"
 import { brokerSetup } from "./connectors-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 const pendingAction: ConnectorAction = {
   id: "act-1",
@@ -64,6 +65,8 @@ function setup() {
   const records = memoryTable<ChannelRecord>()
   const vault = memoryVault()
   const settings = createChannelSettings({
+    queue: writeQueue(),
+    lock: operationLock(),
     records,
     vault,
     now: () => 1,

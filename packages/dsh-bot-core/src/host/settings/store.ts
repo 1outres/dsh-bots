@@ -1,7 +1,9 @@
 import type { BotSettingChangeRecord } from "../../shared/settings"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 
 export interface SettingChangeStoreDeps {
+  readonly queue: WriteQueue
   readonly settingChanges: BotTable<BotSettingChangeRecord>
   readonly kept: number
 }
@@ -21,12 +23,6 @@ const newestFirst = (left: BotSettingChangeRecord, right: BotSettingChangeRecord
 export function createSettingChangeStore(deps: SettingChangeStoreDeps): SettingChangeStore {
   const { settingChanges } = deps
   const listeners = new Set<(botId: string) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const changed = (botId: string) => {
     for (const listener of [...listeners]) listener(botId)
   }
@@ -42,7 +38,7 @@ export function createSettingChangeStore(deps: SettingChangeStoreDeps): SettingC
       return change?.botId === botId ? change : undefined
     },
     record: (change) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await settingChanges.put(change.id, change)
         for (const old of list(change.botId).slice(deps.kept)) {
           await settingChanges.delete(old.id)
@@ -50,7 +46,7 @@ export function createSettingChangeStore(deps: SettingChangeStoreDeps): SettingC
         changed(change.botId)
       }),
     markReverted: (botId, changeId, at) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const change = settingChanges.get(changeId)
         if (change === undefined || change.botId !== botId) {
           throw new Error(`bot "${botId}" has no setting change "${changeId}"`)
@@ -59,7 +55,7 @@ export function createSettingChangeStore(deps: SettingChangeStoreDeps): SettingC
         changed(botId)
       }),
     forget: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const gone = new Set<string>()
         for (const [id, change] of [...settingChanges.entries()]) {
           if (keep(change.botId)) continue

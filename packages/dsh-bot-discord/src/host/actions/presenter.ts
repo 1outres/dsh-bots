@@ -9,6 +9,7 @@ import type {
   DiscordComponentPress,
   DiscordMessageEdit,
 } from "../discord"
+import { domainClosed } from "../domain"
 import type { DiscordPlace } from "../home"
 import type { HomeChannel, HomeTarget } from "../home-target"
 import type { SerialQueue } from "../queue"
@@ -58,7 +59,8 @@ export function createActionPresenter(deps: ActionPresenterDeps): ActionPresente
   })
   const render = (view: ConnectorActionView) => renderActionCard(view, deps.self, locale)
   const warnUnlessClosed = (what: string) => (error: unknown) => {
-    if (!deps.closed()) deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
+    if (!deps.closed() && !domainClosed(error))
+      deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
   }
 
   const follow = async (card: ApprovalCard, message: DiscordMessageEdit, ended: boolean) => {

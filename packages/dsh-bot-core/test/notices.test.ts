@@ -9,6 +9,7 @@ import type { NoticeRecord } from "../src/host/notices/domain"
 import { createNoticeOutbox } from "../src/host/notices/outbox"
 import { memoryTable } from "./channels-support"
 import { manualClock, settle } from "./connectors-support"
+import { writeQueue } from "./support/storage"
 
 function fakeAgent() {
   const state = {
@@ -51,6 +52,7 @@ function setup(stored: [string, NoticeRecord][] = []) {
   for (const [id, record] of stored) notices.rows.set(id, record)
   let ids = 0
   const outbox = createNoticeOutbox({
+    queue: writeQueue(),
     notices,
     shield: async (_botId, notice) => notice,
     newId: () => `id-${++ids}`,

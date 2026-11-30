@@ -9,6 +9,7 @@ import {
   spaceIdOf,
 } from "../../shared/spaces"
 import type { NoticeSpace } from "../notices/domain"
+import { storageClosed } from "../storage/lifetime"
 import { jsonBytes } from "./store"
 import { type SpaceEventEntry, spaceEventNotice } from "./texts"
 
@@ -101,6 +102,7 @@ export function createSpaceEvents(deps: SpaceEventsDeps): SpaceEvents {
         events: batch.events.length,
       })
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(
           `bot-core: could not tell bot "${batch.space.botId}" of the operations on its Space "${batch.space.slug}": ${error instanceof Error ? error.message : String(error)}`,
         )

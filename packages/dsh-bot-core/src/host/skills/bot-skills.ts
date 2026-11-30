@@ -2,6 +2,7 @@ import { posix } from "node:path"
 import type { BotSessionKind, BotSkillEntry, SkillToolRequest } from "../../internal"
 import type { InvalidSkill } from "../../shared/skills"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "../prompt/session-kind"
+import { createKeyedSerial } from "../serial"
 import { createSkillLibrary, type SkillCatalog, type SkillsPlace } from "./library"
 import {
   type BotSkillsState,
@@ -83,7 +84,7 @@ export interface BotSkills {
 
 export function createBotSkills<A extends KindAgent>(deps: BotSkillsDeps<A>): BotSkills {
   const states = new Map<string, BotSkillsState>()
-  const queues = new Map<string, Promise<unknown>>()
+  const queues = createKeyedSerial<string>()
   const watchers = new Map<string, Set<() => void>>()
   const listeners = new Set<(botId: string) => void>()
 
@@ -95,19 +96,8 @@ export function createBotSkills<A extends KindAgent>(deps: BotSkillsDeps<A>): Bo
     }
     return state
   }
-  const withSkills = <T>(
-    botId: string,
-    work: (state: BotSkillsState) => Promise<T>,
-  ): Promise<T> => {
-    const previous = queues.get(botId) ?? Promise.resolve()
-    const next = previous.catch(() => undefined).then(() => work(stateOf(botId)))
-    const settled = next.catch(() => undefined)
-    queues.set(botId, settled)
-    void settled.then(() => {
-      if (queues.get(botId) === settled) queues.delete(botId)
-    })
-    return next
-  }
+  const withSkills = <T>(botId: string, work: (state: BotSkillsState) => Promise<T>): Promise<T> =>
+    queues.run(botId, () => work(stateOf(botId)))
   const changed = (botId: string) => {
     for (const watcher of [...(watchers.get(botId) ?? [])]) watcher()
     for (const listener of [...listeners]) listener(botId)

@@ -1,9 +1,11 @@
 import type { BotWebCapability, BotWebSettings } from "../../shared/web"
 import { DEFAULT_WEB_SETTINGS } from "../../shared/web"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { WEB_SETTINGS_KEY } from "./domain"
 
 export interface WebSettingsStoreDeps {
+  readonly queue: WriteQueue
   webSettings: BotTable<BotWebSettings>
 }
 
@@ -21,16 +23,10 @@ export async function openWebSettingsStore(deps: WebSettingsStoreDeps): Promise<
     current = DEFAULT_WEB_SETTINGS
   }
   const listeners = new Set<() => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   return {
     current: () => current as BotWebSettings,
     setEnabled: (capability, enabled) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const before = current as BotWebSettings
         if (before[capability] === enabled) return before
         const next: BotWebSettings = { ...before, [capability]: enabled }

@@ -1,5 +1,6 @@
 import type { BotChannelLink, BotChannelProfile, BotChannelText } from "@1outres/dsh-bot-core"
 import type { DiscordAccount, DiscordActions } from "../discord"
+import { domainClosed } from "../domain"
 import { createSerialQueue } from "../queue"
 import type { AppliedProfile, ProfileRecords } from "./records"
 import { refusalProblem, unreachableProblem, usernameProblem } from "./texts"
@@ -118,7 +119,9 @@ export function createProfilePresenter(deps: ProfilePresenterDeps): ProfilePrese
       return apply()
     }
     queue.push(run).catch((error: unknown) => {
-      if (!deps.closed()) deps.warn(`bot-discord: could not apply the profile: ${messageOf(error)}`)
+      if (!deps.closed() && !domainClosed(error)) {
+        deps.warn(`bot-discord: could not apply the profile: ${messageOf(error)}`)
+      }
     })
   }
 

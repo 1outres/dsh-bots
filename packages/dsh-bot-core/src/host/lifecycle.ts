@@ -13,6 +13,7 @@ import type { BotSessions } from "./cleanup"
 import type { EnvironmentKeeper, EnvironmentStatus } from "./environment"
 import type { SessionPreparations } from "./preparations"
 import type { BotRegistry, CreatingBot, RemovalTarget, RemovedBot } from "./registry"
+import { storageClosed } from "./storage/lifetime"
 
 export interface BotLifecycleDeps {
   readonly registry: Pick<
@@ -125,9 +126,17 @@ export function createBotLifecycle(deps: BotLifecycleDeps): BotLifecycle {
     if (disposed || bot === undefined || bot.failure !== undefined) return
     const status = environment.status(id)
     if (!status.ready && status.pending !== true) {
-      void fail(bot, creationPhase(bot, status, environment.progress(id)), status.problem)
+      fail(bot, creationPhase(bot, status, environment.progress(id)), status.problem).catch(
+        (error: unknown) => {
+          if (storageClosed(error)) return
+          deps.warn(
+            `bot-core: could not record why bot "${id}" was not created: ${describe(error)}`,
+          )
+        },
+      )
     } else if (status.ready && !bot.startingMain) {
       void settlePreset(id).catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: could not settle the preset of bot "${id}": ${describe(error)}`)
       })
     }
@@ -259,6 +268,7 @@ export function createBotLifecycle(deps: BotLifecycleDeps): BotLifecycle {
       environment.retry(id)
       if (deps.preset.registered(id)) {
         registry.repairMains([id]).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(`bot-core: could not start the Main session of bot "${id}": ${describe(error)}`)
         })
       }

@@ -1,3 +1,4 @@
+import { storageClosed } from "../storage/lifetime"
 import type { CurationOutcome } from "./curation-run"
 import { DAY_MS } from "./retention"
 import type { SkillStore } from "./store"
@@ -95,6 +96,7 @@ export function createSkillCuration(deps: SkillCurationDeps): SkillCuration {
         else hold(state.sweep)
       })
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         failed("daily archive", botId, error)
         hold(state.sweep)
       })
@@ -135,6 +137,7 @@ export function createSkillCuration(deps: SkillCurationDeps): SkillCuration {
     state.curation.running = true
     curate(botId, state)
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         failed("curation", botId, error)
         hold(state.curation)
       })

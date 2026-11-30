@@ -79,6 +79,11 @@ export const MATRIX_DOMAIN = {
   },
 } as const
 
+export const domainClosed = (error: unknown): boolean =>
+  error instanceof Error &&
+  error.name === "DomainError" &&
+  (error as Error & { readonly code?: unknown }).code === "closed"
+
 export interface RecordTable<V> {
   get(key: string): V | undefined
   entries(): Iterable<[string, V]>

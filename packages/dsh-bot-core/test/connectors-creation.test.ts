@@ -5,10 +5,10 @@ import { createCreationConnectors } from "../src/host/connectors/creation"
 import { type SettingsRecord, settingsRecordKey } from "../src/host/connectors/domain"
 import { descriptorOf } from "../src/host/connectors/panel"
 import { createConnectorSettings } from "../src/host/connectors/settings"
-import { createSaveQueue } from "../src/host/save-queue"
 import { type BotEnvironmentSpec, DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
 import { memoryTable } from "./channels-support"
 import { mailConnector } from "./connectors-support"
+import { writeQueue } from "./support/storage"
 
 const desk: BotConnector = {
   ...mailConnector(),
@@ -51,7 +51,7 @@ function setup(
   const settings = createConnectorSettings({
     records,
     catalog,
-    queue: createSaveQueue(),
+    queue: writeQueue(),
     spec: () => spec,
     now: () => 7,
   })

@@ -287,7 +287,6 @@ import {
   BotWorkspacesRemoteService,
 } from "./host/remote"
 import { registerRemoteContract, type TypertRegistry } from "./host/remote-contract"
-import { createSaveQueue } from "./host/save-queue"
 import { createCheckRunner } from "./host/schedule/check"
 import { type JobRecord, type RunRecord, SCHEDULES_DOMAIN } from "./host/schedule/domain"
 import { isArmed } from "./host/schedule/jobs"
@@ -370,6 +369,7 @@ import {
 } from "./host/spaces/texts"
 import { WRAPPER_SCRIPT } from "./host/spaces/wrapper"
 import type { TranscriptMessage } from "./host/spoken-messages"
+import { createStorageLifetime, storageClosed, unexpectedFailures } from "./host/storage/lifetime"
 import { createTurnParties, peerDerived } from "./host/turns/parties"
 import { createVaultAccess } from "./host/vaults/access"
 import { createVaultAvailability } from "./host/vaults/availability"
@@ -1180,6 +1180,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const warn = (message: string) => ctx.logger.warn(message)
   const startedAt = Date.now()
 
+  const storage = createStorageLifetime()
+  ctx.effect(() => () => storage.close(), "bot-core: storage")
+
   const timers = new Set<ReturnType<typeof setTimeout>>()
   let unloading = false
   const unload = new AbortController()
@@ -1219,16 +1222,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const catalog = createTemplateCatalog({ warn })
   ctx.effect(() => catalog.register(defaultTemplate()), "bot-core: default template")
 
-  const domain = await services.storageDomain.open(BOTS_DOMAIN)
-  ctx.effect(() => () => void domain.close(), "bot-core: storage domain")
+  const domain = await storage.open(() => services.storageDomain.open(BOTS_DOMAIN))
   const table = domain.table("bots")
 
   const botIds = () => [...table.entries()].map(([id]) => id)
   await migrateToolExecutions(table)
 
-  const modelsDomain = await services.storageDomain.open(MODELS_DOMAIN)
-  ctx.effect(() => () => void modelsDomain.close(), "bot-core: models storage domain")
-  const modelStore = createBotModelStore({ models: modelsDomain.table("models"), now: Date.now })
+  const modelsDomain = await storage.open(() => services.storageDomain.open(MODELS_DOMAIN))
+  const modelStore = createBotModelStore({
+    models: modelsDomain.table("models"),
+    queue: storage.queue(),
+    now: Date.now,
+  })
   const profileDefault = (): BotModelSelection => services.agentDefaultModel.currentSelection()
   const modelCatalog = createModelCatalog({ llm: services.llm, profileDefault })
   const botModels = createBotModels({
@@ -1239,26 +1244,29 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   await modelStore.migrate(botIds())
 
-  const webDomain = await services.storageDomain.open(WEB_DOMAIN)
-  ctx.effect(() => () => void webDomain.close(), "bot-core: web storage domain")
+  const webDomain = await storage.open(() => services.storageDomain.open(WEB_DOMAIN))
   const webSettingsStoredBefore = webDomain.table("settings").get(WEB_SETTINGS_KEY) !== undefined
-  const webStore = await openWebSettingsStore({ webSettings: webDomain.table("settings") })
+  const webStore = await openWebSettingsStore({
+    webSettings: webDomain.table("settings"),
+    queue: storage.queue(),
+  })
   const webBackends = createWebBackendCatalog()
   const webState = createWebState({ store: webStore, catalog: webBackends, warn })
   ctx.effect(() => () => webState.dispose(), "bot-core: web lookup state")
   const webComposition = (): WebComposition => webState.servable()
 
-  const connectorsDomain = await services.storageDomain.open(CONNECTORS_DOMAIN)
-  ctx.effect(() => () => void connectorsDomain.close(), "bot-core: connectors storage domain")
+  const connectorsDomain = await storage.open(() => services.storageDomain.open(CONNECTORS_DOMAIN))
   const connectorCatalog = createConnectorCatalog()
   const connectorPermissions = createConnectorPermissions({
+    queue: storage.queue(),
     records: connectorsDomain.table("permissions"),
     catalog: connectorCatalog,
     now: Date.now,
   })
-  const specsDomain = await services.storageDomain.open(ENVIRONMENT_SPECS_DOMAIN)
-  ctx.effect(() => () => void specsDomain.close(), "bot-core: environment specs storage domain")
-  const botSettingsQueue = createSaveQueue()
+  const specsDomain = await storage.open(() =>
+    services.storageDomain.open(ENVIRONMENT_SPECS_DOMAIN),
+  )
+  const botSettingsQueue = storage.queue()
   const specStore = createEnvironmentSpecStore({
     records: specsDomain.table("specs"),
     queue: botSettingsQueue,
@@ -1277,19 +1285,21 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     environmentNeeds(connectorCatalog.list(), (connectorId) =>
       connectorSettings.enabled(botId, connectorId),
     )
-  const connectionsDomain = await services.storageDomain.open(CONNECTIONS_DOMAIN)
-  ctx.effect(() => () => void connectionsDomain.close(), "bot-core: connections storage domain")
+  const connectionsDomain = await storage.open(() =>
+    services.storageDomain.open(CONNECTIONS_DOMAIN),
+  )
   const connectionStore = await openConnectionStore({
+    queue: storage.queue(),
     connections: connectionsDomain.table("connections"),
     grants: connectionsDomain.table("grants"),
     clients: connectionsDomain.table("clients"),
     pendingRemovals: connectionsDomain.table("removals"),
     now: Date.now,
   })
-  const onboardingDomain = await services.storageDomain.open(ONBOARDING_DOMAIN)
-  ctx.effect(() => () => void onboardingDomain.close(), "bot-core: onboarding storage domain")
+  const onboardingDomain = await storage.open(() => services.storageDomain.open(ONBOARDING_DOMAIN))
   const releases = releaseSourceOf(manifest)
   const onboardingStore = await openOnboardingStore({
+    queue: storage.queue(),
     onboardingState: onboardingDomain.table("state"),
     prior: () => ({
       bots: botIds().length > 0,
@@ -1380,9 +1390,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     const record = connectionStore.get(connectionId)
     return record === undefined ? connectionId : connectionName(record)
   }
-  const sendersDomain = await services.storageDomain.open(SENDERS_DOMAIN)
-  ctx.effect(() => () => void sendersDomain.close(), "bot-core: sender policies storage domain")
+  const sendersDomain = await storage.open(() => services.storageDomain.open(SENDERS_DOMAIN))
   const senderStore = createSenderStore({
+    queue: storage.queue(),
     senderPolicies: sendersDomain.table("policies"),
     senderInquiries: sendersDomain.table("inquiries"),
     senderMigrations: sendersDomain.table("migrations"),
@@ -1391,6 +1401,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   await senderStore.migrate(connectionStore.list().map((record) => record.id))
   await senderStore.purge((connectionId) => connectionStore.get(connectionId) !== undefined)
   const senderPolicies = createSenderPolicies({
+    lock: storage.lock(),
     store: senderStore,
     release: (release) => eventPoller.release(release),
     account: accountName,
@@ -1484,10 +1495,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     if (boundary?.edge === "start") webBridge.turnStarted(session.id)
     if (boundary?.edge === "end") webBridge.turnEnded(session.id)
   })
+  const webVaultLock = storage.lock()
   ctx.inject(["credentials"], (webCtx) => {
     const credentials = (webCtx as unknown as CredentialServices).credentials
     webCtx.effect(
-      () => webState.attachVault(createWebSecretVault(credentials)),
+      () => webState.attachVault(createWebSecretVault(credentials, webVaultLock)),
       "bot-core: web lookup secrets",
     )
   })
@@ -1551,6 +1563,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     settings: connectorSettings,
   })
   const registry = createBotRegistry({
+    queue: storage.queue(),
+    lock: storage.lock(),
     table,
     sessions: domain.table("sessions"),
     admit() {
@@ -1618,6 +1632,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       (workspaceId) => services.workspaceRegistry.delete(workspaceId),
     )
     .catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(`bot-core: could not migrate the bots' legacy Workspaces: ${String(error)}`)
     })
 
@@ -1710,9 +1725,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const sessionBotOf = (agent: LiveAgent) => botOfIdentity(sessionOf(agent))
   const outlets = createChannelOutlets({ warn })
-  const vaultsDomain = await services.storageDomain.open(VAULTS_DOMAIN)
-  ctx.effect(() => () => void vaultsDomain.close(), "bot-core: vaults storage domain")
+  const vaultsDomain = await storage.open(() => services.storageDomain.open(VAULTS_DOMAIN))
   const vaultStore = createVaultStore({
+    queue: storage.queue(),
     vaultAccounts: vaultsDomain.table("accounts"),
     vaultGrants: vaultsDomain.table("grants"),
     vaultUses: vaultsDomain.table("uses"),
@@ -1731,7 +1746,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     records: vaultRecords,
     warn,
   })
-  ctx.effect(() => () => void vaultSessions.dispose(), "bot-core: password manager sessions")
+  ctx.effect(() => () => vaultSessions.dispose(), "bot-core: password manager sessions")
   const vaultAvailability = createVaultAvailability()
   const vaultGuard = createVaultGuard({
     store: vaultStore,
@@ -1810,9 +1825,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     const parent = agent.session.header.parentSession
     return parent === undefined ? undefined : host.agents.get(parent)
   }
-  const peersDomain = await services.storageDomain.open(PEERS_DOMAIN)
-  ctx.effect(() => () => void peersDomain.close(), "bot-core: bot groups storage domain")
+  const peersDomain = await storage.open(() => services.storageDomain.open(PEERS_DOMAIN))
   const peerStore = createPeerStore({
+    queue: storage.queue(),
     peerGroups: peersDomain.table("groups"),
     peerMembers: peersDomain.table("members"),
     peerMessages: peersDomain.table("messages"),
@@ -1939,6 +1954,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       !creating.has(agent.id)
     ) {
       registry.adopt(botId, agent.id).catch((error: unknown) => {
+        if (storageClosed(error)) return
         warn(
           `bot-core: could not record session "${agent.id}" as bot "${botId}"'s: ${String(error)}`,
         )
@@ -2043,6 +2059,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
 
   const repair = (ids: Iterable<string>) => {
     registry.repairMains(ids).catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(`bot-core: could not start a missing Main session: ${String(error)}`)
     })
   }
@@ -2437,8 +2454,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     refusal: mainSessionRefusal("stay_silent"),
     silence: turnSilence,
   })
-  const noticesDomain = await services.storageDomain.open(NOTICES_DOMAIN)
-  ctx.effect(() => () => void noticesDomain.close(), "bot-core: notices storage domain")
+  const noticesDomain = await storage.open(() => services.storageDomain.open(NOTICES_DOMAIN))
   let imageServices: () => ImageServices | undefined = () => undefined
   let imageReads: AttachmentReads["attachments"] | undefined
   ctx.inject(["attachments"], (readsCtx) => {
@@ -2576,8 +2592,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       for (const off of offs) off()
     }
   }, "bot-core: connector readiness")
-  const ledger = createConnectorLedger({ actions: connectorsDomain.table("actions"), warn })
+  const ledger = createConnectorLedger({
+    actions: connectorsDomain.table("actions"),
+    queue: storage.queue(),
+    warn,
+  })
   const outbox = createNoticeOutbox({
+    queue: storage.queue(),
     notices: noticesDomain.table("notices"),
     shield: (botId, notice) => shieldContext(botId, notice),
     newId: () => randomUUID(),
@@ -2615,9 +2636,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     retentionMs: CONNECTOR_RETENTION_MS,
     warn,
   })
-  const skillsDomain = await services.storageDomain.open(SKILLS_DOMAIN)
-  ctx.effect(() => () => void skillsDomain.close(), "bot-core: skills storage domain")
+  const skillsDomain = await storage.open(() => services.storageDomain.open(SKILLS_DOMAIN))
   const skillStore = createSkillStore({
+    queue: storage.queue(),
     skillHistory: skillsDomain.table("history"),
     skillUsage: skillsDomain.table("usage"),
     skillSettings: skillsDomain.table("settings"),
@@ -2775,9 +2796,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   new BotSkillsRemoteService(ctx, skillPanel)
   const shownAs = (agentId: string) => reviewSessions.get(agentId)?.sessionId ?? agentId
 
-  const mainsDomain = await services.storageDomain.open(MAINS_DOMAIN)
-  ctx.effect(() => () => void mainsDomain.close(), "bot-core: Main sessions storage domain")
+  const mainsDomain = await storage.open(() => services.storageDomain.open(MAINS_DOMAIN))
   const mainStore = await openMainStore({
+    queue: storage.queue(),
     mainSettings: mainsDomain.table("settings"),
     mainOverrides: mainsDomain.table("overrides"),
     mainActivity: mainsDomain.table("activity"),
@@ -2987,9 +3008,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     "bot-core: connector actions and notices",
   )
 
-  const eventsDomain = await services.storageDomain.open(EVENTS_DOMAIN)
-  ctx.effect(() => () => void eventsDomain.close(), "bot-core: connector events storage domain")
+  const eventsDomain = await storage.open(() => services.storageDomain.open(EVENTS_DOMAIN))
   const eventStore = createEventStore({
+    queue: storage.queue(),
     events: eventsDomain.table("events"),
     cursors: eventsDomain.table("cursors"),
     newId: () => `evt-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
@@ -3040,7 +3061,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     warn,
   })
   const pruneEvents = () =>
-    Promise.all([
+    Promise.allSettled([
       eventStore.prune(
         (botId, connectorId, connectionId) =>
           table.get(botId) !== undefined &&
@@ -3053,8 +3074,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         (botId) => table.get(botId) !== undefined,
         (botId, connectionId) => connectionStore.isAssigned(botId, connectionId),
       ),
-    ]).catch((error: unknown) => {
-      warn(`bot-core: could not forget the events of removed accounts: ${String(error)}`)
+    ]).then((results) => {
+      for (const error of unexpectedFailures(results)) {
+        warn(`bot-core: could not forget the events of removed accounts: ${String(error)}`)
+      }
     })
   const pruneEventsLater = (): void => {
     later(() => {
@@ -3171,9 +3194,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     )
   })
 
-  const schedulesDomain = await services.storageDomain.open(SCHEDULES_DOMAIN)
-  ctx.effect(() => () => void schedulesDomain.close(), "bot-core: schedules storage domain")
+  const schedulesDomain = await storage.open(() => services.storageDomain.open(SCHEDULES_DOMAIN))
   const scheduleStore = createScheduleStore({
+    queue: storage.queue(),
     jobs: schedulesDomain.table("jobs"),
     runs: schedulesDomain.table("runs"),
     keepRuns: SCHEDULE_RUNS_KEPT,
@@ -3220,6 +3243,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     store: scheduleStore,
     start(job, scheduledAt) {
       scheduleRunner.start(job, "schedule", scheduledAt).catch((error: unknown) => {
+        if (storageClosed(error)) return
         warn(`bot-core: the run of schedule job "${job.id}" failed: ${String(error)}`)
       })
     },
@@ -3382,8 +3406,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     skillCuration.activity(agent.id),
   )
 
-  const managedDomain = await services.storageDomain.open(MANAGED_SESSIONS_DOMAIN)
-  ctx.effect(() => () => void managedDomain.close(), "bot-core: managed sessions storage domain")
+  const managedDomain = await storage.open(() =>
+    services.storageDomain.open(MANAGED_SESSIONS_DOMAIN),
+  )
   const tellManaged = (
     session: BotManagedSession,
     event: SessionNoticeEvent,
@@ -3399,6 +3424,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     origin: PeerNoticeOrigin | undefined,
   ) => {
     tellManaged(session, event, origin).catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(
         `bot-core: could not store a notice of managed session "${session.sessionId}": ${String(error)}`,
       )
@@ -3420,7 +3446,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       permissions: permissionCatalog,
     })
   const grants = createWorkspaceGrants({
-    store: createGrantStore({ workspaceGrants: managedDomain.table("workspaces") }),
+    store: createGrantStore({
+      workspaceGrants: managedDomain.table("workspaces"),
+      queue: storage.queue(),
+    }),
     exists: (botId) => table.get(botId) !== undefined,
     workspaces: dshWorkspaces,
     options: readWorkspaceOptions,
@@ -3436,7 +3465,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
   })
   const managed = createManagedSessions({
-    store: createManagedStore({ managedSessions: managedDomain.table("sessions") }),
+    store: createManagedStore({
+      managedSessions: managedDomain.table("sessions"),
+      queue: storage.queue(),
+    }),
     botOfSession: (sessionId) => registry.botOfSession(sessionId),
     workspaceOfSession,
     granted: (botId, workspaceId) => grants.get(botId, workspaceId) !== undefined,
@@ -3494,6 +3526,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     if (change.domain !== "workspace") return
     for (const listener of [...workspaceChanges]) listener()
     grants.reconcile().catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(`bot-core: could not drop the grants of removed Workspaces: ${String(error)}`)
     })
   })
@@ -3529,6 +3562,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   }
   events.on("workspace/session-archived", (request: { sessionId: string }) => {
     managed.archived(request.sessionId).catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(`bot-core: could not end the management of "${request.sessionId}": ${String(error)}`)
     })
   })
@@ -3618,9 +3652,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     if (status === "idle") delivery.idle(agent.id)
   })
   new BotGroupsRemoteService(ctx, createPeerPanel({ groups: peerGroups }))
-  const heartbeatsDomain = await services.storageDomain.open(HEARTBEATS_DOMAIN)
-  ctx.effect(() => () => void heartbeatsDomain.close(), "bot-core: heartbeats storage domain")
+  const heartbeatsDomain = await storage.open(() => services.storageDomain.open(HEARTBEATS_DOMAIN))
   const heartbeatStore = createHeartbeatStore({
+    queue: storage.queue(),
     heartbeatSettings: heartbeatsDomain.table("settings"),
   })
   const mainIdle = (botId: string) => {
@@ -3720,7 +3754,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const forgetDeleted = () => {
     const exists = (botId: string) => table.get(botId) !== undefined
-    Promise.all([
+    void Promise.allSettled([
       peerGroups.forgetBots(exists),
       broker.prune(exists),
       connectorPermissions.purge(exists),
@@ -3736,10 +3770,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       managed.purge(exists),
       grants.purge(exists),
       heartbeatStore.purge(exists),
-    ]).catch((error: unknown) => {
-      warn(
-        `bot-core: could not forget the connector and schedule data of deleted bots: ${String(error)}`,
-      )
+    ]).then((results) => {
+      for (const error of unexpectedFailures(results)) {
+        warn(
+          `bot-core: could not forget the connector and schedule data of deleted bots: ${String(error)}`,
+        )
+      }
     })
   }
   ctx.effect(() => registry.subscribe(forgetDeleted), "bot-core: connector data of bots")
@@ -3914,6 +3950,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   )
   const sweepSenders = (): void => {
     senderPolicies.sweep().catch((error: unknown) => {
+      if (storageClosed(error)) return
       warn(`bot-core: could not expire sender inquiries: ${String(error)}`)
     })
   }
@@ -3972,9 +4009,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     }),
     createWebArea({ status: () => webState.status() }),
   ])
-  const settingsDomain = await services.storageDomain.open(SETTINGS_DOMAIN)
-  ctx.effect(() => () => void settingsDomain.close(), "bot-core: settings storage domain")
+  const settingsDomain = await storage.open(() => services.storageDomain.open(SETTINGS_DOMAIN))
   const settingChanges = createSettingChangeStore({
+    queue: storage.queue(),
     settingChanges: settingsDomain.table("changes"),
     kept: SETTING_CHANGES_KEPT,
   })
@@ -3982,6 +4019,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     settingChanges
       .forget((botId) => table.get(botId) !== undefined)
       .catch((error: unknown) => {
+        if (storageClosed(error)) return
         warn(`bot-core: could not forget the setting changes of deleted bots: ${String(error)}`)
       })
   ctx.effect(
@@ -4013,6 +4051,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
   })
   const settingsPanel = createSettingsPanel({
+    lock: storage.lock(),
     store: settingChanges,
     catalog: settingsCatalog,
     exists: (botId) => table.get(botId) !== undefined,
@@ -4131,8 +4170,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }
     }, "bot-core: the advertised URL for Spaces")
   })
-  const spacesDomain = await services.storageDomain.open(SPACES_DOMAIN)
-  ctx.effect(() => () => void spacesDomain.close(), "bot-core: spaces storage domain")
+  const spacesDomain = await storage.open(() => services.storageDomain.open(SPACES_DOMAIN))
   const spaceApprovals = (subject: string, allowLabel: { en: string; ja?: string }) =>
     createOwnerApprovals({
       board: interactions,
@@ -4149,12 +4187,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     avatarOf: (botId) => registry.get(botId)?.avatar,
     encodeBase64: (bytes) => Buffer.from(bytes).toString("base64"),
   })
+  const spacesStorage = {
+    spaces: storage.queue(),
+    blobs: storage.queue(),
+    lock: storage.lock(),
+  }
   ctx.inject(["dshHomePath"], async (homeCtx) => {
     const { dshHomePath } = homeCtx as unknown as DshHomeServices
     const blobDirectory = dshHomePath("bot-core", "spaces", "blobs")
     await mkdir(blobDirectory, { recursive: true })
     const blobPath = (hash: string) => join(blobDirectory, hash)
     const opened = await openBotSpaces({
+      storage: spacesStorage,
       tables: {
         spaces: spacesDomain.table("spaces"),
         revisions: spacesDomain.table("revisions"),
@@ -4240,6 +4284,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         opened.manager
           .forget((botId) => table.get(botId) !== undefined)
           .catch((error: unknown) => {
+            if (storageClosed(error)) return
             warn(`bot-core: could not forget the Spaces of deleted bots: ${String(error)}`)
           })
       })
@@ -4402,6 +4447,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   new BotOnboardingRemoteService(
     ctx,
     createOnboardingPanel({
+      lock: storage.lock(),
       store: onboardingStore,
       version: releases.version,
       notes: releaseNotes,
@@ -4579,16 +4625,23 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   let channelAudiences: (botId: string) => readonly BotChannelAudience[] = () => []
 
   ctx.inject(["credentials"], async (channelsCtx) => {
+    const channelStorage = createStorageLifetime()
+    channelsCtx.effect(() => () => channelStorage.close(), "bot-core: channels storage")
     const credentials = (channelsCtx as unknown as CredentialServices).credentials
-    const channelsDomain = await services.storageDomain.open(CHANNELS_DOMAIN)
-    channelsCtx.effect(() => () => void channelsDomain.close(), "bot-core: channels storage domain")
+    const channelsDomain = await channelStorage.open(() =>
+      services.storageDomain.open(CHANNELS_DOMAIN),
+    )
     const settings = createChannelSettings({
+      queue: channelStorage.queue(),
+      lock: channelStorage.lock(),
       records: channelsDomain.table("channels"),
       vault: createSecretVault(credentials),
       now: Date.now,
       warn,
     })
     const sharedSettings = createSharedSettings({
+      queue: channelStorage.queue(),
+      lock: channelStorage.lock(),
       shared: channelsDomain.table("shared"),
       vault: createSharedSecretVault(credentials),
       now: Date.now,
@@ -4681,6 +4734,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       settings
         .purge((botId) => table.get(botId) !== undefined)
         .catch((error: unknown) => {
+          if (storageClosed(error)) return
           warn(`bot-core: could not forget the channel settings of deleted bots: ${String(error)}`)
         })
     const sharedPanel = createSharedChannelPanel({

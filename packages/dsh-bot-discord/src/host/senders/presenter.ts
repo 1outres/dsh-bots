@@ -1,5 +1,6 @@
 import type { BotChannelLink, SenderInquiryView } from "@1outres/dsh-bot-core"
 import type { DiscordActions, DiscordComponentPress } from "../discord"
+import { domainClosed } from "../domain"
 import type { DiscordPlace } from "../home"
 import type { HomeTarget } from "../home-target"
 import type { SerialQueue } from "../queue"
@@ -34,7 +35,8 @@ export function createInquiryPresenter(deps: InquiryPresenterDeps): InquiryPrese
   const { cards, link, locale } = deps
   const render = (inquiry: SenderInquiryView) => renderInquiryCard(inquiry, deps.self, locale)
   const warnUnlessClosed = (what: string) => (error: unknown) => {
-    if (!deps.closed()) deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
+    if (!deps.closed() && !domainClosed(error))
+      deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
   }
 
   const show = async (inquiry: SenderInquiryView) => {

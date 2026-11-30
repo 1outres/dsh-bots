@@ -20,6 +20,7 @@ import { createSkillStore, type SkillStore } from "../src/host/skills/store"
 import { CURATION_PROMPT, SLIM_BYTES } from "../src/host/skills/texts"
 import { memoryTable } from "./support/skills-fs"
 import { setup, signal, skillMd } from "./support/skills-setup"
+import { writeQueue } from "./support/storage"
 
 const create = (manage: ReturnType<typeof setup>["manage"], name: string, body?: string) =>
   manage("main", { action: "create", name, content: skillMd(name, "d", body), reason: "r" })
@@ -231,6 +232,7 @@ function curation(
   const store =
     options.store ??
     createSkillStore({
+      queue: writeQueue(),
       skillHistory: memoryTable(),
       skillUsage: memoryTable(),
       skillSettings: memoryTable(),

@@ -4,6 +4,7 @@ import type {
   ManagedAccountState,
 } from "../../connector-contract"
 import type { ConnectionStatus } from "../../shared/connections"
+import { storageClosed } from "../storage/lifetime"
 import type { ConnectionRecord } from "./domain"
 import type { ConnectionProviders } from "./providers"
 import type { ConnectionStore } from "./store"
@@ -72,6 +73,7 @@ export function createManagedStatus(deps: ManagedStatusDeps): ManagedStatus {
     }
     const { status, reason } = connectionStatusOf(state, provider.name)
     deps.store.setStatus(record.id, status, reason).catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(
         `bot-core: could not save the status of connection "${record.id}": ${messageOf(error)}`,
       )

@@ -6,7 +6,12 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!pnpm-lock.yaml", "!test/fixtures/lint"]
+    "includes": [
+      "**",
+      "!pnpm-lock.yaml",
+      "!test/fixtures/lint",
+      "!test/fixtures/structure/queue-jobs"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -340,6 +345,22 @@
       ]
     },
     {
+      "path": "./.biome/plugins/97-storage-domain-open.grit",
+      "includes": ["packages/dsh-bot-core/src/**"]
+    },
+    {
+      "path": "./.biome/plugins/98-disposer-void.grit",
+      "includes": ["packages/*/src/**"]
+    },
+    {
+      "path": "./.biome/plugins/99-serial-chains.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/**",
+        "packages/dsh-bot-core/src/index.ts",
+        "!packages/dsh-bot-core/src/host/storage/lifetime.ts"
+      ]
+    },
+    {
       "path": "./.biome/plugins/72-discord-record-writes.grit",
       "includes": [
         "packages/dsh-bot-discord/src/**",
@@ -508,6 +529,10 @@
     }
   ],
   "overrides": [
+    {
+      "includes": ["packages/*/src/**"],
+      "linter": { "rules": { "nursery": { "noFloatingPromises": "error" } } }
+    },
     {
       "includes": [".biome/plugins/**"],
       "formatter": {

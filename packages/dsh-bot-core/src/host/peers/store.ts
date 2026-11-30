@@ -1,4 +1,5 @@
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { PeerGroupRecord, PeerMemberRecord, PeerMessageRecord } from "./domain"
 
 export interface PeerState {
@@ -29,6 +30,7 @@ export interface PeerStoreDeps {
   readonly peerMembers: BotTable<PeerMemberRecord>
   readonly peerMessages: BotTable<PeerMessageRecord>
   readonly keptMessages: number
+  readonly queue: WriteQueue
 }
 
 export interface PeerStore {
@@ -133,13 +135,7 @@ const empty = (change: Diff<unknown>) => change.puts.length === 0 && change.dele
 
 export function createPeerStore(deps: PeerStoreDeps): PeerStore {
   const listeners = new Set<() => void>()
-  let chain: Promise<unknown> = Promise.resolve()
   let cached: PeerState | undefined
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const state = (): PeerState => {
     cached ??= {
       groups: new Map(deps.peerGroups.entries()),
@@ -179,7 +175,7 @@ export function createPeerStore(deps: PeerStoreDeps): PeerStore {
   return {
     state,
     async change(decide) {
-      const { result, wrote } = await serial(async () => {
+      const { result, wrote } = await deps.queue.run(async () => {
         const current = state()
         const decision = decide(current)
         const next = draftOf(current)
@@ -192,7 +188,7 @@ export function createPeerStore(deps: PeerStoreDeps): PeerStore {
       return result
     },
     async repair() {
-      const wrote = await serial(async () => {
+      const wrote = await deps.queue.run(async () => {
         const current = state()
         const next = draftOf(current)
         orphans(next)

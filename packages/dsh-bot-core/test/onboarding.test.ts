@@ -50,6 +50,7 @@ import type { BotOnboardingView } from "../src/shared/onboarding"
 import { compareVersions, NO_VERSION, type ReleaseNote } from "../src/shared/release-notes"
 import { idleQueries } from "./channels-support"
 import { bot, creating, t, value } from "./support/client"
+import { operationLock, writeQueue } from "./support/storage"
 
 const CHAT: BotChannelDescriptor = {
   id: "chat",
@@ -128,6 +129,7 @@ function table(initial?: OnboardingRecord): BotTable<OnboardingRecord> & { write
 
 const open = (state: BotTable<OnboardingRecord>, prior = NEW, version = "0.5.0") =>
   openOnboardingStore({
+    queue: writeQueue(),
     onboardingState: state,
     prior: () => prior,
     version,
@@ -368,6 +370,7 @@ describe("onboarding state", () => {
     expect(state.writes).toBe(1)
     const prior = vi.fn(() => ({ ...NEW, bots: true }))
     await openOnboardingStore({
+      queue: writeQueue(),
       onboardingState: state,
       prior,
       version: "0.5.0",
@@ -424,6 +427,7 @@ describe("onboarding panel", () => {
     let next = 0
     const create = vi.fn(async () => `bot${++next}`)
     const panel = createOnboardingPanel({
+      lock: operationLock(),
       store,
       version: "0.5.0",
       notes: fixedNotes(NOTES),
@@ -454,10 +458,38 @@ describe("onboarding panel", () => {
     stop()
   })
 
+  it("follows a guide bot that was listed while it was still being created", async () => {
+    const store = await open(table())
+    const bots = value<Pick<BotsSnapshot, "bots" | "pending">>({ bots: [], pending: [] })
+    const stop = followWelcomeBot({
+      store,
+      bots: { snapshot: bots.getSnapshot, subscribe: bots.subscribe },
+      now: () => 10,
+      warn: vi.fn(),
+    })
+    const panel = createOnboardingPanel({
+      lock: operationLock(),
+      store,
+      version: "0.5.0",
+      notes: fixedNotes(NOTES),
+      channels: welcomeChannels(),
+      create: async () => {
+        bots.set({ bots: [bot("bot1", "m1")], pending: [] })
+        return "bot1"
+      },
+      discard: vi.fn(),
+      now: () => 9,
+    })
+    await panel.createBot(input, [])
+    await vi.waitFor(() => expect(panel.view().welcome).toEqual({ status: "done", botId: "bot1" }))
+    stop()
+  })
+
   it("stores nothing when the creation is refused", async () => {
     const state = table()
     const store = await open(state)
     const panel = createOnboardingPanel({
+      lock: operationLock(),
       store,
       version: "0.5.0",
       notes: fixedNotes(NOTES),
@@ -476,6 +508,7 @@ describe("onboarding panel", () => {
   it("acknowledges notes idempotently and refuses what is not a version", async () => {
     const store = await open(table(), { ...NEW, bots: true })
     const panel = createOnboardingPanel({
+      lock: operationLock(),
       store,
       version: "0.5.0",
       notes: fixedNotes(NOTES),
@@ -505,6 +538,7 @@ describe("onboarding panel", () => {
     })
     const create = vi.fn(async () => "b1")
     const panel = createOnboardingPanel({
+      lock: operationLock(),
       store,
       version: "0.5.0",
       notes: fixedNotes(NOTES),
@@ -538,6 +572,7 @@ describe("onboarding panel", () => {
     })
     const discard = vi.fn(async () => {})
     const panel = createOnboardingPanel({
+      lock: operationLock(),
       store,
       version: "0.5.0",
       notes: fixedNotes(NOTES),

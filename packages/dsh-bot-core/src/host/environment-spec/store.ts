@@ -6,12 +6,12 @@ import {
   environmentSpecRefusal,
 } from "../../shared/environment"
 import type { BotTable } from "../registry"
-import type { SaveQueue } from "../save-queue"
+import type { WriteQueue } from "../storage/lifetime"
 import type { EnvironmentSpecRecord } from "./domain"
 
 export interface EnvironmentSpecStoreDeps {
   readonly records: BotTable<EnvironmentSpecRecord>
-  readonly queue: SaveQueue
+  readonly queue: WriteQueue
   needs(botId: string): readonly BotEnvironmentNeed[]
   now(): number
 }
@@ -52,19 +52,19 @@ export function createEnvironmentSpecStore(deps: EnvironmentSpecStoreDeps): Envi
   return {
     get: (botId) => records.get(botId)?.spec,
     create(botId, spec) {
-      return queue(async () => {
+      return queue.run(async () => {
         if (records.get(botId) !== undefined) throw new Error(`bot "${botId}" already has a spec`)
         await put(botId, spec, "default")
       })
     },
     adopt(botId, adopted) {
-      return queue(async () => {
+      return queue.run(async () => {
         if (records.get(botId) !== undefined) return
         await put(botId, adopted.spec, adopted.origin)
       })
     },
     configure(botId, spec, capacity) {
-      return queue(async () => {
+      return queue.run(async () => {
         const current = records.get(botId)?.spec
         if (current === undefined) {
           throw new Error(
@@ -78,14 +78,14 @@ export function createEnvironmentSpecStore(deps: EnvironmentSpecStoreDeps): Envi
       })
     },
     discard(botId) {
-      return queue(async () => {
+      return queue.run(async () => {
         if (records.get(botId) === undefined) return
         await records.delete(botId)
         publish(botId)
       })
     },
     purge(exists) {
-      return queue(async () => {
+      return queue.run(async () => {
         for (const [botId] of [...records.entries()]) {
           if (exists(botId)) continue
           await records.delete(botId)

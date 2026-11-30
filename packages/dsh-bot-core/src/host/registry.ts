@@ -30,6 +30,7 @@ import type {
   SessionMembership,
   WorkspaceFilesVersion,
 } from "./domain"
+import { type OperationLock, storageClosed, type WriteQueue } from "./storage/lifetime"
 
 export interface BotTable<V = BotRecord> {
   get(key: string): V | undefined
@@ -56,6 +57,8 @@ export interface BotRegistryDeps {
   startMain(bot: { id: string; name: string }): Promise<string>
   openMain(bot: BotView): void
   renameMain(sessionId: string, name: string): Promise<void>
+  readonly queue: WriteQueue
+  readonly lock: OperationLock
   canonicalTimezone(value: unknown): string
   warn(message: string): void
   newId(): string
@@ -208,12 +211,8 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
   const publish = () => {
     for (const listener of [...listeners]) listener()
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
+  const { queue, lock } = deps
+  const locked = <T>(job: () => Promise<T>): Promise<T> => lock.run(() => queue.run(job))
   const adopting = new Map<string, BotSessionRecord>()
   const departed = new Map<string, string>()
 
@@ -268,14 +267,17 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     } finally {
       starting.delete(id)
     }
-    const complete: BotRecord = {
-      ...requireRecord(id),
-      mainSessionId,
-      mainOnBotPreset: true,
-      mainPreset: botPresetId(id),
-      updatedAt: deps.now(),
-    }
-    await deps.table.put(id, complete)
+    const complete = await queue.run(async () => {
+      const started: BotRecord = {
+        ...requireRecord(id),
+        mainSessionId,
+        mainOnBotPreset: true,
+        mainPreset: botPresetId(id),
+        updatedAt: deps.now(),
+      }
+      await deps.table.put(id, started)
+      return started
+    })
     deps.openMain(requireView(id, complete))
     publish()
     return complete
@@ -326,18 +328,20 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       deps.admit()
       const id = deps.newId()
       const spec = await deps.specs.initial(id, connectors)
-      return serial(async () => {
+      return lock.run(async () => {
         const now = deps.now()
-        await deps.table.put(id, {
-          name,
-          avatar,
-          timezone,
-          language,
-          busyDelivery: NEW_BOT_BUSY_DELIVERY,
-          toolExecution: DEFAULT_TOOL_EXECUTION,
-          createdAt: now,
-          updatedAt: now,
-        })
+        await queue.run(() =>
+          deps.table.put(id, {
+            name,
+            avatar,
+            timezone,
+            language,
+            busyDelivery: NEW_BOT_BUSY_DELIVERY,
+            toolExecution: DEFAULT_TOOL_EXECUTION,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        )
         try {
           await deps.models.store(id, models)
           await deps.specs.create(id, spec)
@@ -345,7 +349,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
         } catch (error) {
           await deps.specs.discard(id)
           await deps.models.discard(id)
-          await deps.table.delete(id)
+          await queue.run(() => deps.table.delete(id))
           throw error
         }
         publish()
@@ -360,18 +364,21 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       const language = input.language === undefined ? undefined : validateLanguage(input.language)
       const busyDelivery =
         input.busyDelivery === undefined ? undefined : validateBusyDelivery(input.busyDelivery)
-      return serial(async () => {
-        const current = requireRecord(id)
-        const record: BotRecord = {
-          ...current,
-          ...(name === undefined ? {} : { name }),
-          ...(avatar === undefined ? {} : { avatar }),
-          ...(timezone === undefined ? {} : { timezone }),
-          ...(language === undefined ? {} : { language }),
-          ...(busyDelivery === undefined ? {} : { busyDelivery }),
-          updatedAt: deps.now(),
-        }
-        await deps.table.put(id, record)
+      return lock.run(async () => {
+        const { current, record } = await queue.run(async () => {
+          const before = requireRecord(id)
+          const after: BotRecord = {
+            ...before,
+            ...(name === undefined ? {} : { name }),
+            ...(avatar === undefined ? {} : { avatar }),
+            ...(timezone === undefined ? {} : { timezone }),
+            ...(language === undefined ? {} : { language }),
+            ...(busyDelivery === undefined ? {} : { busyDelivery }),
+            updatedAt: deps.now(),
+          }
+          await deps.table.put(id, after)
+          return { current: before, record: after }
+        })
         publish()
         if (name !== undefined && name !== current.name && record.mainSessionId !== undefined) {
           try {
@@ -384,7 +391,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       })
     },
     remove(id, expected, removed) {
-      return serial(async () => {
+      return locked(async () => {
         const record = requireRecord(id)
         const listed = record.mainSessionId !== undefined
         if (expected === "listed" && !listed) {
@@ -416,23 +423,25 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       for (const sessionId of sessionIds) {
         adopting.delete(sessionId)
         try {
-          await deps.sessions.delete(sessionId)
+          await queue.run(() => deps.sessions.delete(sessionId))
         } catch (error) {
           failures.push(error)
         }
       }
-      if (failures.length > 0) {
+      const real = failures.filter((failure) => !storageClosed(failure))
+      if (real.length > 0) {
         throw new AggregateError(
-          failures,
-          `could not forget ${failures.length} of ${sessionIds.length} sessions: ${failures.map(describe).join("; ")}`,
+          real,
+          `could not forget ${real.length} of ${sessionIds.length} sessions: ${real.map(describe).join("; ")}`,
         )
       }
+      if (failures.length > 0) throw failures[0]
     },
     failCreation(id, failure) {
-      return serial(() => storeFailure(id, failure))
+      return locked(() => storeFailure(id, failure))
     },
     retryCreation(id) {
-      return serial(async () => {
+      return locked(async () => {
         const record = requireRecord(id)
         if (record.mainSessionId !== undefined || record.creationFailure === undefined) {
           throw new Error(`the creation of bot "${record.name}" has not failed`)
@@ -444,27 +453,30 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     repairMains(ids) {
       const only = ids === undefined ? undefined : new Set(ids)
-      return serial(async () => {
+      return lock.run(async () => {
         for (const [id, record] of [...deps.table.entries()]) {
           if (record.mainSessionId !== undefined || record.creationFailure !== undefined) continue
           if (only?.has(id) === false) continue
           try {
             await startMainOf(id)
           } catch (error) {
+            if (storageClosed(error)) throw error
             deps.warn(
               `bot-core: could not start the Main session of "${record.name}" (${id}): ${describe(error)}`,
             )
-            await storeFailure(id, {
-              phase: "starting-main",
-              message: describe(error),
-              at: deps.now(),
-            })
+            await queue.run(() =>
+              storeFailure(id, {
+                phase: "starting-main",
+                message: describe(error),
+                at: deps.now(),
+              }),
+            )
           }
         }
       })
     },
     setPreset(id, change, validate) {
-      return serial(async () => {
+      return locked(async () => {
         const current = requireRecord(id)
         const merged: BotRecord = {
           ...current,
@@ -481,7 +493,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       })
     },
     replaceMain(id, expected, next, reason) {
-      return serial(async () => {
+      return locked(async () => {
         const record = requireRecord(id)
         if (record.mainSessionId !== expected) {
           throw new Error(`the Main session of bot "${record.name}" is no longer "${expected}"`)
@@ -529,7 +541,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       const record: BotSessionRecord = { botId, createdAt: deps.now(), ...membership }
       adopting.set(sessionId, record)
       try {
-        await deps.sessions.put(sessionId, record)
+        await queue.run(() => deps.sessions.put(sessionId, record))
       } finally {
         if (adopting.get(sessionId) === record) adopting.delete(sessionId)
       }
@@ -549,7 +561,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
       return [...former.sort((left, right) => left.endedAt - right.endedAt), { sessionId: main }]
     },
     migrateLegacy(sessionsOfWorkspace, retire) {
-      return serial(async () => {
+      return lock.run(async () => {
         let changed = false
         for (const [id, record] of [...deps.table.entries()]) {
           if (record.path === undefined && record.workspaceId === undefined) continue
@@ -559,10 +571,15 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
               ...(record.mainSessionId === undefined ? [] : [record.mainSessionId]),
               ...(sessionsOfWorkspace(workspaceId) ?? []),
             ]
-            for (const [index, sessionId] of legacy.entries()) {
-              if (sessionRecord(sessionId) !== undefined) continue
-              await deps.sessions.put(sessionId, { botId: id, createdAt: record.createdAt + index })
-            }
+            await queue.run(async () => {
+              for (const [index, sessionId] of legacy.entries()) {
+                if (sessionRecord(sessionId) !== undefined) continue
+                await deps.sessions.put(sessionId, {
+                  botId: id,
+                  createdAt: record.createdAt + index,
+                })
+              }
+            })
             try {
               await retire(workspaceId)
             } catch (error) {
@@ -572,7 +589,10 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
               continue
             }
           }
-          await deps.table.put(id, withoutLegacy(record))
+          await queue.run(async () => {
+            const current = deps.table.get(id)
+            if (current !== undefined) await deps.table.put(id, withoutLegacy(current))
+          })
           changed = true
         }
         if (changed) publish()
@@ -580,7 +600,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     workspaceFilesOf: (id) => deps.table.get(id)?.workspaceFiles,
     markWorkspaceFiles(id, version) {
-      return serial(async () => {
+      return locked(async () => {
         const record = deps.table.get(id)
         if (record === undefined || record.workspaceFiles === version) return
         await deps.table.put(id, { ...record, workspaceFiles: version, updatedAt: deps.now() })
@@ -588,7 +608,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     hasInitialNotes: (id, version) => deps.table.get(id)?.initialNotes === version,
     markInitialNotes(id, version) {
-      return serial(async () => {
+      return locked(async () => {
         const record = deps.table.get(id)
         if (record === undefined || record.initialNotes === version) return
         await deps.table.put(id, { ...record, initialNotes: version, updatedAt: deps.now() })
@@ -596,7 +616,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     timezoneOf: (id) => timezoneOf(id, requireRecord(id)),
     migrateTimezones(hostZone) {
-      return serial(async () => {
+      return locked(async () => {
         let changed = false
         for (const [id, record] of [...deps.table.entries()]) {
           if (record.timezone !== undefined) continue
@@ -608,7 +628,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     busyDeliveryOf: (id) => busyDeliveryOf(id, requireRecord(id)),
     migrateBusyDelivery() {
-      return serial(async () => {
+      return locked(async () => {
         let changed = false
         for (const [id, record] of [...deps.table.entries()]) {
           if (record.busyDelivery !== undefined) continue
@@ -620,7 +640,7 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     },
     toolExecutionOf: (id) => toolExecutionOf(id, requireRecord(id)),
     migrateAvatars() {
-      return serial(async () => {
+      return locked(async () => {
         let changed = false
         for (const [id, record] of [...deps.table.entries()]) {
           if (!isLegacyAvatar(record.avatar)) continue

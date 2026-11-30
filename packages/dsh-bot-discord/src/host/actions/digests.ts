@@ -1,5 +1,6 @@
 import type { BotChannelLink } from "@1outres/dsh-bot-core"
 import type { DiscordActions } from "../discord"
+import { domainClosed } from "../domain"
 import type { HomeChannel } from "../home-target"
 import type { DiscordLocale } from "../texts"
 import { type DigestEntry, renderDigest } from "./digest"
@@ -31,7 +32,8 @@ export function createDigestKeeper(deps: DigestKeeperDeps): DigestKeeper {
   const { records } = deps
   let shown: string | undefined
   const warn = (what: string, error: unknown) => {
-    if (!deps.closed()) deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
+    if (!deps.closed() && !domainClosed(error))
+      deps.warn(`bot-discord: ${what}: ${messageOf(error)}`)
   }
 
   const entriesOf = (

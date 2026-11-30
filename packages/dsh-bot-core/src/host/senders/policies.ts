@@ -26,6 +26,7 @@ import {
   senderHiddenNote,
   senderHiddenRefusal,
 } from "../../shared/senders"
+import type { OperationLock } from "../storage/lifetime"
 import type { HeldEvent, SenderInquiryRecord } from "./domain"
 import type { SenderStore } from "./store"
 
@@ -45,6 +46,7 @@ export interface SenderPoliciesDeps {
   now(): number
   readonly maxHeld: number
   readonly closedRetentionMs: number
+  readonly lock: OperationLock
 }
 
 export interface SenderScreening {
@@ -126,12 +128,6 @@ function parseRuleChanges(input: unknown): readonly SenderRuleChange[] {
 
 export function createSenderPolicies(deps: SenderPoliciesDeps): SenderPolicies {
   const { store } = deps
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
 
   const requirePolicy = (connectionId: string): SenderPolicy => {
     const policy = store.policy(connectionId)
@@ -253,7 +249,7 @@ export function createSenderPolicies(deps: SenderPoliciesDeps): SenderPolicies {
 
   return {
     screen: (connectionId, connectorId, events) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         const policy = requirePolicy(connectionId)
         const deliver: ConnectorEvent[] = []
         const holding = new Map<string, HeldEvent[]>()
@@ -310,12 +306,12 @@ export function createSenderPolicies(deps: SenderPoliciesDeps): SenderPolicies {
     },
     policy: (connectionId) => store.policy(connectionId),
     setUnknown: (connectionId, input) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         await store.setUnknown(connectionId, parseUnknown(input))
         await settle(connectionId)
       }),
     putRules: (connectionId, input, origin) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         requirePolicy(connectionId)
         const at = deps.now()
         const rules: SenderRule[] = parseRuleChanges(input).map((change) => ({
@@ -327,21 +323,21 @@ export function createSenderPolicies(deps: SenderPoliciesDeps): SenderPolicies {
         await settle(connectionId)
       }),
     removeRule: (connectionId, input) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         requirePolicy(connectionId)
         const match: SenderMatch = parseSenderMatch(input)
         await store.removeRule(connectionId, match)
         await settle(connectionId)
       }),
     copy: (fromConnectionId, toConnectionId) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         if (fromConnectionId === toConnectionId) throw new Error("copy to another account")
         const policy = requirePolicy(fromConnectionId)
         await store.replace(toConnectionId, policy)
         await settle(toConnectionId)
       }),
     answer: (inquiryId, input, origin) =>
-      serial(async (): Promise<SenderAnswerResult> => {
+      deps.lock.run(async (): Promise<SenderAnswerResult> => {
         const record = store.inquiry(inquiryId)
         if (record === undefined) return { accepted: false, reason: "not-found" }
         if (record.status.state !== "pending") {
@@ -367,7 +363,7 @@ export function createSenderPolicies(deps: SenderPoliciesDeps): SenderPolicies {
     view,
     inquiries: () => store.inquiries(),
     sweep: () =>
-      serial(async () => {
+      deps.lock.run(async () => {
         const now = deps.now()
         for (const record of store.inquiries()) {
           if (record.status.state === "pending") {

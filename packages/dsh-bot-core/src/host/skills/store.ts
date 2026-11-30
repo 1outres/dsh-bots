@@ -1,5 +1,6 @@
 import { SKILL_VERSION_LIMIT } from "../../shared/skills"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import {
   type SkillCurationRecord,
   type SkillHistoryRecord,
@@ -11,6 +12,7 @@ import {
 } from "./domain"
 
 export interface SkillStoreDeps {
+  readonly queue: WriteQueue
   skillHistory: BotTable<SkillHistoryRecord>
   skillUsage: BotTable<SkillUsageRecord>
   skillSettings: BotTable<SkillSettingsRecord>
@@ -52,28 +54,22 @@ export function createSkillStore(deps: SkillStoreDeps): SkillStore {
   const publish = (botId: string) => {
     for (const listener of [...listeners]) listener(botId)
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const settingsOf = (botId: string): SkillSettingsRecord =>
     deps.skillSettings.get(botId) ?? { skillReview: true }
   const putSettings = (botId: string, change: Partial<SkillSettingsRecord>) =>
-    serial(async () => {
+    deps.queue.run(async () => {
       await deps.skillSettings.put(botId, { ...settingsOf(botId), ...change })
       publish(botId)
     })
   const putCuration = (botId: string, change: SkillCurationRecord) =>
-    serial(async () => {
+    deps.queue.run(async () => {
       await deps.skillCuration.put(botId, { ...deps.skillCuration.get(botId), ...change })
       publish(botId)
     })
   return {
     versions: (botId, name) => deps.skillHistory.get(skillKey(botId, name))?.versions ?? [],
     addVersion: (botId, name, version) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const key = skillKey(botId, name)
         const versions = [version, ...(deps.skillHistory.get(key)?.versions ?? [])].slice(
           0,
@@ -94,7 +90,7 @@ export function createSkillStore(deps: SkillStoreDeps): SkillStore {
         : { uses: record.uses, lastUsedAt: record.lastUsedAt }
     },
     recordUse: (botId, name, at) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const key = skillKey(botId, name)
         const uses = (deps.skillUsage.get(key)?.uses ?? 0) + 1
         await deps.skillUsage.put(key, { botId, name, uses, lastUsedAt: at })
@@ -106,7 +102,7 @@ export function createSkillStore(deps: SkillStoreDeps): SkillStore {
     setCurator: (botId, enabled) => putSettings(botId, { skillCurator: enabled }),
     kept: (botId, name) => deps.skillMarks.get(skillKey(botId, name))?.keep === true,
     setKeep: (botId, name, keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const key = skillKey(botId, name)
         if (keep) await deps.skillMarks.put(key, { botId, name, keep: true })
         else await deps.skillMarks.delete(key)
@@ -122,7 +118,7 @@ export function createSkillStore(deps: SkillStoreDeps): SkillStore {
     markSwept: (botId, at) => putCuration(botId, { sweptAt: at }),
     markCurated: (botId, at) => putCuration(botId, { curatedAt: at }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const [key, record] of [...deps.skillHistory.entries()]) {
           if (!keep(record.botId)) await deps.skillHistory.delete(key)
         }

@@ -7,6 +7,7 @@ import {
   type BotChannelText,
   parseChannelChange,
 } from "../../shared/channels"
+import { storageClosed } from "../storage/lifetime"
 import type { SettingsChannel } from "./settings"
 
 export interface InitialBot {
@@ -92,6 +93,7 @@ export function createInitialChannels(deps: InitialChannelsDeps): InitialChannel
         await deps
           .markFailed(bot.id, channel, { state: "failed", reason, at: deps.now() })
           .catch((error: unknown) => {
+            if (storageClosed(error)) return
             deps.warn(
               `bot-core: could not record why channel "${channelId}" stayed off: ${messageOf(error)}`,
             )

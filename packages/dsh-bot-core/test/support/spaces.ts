@@ -12,6 +12,7 @@ import type { SpaceWorkspaceFs } from "../../src/host/spaces/manage"
 import { type BotSpaces, openBotSpaces } from "../../src/host/spaces/system"
 import type { BotSessionKind } from "../../src/internal"
 import { memoryTable } from "./skills-fs"
+import { operationLock, writeQueue } from "./storage"
 
 export const WORKSPACE = "/home/bot"
 
@@ -198,6 +199,7 @@ export async function spacesHarness(
     },
   }
   const spaces = await openBotSpaces({
+    storage: { spaces: writeQueue(), blobs: writeQueue(), lock: operationLock() },
     tables: {
       spaces: memoryTable(),
       revisions: memoryTable(),

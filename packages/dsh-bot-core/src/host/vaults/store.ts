@@ -1,4 +1,5 @@
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import {
   type VaultAccountRecord,
   type VaultFingerprintRecord,
@@ -16,6 +17,7 @@ export const MAX_INCIDENTS_PER_BOT = 500
 export const INCIDENT_RETENTION_MS = 90 * 24 * 60 * 60_000
 
 export interface VaultStoreDeps {
+  readonly queue: WriteQueue
   vaultAccounts: BotTable<VaultAccountRecord>
   vaultGrants: BotTable<VaultGrantRecord>
   vaultUses: BotTable<VaultUseRecord>
@@ -57,14 +59,8 @@ const values = <V>(table: BotTable<V>) => [...table.entries()].map(([, value]) =
 
 export function createVaultStore(deps: VaultStoreDeps): VaultStore {
   const listeners = new Set<(botId: string | undefined) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const write = async <T>(botIds: readonly (string | undefined)[], work: () => Promise<T>) => {
-    const result = await serial(work)
+    const result = await deps.queue.run(work)
     for (const botId of new Set(botIds)) {
       for (const listener of [...listeners]) listener(botId)
     }

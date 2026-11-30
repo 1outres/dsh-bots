@@ -1,5 +1,6 @@
 import type { ConnectorAction, ConnectorActionChange } from "../../shared/connectors"
 import type { BotTable } from "../registry"
+import { storageClosed, type WriteQueue } from "../storage/lifetime"
 import {
   advance,
   type ConnectorActionEvent,
@@ -10,6 +11,7 @@ import {
 
 export interface ConnectorLedgerDeps {
   actions: BotTable<ConnectorAction>
+  readonly queue: WriteQueue
   warn(message: string): void
 }
 
@@ -38,12 +40,6 @@ export function createConnectorLedger(deps: ConnectorLedgerDeps): ConnectorLedge
   const memory = new Map<string, ConnectorAction>()
   for (const [id, action] of deps.actions.entries()) memory.set(id, action)
   const listeners = new Set<(change: ConnectorActionChange) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = (work: () => Promise<unknown>): Promise<void> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next.then(() => undefined)
-  }
   const queue: ConnectorAction[] = []
   let publishing = false
   const publish = (action: ConnectorAction) => {
@@ -59,8 +55,9 @@ export function createConnectorLedger(deps: ConnectorLedgerDeps): ConnectorLedge
     }
   }
   const store = (action: ConnectorAction) => {
-    const stored = serial(() => deps.actions.put(action.id, action))
+    const stored = deps.queue.run(() => deps.actions.put(action.id, action))
     stored.catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(
         `bot-core: could not store connector action "${action.id}" (${action.status.state}): ${String(error)}`,
       )
@@ -114,7 +111,7 @@ export function createConnectorLedger(deps: ConnectorLedgerDeps): ConnectorLedge
         return finished !== undefined && finished < before
       })
       for (const action of gone) memory.delete(action.id)
-      return serial(async () => {
+      return deps.queue.run(async () => {
         for (const action of gone) await deps.actions.delete(action.id)
       })
     },

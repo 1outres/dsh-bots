@@ -1,0 +1,9 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.open`, `$receiver?.open` },
+  $receiver <: or { `storageDomain`, `$_.storageDomain`, `$_?.storageDomain` },
+  not $call <: within `$lifetime.open(() => $_)`,
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 97: open a storage domain only through a storage lifetime (storage.open(() => services.storageDomain.open(SPEC))), so bot-core closes it and waits for the close when it unloads."
+  )
+}

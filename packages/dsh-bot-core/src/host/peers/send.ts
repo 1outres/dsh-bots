@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { PeerToolRequest, PeerToolResponse } from "../../internal"
 import type { NoticeWithdrawal } from "../notices/delivery"
 import type { NoticeContent, PeerNoticeOrigin } from "../notices/outbox"
+import { storageClosed } from "../storage/lifetime"
 import type { PartyTurn } from "../turns/parties"
 import type { PeerMessageRecord } from "./domain"
 import { membersOf, type PeerGroups, requireGroup, sharedGroupOf } from "./groups"
@@ -131,6 +132,7 @@ interface Decided {
 export function createPeerSend(deps: PeerSendDeps): PeerSend {
   const tell = (botId: string, notice: NoticeContent) => {
     deps.notices.enqueue(botId, "peer-status", notice).catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(`bot-core: could not tell bot "${botId}" about its peer messages: ${String(error)}`)
     })
   }
@@ -254,6 +256,7 @@ export function createPeerSend(deps: PeerSendDeps): PeerSend {
     const toName = deps.botName(args.to)
     if (decided.refused !== undefined) {
       await pause(decided, decided.refused).catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(`bot-core: could not pause peer messages: ${String(error)}`)
       })
       throw new PeerToolError(

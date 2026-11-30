@@ -1,8 +1,10 @@
 import { DEFAULT_HEARTBEAT, type HeartbeatSettings } from "../../shared/heartbeat"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import type { HeartbeatSettingsRecord } from "./domain"
 
 export interface HeartbeatStoreDeps {
+  readonly queue: WriteQueue
   readonly heartbeatSettings: BotTable<HeartbeatSettingsRecord>
 }
 
@@ -16,19 +18,13 @@ export interface HeartbeatStore {
 export function createHeartbeatStore(deps: HeartbeatStoreDeps): HeartbeatStore {
   const { heartbeatSettings } = deps
   const listeners = new Set<(botId: string) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const changed = (botId: string) => {
     for (const listener of [...listeners]) listener(botId)
   }
   return {
     get: (botId) => heartbeatSettings.get(botId) ?? DEFAULT_HEARTBEAT,
     set: (botId, settings) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await heartbeatSettings.put(botId, {
           enabled: settings.enabled,
           intervalMinutes: settings.intervalMinutes,
@@ -41,7 +37,7 @@ export function createHeartbeatStore(deps: HeartbeatStoreDeps): HeartbeatStore {
         changed(botId)
       }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         for (const [botId] of [...heartbeatSettings.entries()]) {
           if (keep(botId)) continue
           await heartbeatSettings.delete(botId)

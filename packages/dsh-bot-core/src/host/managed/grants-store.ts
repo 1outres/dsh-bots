@@ -1,8 +1,10 @@
 import type { BotWorkspaceGrant } from "../../shared/workspaces"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { grantKey, type WorkspaceGrantRecord } from "./domain"
 
 export interface GrantStoreDeps {
+  readonly queue: WriteQueue
   readonly workspaceGrants: BotTable<WorkspaceGrantRecord>
 }
 
@@ -20,12 +22,6 @@ export function createGrantStore(deps: GrantStoreDeps): GrantStore {
   const publish = () => {
     for (const listener of [...listeners]) listener()
   }
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const all = () =>
     [...deps.workspaceGrants.entries()]
       .map(([, record]) => record)
@@ -39,13 +35,13 @@ export function createGrantStore(deps: GrantStoreDeps): GrantStore {
     list: (botId) => all().filter((grant) => botId === undefined || grant.botId === botId),
     get: (botId, workspaceId) => deps.workspaceGrants.get(grantKey(botId, workspaceId)),
     put: (grant) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         await deps.workspaceGrants.put(grantKey(grant.botId, grant.workspaceId), grant)
         publish()
         return grant
       }),
     delete: (botId, workspaceId) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const key = grantKey(botId, workspaceId)
         if (deps.workspaceGrants.get(key) === undefined) return false
         await deps.workspaceGrants.delete(key)
@@ -53,7 +49,7 @@ export function createGrantStore(deps: GrantStoreDeps): GrantStore {
         return true
       }),
     purge: (keep) =>
-      serial(async () => {
+      deps.queue.run(async () => {
         const dropped = all().filter((grant) => !keep(grant))
         for (const grant of dropped)
           await deps.workspaceGrants.delete(grantKey(grant.botId, grant.workspaceId))

@@ -1,8 +1,10 @@
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { ONBOARDING_STATE_KEY, type OnboardingRecord } from "./domain"
 import { initialRecord, type PriorInstallation } from "./initial"
 
 export interface OnboardingStoreDeps {
+  readonly queue: WriteQueue
   readonly onboardingState: BotTable<OnboardingRecord>
   prior(): PriorInstallation
   readonly version: string
@@ -11,9 +13,7 @@ export interface OnboardingStoreDeps {
 
 export interface OnboardingStore {
   current(): OnboardingRecord
-  change(
-    work: (current: OnboardingRecord) => OnboardingRecord | Promise<OnboardingRecord>,
-  ): Promise<OnboardingRecord>
+  change(decide: (current: OnboardingRecord) => OnboardingRecord): Promise<OnboardingRecord>
   subscribe(listener: () => void): () => void
 }
 
@@ -23,17 +23,11 @@ export async function openOnboardingStore(deps: OnboardingStoreDeps): Promise<On
   let current: OnboardingRecord = stored ?? initialRecord(deps.prior(), deps.version, deps.now())
   if (stored === undefined) await onboardingState.put(ONBOARDING_STATE_KEY, current)
   const listeners = new Set<() => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   return {
     current: () => current,
-    change: (work) =>
-      serial(async () => {
-        const next = await work(current)
+    change: (decide) =>
+      deps.queue.run(async () => {
+        const next = decide(current)
         if (next === current) return current
         await onboardingState.put(ONBOARDING_STATE_KEY, next)
         current = next

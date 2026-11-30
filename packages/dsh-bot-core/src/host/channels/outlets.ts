@@ -4,6 +4,7 @@ import type {
   BotChannelOutput,
   BotOutboundFile,
 } from "../../channel-contract"
+import { createKeyedSerial } from "../serial"
 import { carries } from "./capabilities"
 
 export interface ChannelOutlet {
@@ -28,7 +29,6 @@ export interface ChannelOutlets {
 interface Attached {
   readonly botId: string
   readonly outlet: ChannelOutlet
-  tail: Promise<void>
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -37,14 +37,12 @@ export function createChannelOutlets(deps: { warn(message: string): void }): Cha
   const attached = new Set<Attached>()
   const of = (botId: string) => [...attached].filter((entry) => entry.botId === botId)
 
-  const enqueue = (entry: Attached, output: BotChannelOutput): Promise<void> => {
-    const run = entry.tail.then(() => {
+  const lines = createKeyedSerial<Attached>()
+  const enqueue = (entry: Attached, output: BotChannelOutput): Promise<void> =>
+    lines.run(entry, async () => {
       if (!attached.has(entry)) throw new Error("the connection closed")
       return entry.outlet.connection.receive(output)
     })
-    entry.tail = run.catch(() => {})
-    return run
-  }
 
   const deliver = (entry: Attached, output: BotChannelOutput) => {
     if (!carries(entry.outlet.capabilities, output)) return
@@ -59,7 +57,7 @@ export function createChannelOutlets(deps: { warn(message: string): void }): Cha
   return {
     attach(botId, outlet, signal) {
       if (signal.aborted) return
-      const entry: Attached = { botId, outlet, tail: Promise.resolve() }
+      const entry: Attached = { botId, outlet }
       attached.add(entry)
       signal.addEventListener("abort", () => attached.delete(entry), { once: true })
     },

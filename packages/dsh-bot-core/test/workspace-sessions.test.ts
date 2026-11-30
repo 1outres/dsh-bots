@@ -14,6 +14,7 @@ import type { BotView } from "../src/shared/bots"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotWorkspaceGrant, BotWorkspaceOptions } from "../src/shared/workspaces"
 import { parseWorkspaceSettings, parseWorkspaceSettingsChange } from "../src/shared/workspaces"
+import { writeQueue } from "./support/storage"
 
 function memoryTable<V>() {
   const map = new Map<string, V>()
@@ -103,7 +104,7 @@ describe("Workspace grants", () => {
       { workspaceId: "w2", title: "Docs", path: "/tmp/docs" },
     ]
     const grants = createWorkspaceGrants({
-      store: createGrantStore({ workspaceGrants: table }),
+      store: createGrantStore({ queue: writeQueue(), workspaceGrants: table }),
       exists: (botId) => botId === "a" || botId === "b",
       workspaces: () => workspaces,
       options: async () => OPTIONS,

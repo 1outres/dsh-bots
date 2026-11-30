@@ -8,6 +8,7 @@ import {
   spaceIdOf,
 } from "../../shared/spaces"
 import type { FileTarget } from "../files"
+import type { OperationLock } from "../storage/lifetime"
 import type { SpaceAccess, SpaceGrant, SpaceLinkGrant } from "./access"
 import type { SpaceBlobs } from "./blobs"
 import type { SpaceEvents } from "./events"
@@ -65,6 +66,7 @@ export interface SpaceManagerDeps {
   readonly live: SpaceLive
   readonly events: Pick<SpaceEvents, "discard">
   readonly kv: Pick<SpaceKv, "forget">
+  readonly lock: OperationLock
   place(botId: string): SpacePlace | undefined
   now(): number
   warn(message: string): void
@@ -99,12 +101,6 @@ const MIB = 1024 * 1024
 
 export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
   const { store, blobs, access, live } = deps
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
 
   const require = (spaceId: string) => {
     const space = store.get(spaceId)
@@ -197,7 +193,7 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
       const place = placeOf(botId)
       const snapshot = await readSnapshot(place.fs, place.workspace, slug, signal)
       if (!snapshot.ok) return snapshot
-      return serial(async () => {
+      return deps.lock.run(async () => {
         require(spaceId)
         const own = new Map<string, number>()
         for (const other of store.list(botId)) {
@@ -280,7 +276,7 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
       return revoked
     },
     discard: (spaceId) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         const space = store.get(spaceId)
         if (space === undefined) return false
         await discardOne(space)
@@ -289,13 +285,13 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
         return true
       }),
     forget: (keep) =>
-      serial(async () => {
+      deps.lock.run(async () => {
         const gone = store.list().filter((space) => !keep(space.botId))
         if (gone.length === 0) return
         for (const space of gone) await discardOne(space)
         await store.forget(keep)
         await collect()
       }),
-    collect: () => serial(collect),
+    collect: () => deps.lock.run(collect),
   }
 }

@@ -12,6 +12,7 @@ import { createWebTester } from "../src/host/web/tester"
 import { createWebSecretVault, webVaultKey } from "../src/host/web/vault"
 import { type BotWebSettings, DEFAULT_WEB_SETTINGS, webNeedsAttention } from "../src/shared/web"
 import type { BotWebBackend } from "../src/web-contract"
+import { operationLock, writeQueue } from "./support/storage"
 
 function table<V>(initial: Record<string, V> = {}): BotTable<V> & { readonly map: Map<string, V> } {
   const map = new Map(Object.entries(initial))
@@ -76,12 +77,12 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 async function setup(stored: Record<string, BotWebSettings> = {}) {
   const webSettings = table(stored)
-  const store = await openWebSettingsStore({ webSettings })
+  const store = await openWebSettingsStore({ queue: writeQueue(), webSettings })
   const catalog = createWebBackendCatalog()
   const warnings: string[] = []
   const state = createWebState({ store, catalog, warn: (message) => warnings.push(message) })
   const credentials = records()
-  const vault = createWebSecretVault(credentials)
+  const vault = createWebSecretVault(credentials, operationLock())
   const panel = createWebPanel({
     state,
     store,
@@ -162,7 +163,7 @@ describe("web settings store", () => {
     expect(webSettings.map.get("global")).toEqual(DEFAULT_WEB_SETTINGS)
     await store.setEnabled("fetch", false)
     expect(webSettings.map.get("global")).toEqual({ ...DEFAULT_WEB_SETTINGS, fetch: false })
-    const reopened = await openWebSettingsStore({ webSettings })
+    const reopened = await openWebSettingsStore({ queue: writeQueue(), webSettings })
     expect(reopened.current().fetch).toBe(false)
   })
 })
@@ -170,7 +171,7 @@ describe("web settings store", () => {
 describe("web secret vault", () => {
   it("keeps one record per backend and drops it with its last secret", async () => {
     const credentials = records()
-    const vault = createWebSecretVault(credentials)
+    const vault = createWebSecretVault(credentials, operationLock())
     expect(webVaultKey("exa")).toBe("bot-core/web-exa")
     await vault.change("exa", "apiKey", "k1")
     expect(credentials.store.get("bot-core/web-exa")).toEqual({

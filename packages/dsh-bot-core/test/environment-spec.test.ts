@@ -6,7 +6,6 @@ import { environmentNeeds } from "../src/host/connectors/needs"
 import { createConnectorSettings } from "../src/host/connectors/settings"
 import type { EnvironmentSpecRecord } from "../src/host/environment-spec/domain"
 import { createEnvironmentSpecStore } from "../src/host/environment-spec/store"
-import { createSaveQueue } from "../src/host/save-queue"
 import {
   DEFAULT_BOT_ENVIRONMENT_SPEC,
   environmentCapacityShortfallText,
@@ -17,6 +16,7 @@ import {
 import { memoryTable } from "./channels-support"
 import { mailConnector } from "./connectors-support"
 import { TEST_CAPACITY } from "./support/environment"
+import { writeQueue } from "./support/storage"
 
 const desk: BotConnector = {
   ...mailConnector(),
@@ -30,7 +30,7 @@ function setup() {
   const catalog = createConnectorCatalog()
   catalog.register(desk)
   catalog.register(mailConnector())
-  const queue = createSaveQueue()
+  const queue = writeQueue()
   const specs = createEnvironmentSpecStore({
     records: memoryTable<EnvironmentSpecRecord>(),
     queue,

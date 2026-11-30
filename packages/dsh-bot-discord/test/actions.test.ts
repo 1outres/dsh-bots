@@ -129,6 +129,30 @@ function setup(
 const cardCalls = (calls: readonly string[]) =>
   calls.filter((call) => /^(send \S+|edit \S+ \S+) \S/.test(call))
 
+describe("connector action records at unload", () => {
+  const failing = async (failure: Error) => {
+    const tables = memoryApprovalTables()
+    tables.cards.put = async () => {
+      throw failure
+    }
+    const { emit, warnings } = setup({ tables })
+    await emit(action())
+    await settle()
+    return warnings
+  }
+
+  it("say nothing when the channel's storage closed, but warn about other failures", async () => {
+    const closed = Object.assign(new Error("domain 'dsh_bot_discord' is closed"), {
+      name: "DomainError",
+      code: "closed",
+    })
+    expect(await failing(closed)).toEqual([])
+    expect(await failing(new Error("disk full"))).toEqual([
+      "bot-discord: could not show a connector action: disk full",
+    ])
+  })
+})
+
 describe("connector action custom ids", () => {
   it("round-trip both decisions and refuse anything else", () => {
     for (const choice of ["approve", "reject"] as const) {

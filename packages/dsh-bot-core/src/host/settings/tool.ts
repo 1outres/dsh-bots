@@ -16,6 +16,7 @@ import {
   settingValueProblem,
 } from "../../shared/settings"
 import type { InteractionPlace } from "../interactions/board"
+import { createKeyedSerial } from "../serial"
 import type { SettingsApprovals } from "./approval"
 import type { SettingsTurns } from "./authority"
 import type { SettingsCatalog } from "./catalog"
@@ -145,16 +146,8 @@ export function changedItems(
 const bilingual = (en: string, ja: string): BotChannelText => ({ en, ja })
 
 export function createSettingsTool(deps: SettingsToolDeps): SettingsTool {
-  const queues = new Map<string, Promise<unknown>>()
-  const serial = <T>(botId: string, work: () => Promise<T>): Promise<T> => {
-    const next = (queues.get(botId) ?? Promise.resolve()).catch(() => undefined).then(work)
-    const settled = next.catch(() => undefined)
-    queues.set(botId, settled)
-    void settled.then(() => {
-      if (queues.get(botId) === settled) queues.delete(botId)
-    })
-    return next
-  }
+  const queues = createKeyedSerial<string>()
+  const serial = <T>(botId: string, work: () => Promise<T>): Promise<T> => queues.run(botId, work)
 
   const sessionOf = (botId: string, token: string, agentId: string) => {
     if (!deps.sealed(botId, token)) {

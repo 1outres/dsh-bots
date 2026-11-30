@@ -40,6 +40,7 @@ import {
 } from "../src/shared/settings"
 import { bot, t, value } from "./support/client"
 import { memoryTable } from "./support/skills-fs"
+import { operationLock, writeQueue } from "./support/storage"
 
 const STRICTNESS = {
   kind: "directional",
@@ -249,7 +250,7 @@ function setup(options: { language?: string } = {}) {
     },
   })
   const table = memoryTable<BotSettingChangeRecord>()
-  const store = createSettingChangeStore({ settingChanges: table, kept: 3 })
+  const store = createSettingChangeStore({ queue: writeQueue(), settingChanges: table, kept: 3 })
   let clock = 1000
   let ids = 0
   const tool = createSettingsTool({
@@ -481,6 +482,7 @@ describe("bot_settings", () => {
 describe("the change history in the Web UI", () => {
   const panelOf = (context: ReturnType<typeof setup>) =>
     createSettingsPanel({
+      lock: operationLock(),
       store: context.store,
       catalog: context.catalog,
       exists: () => true,

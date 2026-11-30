@@ -1,9 +1,11 @@
 import type { ConnectorEvent } from "../../connector-contract"
 import type { ConnectorJson } from "../../shared/connectors"
 import type { BotTable } from "../registry"
+import type { WriteQueue } from "../storage/lifetime"
 import { type CursorRecord, cursorRecordKey, type EventRecord, eventRecordKey } from "./domain"
 
 export interface EventStoreDeps {
+  readonly queue: WriteQueue
   events: BotTable<EventRecord>
   cursors: BotTable<CursorRecord>
   newId(): string
@@ -47,12 +49,6 @@ const order = (a: EventRecord, b: EventRecord) =>
 
 export function createEventStore(deps: EventStoreDeps): EventStore {
   const listeners = new Set<(botId: string, connectorId: string) => void>()
-  let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work, work)
-    chain = next.catch(() => {})
-    return next
-  }
   const changed = (streams: Iterable<string>) => {
     for (const stream of streams) {
       const [botId, connectorId] = JSON.parse(stream) as [string, string]
@@ -157,7 +153,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
 
   return {
     receive(arrival, cursor) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const bots = await put(arrival)
         await deps.cursors.put(cursorRecordKey(arrival.connectionId, arrival.connectorId), {
           connectionId: arrival.connectionId,
@@ -170,7 +166,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       })
     },
     admit(arrival) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const bots = await put(arrival)
         changed(bots.map((botId) => streamOf(botId, arrival.connectorId)))
         return bots
@@ -179,7 +175,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
     cursor: (connectionId, connectorId) =>
       deps.cursors.get(cursorRecordKey(connectionId, connectorId))?.cursor,
     start(connectionId, connectorId, cursor) {
-      return serial(() =>
+      return deps.queue.run(() =>
         deps.cursors.put(cursorRecordKey(connectionId, connectorId), {
           connectionId,
           connectorId,
@@ -189,7 +185,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       )
     },
     dropCursor(connectionId, connectorId) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         await deps.cursors.delete(cursorRecordKey(connectionId, connectorId))
       })
     },
@@ -212,7 +208,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       })
     },
     notified(ids) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const wanted = new Set(ids)
         const streams = new Set<string>()
         for (const record of all()) {
@@ -224,7 +220,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       })
     },
     acknowledge(botId, connectorId, ids) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const wanted = new Set(ids)
         const acked: string[] = []
         for (const record of all()) {
@@ -244,7 +240,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       })
     },
     prune(keep) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         const now = deps.now()
         const streams = new Set<string>()
         for (const record of all()) {
@@ -262,7 +258,7 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
       })
     },
     pruneCursors(keep) {
-      return serial(async () => {
+      return deps.queue.run(async () => {
         for (const [key, record] of [...deps.cursors.entries()]) {
           if (!keep(record.connectionId)) await deps.cursors.delete(key)
         }

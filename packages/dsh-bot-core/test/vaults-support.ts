@@ -25,6 +25,7 @@ import { createVaultStore } from "../src/host/vaults/store"
 import type { VaultIncidentView } from "../src/shared/vaults"
 import { SecretBytes } from "../src/vault-contract"
 import { memoryTable } from "./channels-support"
+import { writeQueue } from "./support/storage"
 
 export const OWNER = { kind: "owner" }
 export const VIEWER = { kind: "viewer" }
@@ -78,7 +79,7 @@ export function vaultHarness(options: { readonly scanLimit?: number } = {}) {
     vaultFingerprints: memoryTable<VaultFingerprintRecord>(),
     vaultIncidents: memoryTable<VaultIncidentRecord>(),
   }
-  const store = createVaultStore({ ...tables, now: () => now })
+  const store = createVaultStore({ queue: writeQueue(), ...tables, now: () => now })
   const providers = createVaultProviders()
   const credentials = memoryCredentials()
   const records = createVaultRecords({

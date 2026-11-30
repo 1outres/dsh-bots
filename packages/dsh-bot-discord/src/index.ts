@@ -42,7 +42,7 @@ const botOf = (ctx: Context) => serviceOf<Bot>(ctx, BOT)
 
 export async function apply(ctx: Context): Promise<void> {
   const domain = await serviceOf<StorageDomains>(ctx, STORAGE).open(DISCORD_DOMAIN)
-  ctx.effect(() => () => void domain.close(), "bot-discord: storage domain")
+  ctx.effect(() => () => domain.close(), "bot-discord: storage domain")
   const approvals = { cards: domain.table("cards"), digests: domain.table("digests") }
   const incidents = domain.table("incidents")
   const profiles = domain.table("profiles")

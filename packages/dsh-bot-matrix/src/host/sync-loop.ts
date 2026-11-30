@@ -1,5 +1,6 @@
 import { isMatrixError, type MatrixApi, type MatrixSync } from "./matrix"
 import { type Scheduler, sleep } from "./ports"
+import { domainClosed } from "./records/domain"
 
 export const BASE_RETRY_MS = 1_000
 export const MAX_RETRY_MS = 60_000
@@ -55,7 +56,7 @@ export async function runSyncLoop(deps: SyncLoopDeps): Promise<void> {
         deps.healthy()
       }
     } catch (error) {
-      if (deps.signal.aborted) return
+      if (deps.signal.aborted || domainClosed(error)) return
       if (isMatrixError(error, "bad-since")) {
         deps.warn(
           `bot-matrix: the homeserver refused the saved sync position, so the messages sent meanwhile are skipped: ${messageOf(error)}`,

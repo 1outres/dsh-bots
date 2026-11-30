@@ -1,4 +1,5 @@
 import { compareVersions, type ReleaseNote } from "../../shared/release-notes"
+import { storageClosed } from "../storage/lifetime"
 
 export interface ReleaseNotesKeeperDeps {
   readonly version: string
@@ -37,9 +38,10 @@ export function createReleaseNotesKeeper(deps: ReleaseNotesKeeperDeps): ReleaseN
     recording = true
     deps
       .record(deps.version)
-      .catch((error: unknown) =>
-        deps.warn(`bot-core: the release notes' version could not be stored: ${String(error)}`),
-      )
+      .catch((error: unknown) => {
+        if (storageClosed(error)) return
+        deps.warn(`bot-core: the release notes' version could not be stored: ${String(error)}`)
+      })
       .finally(() => {
         recording = false
       })

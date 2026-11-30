@@ -1,4 +1,5 @@
 import type { NoticeEntry } from "../notices/outbox"
+import { storageClosed } from "../storage/lifetime"
 import type { PeerMessageRecord } from "./domain"
 import type { PeerGroups, PeerWithdrawn } from "./groups"
 import { PEER_LIMITS } from "./limits"
@@ -40,6 +41,7 @@ export function createPeerDelivery(deps: PeerDeliveryDeps): PeerDelivery {
     }
     for (const [from, list] of bySender) {
       deps.notices.enqueue(from, "peer-status", undeliveredNotice(list)).catch((error: unknown) => {
+        if (storageClosed(error)) return
         deps.warn(
           `bot-core: could not tell bot "${from}" about undelivered peer messages: ${messageOf(error)}`,
         )
@@ -137,6 +139,7 @@ export function createPeerDelivery(deps: PeerDeliveryDeps): PeerDelivery {
       messageId,
       deps.later(delay, () => {
         expire(messageId).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(`bot-core: could not expire peer message "${messageId}": ${messageOf(error)}`)
         })
       }),
@@ -145,6 +148,7 @@ export function createPeerDelivery(deps: PeerDeliveryDeps): PeerDelivery {
 
   const offWithdrawn = deps.groups.onWithdrawn((list) => {
     withdrawAll(list).catch((error: unknown) => {
+      if (storageClosed(error)) return
       deps.warn(`bot-core: could not withdraw peer messages: ${messageOf(error)}`)
     })
   })
@@ -162,6 +166,7 @@ export function createPeerDelivery(deps: PeerDeliveryDeps): PeerDelivery {
         timers.get(messageId)?.()
         timers.delete(messageId)
         markDelivered(messageId).catch((error: unknown) => {
+          if (storageClosed(error)) return
           deps.warn(
             `bot-core: could not mark peer message "${messageId}" delivered: ${messageOf(error)}`,
           )

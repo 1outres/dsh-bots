@@ -4,13 +4,21 @@ import { createChannelSettings } from "../src/host/channels/settings"
 import { createSecretVault, vaultKey } from "../src/host/channels/vault"
 import type { BotChannelDescriptor } from "../src/shared/channels"
 import { FIELDS, memoryTable, memoryVault } from "./channels-support"
+import { operationLock, writeQueue } from "./support/storage"
 
 const channel: BotChannelDescriptor = { id: "chat", name: "Chat", fields: FIELDS }
 
 function setup() {
   const records = memoryTable<ChannelRecord>()
   const vault = memoryVault()
-  const settings = createChannelSettings({ records, vault, now: () => 5, warn: () => {} })
+  const settings = createChannelSettings({
+    queue: writeQueue(),
+    lock: operationLock(),
+    records,
+    vault,
+    now: () => 5,
+    warn: () => {},
+  })
   const changes: string[] = []
   settings.subscribe((botId, channelId) => changes.push(`${botId}:${channelId}`))
   return { records, vault, settings, changes }
@@ -24,6 +32,26 @@ const enable = {
 } as const
 
 describe("channel settings", () => {
+  it("keep a failure marked while a change was still reading its secrets", async () => {
+    const { vault, settings } = setup()
+    const read = vault.read
+    let release = () => {}
+    const reading = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vault.read = async (botId, channelId) => {
+      await reading
+      return read(botId, channelId)
+    }
+    const configuring = settings.configure("b", channel, { ...enable, enabled: false })
+    const failure = { state: "failed", reason: { en: "no token" }, at: 7 } as const
+    const marking = settings.markInitialFailed("b", channel, failure)
+    release()
+    await configuring
+    await marking
+    expect(settings.view("b", channel).initial).toEqual(failure)
+  })
+
   it("are off and empty before anything is stored", () => {
     const { settings } = setup()
     expect(settings.view("b", channel)).toEqual({
