@@ -24,10 +24,11 @@ function withAccounts(overrides: Overrides = {}): BotConnectorView {
         connectionId: "a",
         label: "alice",
         email: "alice@example.com",
+        method: "oauth",
         status: "active",
         granted: true,
       },
-      { connectionId: "b", label: "bob", status: "active", granted: true },
+      { connectionId: "b", label: "bob", method: "oauth", status: "active", granted: true },
     ],
     permissions: view.permissions.map((entry) => ({
       ...entry,

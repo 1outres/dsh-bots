@@ -178,6 +178,7 @@ export const REMOTE_METHODS: {
     submit: { parameters: [{ name: "attemptId" }, { name: "stepId" }, { name: "answer" }] },
     cancel: { parameters: [{ name: "attemptId" }] },
     watchAttempt: { parameters: [{ name: "attemptId" }], stream: true, cancellable: true },
+    connectCredential: { parameters: [{ name: "request" }] },
     rename: { parameters: [{ name: "connectionId" }, { name: "label" }] },
     assign: { parameters: [{ name: "botId" }, { name: "connectionId" }, { name: "assigned" }] },
     disconnect: { parameters: [{ name: "connectionId" }] },

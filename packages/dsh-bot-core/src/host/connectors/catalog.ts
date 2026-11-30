@@ -180,6 +180,30 @@ function lifecycleProblem(connector: CatalogConnector): string | undefined {
   return undefined
 }
 
+function connectionsKindProblem(
+  connections: NonNullable<CatalogConnector["connections"]>,
+): string | undefined {
+  switch (connections.kind) {
+    case "oauth":
+      if (
+        !Array.isArray(connections.scopes) ||
+        connections.scopes.length === 0 ||
+        connections.scopes.some((scope) => typeof scope !== "string" || scope.trim() === "")
+      ) {
+        return "has connections without scopes"
+      }
+      return undefined
+    case "managed":
+    case "credential":
+      if ("scopes" in connections) {
+        return `has ${connections.kind} connections with scopes (only OAuth has scopes)`
+      }
+      return undefined
+    default:
+      return "has connections whose kind is not oauth, managed or credential"
+  }
+}
+
 function accountsProblem(connector: CatalogConnector): string | undefined {
   const { connections, events } = connector
   if (connections !== undefined) {
@@ -188,20 +212,8 @@ function accountsProblem(connector: CatalogConnector): string | undefined {
     if (typeof connections.provider !== "string" || !PROVIDER.test(connections.provider)) {
       return "has connections whose provider is not a provider id"
     }
-    if (connections.kind === "oauth") {
-      if (
-        !Array.isArray(connections.scopes) ||
-        connections.scopes.length === 0 ||
-        connections.scopes.some((scope) => typeof scope !== "string" || scope.trim() === "")
-      ) {
-        return "has connections without scopes"
-      }
-    } else if (connections.kind === "managed") {
-      if ("scopes" in connections)
-        return "has managed connections with scopes (only OAuth has scopes)"
-    } else {
-      return "has connections whose kind is not oauth or managed"
-    }
+    const kindProblem = connectionsKindProblem(connections)
+    if (kindProblem !== undefined) return kindProblem
   }
   const { senders } = connector
   if (senders !== undefined) {

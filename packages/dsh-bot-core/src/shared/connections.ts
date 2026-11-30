@@ -15,7 +15,7 @@ export interface ConnectionAccount {
   readonly displayName?: string
 }
 
-export type ConnectionMethod = "oauth" | "managed"
+export type ConnectionMethod = "oauth" | "managed" | "credential"
 
 export interface ConnectorConnectionInfo {
   readonly id: string
@@ -25,7 +25,7 @@ export interface ConnectorConnectionInfo {
   readonly label: string
   readonly account: ConnectionAccount
   readonly status: ConnectionStatus
-  readonly statusReason?: string
+  readonly statusReason?: ConnectorText
   readonly createdAt: number
   readonly authorizedAt: number
 }
@@ -41,7 +41,14 @@ export interface ManagedConnectionView extends ConnectorConnectionInfo {
   readonly bots: readonly string[]
 }
 
-export type ConnectionView = OAuthConnectionView | ManagedConnectionView
+export interface CredentialConnectionView extends ConnectorConnectionInfo {
+  readonly method: "credential"
+  readonly server: string
+  readonly parameters: Readonly<Record<string, string>>
+  readonly bots: readonly string[]
+}
+
+export type ConnectionView = OAuthConnectionView | ManagedConnectionView | CredentialConnectionView
 
 export interface ConnectionServiceView {
   readonly connectorId: string
@@ -60,9 +67,70 @@ export type ConnectionProviderReadiness =
   | { readonly state: "ready" }
   | { readonly state: "failed"; readonly reason: string }
 
+export interface CredentialServerRule {
+  readonly label: ConnectorText
+  readonly help?: ConnectorText
+  readonly example: string
+}
+
+export type CredentialField =
+  | {
+      readonly key: string
+      readonly kind: "secret"
+      readonly label: ConnectorText
+      readonly help?: ConnectorText
+      readonly pattern?: string
+      readonly maxLength: number
+    }
+  | {
+      readonly key: string
+      readonly kind: "text"
+      readonly label: ConnectorText
+      readonly help?: ConnectorText
+      readonly required: boolean
+      readonly pattern?: string
+      readonly maxLength: number
+    }
+
+export const MAX_CREDENTIAL_FIELDS = 8
+
+export const MAX_CREDENTIAL_FIELD_LENGTH = 4096
+
+export const CREDENTIAL_FIELD_KEY = /^[a-z][a-z0-9-]{0,31}$/
+
+export const MAX_CREDENTIAL_SERVER_LENGTH = 2048
+
+export function credentialFieldRequired(field: CredentialField): boolean {
+  switch (field.kind) {
+    case "secret":
+      return true
+    case "text":
+      return field.required
+  }
+}
+
+export function credentialPatternMatches(field: CredentialField, value: string): boolean {
+  return field.pattern === undefined || new RegExp(field.pattern, "u").test(value)
+}
+
+export function credentialServerHost(server: string): string {
+  return new URL(server).host
+}
+
+export function credentialServerPlain(server: string): boolean {
+  return new URL(server).protocol === "http:"
+}
+
 export type ConnectionMethodView =
   | { readonly kind: "oauth"; readonly client: OAuthClientView; readonly callbackPath: string }
   | { readonly kind: "managed"; readonly readiness: ConnectionProviderReadiness }
+  | {
+      readonly kind: "credential"
+      readonly server: CredentialServerRule
+      readonly fields: readonly CredentialField[]
+    }
+
+export type CredentialMethodView = Extract<ConnectionMethodView, { readonly kind: "credential" }>
 
 export interface ConnectionProviderView {
   readonly id: string
@@ -170,6 +238,29 @@ export type ConnectionBeginRequest =
       readonly botId?: string
     }
 
+export type CredentialConnectRequest =
+  | {
+      readonly provider: string
+      readonly services: readonly string[]
+      readonly server: string
+      readonly values: Readonly<Record<string, string>>
+      readonly plainHttp?: true
+      readonly label?: string
+      readonly botId?: string
+    }
+  | {
+      readonly provider: string
+      readonly connectionId: string
+      readonly values: Readonly<Record<string, string>>
+      readonly plainHttp?: true
+      readonly label?: string
+      readonly botId?: string
+    }
+
+export type CredentialConnectResult =
+  | { readonly connected: true; readonly view: ConnectionView }
+  | { readonly connected: false; readonly reason: ConnectorText }
+
 export interface ConnectionStepAnswer {
   readonly values: Readonly<Record<string, string>>
 }
@@ -206,6 +297,7 @@ export interface BotConnectionsApi {
   ): Promise<ConnectionAttemptView>
   cancel(attemptId: string): Promise<ConnectionAttemptView>
   watchAttempt(attemptId: string, signal?: AbortSignal): AsyncIterable<ConnectionAttemptDetail>
+  connectCredential(request: CredentialConnectRequest): Promise<CredentialConnectResult>
   rename(connectionId: string, label: string): Promise<ConnectionView>
   assign(botId: string, connectionId: string, assigned: boolean): Promise<ConnectionView>
   disconnect(connectionId: string): Promise<ConnectionRemoval>

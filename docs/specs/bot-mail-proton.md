@@ -120,7 +120,7 @@ interface OAuthAccess {
 - `CONNECTIONS_DOMAIN` を version 2 にする。接続の記録の `issuer` と `grantedScopes` を `authority` に移す: `{ kind: "oauth", issuer, grantedScopes } | { kind: "managed", reference }`。`reference` は秘密ではない値（Proton は Bridge のユーザ id）。
 - `compatibleVersions: [1]` とし、記録のスキーマは version 1 の形（`issuer` と `grantedScopes` が直下にある）も読めるようにする（skills・managed・mains の domain と同じやり方）。version 1 の記録は起動時に `host/connections/store.ts` が一度だけ新しい形で書き直す（設計ルール 48）。送信元ポリシーの移行（`senderStore.migrate`）より前に行う。スキーマのスナップショットを更新する（ルール 27）。
 - 今ある Google の接続を失わないことを、version 1 の記録を置いた状態から起動するテストで先に確かめる（Red から始める）。
-- managed 型は接続ごとの資格情報の記録を持たない。Proton のセッションと鍵は Bridge の vault にあり、IMAP/SMTP の Bridge パスワードは開くたびに Bridge から読む（3.4）。`bot-core/connection-<id>` は OAuth の記録だけに使い、形の違う記録を読み違えることがないようにする。
+- managed 型は接続ごとの資格情報の記録を持たない。Proton のセッションと鍵は Bridge の vault にあり、IMAP/SMTP の Bridge パスワードは開くたびに Bridge から読む（3.4）。`bot-core/connection-<id>` は OAuth の記録だけに使い、形の違う記録を読み違えることがないようにする（credential 型の秘密は `bot-core/credential-<id>` に置く。bot-connector-outline.md 2.2）。
 - `ConnectorConnectionInfo` から `grantedScopes` を外し、`method: "oauth" | "managed"` を足す。スコープは画面のための OAuth 専用の欄に残す。
 
 ### 2.3 サインインの流れ
@@ -135,7 +135,7 @@ interface OAuthAccess {
 ### 2.4 画面
 
 - bot-core はアカウントの一覧・名前の変更・割り当て・切断・状態の表示を今のまま受け持つ。managed 型では OAuth クライアントの欄の代わりに準備の状態（preparing / ready / failed と理由）を出し、ready のときだけ追加の行を出す。
-- サインインのフォームは keyed Slot `bot-core.connection.sign-in`（キーはプロバイダーの id）に、プロバイダーのパッケージが client から登録する（デスクトップのパネルと同じ方式）。Slot の props は `{ provider, attempt, begin, submit, cancel }`。Slot が登録されていないときは「<プロバイダー> の画面が読み込まれていません」と出す。汎用のフォームで代わりに出すことはしない。
+- サインインのフォームは keyed Slot `bot-core.connection.sign-in`（キーはプロバイダーの id）に、プロバイダーのパッケージが client から登録する（デスクトップのパネルと同じ方式）。Slot の props は `{ provider, attempt, begin, submit, cancel }`。Slot が登録されていないときは「<プロバイダー> の画面が読み込まれていません」と出す。managed 型の Slot が読み込まれていないときに、その代わりとして汎用のフォームを出すことはしない（credential 型のフォームは代わりではなく、決まった描き方である。bot-connector-outline.md 2.9）。
 - オンボーディングのアカウントの段は、managed 型のプロバイダーでは準備の状態を出す。済みの条件は「OAuth はクライアントが設定済み、managed は ready」。
 
 ### 2.5 状態

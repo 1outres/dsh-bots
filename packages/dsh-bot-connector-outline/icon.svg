@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Outline wiki for bots</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#475569"/>
+  <path d="M20 16h18l8 8v24H20z" fill="#FFFFFF"/>
+  <path d="M38 16v8h8" fill="#D1D5DB"/>
+  <path d="M25 30h16M25 36h16M25 42h10" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

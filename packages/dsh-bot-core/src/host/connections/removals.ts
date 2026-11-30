@@ -35,7 +35,12 @@ export function createConnectionRemovals(deps: ConnectionRemovalsDeps): Connecti
     return { revoked: false as const, reason: problem }
   }
   const run = async (tombstone: RemovalRecord): Promise<ManagedRemovalResult> => {
-    if (deps.store.byAccount(tombstone.provider, tombstone.subject) !== undefined) {
+    const identity = {
+      at: "provider",
+      provider: tombstone.provider,
+      subject: tombstone.subject,
+    } as const
+    if (deps.store.byAccount(identity) !== undefined) {
       await deps.store.dropRemoval(tombstone.connectionId)
       return {
         revoked: false,

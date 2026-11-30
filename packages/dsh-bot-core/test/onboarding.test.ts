@@ -754,6 +754,7 @@ describe("onboarding in the browser", () => {
       submit: vi.fn(),
       cancel: vi.fn(),
       watchAttempt: vi.fn(),
+      connectCredential: vi.fn(),
       rename: vi.fn(),
       assign: vi.fn(),
       disconnect: vi.fn(),

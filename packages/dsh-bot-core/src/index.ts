@@ -67,6 +67,9 @@ import { createConnectorAccounts } from "./host/connections/accounts"
 import { CALLBACK_HEADERS, callbackPage } from "./host/connections/callback-page"
 import { createOAuthClients } from "./host/connections/clients"
 import { createSignInCompletion } from "./host/connections/complete-signin"
+import type { CredentialFetch } from "./host/connections/credential-http"
+import { createCredentialRecords } from "./host/connections/credential-records"
+import { createCredentialSignIn } from "./host/connections/credential-signin"
 import {
   type ClientRecord,
   CONNECTIONS_DOMAIN,
@@ -1348,6 +1351,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
     deleteRecord: (key) => credentials().deleteRecord(key),
   })
+  const credentialRecordStore = createCredentialRecords({
+    readRecord: (key) => credentials().readRecord(key),
+    modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
+    deleteRecord: (key) => credentials().deleteRecord(key),
+  })
+  const credentialFetch: CredentialFetch = (url, init) => fetch(url, init)
   const oauthClients = createOAuthClients({ store: connectionStore, vault: connectionVault, warn })
   const oauthFetch: OAuthFetch = (url, init) => fetch(url, init)
   const connectionTokens = createConnectionTokens({
@@ -1363,6 +1372,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     providers: connectionProviders,
     store: connectionStore,
     tokens: connectionTokens,
+    credentials: credentialRecordStore,
+    fetch: credentialFetch,
+    deadline: (ms) => AbortSignal.timeout(ms),
     warn,
   })
   const managedStatus = createManagedStatus({
@@ -3148,6 +3160,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     warn,
   })
   ctx.effect(() => () => managedSignIns.dispose(), "bot-core: managed sign-in attempts")
+  const credentialSignIn = createCredentialSignIn({
+    ...signInRequests,
+    complete: completeSignIn,
+    records: credentialRecordStore,
+    fetch: credentialFetch,
+    deadline: (ms) => AbortSignal.timeout(ms),
+    warn,
+  })
   new BotConnectionsRemoteService(
     ctx,
     createConnectionPanel({
@@ -3159,6 +3179,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       managed: managedSignIns,
       providerReadiness: managedStatus,
       removals: connectionRemovals,
+      credential: credentialSignIn,
+      credentialRecords: credentialRecordStore,
       vault: connectionVault,
       tokens: connectionTokens,
       fetch: oauthFetch,

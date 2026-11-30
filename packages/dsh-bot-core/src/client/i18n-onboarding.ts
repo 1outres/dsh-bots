@@ -15,7 +15,7 @@ export const ONBOARDING_EN = {
   "welcome.web.title": "Web lookup",
   "welcome.web.lead": "Bots search and read the web through Exa with their own API key.",
   "welcome.web.getKey": "Get an Exa API key",
-  "welcome.accounts.title": "Google accounts",
+  "welcome.accounts.title": "Accounts",
   "welcome.accounts.lead":
     "To let bots use Gmail and Google Calendar, register an OAuth client. Accounts are added later, in a bot's settings.",
   "welcome.channels.title": "Talk from a chat app",
@@ -60,7 +60,7 @@ export const ONBOARDING_JA: { readonly [Key in keyof typeof ONBOARDING_EN]: stri
   "welcome.web.title": "Web lookup",
   "welcome.web.lead": "ボットは専用の API キーで、Exa を通して Web を検索して読みます。",
   "welcome.web.getKey": "Exa の API キーを取得",
-  "welcome.accounts.title": "Google アカウント",
+  "welcome.accounts.title": "アカウント",
   "welcome.accounts.lead":
     "ボットに Gmail と Google カレンダーを使わせるには、OAuth クライアントを登録します。アカウントはあとでボットの設定から追加します。",
   "welcome.channels.title": "チャットアプリから話す",

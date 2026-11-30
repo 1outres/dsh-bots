@@ -19,20 +19,18 @@ export interface BotAccountsPageProps {
   text(text: ConnectorText): string
 }
 
-export function BotAccountsPage(props: BotAccountsPageProps) {
+function ProviderSetup(props: BotAccountsPageProps) {
   const { t, provider } = props
   const { method } = provider
-  return (
-    <div className="dshb-settings-groups" data-dshb-accounts-page={provider.id}>
-      <PageTitle tag={provider.development ? <Tag>{t("connections.dev")}</Tag> : undefined}>
-        {provider.name}
-      </PageTitle>
-      {method.kind === "managed" && method.readiness.state !== "ready" && (
+  switch (method.kind) {
+    case "managed":
+      return method.readiness.state === "ready" ? null : (
         <Group>
           <ReadinessRow t={t} provider={provider} readiness={method.readiness} />
         </Group>
-      )}
-      {method.kind === "oauth" && !method.client.configured && (
+      )
+    case "oauth":
+      return method.client.configured ? null : (
         <Group>
           <Row
             label={t("connections.client")}
@@ -50,9 +48,23 @@ export function BotAccountsPage(props: BotAccountsPageProps) {
             }
           />
         </Group>
-      )}
+      )
+    case "credential":
+      return null
+  }
+}
+
+export function BotAccountsPage(props: BotAccountsPageProps) {
+  const { t, provider } = props
+  return (
+    <div className="dshb-settings-groups" data-dshb-accounts-page={provider.id}>
+      <PageTitle tag={provider.development ? <Tag>{t("connections.dev")}</Tag> : undefined}>
+        {provider.name}
+      </PageTitle>
+      <ProviderSetup {...props} />
       <AccountsGroup
         t={t}
+        title={t("connections.group")}
         provider={provider}
         snapshot={props.snapshot}
         connections={props.connections}

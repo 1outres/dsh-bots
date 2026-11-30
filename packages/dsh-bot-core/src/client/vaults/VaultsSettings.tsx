@@ -16,6 +16,7 @@ import {
   LinkRow,
   Row,
   RowMenu,
+  SecretInput,
   StatusPill,
   Tag,
   TextFieldRow,
@@ -171,27 +172,6 @@ function AccountRow(
         </>
       }
     />
-  )
-}
-
-function SecretInput(props: {
-  readonly value: string
-  onChange(value: string): void
-  readonly label: string
-  readonly marks?: Record<`data-${string}`, string>
-}) {
-  return (
-    <span className="dshb-ui-field" data-width="fill">
-      <input
-        className="dshb-ui-field-input"
-        type="password"
-        autoComplete="off"
-        aria-label={props.label}
-        value={props.value}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
-        {...props.marks}
-      />
-    </span>
   )
 }
 

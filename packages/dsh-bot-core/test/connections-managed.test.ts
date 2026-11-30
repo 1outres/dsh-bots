@@ -209,7 +209,7 @@ describe("managed providers and connectors at registration", () => {
     ).toBe('provider "proton" has no open')
     expect(
       providerProblem({ ...provider, kind: "other" } as unknown as BotConnectionProvider),
-    ).toBe('provider "proton" has a kind that is not oauth or managed')
+    ).toBe('provider "proton" has a kind that is not oauth, managed or credential')
     const base = protonMail([]) as BotConnector<unknown, unknown>
     expect(() => createConnectorCatalog().register(base)).not.toThrow()
     expect(() =>
@@ -223,7 +223,7 @@ describe("managed providers and connectors at registration", () => {
         ...base,
         connections: { provider: "proton" } as never,
       }),
-    ).toThrow("kind is not oauth or managed")
+    ).toThrow("kind is not oauth, managed or credential")
   })
 })
 
@@ -238,7 +238,7 @@ describe("managed connection status", () => {
     }
     setup.bridge.setAccount("user-ann", { kind: "failing", reason: "IMAP does not answer" })
     await settle()
-    expect(status()).toEqual(["error", "IMAP does not answer"])
+    expect(status()).toEqual(["error", { en: "IMAP does not answer" }])
     setup.bridge.setAccount("user-ann", { kind: "active" })
     await settle()
     expect(status()).toEqual(["active", undefined])
@@ -255,7 +255,7 @@ describe("managed connection status", () => {
     })
     setup.bridge.setReadiness({ state: "ready" })
     await settle()
-    expect(status()).toEqual(["revoked", "Proton Mail no longer has this account"])
+    expect(status()).toEqual(["revoked", { en: "Proton Mail no longer has this account" }])
   })
 
   it("reconciles stored accounts when the provider is registered", async () => {
@@ -269,7 +269,7 @@ describe("managed connection status", () => {
     await settle()
     expect(setup.connectionStore.get(id)).toMatchObject({
       status: "needs-reauth",
-      statusReason: "logged out",
+      statusReason: { en: "logged out" },
     })
   })
 })
@@ -297,7 +297,7 @@ describe("managed connection access", () => {
     ).rejects.toThrow("must be signed in again")
     expect(setup.connectionStore.list()[0]).toMatchObject({
       status: "needs-reauth",
-      statusReason: "Bridge refused the login",
+      statusReason: { en: "Bridge refused the login" },
     })
     expect(setup.reads).toEqual(["read m1 in box-user-ann"])
   })

@@ -3,6 +3,8 @@ import type {
   ConnectionAccount,
   ConnectionProviderReadiness,
   ConnectorConnectionInfo,
+  CredentialField,
+  CredentialServerRule,
   ManagedSignInStep,
 } from "./shared/connections"
 import type {
@@ -77,10 +79,12 @@ export interface BotConnectorStatusSource {
 export type BotConnectorConnections =
   | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
   | { readonly kind: "managed"; readonly provider: string }
+  | { readonly kind: "credential"; readonly provider: string }
 
 export type BotConnectionProvider =
   | BotOAuthConnectionProvider
   | BotManagedConnectionProvider<unknown>
+  | BotCredentialConnectionProvider<unknown>
 
 export interface BotConnectionProviderBase {
   readonly id: string
@@ -163,6 +167,82 @@ export type ManagedOpening<H> =
 export type ManagedRemoval =
   | { readonly removed: true }
   | { readonly removed: false; readonly reason: string }
+
+export interface BotCredentialConnectionProvider<H> extends BotConnectionProviderBase {
+  readonly kind: "credential"
+  readonly server: CredentialServerRule
+  readonly fields: readonly CredentialField[]
+  readonly http: CredentialHttpScheme
+  verify(check: CredentialCheck, signal: AbortSignal): Promise<CredentialVerification>
+  open(opened: CredentialOpened): H
+}
+
+export type CredentialAuthorization =
+  | { readonly kind: "bearer" }
+  | { readonly kind: "header"; readonly name: string }
+
+export interface CredentialHttpScheme {
+  readonly secret: string
+  readonly authorization: CredentialAuthorization
+  readonly rejected: readonly number[]
+}
+
+export interface CredentialCheck {
+  readonly server: string
+  readonly parameters: Readonly<Record<string, string>>
+  readonly http: CredentialHttp
+}
+
+export type CredentialVerification =
+  | { readonly ok: true; readonly account: ConnectionAccount; readonly label?: string }
+  | { readonly ok: false; readonly reason: ConnectorText }
+
+export interface CredentialOpened {
+  readonly info: ConnectorConnectionInfo
+  readonly server: string
+  readonly parameters: Readonly<Record<string, string>>
+  readonly http: CredentialHttp
+}
+
+export interface CredentialHttp {
+  request(request: CredentialRequest): Promise<CredentialResponse>
+}
+
+export type CredentialMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+
+export type CredentialBody =
+  | { readonly kind: "json"; readonly value: ConnectorJson }
+  | { readonly kind: "bytes"; readonly type: string; readonly data: Uint8Array }
+
+export interface CredentialRequest {
+  readonly method: CredentialMethod
+  readonly path: string
+  readonly query?: Readonly<Record<string, string>>
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: CredentialBody
+  readonly maxResponseBytes: number
+  readonly timeoutMs: number
+  readonly signal: AbortSignal
+}
+
+export interface CredentialResponse {
+  readonly status: number
+  readonly headers: Readonly<Record<string, string>>
+  readonly body: Uint8Array
+  readonly truncated: boolean
+}
+
+export const CREDENTIAL_METHODS: readonly CredentialMethod[] = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+]
+
+export const MAX_CREDENTIAL_RESPONSE_BYTES = 32 * 1024 * 1024
+
+export const MAX_CREDENTIAL_TIMEOUT_MS = 120_000
 
 export interface BotConnectionOAuth {
   readonly authorizationEndpoint: string

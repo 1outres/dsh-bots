@@ -45,8 +45,9 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
     reason: string,
   ) => {
     cache.delete(connectionId)
-    await deps.store.setStatus(connectionId, status, reason)
-    return new Error(statusProblem("this account", status, reason))
+    const text = { en: reason }
+    await deps.store.setStatus(connectionId, status, text)
+    return new Error(statusProblem("this account", "oauth", status, text))
   }
 
   const refresh = async (connectionId: string): Promise<string> => {
@@ -104,7 +105,7 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
       if (record === undefined) throw new Error("the account is no longer connected")
       if (record.status !== "active") {
         throw new Error(
-          `${statusProblem("this account", record.status, record.statusReason)} (${record.status})`,
+          `${statusProblem("this account", "oauth", record.status, record.statusReason)} (${record.status})`,
         )
       }
       const cached = cache.get(connectionId)

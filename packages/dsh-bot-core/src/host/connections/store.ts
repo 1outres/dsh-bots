@@ -1,4 +1,5 @@
 import type { ConnectionStatus, ConnectorConnectionInfo } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
 import {
@@ -11,6 +12,7 @@ import {
   type RemovalRecord,
   type StoredConnectionRecord,
 } from "./domain"
+import { type AccountIdentity, recordIdentity, sameIdentity } from "./identity"
 
 export function connectionInfo(record: ConnectionRecord): ConnectorConnectionInfo {
   const { authority, ...info } = record
@@ -29,9 +31,14 @@ export interface ConnectionStoreDeps {
 export interface ConnectionStore {
   get(connectionId: string): ConnectionRecord | undefined
   list(): readonly ConnectionRecord[]
-  byAccount(provider: string, subject: string): ConnectionRecord | undefined
+  byAccount(identity: AccountIdentity): ConnectionRecord | undefined
   put(record: ConnectionRecord): Promise<void>
-  setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void>
+  setStatus(
+    connectionId: string,
+    status: ConnectionStatus,
+    reason?: ConnectorText,
+    opened?: OpenedRecord,
+  ): Promise<void>
   rename(connectionId: string, label: string): Promise<ConnectionRecord>
   remove(connectionId: string): Promise<void>
   assigned(botId: string): readonly ConnectionRecord[]
@@ -46,6 +53,13 @@ export interface ConnectionStore {
   dropRemoval(connectionId: string): Promise<void>
   subscribe(listener: () => void): () => void
 }
+
+export interface OpenedRecord {
+  readonly authorizedAt: number
+}
+
+const sameReason = (a: ConnectorText | undefined, b: ConnectorText | undefined) =>
+  a?.en === b?.en && a?.ja === b?.ja
 
 export async function openConnectionStore(deps: ConnectionStoreDeps): Promise<ConnectionStore> {
   for (const [key, record] of [...deps.connections.entries()]) {
@@ -70,7 +84,7 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
   const all = () =>
     [...deps.connections.entries()]
       .map(([, record]) => currentConnectionRecord(record))
-      .sort((a, b) => a.createdAt - b.createdAt)
+      .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const grants = () => [...deps.grants.entries()].map(([, record]) => record)
   const require = (connectionId: string) => {
     const record = read(connectionId)
@@ -81,14 +95,14 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
   return {
     get: read,
     list: all,
-    byAccount: (provider, subject) =>
-      all().find((record) => record.provider === provider && record.account.subject === subject),
+    byAccount: (identity) => all().find((record) => sameIdentity(recordIdentity(record), identity)),
     put: (record) => write(() => deps.connections.put(record.id, record)),
-    setStatus(connectionId, status, reason) {
+    setStatus(connectionId, status, reason, opened) {
       return write(async () => {
         const record = read(connectionId)
         if (record === undefined) return
-        if (record.status === status && record.statusReason === reason) return
+        if (opened !== undefined && record.authorizedAt !== opened.authorizedAt) return
+        if (record.status === status && sameReason(record.statusReason, reason)) return
         const { statusReason: _, ...rest } = record
         await deps.connections.put(connectionId, {
           ...rest,

@@ -9,10 +9,16 @@ import {
   type ConnectionProviderView,
   type ConnectionRemoval,
   type ConnectionView,
+  type CredentialConnectResult,
+  type CredentialField,
+  type CredentialServerRule,
   connectionLabelProblem,
 } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import type { RemoteCaller } from "../connectors/approvals"
 import type { OAuthClients } from "./clients"
+import type { CredentialSecretRecords } from "./credential-records"
+import type { CredentialSignIn } from "./credential-signin"
 import type { ConnectionRecord } from "./domain"
 import type { ManagedSignIns } from "./managed-signin"
 import type { ManagedStatus } from "./managed-status"
@@ -38,6 +44,8 @@ export interface ConnectionPanelDeps {
   >
   providerReadiness: Pick<ManagedStatus, "subscribeReadiness">
   removals: Pick<ConnectionRemovals, "remove" | "views">
+  credential: CredentialSignIn
+  credentialRecords: Pick<CredentialSecretRecords, "remove">
   vault: Pick<ConnectionVault, "grant" | "removeGrant">
   tokens: Pick<ConnectionTokens, "forget">
   fetch: OAuthFetch
@@ -63,6 +71,10 @@ export interface ConnectionPanel {
   ): Promise<ConnectionAttemptView>
   cancel(caller: RemoteCaller | undefined, attemptId: unknown): Promise<ConnectionAttemptView>
   attempt(caller: RemoteCaller | undefined, attemptId: unknown): ConnectionAttemptDetail
+  connectCredential(
+    caller: RemoteCaller | undefined,
+    request: unknown,
+  ): Promise<CredentialConnectResult>
   rename(
     caller: RemoteCaller | undefined,
     connectionId: string,
@@ -80,6 +92,33 @@ export interface ConnectionPanel {
 
 const REVOKE_TIMEOUT_MS = 15_000
 
+const textCopy = (text: ConnectorText): ConnectorText =>
+  text.ja === undefined ? { en: text.en } : { en: text.en, ja: text.ja }
+
+function credentialServerRuleOf(rule: CredentialServerRule): CredentialServerRule {
+  return {
+    label: textCopy(rule.label),
+    ...(rule.help === undefined ? {} : { help: textCopy(rule.help) }),
+    example: rule.example,
+  }
+}
+
+function credentialFieldOf(field: CredentialField): CredentialField {
+  const shared = {
+    key: field.key,
+    label: textCopy(field.label),
+    ...(field.help === undefined ? {} : { help: textCopy(field.help) }),
+    ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
+    maxLength: field.maxLength,
+  }
+  switch (field.kind) {
+    case "secret":
+      return { ...shared, kind: "secret" }
+    case "text":
+      return { ...shared, kind: "text", required: field.required }
+  }
+}
+
 function owner(caller: RemoteCaller | undefined) {
   if (caller?.kind !== "owner") throw new Error("only the owner of this DSH manages connections")
 }
@@ -90,18 +129,42 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
   const viewOf = (record: ConnectionRecord): ConnectionView => {
     const info = connectionInfo(record)
     const bots = deps.store.botsOf(record.id).filter((botId) => deps.exists(botId))
-    return record.authority.kind === "oauth"
-      ? { ...info, method: "oauth", grantedScopes: record.authority.grantedScopes, bots }
-      : { ...info, method: "managed", bots }
+    const { authority } = record
+    switch (authority.kind) {
+      case "oauth":
+        return { ...info, method: "oauth", grantedScopes: authority.grantedScopes, bots }
+      case "managed":
+        return { ...info, method: "managed", bots }
+      case "credential":
+        return {
+          ...info,
+          method: "credential",
+          server: authority.server,
+          parameters: { ...authority.parameters },
+          bots,
+        }
+    }
   }
-  const methodOf = (provider: BotConnectionProvider): ConnectionMethodView =>
-    provider.kind === "oauth"
-      ? {
+  const methodOf = (provider: BotConnectionProvider): ConnectionMethodView => {
+    switch (provider.kind) {
+      case "oauth":
+        return {
           kind: "oauth",
           client: deps.clients.view(provider.id),
           callbackPath: CONNECTION_CALLBACK_PATH,
         }
-      : { kind: "managed", readiness: provider.readiness.read() }
+      case "managed":
+        return { kind: "managed", readiness: provider.readiness.read() }
+      case "credential":
+        return {
+          kind: "credential",
+          server: credentialServerRuleOf(provider.server),
+          fields: provider.fields.map(credentialFieldOf),
+        }
+    }
+  }
+  const providerName = (record: ConnectionRecord) =>
+    deps.providers.get(record.provider)?.name ?? `the provider "${record.provider}"`
   const requireProvider = (id: string) => {
     const provider = deps.providers.get(id)
     if (provider === undefined) throw new Error(`the provider "${id}" is not registered`)
@@ -179,6 +242,16 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
       owner(caller)
       return deps.managed.detail(attemptId)
     },
+    async connectCredential(caller, request) {
+      owner(caller)
+      const outcome = await deps.credential.connect(request)
+      switch (outcome.connected) {
+        case true:
+          return { connected: true, view: viewOf(outcome.record) }
+        case false:
+          return outcome
+      }
+    },
     async rename(caller, connectionId, label) {
       owner(caller)
       require(connectionId)
@@ -203,15 +276,28 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
         await deps.store.remove(record.id)
         await deps.senders.forget(record.id)
       }
-      if (authority.kind === "managed") {
-        deps.managed.cancelFor(record.id)
-        return { connectionId: record.id, ...(await deps.removals.remove(record, detach)) }
+      switch (authority.kind) {
+        case "managed":
+          deps.managed.cancelFor(record.id)
+          return { connectionId: record.id, ...(await deps.removals.remove(record, detach)) }
+        case "oauth": {
+          const removal = await revoke(record)
+          deps.tokens.forget(record.id)
+          await deps.vault.removeGrant(record.id)
+          await detach()
+          return { connectionId: record.id, ...removal }
+        }
+        case "credential": {
+          await deps.credentialRecords.remove(record.id)
+          await detach()
+          const name = providerName(record)
+          return {
+            connectionId: record.id,
+            revoked: false,
+            reason: `the key is still at ${name}; remove it in the settings of ${name}`,
+          }
+        }
       }
-      const removal = await revoke(record)
-      deps.tokens.forget(record.id)
-      await deps.vault.removeGrant(record.id)
-      await detach()
-      return { connectionId: record.id, ...removal }
     },
     subscribe(listener) {
       const offs = [

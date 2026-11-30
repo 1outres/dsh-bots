@@ -1,4 +1,5 @@
 import type { BotChannelDescriptor } from "../../shared/channels"
+import type { ConnectionProviderView } from "../../shared/connections"
 import { ProviderReadinessGroup } from "../accounts/ProviderReadiness"
 import { sharedViewOf } from "../channels-shared/model"
 import { SharedChannelGroup } from "../channels-shared/SharedChannelGroup"
@@ -70,25 +71,14 @@ export function AccountsPage(props: StepProps) {
         {state.status === "failed" && (
           <ErrorText>{t("connections.unavailable", { message: state.failure.message })}</ErrorText>
         )}
-        {providers.map((provider) =>
-          provider.method.kind === "oauth" ? (
-            <OAuthClientGroup
-              key={provider.id}
-              t={t}
-              provider={provider}
-              client={provider.method.client}
-              callbackPath={provider.method.callbackPath}
-              connections={props.connections}
-            />
-          ) : (
-            <ProviderReadinessGroup
-              key={provider.id}
-              t={t}
-              provider={provider}
-              readiness={provider.method.readiness}
-            />
-          ),
-        )}
+        {providers.map((provider) => (
+          <ProviderSetup
+            key={provider.id}
+            t={t}
+            provider={provider}
+            connections={props.connections}
+          />
+        ))}
       </div>
       <Actions>
         <BackButton t={t} back={props.back} />
@@ -96,6 +86,31 @@ export function AccountsPage(props: StepProps) {
       </Actions>
     </>
   )
+}
+
+function ProviderSetup(props: {
+  readonly t: StepProps["t"]
+  readonly provider: ConnectionProviderView
+  readonly connections: StepProps["connections"]
+}) {
+  const { t, provider } = props
+  const { method } = provider
+  switch (method.kind) {
+    case "oauth":
+      return (
+        <OAuthClientGroup
+          t={t}
+          provider={provider}
+          client={method.client}
+          callbackPath={method.callbackPath}
+          connections={props.connections}
+        />
+      )
+    case "managed":
+      return <ProviderReadinessGroup t={t} provider={provider} readiness={method.readiness} />
+    case "credential":
+      return null
+  }
 }
 
 function sharedReady(

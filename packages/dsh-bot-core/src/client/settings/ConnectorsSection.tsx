@@ -6,6 +6,7 @@ import type {
   ConnectorSwitchBlock,
   ConnectorText,
 } from "../../shared/connectors"
+import { STATUS_TONES, statusLabelOf } from "../accounts/status-label"
 import type { ConnectionsFeed, ConnectionsState } from "../connections-model"
 import {
   type ProviderStanding,
@@ -14,6 +15,7 @@ import {
   providersOf,
 } from "../connections-view"
 import {
+  type ConnectorAccountShown,
   connectorAccounts,
   connectorsByState,
   READINESS_TONE,
@@ -27,6 +29,7 @@ import { localeFormat } from "../locale-format"
 import type { SendersFeed } from "../senders/model"
 import type { Translate } from "../types"
 import { EmptyState, ErrorText, Group, NavRow, NoteRow, Row, StatusPill, Switch } from "../ui"
+import type { PillTone } from "../ui/StatusPill"
 import { BotAccountsPage } from "./BotAccountsPage"
 import { ConnectorDetail } from "./ConnectorDetail"
 import { useConnectorSaves } from "./connector-saves"
@@ -169,21 +172,45 @@ export function ConnectorsSection(props: SettingsSectionProps & ConnectorsSectio
   )
 }
 
-const STANDING: Readonly<
-  Record<
-    ProviderStanding["kind"],
-    {
-      readonly tone: "warning" | "idle" | "success" | "busy" | "danger"
-      readonly label: MessageKey
-    }
-  >
-> = {
-  unconfigured: { tone: "warning", label: "connections.standing.unconfigured" },
-  preparing: { tone: "busy", label: "connections.standing.preparing" },
-  failed: { tone: "danger", label: "connections.standing.failed" },
-  reauth: { tone: "warning", label: "connections.standing.reauth" },
-  none: { tone: "idle", label: "connections.standing.none" },
-  connected: { tone: "success", label: "connections.standing.connected" },
+function standingShown(standing: ProviderStanding): {
+  readonly tone: PillTone
+  readonly label: MessageKey
+} {
+  switch (standing.kind) {
+    case "unconfigured":
+      return { tone: "warning", label: "connections.standing.unconfigured" }
+    case "preparing":
+      return { tone: "busy", label: "connections.standing.preparing" }
+    case "failed":
+      return { tone: "danger", label: "connections.standing.failed" }
+    case "attention":
+      return {
+        tone: STATUS_TONES[standing.status],
+        label: statusLabelOf(standing.status, standing.method),
+      }
+    case "none":
+      return { tone: "idle", label: "connections.standing.none" }
+    case "connected":
+      return { tone: "success", label: "connections.standing.connected" }
+  }
+}
+
+function accountText(t: Translate, account: ConnectorAccountShown): string {
+  const { state } = account
+  switch (state.kind) {
+    case "usable":
+      return account.name
+    case "status":
+      return t("connectors.accounts.state", {
+        account: account.name,
+        state: t(statusLabelOf(state.status, state.method)),
+      })
+    case "ungranted":
+      return t("connectors.accounts.state", {
+        account: account.name,
+        state: t("connectors.accounts.ungranted"),
+      })
+  }
 }
 
 function ProviderRows(props: {
@@ -222,16 +249,16 @@ function ProviderRows(props: {
           )
         }
         const standing = providerStanding(accounts.snapshot, provider, bot.id)
-        const shown = STANDING[standing.kind]
+        const shown = standingShown(standing)
         const count =
-          standing.kind === "connected" || standing.kind === "reauth" ? standing.count : 0
+          standing.kind === "connected" || standing.kind === "attention" ? standing.count : 0
         return (
           <NavRow
             key={provider.id}
             label={provider.name}
             meta={
               standing.kind === "connected" ||
-              standing.kind === "reauth" ||
+              standing.kind === "attention" ||
               standing.kind === "none"
                 ? localeFormat(t).count("connections.count", count)
                 : undefined
@@ -267,12 +294,9 @@ function ConnectorRow(props: {
   const accountsMeta =
     connector.connections === undefined
       ? undefined
-      : accounts.some((account) => account.usable)
-        ? accounts
-            .filter((account) => account.usable)
-            .map((account) => account.name)
-            .join(", ")
-        : t("connectors.accounts.none")
+      : accounts.length === 0
+        ? t("connectors.accounts.none")
+        : accounts.map((account) => accountText(t, account)).join(", ")
   return (
     <NavRow
       label={connector.name}

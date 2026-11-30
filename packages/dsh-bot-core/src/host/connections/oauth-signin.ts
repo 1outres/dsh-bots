@@ -5,7 +5,7 @@ import {
   type ConnectionAuthorization,
 } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
-import type { CompleteSignIn } from "./complete-signin"
+import { accountNameOf, type CompleteSignIn } from "./complete-signin"
 import type { ConnectionRecord } from "./domain"
 import {
   authorizationUrl,
@@ -23,7 +23,7 @@ import type { ConnectionVault } from "./vault"
 
 export interface OAuthSignInDeps extends SignInRequestDeps {
   complete: CompleteSignIn
-  vault: Pick<ConnectionVault, "writeGrant">
+  vault: Pick<ConnectionVault, "writeGrant" | "removeGrant">
   tokens: Pick<ConnectionTokens, "remember">
   client(provider: string): Promise<ClientCredentials | undefined>
   fetch: OAuthFetch
@@ -128,15 +128,19 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
         : { connectionId: attempt.view.connectionId }),
       ...(attempt.label === undefined ? {} : { label: attempt.label }),
       ...(attempt.view.botId === undefined ? {} : { botId: attempt.view.botId }),
+      suggestedLabel: accountNameOf(account),
       services: () => services,
-      keep: (id) =>
-        deps.vault.writeGrant(id, {
-          version: 1,
-          refreshToken,
-          scopes: granted,
-          subject: account.subject,
-          ...(account.email === undefined ? {} : { email: account.email }),
-        }),
+      secrets: {
+        keep: (id) =>
+          deps.vault.writeGrant(id, {
+            version: 1,
+            refreshToken,
+            scopes: granted,
+            subject: account.subject,
+            ...(account.email === undefined ? {} : { email: account.email }),
+          }),
+        drop: (id) => deps.vault.removeGrant(id),
+      },
     })
     deps.tokens.remember(record.id, tokens)
     return record

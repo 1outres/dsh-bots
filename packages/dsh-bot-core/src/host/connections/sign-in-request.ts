@@ -22,7 +22,7 @@ export interface SignInRequest {
 }
 
 export interface SignInRequestShape {
-  readonly kind: "oauth" | "managed"
+  readonly kind: BotConnectionProvider["kind"]
   readonly extraKeys: readonly string[]
 }
 
@@ -41,9 +41,39 @@ function stringList(input: unknown, what: string): readonly string[] {
 
 function kindProblem(provider: BotConnectionProvider, kind: SignInRequestShape["kind"]) {
   if (provider.kind === kind) return undefined
-  return kind === "oauth"
-    ? `${provider.name} does not sign in with OAuth`
-    : `${provider.name} signs in with OAuth; use authorize`
+  return `${provider.name} ${notKind(kind)}; ${useKind(provider.kind)}`
+}
+
+function notKind(kind: SignInRequestShape["kind"]): string {
+  switch (kind) {
+    case "oauth":
+      return "does not sign in with OAuth"
+    case "managed":
+      return "does not sign in with its own steps"
+    case "credential":
+      return "does not connect with a key"
+  }
+}
+
+function useKind(kind: SignInRequestShape["kind"]): string {
+  switch (kind) {
+    case "oauth":
+      return "it signs in with OAuth: use authorize"
+    case "managed":
+      return "it signs in with its own steps: use begin"
+    case "credential":
+      return "it connects with a key: use connectCredential"
+  }
+}
+
+function keepsServices(kind: SignInRequestShape["kind"]): boolean {
+  switch (kind) {
+    case "oauth":
+      return false
+    case "managed":
+    case "credential":
+      return true
+  }
 }
 
 export function parseSignInRequest(
@@ -64,7 +94,7 @@ export function parseSignInRequest(
   if (provider === undefined) throw new Error("the provider is not registered")
   const wrongKind = kindProblem(provider, shape.kind)
   if (wrongKind !== undefined) throw new Error(wrongKind)
-  const again = shape.kind === "managed" && request.connectionId !== undefined
+  const again = keepsServices(shape.kind) && request.connectionId !== undefined
   if (again && request.services !== undefined) {
     throw new Error('"services" is not part of a sign-in again')
   }

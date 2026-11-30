@@ -103,12 +103,15 @@ describe("the mail library's entry points", () => {
     expect(PROTOCOL_PACKAGES.filter((name) => imports.has(name))).toEqual(PROTOCOL_PACKAGES)
   })
 
-  it("let the Google connector load only the main entry", async () => {
-    const entry = join(root, "packages", "dsh-bot-connector-google", "src", "index.ts")
-    const imports = [...new Set(await runtimeImports(entry))]
-    expect(imports.filter((specifier) => specifier.startsWith("@1outres/dsh-bot-mail"))).toEqual([
-      "@1outres/dsh-bot-mail",
-    ])
-    expect(imports.map(packageOf).filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
-  })
+  it.each(["dsh-bot-connector-google", "dsh-bot-connector-outline"])(
+    "let %s load only the main entry",
+    async (name) => {
+      const entry = join(root, "packages", name, "src", "index.ts")
+      const imports = [...new Set(await runtimeImports(entry))]
+      expect(imports.filter((specifier) => specifier.startsWith("@1outres/dsh-bot-mail"))).toEqual([
+        "@1outres/dsh-bot-mail",
+      ])
+      expect(imports.map(packageOf).filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
+    },
+  )
 })

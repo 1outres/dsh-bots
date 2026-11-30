@@ -117,4 +117,4 @@ These follow the same rules:
 
 - OAuth callback page styling and closing itself (Host).
 - Showing an answered question as a reply view instead of a user bubble (carrier).
-- Adding accounts from the dsh-bots settings without a bot (needs a Host flow).
+- Adding OAuth and managed accounts from the dsh-bots settings without a bot (needs a Host flow). Credential accounts can already be added there (docs/specs/bot-connector-outline.md 2.12).

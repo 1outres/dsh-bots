@@ -1,9 +1,20 @@
+import type { BotConnectorConnections } from "../../connector-contract"
 import type { ConnectionServiceView } from "../../shared/connections"
 import type { ConnectorCatalog } from "../connectors/catalog"
 import type { ConnectionProviders } from "./providers"
 
 export interface ConnectionServices {
   of(provider: string): readonly ConnectionServiceView[]
+}
+
+function scopesOf(connections: BotConnectorConnections): readonly string[] {
+  switch (connections.kind) {
+    case "oauth":
+      return [...connections.scopes]
+    case "managed":
+    case "credential":
+      return []
+  }
 }
 
 export function createConnectionServices(
@@ -20,7 +31,7 @@ export function createConnectionServices(
           {
             connectorId: connector.id,
             name: connector.name,
-            scopes: connections.kind === "oauth" ? [...connections.scopes] : [],
+            scopes: scopesOf(connections),
           },
         ]
       })

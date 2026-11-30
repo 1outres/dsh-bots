@@ -4,6 +4,7 @@ import type {
   ManagedAccountState,
 } from "../../connector-contract"
 import type { ConnectionStatus } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import { storageClosed } from "../storage/lifetime"
 import type { ConnectionRecord } from "./domain"
 import type { ConnectionProviders } from "./providers"
@@ -29,16 +30,16 @@ interface Watched {
 export function connectionStatusOf(
   state: ManagedAccountState,
   providerName: string,
-): { readonly status: ConnectionStatus; readonly reason?: string } {
+): { readonly status: ConnectionStatus; readonly reason?: ConnectorText } {
   switch (state.kind) {
     case "active":
       return { status: "active" }
     case "signed-out":
-      return { status: "needs-reauth", reason: state.reason }
+      return { status: "needs-reauth", reason: { en: state.reason } }
     case "missing":
-      return { status: "revoked", reason: `${providerName} no longer has this account` }
+      return { status: "revoked", reason: { en: `${providerName} no longer has this account` } }
     case "failing":
-      return { status: "error", reason: state.reason }
+      return { status: "error", reason: { en: state.reason } }
   }
 }
 

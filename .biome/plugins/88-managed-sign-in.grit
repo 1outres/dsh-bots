@@ -7,11 +7,10 @@ JsCallExpression(callee = $callee) as $call where {
     and {
       $callee <: or { `$receiver.submit`, `$receiver.end`, `$receiver?.submit`, `$receiver?.end` },
       $receiver <: or { `session`, `$_.session`, `$_?.session` }
-    },
-    $callee <: `SecretBytes.from`
+    }
   },
   register_diagnostic(
     span = $call,
-    message = "Design rule 88: do not run a managed sign-in here; go through host/connections/managed-signin.ts, which checks every step and answer, turns secret fields into SecretBytes, wipes them and ends each session once."
+    message = "Design rule 88: do not run a managed sign-in here; go through host/connections/managed-signin.ts, which checks every step and answer, wipes the secret answers and ends each session once."
   )
 }

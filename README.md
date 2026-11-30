@@ -1,6 +1,6 @@
 # dsh-bots
 
-Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, and can use your Gmail and Google Calendar, asking you before it sends or changes anything.
+Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, and can use your Gmail and Google Calendar, Proton Mail and Outline wiki, asking you before it sends or changes anything others see. Connecting Outline: [docs/outline-connector-setup.md](docs/outline-connector-setup.md).
 
 ## Install
 

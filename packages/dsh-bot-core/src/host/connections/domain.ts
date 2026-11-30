@@ -1,8 +1,18 @@
 import { z } from "zod"
-import { CONNECTION_STATUSES } from "../../shared/connections"
-import type { ConnectorJson } from "../../shared/connectors"
+import {
+  CONNECTION_STATUSES,
+  CREDENTIAL_FIELD_KEY,
+  MAX_CREDENTIAL_FIELD_LENGTH,
+  MAX_CREDENTIAL_SERVER_LENGTH,
+} from "../../shared/connections"
+import type { ConnectorJson, ConnectorText } from "../../shared/connectors"
+import { isNormalServer } from "./credential-server"
 
 const time = z.number().int().nonnegative()
+
+const statusReasonSchema = z.strictObject({ en: z.string(), ja: z.string().optional() })
+
+const storedStatusReasonSchema = z.union([z.string(), statusReasonSchema])
 
 const scopesSchema = z.array(z.string().min(1))
 
@@ -21,6 +31,18 @@ const authoritySchema = z.discriminatedUnion("kind", [
     grantedScopes: scopesSchema,
   }),
   z.strictObject({ kind: z.literal("managed"), reference: referenceSchema }),
+  z.strictObject({
+    kind: z.literal("credential"),
+    server: z
+      .string()
+      .min(1)
+      .max(MAX_CREDENTIAL_SERVER_LENGTH)
+      .refine(isNormalServer, { message: "the server is not an http(s) URL in its normal form" }),
+    parameters: z.record(
+      z.string().regex(CREDENTIAL_FIELD_KEY),
+      z.string().max(MAX_CREDENTIAL_FIELD_LENGTH),
+    ),
+  }),
 ])
 
 const sharedFields = {
@@ -34,7 +56,7 @@ const sharedFields = {
     displayName: z.string().optional(),
   }),
   status: z.enum(CONNECTION_STATUSES),
-  statusReason: z.string().optional(),
+  statusReason: storedStatusReasonSchema.optional(),
   createdAt: time,
   authorizedAt: time,
 }
@@ -54,14 +76,24 @@ type CurrentShape = z.infer<typeof currentRecordSchema>
 export type ConnectionAuthority =
   | Extract<CurrentShape["authority"], { kind: "oauth" }>
   | { readonly kind: "managed"; readonly reference: ConnectorJson }
+  | {
+      readonly kind: "credential"
+      readonly server: string
+      readonly parameters: Readonly<Record<string, string>>
+    }
 
-export type ConnectionRecord = Omit<CurrentShape, "authority"> & {
+export type ConnectionRecord = Omit<CurrentShape, "authority" | "statusReason"> & {
   readonly authority: ConnectionAuthority
+  readonly statusReason?: ConnectorText
 }
 
 export type FirstVersionConnectionRecord = z.infer<typeof firstVersionRecordSchema>
 
-export type StoredConnectionRecord = ConnectionRecord | FirstVersionConnectionRecord
+export type StoredConnectionRecord =
+  | (Omit<ConnectionRecord, "statusReason"> & { readonly statusReason?: StoredStatusReason })
+  | FirstVersionConnectionRecord
+
+type StoredStatusReason = z.infer<typeof storedStatusReasonSchema>
 
 export function isFirstVersion(
   record: StoredConnectionRecord,
@@ -69,9 +101,19 @@ export function isFirstVersion(
   return !("authority" in record)
 }
 
+const statusReasonOf = (reason: StoredStatusReason): ConnectorText =>
+  typeof reason === "string" ? { en: reason } : reason
+
+function withStatusReason<T extends { readonly statusReason?: StoredStatusReason }>(
+  record: T,
+): Omit<T, "statusReason"> & { readonly statusReason?: ConnectorText } {
+  const { statusReason, ...rest } = record
+  return statusReason === undefined ? rest : { ...rest, statusReason: statusReasonOf(statusReason) }
+}
+
 export function currentConnectionRecord(record: StoredConnectionRecord): ConnectionRecord {
-  if (!isFirstVersion(record)) return record
-  const { issuer, grantedScopes, ...rest } = record
+  if (!isFirstVersion(record)) return withStatusReason(record)
+  const { issuer, grantedScopes, ...rest } = withStatusReason(record)
   return { ...rest, authority: { kind: "oauth", issuer, grantedScopes } }
 }
 
@@ -112,8 +154,8 @@ export type RemovalRecord = Omit<z.infer<typeof removalRecordSchema>, "reference
 
 export const CONNECTIONS_DOMAIN = {
   name: "dsh_bot_connections",
-  version: 2,
-  compatibleVersions: [1],
+  version: 3,
+  compatibleVersions: [1, 2],
   invalidRecords: "backup-and-skip",
   tables: {
     connections: { valueSchema: connectionRecordSchema },

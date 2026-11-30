@@ -475,9 +475,118 @@ describe("ConnectorsSection", () => {
       }),
     )
     expect(html).toContain('data-dshb-provider="google"')
-    expect(html).toContain('data-dshb-provider-standing="reauth"')
+    expect(html).toContain('data-dshb-provider-standing="attention"')
+    expect(html).toContain("connections.status.needs-reauth")
     expect(html).toContain("connections.count.one(1)")
     expect(html).toContain("connectors.accounts.none")
+  })
+
+  describe("with accounts that cannot be used now", () => {
+    const notesProvider: ConnectionProviderView = {
+      id: "notes",
+      name: "Notes",
+      services: [{ connectorId: "probe", name: "Probe", scopes: [] }],
+      method: {
+        kind: "credential",
+        server: { label: { en: "Notes URL" }, example: "https://notes.example.com" },
+        fields: [{ key: "api-key", kind: "secret", label: { en: "API key" }, maxLength: 40 }],
+      },
+      development: false,
+    }
+    const ann: ConnectionView = {
+      id: "conn-2",
+      provider: "notes",
+      services: ["probe"],
+      label: "Ann (wiki.example.com)",
+      method: "credential",
+      server: "https://wiki.example.com",
+      parameters: {},
+      account: { subject: "t1:u1", email: "ann@notes.test" },
+      status: "needs-reauth",
+      createdAt: 0,
+      authorizedAt: 0,
+      bots: ["a"],
+    }
+    const notesView = (accounts: BotConnectorView["accounts"]): BotConnectorView => ({
+      ...probeView({
+        enabled: true,
+        readiness: { state: "unavailable", cause: "accounts", reason: "no account can be used" },
+        descriptor: {
+          ...probeDescriptor,
+          connections: { kind: "credential", provider: "notes" },
+        },
+      }),
+      ...(accounts === undefined ? {} : { accounts }),
+    })
+    const page = (accounts: BotConnectorView["accounts"], connections: ConnectionView[]) =>
+      render(
+        ready(notesView(accounts)),
+        null,
+        readyConnections({
+          providers: [notesProvider],
+          connections,
+          attempts: [],
+          removals: [],
+        }),
+      )
+
+    it("asks to enter the key again, and names the account and its state", () => {
+      const html = page(
+        [
+          {
+            connectionId: "conn-2",
+            label: "Ann (wiki.example.com)",
+            email: "ann@notes.test",
+            method: "credential",
+            status: "needs-reauth",
+            granted: true,
+          },
+        ],
+        [ann],
+      )
+      expect(html).toContain('data-dshb-provider-standing="attention"')
+      expect(html).toContain("connections.status.needs-key")
+      expect(html).not.toContain("connections.status.needs-reauth")
+      expect(html).toContain(
+        "connectors.accounts.state(ann@notes.test,connections.status.needs-key)",
+      )
+      expect(html).not.toContain("connectors.accounts.none")
+    })
+
+    it("names every state an account can be in, and says No account only without one", () => {
+      const html = page(
+        [
+          {
+            connectionId: "c1",
+            label: "Work",
+            method: "oauth",
+            status: "revoked",
+            granted: true,
+          },
+          { connectionId: "c2", label: "Home", method: "managed", status: "error", granted: true },
+          {
+            connectionId: "c3",
+            label: "Narrow",
+            method: "oauth",
+            status: "active",
+            granted: false,
+          },
+          {
+            connectionId: "c4",
+            label: "Main",
+            method: "credential",
+            status: "active",
+            granted: true,
+          },
+        ],
+        [{ ...ann, status: "revoked", method: "credential" }],
+      )
+      expect(html).toContain(
+        "connectors.accounts.state(Work,connections.status.revoked), connectors.accounts.state(Home,connections.status.error), connectors.accounts.state(Narrow,connectors.accounts.ungranted), Main",
+      )
+      expect(html).toContain("connections.status.revoked")
+      expect(page([], [])).toContain("connectors.accounts.none")
+    })
   })
 
   it("shows a provider's page: the bot's accounts with their switch and menu, and Add account", () => {

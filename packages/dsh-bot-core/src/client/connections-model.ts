@@ -8,8 +8,10 @@ import type {
   ConnectionProviderView,
   ConnectionRemoval,
   ConnectionView,
+  CredentialConnectRequest,
   OAuthClientChange,
 } from "../shared/connections"
+import type { ConnectorText } from "../shared/connectors"
 import { createFeedHub } from "./feed-hub"
 import { createStore, type Observable } from "./observable"
 import type { BotConnectionsRemote, RemoteMount } from "./remote"
@@ -20,6 +22,7 @@ export type ConnectionsFailure =
   | { readonly kind: "connection"; readonly message: string }
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "protocol"; readonly message: string }
+  | { readonly kind: "check"; readonly message: string; readonly reason: ConnectorText }
 
 export class ConnectionsError extends Error {
   override readonly name = "ConnectionsError"
@@ -48,6 +51,7 @@ export interface ConnectionsOperations {
     listener: (detail: ConnectionAttemptDetail) => void,
     failed: (message: string) => void,
   ): () => void
+  connectCredential(request: CredentialConnectRequest): Promise<ConnectionView>
   rename(connectionId: string, label: string): Promise<ConnectionView>
   assign(botId: string, connectionId: string, assigned: boolean): Promise<ConnectionView>
   disconnect(connectionId: string): Promise<ConnectionRemoval>
@@ -140,6 +144,15 @@ export function createConnectionsModel(mount: Promise<RemoteMount>): Connections
         watching?.dispose()
       }
     },
+    async connectCredential(request) {
+      const result = await call((remote) => remote.connectCredential(request))
+      if (result.connected) return result.view
+      throw new ConnectionsError({
+        kind: "check",
+        message: result.reason.en,
+        reason: result.reason,
+      })
+    },
     rename: (connectionId, label) => call((remote) => remote.rename(connectionId, label)),
     assign: (botId, connectionId, assigned) =>
       call((remote) => remote.assign(botId, connectionId, assigned)),
@@ -166,6 +179,7 @@ export function createConnectionsFeed(open: () => ConnectionsModel): Connections
       cancel: async (attemptId) => followed().cancel(attemptId),
       watchAttempt: (attemptId, listener, failed) =>
         followed().watchAttempt(attemptId, listener, failed),
+      connectCredential: async (request) => followed().connectCredential(request),
       rename: async (connectionId, label) => followed().rename(connectionId, label),
       assign: async (botId, connectionId, assigned) =>
         followed().assign(botId, connectionId, assigned),

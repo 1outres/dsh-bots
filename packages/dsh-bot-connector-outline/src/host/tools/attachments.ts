@@ -1,0 +1,105 @@
+import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import { mimeTypeOf, oneLine, sizeLabel, workspacePath } from "@1outres/dsh-bot-mail"
+import { accessOf, type OutlineAccess } from "../access"
+import type { OutlineAttachmentUpload } from "../outline/answers"
+import type { UploadTarget } from "../outline/uploads"
+import { tool } from "./kit"
+
+export interface AttachmentOptions {
+  readonly maxUploadBytes: number
+}
+
+function targetOf(upload: OutlineAttachmentUpload): UploadTarget {
+  switch (upload.mode) {
+    case "post":
+      return { mode: "post", uploadUrl: upload.uploadUrl, form: upload.form }
+    case "put":
+      return { mode: "put", url: upload.url, headers: upload.headers }
+  }
+}
+
+const linkText = (text: string) => text.replace(/[[\]\\]/g, (mark) => `\\${mark}`)
+
+export function attachmentMarkdown(
+  name: string,
+  contentType: string,
+  size: number,
+  url: string,
+): string {
+  return contentType.startsWith("image/")
+    ? `![${linkText(name)}](${url})`
+    : `[${linkText(name)} ${size}](${url})`
+}
+
+export function attachmentTools(
+  options: AttachmentOptions,
+): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+  return [
+    tool({
+      name: "upload_attachment",
+      description: `Upload a file of your environment to Outline as an attachment and get the markdown that shows it (an image, or a file link). Put that markdown into a document with outline_create_draft, outline_update_draft or the other document tools. Outline keeps the file apart from documents: any member of the workspace who has its link can download it, also while no document shows it. The link holds a random id that appears only where you put the markdown, so upload only what the members of the workspace may see. With document_id, Outline checks that this account may change that document. Files up to ${options.maxUploadBytes} bytes.`,
+      parameters: {
+        path: {
+          type: "string",
+          required: true,
+          description: "The file; relative paths start at your workspace.",
+        },
+        document_id: { type: "string", description: "The document the file is for." },
+        name: {
+          type: "string",
+          description: "The file name Outline shows; default the file's own name.",
+        },
+        content_type: {
+          type: "string",
+          description: "The media type; default from the file name (image/png, application/pdf…).",
+        },
+      },
+      permission: "allow",
+      preview: (args) => ({
+        title: "Upload this file to Outline?",
+        fields: [{ label: "File", value: args.path }],
+      }),
+      async execute(args, run) {
+        const path = workspacePath(run.environment, args.path)
+        const fileName = path.slice(path.lastIndexOf("/") + 1)
+        if (fileName === "") throw new Error(`${args.path} is not a file`)
+        const name = args.name ?? fileName
+        const contentType = args.content_type ?? mimeTypeOf(name)
+        const data = await run.environment.readFile(path, {
+          maxBytes: options.maxUploadBytes,
+          signal: run.signal,
+        })
+        const access = accessOf(run)
+        const upload = await access.client.createAttachment(
+          {
+            name,
+            size: data.byteLength,
+            contentType,
+            ...(args.document_id === undefined ? {} : { documentId: args.document_id }),
+          },
+          run.signal,
+        )
+        await access.uploads.send(targetOf(upload), { name, contentType, data }, run.signal)
+        const markdown = attachmentMarkdown(
+          name,
+          contentType,
+          data.byteLength,
+          upload.attachment.url,
+        )
+        return {
+          text: `Uploaded ${oneLine(name)} (${sizeLabel(data.byteLength)}) as the attachment ${upload.attachment.id}. Put this markdown into a document: ${markdown}`,
+          data: {
+            attachment: {
+              id: upload.attachment.id,
+              name,
+              contentType,
+              size: data.byteLength,
+              url: upload.attachment.url,
+              markdown,
+            },
+          },
+        }
+      },
+    }),
+  ]
+}

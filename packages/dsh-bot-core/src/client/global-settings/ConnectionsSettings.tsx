@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import type {
+  BotConnectionsSnapshot,
   ConnectionProviderView,
   OAuthClientView,
   OAuthSecretChange,
@@ -57,42 +59,82 @@ export function ConnectionsSettings({
   return (
     <div className="dshb-settings-groups" data-dshb-connections-settings="">
       {providers.map((provider) => (
-        <div
+        <ProviderSettings
           key={provider.id}
-          className="dshb-settings-groups dshb-connections-provider"
-          {...(provider.method.kind === "oauth"
-            ? { "data-dshb-oauth": provider.id }
-            : { "data-dshb-managed": provider.id })}
-        >
-          {provider.method.kind === "oauth" ? (
-            <OAuthClientGroup
-              t={t}
-              provider={provider}
-              client={provider.method.client}
-              callbackPath={provider.method.callbackPath}
-              connections={connections}
-            />
-          ) : (
-            <ProviderReadinessGroup
-              t={t}
-              provider={provider}
-              readiness={provider.method.readiness}
-            />
-          )}
-          {(provider.method.kind === "managed" || providerReady(provider)) && (
-            <AccountsGroup
-              t={t}
-              provider={provider}
-              snapshot={state.snapshot}
-              connections={connections}
-              confirm={confirm}
-              text={text}
-            />
-          )}
-        </div>
+          t={t}
+          confirm={confirm}
+          connections={connections}
+          text={text}
+          provider={provider}
+          snapshot={state.snapshot}
+        />
       ))}
     </div>
   )
+}
+
+function ProviderSettings(props: {
+  readonly t: Translate
+  readonly confirm: GlobalSettingsSectionProps["confirm"]
+  readonly connections: ConnectionsFeed
+  readonly provider: ConnectionProviderView
+  readonly snapshot: BotConnectionsSnapshot
+  text(text: ConnectorText): string
+}) {
+  const { t, provider, connections } = props
+  const accounts = (title: string, tag?: ReactNode) => (
+    <AccountsGroup
+      t={t}
+      title={title}
+      tag={tag}
+      provider={provider}
+      snapshot={props.snapshot}
+      connections={connections}
+      confirm={props.confirm}
+      text={props.text}
+    />
+  )
+  const { method } = provider
+  switch (method.kind) {
+    case "oauth":
+      return (
+        <div
+          className="dshb-settings-groups dshb-connections-provider"
+          data-dshb-oauth={provider.id}
+        >
+          <OAuthClientGroup
+            t={t}
+            provider={provider}
+            client={method.client}
+            callbackPath={method.callbackPath}
+            connections={connections}
+          />
+          {providerReady(provider) && accounts(t("connections.group"))}
+        </div>
+      )
+    case "managed":
+      return (
+        <div
+          className="dshb-settings-groups dshb-connections-provider"
+          data-dshb-managed={provider.id}
+        >
+          <ProviderReadinessGroup t={t} provider={provider} readiness={method.readiness} />
+          {accounts(t("connections.group"))}
+        </div>
+      )
+    case "credential":
+      return (
+        <div
+          className="dshb-settings-groups dshb-connections-provider"
+          data-dshb-credential={provider.id}
+        >
+          {accounts(
+            provider.name,
+            provider.development ? <Tag>{t("connections.dev")}</Tag> : undefined,
+          )}
+        </div>
+      )
+  }
 }
 
 export function OAuthClientGroup(props: {

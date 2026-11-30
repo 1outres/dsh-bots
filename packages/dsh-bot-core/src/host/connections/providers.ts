@@ -1,9 +1,16 @@
 import type {
   BotConnectionProvider,
   BotConnectionProviderBase,
+  BotCredentialConnectionProvider,
   BotManagedConnectionProvider,
   BotOAuthConnectionProvider,
 } from "../../connector-contract"
+import {
+  CREDENTIAL_FIELD_KEY,
+  MAX_CREDENTIAL_FIELD_LENGTH,
+  MAX_CREDENTIAL_FIELDS,
+} from "../../shared/connections"
+import { HEADER_NAME } from "./credential-text"
 
 const ID = /^[a-z][a-z0-9-]*$/
 
@@ -71,6 +78,116 @@ function managedProblem(
   return undefined
 }
 
+const KEPT_HEADERS = ["cookie", "host"]
+
+const hasEnglish = (text: unknown) =>
+  typeof text === "object" &&
+  text !== null &&
+  typeof (text as { en?: unknown }).en === "string" &&
+  (text as { en: string }).en.trim() !== ""
+
+const isPattern = (pattern: string) => {
+  try {
+    new RegExp(pattern, "u")
+    return true
+  } catch {
+    return false
+  }
+}
+
+function fieldProblem(field: unknown, keys: Set<string>, what: string): string | undefined {
+  if (typeof field !== "object" || field === null)
+    return `${what} has a field that is not an object`
+  const { key, kind, label, help, pattern, maxLength } = field as Record<string, unknown>
+  if (typeof key !== "string" || !CREDENTIAL_FIELD_KEY.test(key)) {
+    return `${what} has a field key that is not lower-case letters, digits and -, starting with a letter (at most 32)`
+  }
+  if (keys.has(key)) return `${what} has the field "${key}" twice`
+  keys.add(key)
+  const named = `${what}: the field "${key}"`
+  if (kind !== "secret" && kind !== "text") return `${named} has a kind that is not secret or text`
+  if (!hasEnglish(label)) return `${named} has no English label`
+  if (help !== undefined && !hasEnglish(help)) return `${named} has a help without English`
+  if (
+    typeof maxLength !== "number" ||
+    !Number.isInteger(maxLength) ||
+    maxLength < 1 ||
+    maxLength > MAX_CREDENTIAL_FIELD_LENGTH
+  ) {
+    return `${named} has a maxLength that is not 1 to ${MAX_CREDENTIAL_FIELD_LENGTH}`
+  }
+  if (pattern !== undefined && (typeof pattern !== "string" || !isPattern(pattern))) {
+    return `${named} has a pattern that is not a regular expression`
+  }
+  if (kind === "text" && typeof (field as { required?: unknown }).required !== "boolean") {
+    return `${named} does not say if it is required`
+  }
+  return undefined
+}
+
+function authorizationProblem(authorization: unknown, what: string): string | undefined {
+  if (typeof authorization !== "object" || authorization === null) {
+    return `${what}: http.authorization is not bearer or a header`
+  }
+  const { kind, name } = authorization as { kind?: unknown; name?: unknown }
+  switch (kind) {
+    case "bearer":
+      return undefined
+    case "header":
+      if (
+        typeof name !== "string" ||
+        !HEADER_NAME.test(name) ||
+        KEPT_HEADERS.includes(name.toLowerCase())
+      ) {
+        return `${what}: http.authorization names a header that cannot carry the key`
+      }
+      return undefined
+    default:
+      return `${what}: http.authorization is not bearer or a header`
+  }
+}
+
+function credentialProblem(
+  provider: BotCredentialConnectionProvider<unknown>,
+  what: string,
+): string | undefined {
+  if (!isFunction(provider.verify)) return `${what} has no verify`
+  if (!isFunction(provider.open)) return `${what} has no open`
+  const { server, fields, http } = provider
+  if (typeof server !== "object" || server === null || !hasEnglish(server.label)) {
+    return `${what} has no server label`
+  }
+  if (server.help !== undefined && !hasEnglish(server.help)) {
+    return `${what} has a server help without English`
+  }
+  if (typeof server.example !== "string" || server.example.trim() === "") {
+    return `${what} has no server example`
+  }
+  if (!Array.isArray(fields) || fields.length === 0 || fields.length > MAX_CREDENTIAL_FIELDS) {
+    return `${what} has 1 to ${MAX_CREDENTIAL_FIELDS} fields`
+  }
+  const keys = new Set<string>()
+  for (const field of fields) {
+    const problem = fieldProblem(field, keys, what)
+    if (problem !== undefined) return problem
+  }
+  const secrets = fields.filter((field) => field.kind === "secret").map((field) => field.key)
+  if (secrets.length === 0) return `${what} has no secret field`
+  if (typeof http !== "object" || http === null) return `${what} has no http`
+  if (typeof http.secret !== "string" || !secrets.includes(http.secret)) {
+    return `${what}: http.secret is not one of its secret fields`
+  }
+  const authorization = authorizationProblem(http.authorization, what)
+  if (authorization !== undefined) return authorization
+  if (
+    !Array.isArray(http.rejected) ||
+    http.rejected.some((status) => !Number.isInteger(status) || status < 400 || status > 599)
+  ) {
+    return `${what}: http.rejected must be HTTP statuses from 400 to 599`
+  }
+  return undefined
+}
+
 function baseProblem(provider: BotConnectionProviderBase): string | undefined {
   if (typeof provider.id !== "string" || !ID.test(provider.id)) {
     return "the provider id must be lower-case letters, digits and -, starting with a letter"
@@ -96,8 +213,10 @@ export function providerProblem(provider: BotConnectionProvider): string | undef
       return oauthProblem(provider, what)
     case "managed":
       return managedProblem(provider, what)
+    case "credential":
+      return credentialProblem(provider, what)
     default:
-      return `${what} has a kind that is not oauth or managed`
+      return `${what} has a kind that is not oauth, managed or credential`
   }
 }
 

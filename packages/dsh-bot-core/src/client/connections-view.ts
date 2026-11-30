@@ -1,7 +1,11 @@
 import {
   type BotConnectionsSnapshot,
   type ConnectionAttemptView,
+  type ConnectionMethod,
+  type ConnectionMethodView,
+  type ConnectionProviderReadiness,
   type ConnectionProviderView,
+  type ConnectionStatus,
   type ConnectionView,
   connectionName,
 } from "../shared/connections"
@@ -30,28 +34,59 @@ export type ProviderStanding =
   | { readonly kind: "unconfigured" }
   | { readonly kind: "preparing" }
   | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "reauth"; readonly count: number }
+  | {
+      readonly kind: "attention"
+      readonly count: number
+      readonly status: Exclude<ConnectionStatus, "active">
+      readonly method: ConnectionMethod
+    }
   | { readonly kind: "none" }
   | { readonly kind: "connected"; readonly count: number }
+
+function setupStanding(method: ConnectionMethodView): ProviderStanding | undefined {
+  switch (method.kind) {
+    case "oauth":
+      return method.client.configured ? undefined : { kind: "unconfigured" }
+    case "managed":
+      return readinessStanding(method.readiness)
+    case "credential":
+      return undefined
+  }
+}
+
+function readinessStanding(readiness: ConnectionProviderReadiness): ProviderStanding | undefined {
+  switch (readiness.state) {
+    case "preparing":
+      return { kind: "preparing" }
+    case "failed":
+      return { kind: "failed", reason: readiness.reason }
+    case "ready":
+      return undefined
+  }
+}
+
+const needsAttention = (
+  connection: ConnectionView,
+): connection is ConnectionView & { readonly status: Exclude<ConnectionStatus, "active"> } =>
+  connection.status !== "active"
 
 export function providerStanding(
   snapshot: BotConnectionsSnapshot,
   provider: ConnectionProviderView,
   botId: string,
 ): ProviderStanding {
-  const { method } = provider
-  if (method.kind === "oauth" && !method.client.configured) return { kind: "unconfigured" }
-  if (method.kind === "managed" && method.readiness.state === "preparing") {
-    return { kind: "preparing" }
-  }
-  if (method.kind === "managed" && method.readiness.state === "failed") {
-    return { kind: "failed", reason: method.readiness.reason }
-  }
+  const setup = setupStanding(provider.method)
+  if (setup !== undefined) return setup
   const { assigned } = accountsFor(snapshot, provider.id, botId)
   if (assigned.length === 0) return { kind: "none" }
-  return assigned.some((connection) => connection.status !== "active")
-    ? { kind: "reauth", count: assigned.length }
-    : { kind: "connected", count: assigned.length }
+  const unusable = assigned.find(needsAttention)
+  if (unusable === undefined) return { kind: "connected", count: assigned.length }
+  return {
+    kind: "attention",
+    count: assigned.length,
+    status: unusable.status,
+    method: unusable.method,
+  }
 }
 
 export function accountsFor(snapshot: BotConnectionsSnapshot, provider: string, botId: string) {
@@ -66,7 +101,28 @@ export const redirectUriOf = (origin: string, callbackPath: string) => `${origin
 
 export function providerReady(provider: ConnectionProviderView): boolean {
   const { method } = provider
-  return method.kind === "oauth" ? method.client.configured : method.readiness.state === "ready"
+  switch (method.kind) {
+    case "oauth":
+      return method.client.configured
+    case "managed":
+      return method.readiness.state === "ready"
+    case "credential":
+      return true
+  }
+}
+
+export function setupNeeded(method: ConnectionMethodView): boolean {
+  switch (method.kind) {
+    case "oauth":
+    case "managed":
+      return true
+    case "credential":
+      return false
+  }
+}
+
+export function accountsSetupNeeded(providers: readonly ConnectionProviderView[]): boolean {
+  return providers.some((provider) => setupNeeded(provider.method))
 }
 
 export const attemptOf = (

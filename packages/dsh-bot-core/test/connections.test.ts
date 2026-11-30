@@ -205,6 +205,12 @@ function signInSetup() {
     managed,
     providerReadiness: { subscribeReadiness: () => () => {} },
     removals: { remove: async () => ({ revoked: true }), views: () => [] },
+    credential: {
+      connect: async () => {
+        throw new Error("no key here")
+      },
+    },
+    credentialRecords: { remove: async () => {} },
     vault,
     tokens,
     fetch: endpoint.fetch,
@@ -398,7 +404,7 @@ describe("connection sign-in", () => {
     await configured(setup)
     await setup.connect("ann")
     const [first] = setup.connectionStore.list()
-    await setup.connectionStore.setStatus(first?.id ?? "", "needs-reauth", "invalid_grant")
+    await setup.connectionStore.setStatus(first?.id ?? "", "needs-reauth", { en: "invalid_grant" })
     const again = await setup.connect("ann", { connectionId: first?.id })
     expect(again.url.searchParams.get("login_hint")).toBe("ann@acme.test")
     expect(again.outcome.ok).toBe(true)
@@ -510,7 +516,11 @@ describe("connector accounts", () => {
       signal,
     )
     const [action] = setup.ledger.list("b1")
-    const ann = setup.connectionStore.byAccount("acme", "ann")
+    const ann = setup.connectionStore.byAccount({
+      at: "provider",
+      provider: "acme",
+      subject: "ann",
+    })
     await setup.connectionStore.assign("b1", ann?.id ?? "", false)
     await setup.broker.recordDecision({
       botId: "b1",
@@ -539,7 +549,9 @@ describe("connector accounts", () => {
     await setup.connect("bob", { botId: "b1" })
     await settle()
     expect(setup.readiness.state("b1", "inbox").state).toBe("ready")
-    const bob = setup.connectionStore.byAccount("acme", "bob")?.id ?? ""
+    const bob =
+      setup.connectionStore.byAccount({ at: "provider", provider: "acme", subject: "bob" })?.id ??
+      ""
     await setup.permissions.set("b1", {
       connectorId: "inbox",
       tool: "read",
@@ -578,11 +590,19 @@ describe("connector accounts", () => {
       "connector_pending_cancel",
     ])
     const listed = setup.permissions.list("b1", () => [
-      setup.connectionStore.byAccount("acme", "ann")?.id ?? "",
+      setup.connectionStore.byAccount({ at: "provider", provider: "acme", subject: "ann" })?.id ??
+        "",
       bob,
     ])
     expect(listed.find((entry) => entry.tool === "read")?.accounts).toEqual([
-      { connectionId: setup.connectionStore.byAccount("acme", "ann")?.id, effective: "allow" },
+      {
+        connectionId: setup.connectionStore.byAccount({
+          at: "provider",
+          provider: "acme",
+          subject: "ann",
+        })?.id,
+        effective: "allow",
+      },
       { connectionId: bob, override: "disallow", effective: "disallow" },
     ])
     const accounts = setup.own.accounts("b1", "inbox")

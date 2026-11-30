@@ -1,27 +1,39 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  type ConnectionStatus,
   type ConnectionView,
+  credentialServerHost,
+  credentialServerPlain,
   MAX_CONNECTION_LABEL,
 } from "../../shared/connections"
-import type { MessageKey } from "../i18n"
+import type { ConnectorText } from "../../shared/connectors"
 import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"
-import { type CommitResult, Row, RowMenu, StatusPill, Switch, TextField, useTextDraft } from "../ui"
+import {
+  type CommitResult,
+  Row,
+  RowMenu,
+  StatusPill,
+  Switch,
+  Tag,
+  TextField,
+  useTextDraft,
+} from "../ui"
 import { useLayer } from "../ui/layers"
-import type { PillTone } from "../ui/StatusPill"
+import { reconnectLabelOf, STATUS_TONES, statusLabelOf } from "./status-label"
 
-const STATUS: Readonly<
-  Record<ConnectionStatus, { readonly tone: PillTone; readonly label: MessageKey }>
-> = {
-  active: { tone: "success", label: "connections.status.active" },
-  "needs-reauth": { tone: "warning", label: "connections.status.needs-reauth" },
-  revoked: { tone: "warning", label: "connections.status.revoked" },
-  error: { tone: "danger", label: "connections.status.error" },
+function serverOf(connection: ConnectionView): string | undefined {
+  switch (connection.method) {
+    case "oauth":
+    case "managed":
+      return undefined
+    case "credential":
+      return connection.server
+  }
 }
 
 export interface AccountRowProps {
   readonly t: Translate
+  text(text: ConnectorText): string
   readonly connection: ConnectionView
   readonly assignment?: { readonly assigned: boolean; onChange(assigned: boolean): void }
   readonly busy: boolean
@@ -31,14 +43,15 @@ export interface AccountRowProps {
 }
 
 export function AccountRow(props: AccountRowProps) {
-  const { t, connection, assignment, busy } = props
+  const { t, text, connection, assignment, busy } = props
   const [renaming, setRenaming] = useState(false)
-  const status = STATUS[connection.status]
   const email = connection.account.email
+  const server = serverOf(connection)
   const meta = [
     email !== undefined && email.toLowerCase() !== connection.label.toLowerCase()
       ? email
       : undefined,
+    server === undefined ? undefined : credentialServerHost(server),
     localeFormat(t).count("connections.bots", connection.bots.length),
   ]
     .filter((part) => part !== undefined)
@@ -47,7 +60,11 @@ export function AccountRow(props: AccountRowProps) {
     <Row
       label={connection.label}
       meta={meta}
-      description={connection.status === "active" ? undefined : connection.statusReason}
+      description={
+        connection.status === "active" || connection.statusReason === undefined
+          ? undefined
+          : text(connection.statusReason)
+      }
       leading={
         <span className="dshb-account-letter" aria-hidden="true">
           {[...connection.label][0]?.toUpperCase()}
@@ -67,7 +84,13 @@ export function AccountRow(props: AccountRowProps) {
           />
         ) : (
           <>
-            <StatusPill tone={status.tone} label={t(status.label)} />
+            {server !== undefined && credentialServerPlain(server) && (
+              <Tag>{t("connections.credential.unencrypted")}</Tag>
+            )}
+            <StatusPill
+              tone={STATUS_TONES[connection.status]}
+              label={t(statusLabelOf(connection.status, connection.method))}
+            />
             {assignment !== undefined && (
               <Switch
                 checked={assignment.assigned}
@@ -83,7 +106,11 @@ export function AccountRow(props: AccountRowProps) {
               marks={{ "data-dshb-account-menu": "" }}
               items={[
                 { id: "rename", label: t("connections.rename"), run: () => setRenaming(true) },
-                { id: "reconnect", label: t("connections.reconnect"), run: props.signInAgain },
+                {
+                  id: "reconnect",
+                  label: t(reconnectLabelOf(connection.method)),
+                  run: props.signInAgain,
+                },
                 {
                   id: "disconnect",
                   label: t("connections.disconnect"),

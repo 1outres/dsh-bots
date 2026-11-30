@@ -1,5 +1,6 @@
 import {
   CONNECTOR_EVENT_DELIVERIES,
+  type ConnectionMethod,
   type ConnectionStatus,
   type ConnectorEventDelivery,
 } from "./connections"
@@ -329,6 +330,7 @@ export interface ConnectorToolDescriptor {
 export type ConnectorConnectionsDescriptor =
   | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
   | { readonly kind: "managed"; readonly provider: string }
+  | { readonly kind: "credential"; readonly provider: string }
 
 export interface ConnectorEventKind {
   readonly kind: string
@@ -472,6 +474,7 @@ export interface BotConnectorAccount {
   readonly connectionId: string
   readonly label: string
   readonly email?: string
+  readonly method: ConnectionMethod
   readonly status: ConnectionStatus
   readonly granted: boolean
 }

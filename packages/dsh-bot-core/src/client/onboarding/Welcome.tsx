@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { BotChannelDescriptor } from "../../shared/channels"
+import { accountsSetupNeeded } from "../connections-view"
 import { useNow, useObservable } from "../hooks"
 import { Spinner } from "../icons"
 import { pendingOf } from "../lifecycle"
@@ -82,7 +83,9 @@ function useAvailability(props: GuideProps): SetupAvailability {
   const connections = useObservable(props.connections)
   return {
     web: !(web.status === "ready" && web.view.backend === null),
-    accounts: !(connections.status === "ready" && connections.snapshot.providers.length === 0),
+    accounts: !(
+      connections.status === "ready" && !accountsSetupNeeded(connections.snapshot.providers)
+    ),
     channels: props.channels.length > 0,
   }
 }

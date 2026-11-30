@@ -106,6 +106,7 @@ export function idleConnections(): import("../../src/client/connections-model").
     watchAttempt: () => {
       throw new Error("unused")
     },
+    connectCredential: unused,
     rename: unused,
     assign: unused,
     disconnect: unused,

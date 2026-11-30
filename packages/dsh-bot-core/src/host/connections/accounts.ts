@@ -40,9 +40,15 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
     if (provider.kind !== connections.kind) {
       return `${connector.name} uses ${connections.kind} accounts, but ${provider.name} is a ${provider.kind} provider`
     }
-    if (provider.kind !== "managed") return undefined
-    const readiness = provider.readiness.read()
-    return readiness.state === "ready" ? undefined : notReadyReason(provider.name, readiness)
+    switch (provider.kind) {
+      case "oauth":
+      case "credential":
+        return undefined
+      case "managed": {
+        const readiness = provider.readiness.read()
+        return readiness.state === "ready" ? undefined : notReadyReason(provider.name, readiness)
+      }
+    }
   }
   const assigned = (botId: string, connector: CatalogConnector) => {
     const provider = connector.connections?.provider
@@ -57,7 +63,7 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
     if (record.status !== "active") {
       return {
         ok: false,
-        reason: `${statusProblem(`the account ${name}`, record.status, record.statusReason)} (${record.status})`,
+        reason: `${statusProblem(`the account ${name}`, record.authority.kind, record.status, record.statusReason)} (${record.status})`,
       }
     }
     if (!grants(record, connector)) {
@@ -79,6 +85,7 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
         connectionId: record.id,
         label: record.label,
         ...(record.account.email === undefined ? {} : { email: record.account.email }),
+        method: record.authority.kind,
         status: record.status,
         granted: grants(record, connector),
       })),
@@ -94,6 +101,12 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
         }
       }
       const byEmail = mine.filter((record) => record.account.email?.toLowerCase() === wanted)
+      if (byEmail.length > 1) {
+        return {
+          ok: false,
+          reason: `"${account}" is the email of several accounts, so it cannot choose one; use the name: ${byEmail.map((record) => record.label).join(", ")}`,
+        }
+      }
       const matches =
         byEmail.length > 0
           ? byEmail

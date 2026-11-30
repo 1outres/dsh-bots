@@ -8,6 +8,8 @@ import type {
 import { createConnectionAccess, type OpenConnection } from "../src/host/connections/access"
 import { createOAuthClients } from "../src/host/connections/clients"
 import { createSignInCompletion } from "../src/host/connections/complete-signin"
+import { createCredentialRecords } from "../src/host/connections/credential-records"
+import { createCredentialSignIn } from "../src/host/connections/credential-signin"
 import type { ConnectionRecord } from "../src/host/connections/domain"
 import { createManagedSignIns } from "../src/host/connections/managed-signin"
 import { createManagedStatus } from "../src/host/connections/managed-status"
@@ -75,6 +77,11 @@ export function connectionsSetup(options: {
   const now = options.now ?? setup.clock.now
   const credentials = memoryCredentials()
   const vault = createConnectionVault(credentials)
+  const credentialRecords = createCredentialRecords({
+    readRecord: (key) => credentials.readRecord(key),
+    modifyRecord: (key, mutate) => credentials.modifyRecord(key, mutate),
+    deleteRecord: (key) => credentials.deleteRecord(key),
+  })
   for (const provider of options.providers) providers.register(provider)
   for (const connector of options.connectors) setup.catalog.register(connector)
   const services = createConnectionServices(setup.catalog, providers)
@@ -92,6 +99,9 @@ export function connectionsSetup(options: {
     providers,
     store: setup.connectionStore,
     tokens: connectionTokens,
+    credentials: credentialRecords,
+    fetch: (url, init) => fetch(url, init),
+    deadline: (ms) => AbortSignal.timeout(ms),
     warn: (message) => setup.log.push(`warn ${message}`),
   })
   let ids = 0
@@ -131,6 +141,14 @@ export function connectionsSetup(options: {
     deadline: () => new AbortController().signal,
     warn: (message) => setup.log.push(`warn ${message}`),
   })
+  const credential = createCredentialSignIn({
+    ...requests,
+    complete,
+    records: credentialRecords,
+    fetch: (url, init) => fetch(url, init),
+    deadline: (ms) => AbortSignal.timeout(ms),
+    warn: (message) => setup.log.push(`warn ${message}`),
+  })
   const managedStatus = createManagedStatus({
     providers,
     store: setup.connectionStore,
@@ -156,6 +174,8 @@ export function connectionsSetup(options: {
     managed,
     providerReadiness: managedStatus,
     removals,
+    credential,
+    credentialRecords,
     vault,
     tokens: connectionTokens,
     fetch: options.fetch,
@@ -186,6 +206,7 @@ export function connectionsSetup(options: {
   return {
     ...setup,
     credentials,
+    credentialRecords,
     vault,
     providers,
     clients,

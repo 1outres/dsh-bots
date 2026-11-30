@@ -35,6 +35,8 @@ import type {
   ConnectionRemoval,
   ConnectionStepAnswer,
   ConnectionView,
+  CredentialConnectRequest,
+  CredentialConnectResult,
   OAuthClientChange,
 } from "../shared/connections"
 import type {
@@ -694,6 +696,11 @@ export class BotConnectionsRemoteService extends TypertRemoteService implements 
       (listener) => panel.subscribe(listener),
       signal,
     )
+  }
+
+  @Remote
+  connectCredential(request: CredentialConnectRequest): Promise<CredentialConnectResult> {
+    return this[CONNECTIONS].connectCredential(this.ctx.invocation?.peer.principal, request)
   }
 
   @Remote

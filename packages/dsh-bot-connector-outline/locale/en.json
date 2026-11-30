@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Outline wiki for bots",
+    "description": "Lets each bot search, read and write in the Outline wikis you connect with an API key: private drafts freely, and publishing, changes others see, comments and deletion only after you approve. Connect accounts in dsh-bots settings or in the bot's Connectors settings."
+  }
+}

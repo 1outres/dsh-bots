@@ -1,15 +1,15 @@
 {
   "name": "dsh_bot_connections",
-  "version": 2,
+  "version": 3,
   "tables": {
     "connections": {
       "[shape 1]": {
         "required": true,
-        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } }"
+        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } | { kind: \"credential\"; server: string; parameters: { [key: string]: string } } }"
       },
       "[shape 2]": {
         "required": true,
-        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string; createdAt: number; authorizedAt: number; grantedScopes: string[]; issuer: string }"
+        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; grantedScopes: string[]; issuer: string }"
       }
     },
     "grants": {

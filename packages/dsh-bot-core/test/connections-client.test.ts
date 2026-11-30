@@ -78,6 +78,7 @@ function group(provider: ConnectionProviderView, snapshot: BotConnectionsSnapsho
     createElement(SignInSeatsProvider, {
       seats: createSignInSeats(),
       children: createElement(AccountsGroup, {
+        title: "Accounts",
         t,
         provider,
         snapshot,
@@ -197,6 +198,7 @@ describe("managed providers in the accounts settings", () => {
         createElement(SignInSeatsProvider, {
           seats,
           children: createElement(AccountsGroup, {
+            title: "Accounts",
             t,
             provider: snapshot.providers[0] as ConnectionProviderView,
             snapshot,

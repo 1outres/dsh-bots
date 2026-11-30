@@ -1,6 +1,7 @@
 import {
   type BotConnectorsSnapshot,
   type BotConnectorView,
+  type ConnectorConnectionsDescriptor,
   type ConnectorDescriptor,
   connectorToolName,
   parseConnectorChange,
@@ -45,6 +46,19 @@ const issueOf = (error: {
   return `${issue?.message ?? "malformed"}${at}`
 }
 
+function connectionsDescriptorOf(
+  connections: NonNullable<CatalogConnector["connections"]>,
+): ConnectorConnectionsDescriptor {
+  switch (connections.kind) {
+    case "oauth":
+      return { kind: "oauth", provider: connections.provider, scopes: [...connections.scopes] }
+    case "managed":
+      return { kind: "managed", provider: connections.provider }
+    case "credential":
+      return { kind: "credential", provider: connections.provider }
+  }
+}
+
 export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
   return {
     id: connector.id,
@@ -69,14 +83,7 @@ export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
     ...(connector.connections === undefined
       ? {}
       : {
-          connections:
-            connector.connections.kind === "oauth"
-              ? {
-                  kind: "oauth",
-                  provider: connector.connections.provider,
-                  scopes: [...connector.connections.scopes],
-                }
-              : { kind: "managed", provider: connector.connections.provider },
+          connections: connectionsDescriptorOf(connector.connections),
         }),
     ...(connector.events === undefined
       ? {}

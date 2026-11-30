@@ -26,6 +26,7 @@ export {
 } from "./Row"
 export { RowMenu, type RowMenuItem, type RowMenuProps } from "./RowMenu"
 export { SearchSelect, type SearchSelectProps } from "./SearchSelect"
+export { SecretInput, type SecretInputProps } from "./SecretInput"
 export { SecretRow, type SecretRowProps } from "./SecretRow"
 export { Segmented, type SegmentedProps } from "./Segmented"
 export { Select, type SelectProps } from "./Select"

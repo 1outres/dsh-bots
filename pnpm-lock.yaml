@@ -346,6 +346,25 @@ importers:
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
 
+  packages/dsh-bot-connector-outline:
+    dependencies:
+      '@1outres/dsh-bot-mail':
+        specifier: workspace:*
+        version: link:../dsh-bot-mail
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@1outres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
+      '@deepseek-ai/cordis':
+        specifier: ~4.1.0
+        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+
   packages/dsh-bot-connector-proton:
     dependencies:
       '@1outres/dsh-bot-mail':
@@ -553,6 +572,9 @@ importers:
       '@1outres/dsh-bot-connector-google':
         specifier: workspace:*
         version: link:../dsh-bot-connector-google
+      '@1outres/dsh-bot-connector-outline':
+        specifier: workspace:*
+        version: link:../dsh-bot-connector-outline
       '@1outres/dsh-bot-connector-proton':
         specifier: workspace:*
         version: link:../dsh-bot-connector-proton

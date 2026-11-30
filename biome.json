@@ -234,6 +234,24 @@
       ]
     },
     {
+      "path": "./.biome/plugins/88-secret-bytes.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/connections/**",
+        "packages/dsh-bot-core/src/host/connectors/**",
+        "!packages/dsh-bot-core/src/host/connections/managed-signin.ts",
+        "!packages/dsh-bot-core/src/host/connections/credential-signin.ts",
+        "!packages/dsh-bot-core/src/host/connections/credential-records.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/88-credential-verify.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/host/connections/**",
+        "packages/dsh-bot-core/src/host/connectors/**",
+        "!packages/dsh-bot-core/src/host/connections/credential-signin.ts"
+      ]
+    },
+    {
       "path": "./.biome/plugins/58-vault-writes.grit",
       "includes": [
         "packages/dsh-bot-core/src/**",
@@ -255,6 +273,9 @@
       "path": "./.biome/plugins/61-secret-strings.grit",
       "includes": [
         "packages/dsh-bot-core/src/host/vaults/**",
+        "packages/dsh-bot-core/src/host/connections/**",
+        "!packages/dsh-bot-core/src/host/connections/credential-records.ts",
+        "!packages/dsh-bot-core/src/host/connections/credential-http.ts",
         "packages/dsh-bot-core/src/vault-*.ts",
         "packages/dsh-bot-connector-*/src/**",
         "packages/dsh-bot-vault-*/src/**"
@@ -461,6 +482,7 @@
         "!packages/dsh-bot-discord/src/index.ts",
         "!packages/dsh-bot-matrix/src/index.ts",
         "!packages/dsh-bot-connector-google/src/index.ts",
+        "!packages/dsh-bot-connector-outline/src/index.ts",
         "!packages/dsh-bot-connector-proton/src/index.ts",
         "!packages/dsh-bot-web/src/index.ts",
         "!packages/dsh-bot-connector-desktop/src/index.ts",

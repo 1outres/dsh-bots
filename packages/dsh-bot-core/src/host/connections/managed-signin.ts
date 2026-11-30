@@ -7,7 +7,6 @@ import type {
   ManagedSignInTurn,
 } from "../../connector-contract"
 import {
-  type ConnectionAccount,
   type ConnectionAttemptDetail,
   type ConnectionAttemptView,
   MANAGED_ATTEMPT_FAILED,
@@ -17,8 +16,9 @@ import {
 } from "../../shared/connections"
 import type { ConnectorJson, ConnectorText } from "../../shared/connectors"
 import { SecretBytes } from "../../vault-contract"
-import type { CompleteSignIn } from "./complete-signin"
+import { accountNameOf, type CompleteSignIn } from "./complete-signin"
 import { type ConnectionRecord, MAX_REFERENCE_LENGTH } from "./domain"
+import { accountOf, textOf } from "./provider-answers"
 import {
   ATTEMPT_TTL_MS,
   createSignInAttempts,
@@ -58,7 +58,6 @@ const SUBMIT_TIMEOUT_MS = 120_000
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/
 const FIELD_KEY = /^[a-z][a-zA-Z0-9-]{0,63}$/
 const MAX_FIELDS = 16
-const MAX_TEXT = 2000
 
 interface ManagedAttempt extends SignInAttempt {
   readonly session: ManagedSignInSession
@@ -71,15 +70,6 @@ interface ManagedAttempt extends SignInAttempt {
   pending?: ManagedAnswer
   completing: boolean
   ended: boolean
-}
-
-function textOf(value: unknown, what: string): ConnectorText {
-  if (typeof value !== "object" || value === null) throw new Error(`${what} is not text`)
-  const { en, ja } = value as { en?: unknown; ja?: unknown }
-  if (typeof en !== "string" || en.length > MAX_TEXT) throw new Error(`${what} is not text`)
-  if (ja === undefined) return { en }
-  if (typeof ja !== "string" || ja.length > MAX_TEXT) throw new Error(`${what} is not text`)
-  return { en, ja }
 }
 
 function fieldOf(input: unknown, keys: Set<string>): ManagedSignInField {
@@ -137,25 +127,6 @@ function isJson(value: unknown, depth = 0): value is ConnectorJson {
   if (Array.isArray(value)) return value.every((item) => isJson(item, depth + 1))
   if (typeof value !== "object") return false
   return Object.values(value).every((item) => isJson(item, depth + 1))
-}
-
-function accountOf(input: unknown): ConnectionAccount {
-  if (typeof input !== "object" || input === null) throw new Error("the provider gave no account")
-  const { subject, email, displayName } = input as Record<string, unknown>
-  if (typeof subject !== "string" || subject === "") {
-    throw new Error("the provider gave an account without a subject")
-  }
-  if (email !== undefined && typeof email !== "string") {
-    throw new Error("the provider gave an email that is not text")
-  }
-  if (displayName !== undefined && typeof displayName !== "string") {
-    throw new Error("the provider gave a name that is not text")
-  }
-  return {
-    subject,
-    ...(email === undefined ? {} : { email }),
-    ...(displayName === undefined ? {} : { displayName }),
-  }
 }
 
 function referenceOf(input: unknown): ConnectorJson {
@@ -323,6 +294,7 @@ export function createManagedSignIns(deps: ManagedSignInDeps): ManagedSignIns {
           ? {}
           : { connectionId: attempt.view.connectionId }),
         ...(attempt.label === undefined ? {} : { label: attempt.label }),
+        suggestedLabel: accountNameOf(turn.account),
         ...(attempt.view.botId === undefined ? {} : { botId: attempt.view.botId }),
         services: (previous) =>
           attempt.view.connectionId !== undefined && previous !== undefined

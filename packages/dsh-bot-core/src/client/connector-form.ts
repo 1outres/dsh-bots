@@ -1,5 +1,10 @@
-import type { ConnectorEventDelivery } from "../shared/connections"
+import type {
+  ConnectionMethod,
+  ConnectionStatus,
+  ConnectorEventDelivery,
+} from "../shared/connections"
 import {
+  type BotConnectorAccount,
   type BotConnectorChange,
   type BotConnectorView,
   type ConnectorReadiness,
@@ -79,10 +84,34 @@ export const READINESS_TONE: Readonly<Record<ConnectorReadiness["state"], PillTo
   failed: "danger",
 }
 
-export function connectorAccounts(view: BotConnectorView) {
+export type ConnectorAccountState =
+  | { readonly kind: "usable" }
+  | {
+      readonly kind: "status"
+      readonly status: Exclude<ConnectionStatus, "active">
+      readonly method: ConnectionMethod
+    }
+  | { readonly kind: "ungranted" }
+
+export interface ConnectorAccountShown {
+  readonly name: string
+  readonly state: ConnectorAccountState
+}
+
+function accountStateOf(account: BotConnectorAccount): ConnectorAccountState {
+  switch (account.status) {
+    case "active":
+      return account.granted ? { kind: "usable" } : { kind: "ungranted" }
+    case "needs-reauth":
+    case "revoked":
+    case "error":
+      return { kind: "status", status: account.status, method: account.method }
+  }
+}
+
+export function connectorAccounts(view: BotConnectorView): readonly ConnectorAccountShown[] {
   return (view.accounts ?? []).map((account) => ({
     name: account.email ?? account.label,
-    usable: account.granted && account.status === "active",
-    granted: account.granted,
+    state: accountStateOf(account),
   }))
 }

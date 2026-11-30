@@ -127,7 +127,9 @@ describe("the senders group of a connector", () => {
         t: english,
         view: {
           ...view,
-          accounts: [{ connectionId: "me", label: "Me", status: "active", granted: true }],
+          accounts: [
+            { connectionId: "me", label: "Me", method: "oauth", status: "active", granted: true },
+          ],
         },
         senders: feedOf({ status: "failed", message: "boom" }),
         open() {},
