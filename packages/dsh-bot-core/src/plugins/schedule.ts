@@ -22,12 +22,14 @@ export const MODE_RULE =
 
 export const SCHEDULE_DESCRIPTION =
   "Manage your own scheduled jobs: work you do later or repeatedly, without the user asking at that moment. " +
-  "Actions: create (name, mode, schedule, instruction, optional check and timezone), list, update (id and the fields to change, enabled included), delete (id), run (id: run now; the outcome comes later). " +
+  "Actions: create (name, mode, schedule, instruction, optional check, model and timezone), list, update (id and the fields to change, enabled included), delete (id), run (id: run now; the outcome comes later). " +
   "create and update answer with the next 3 runs in the job's local time. " +
   "When a job runs, what it found reaches your Main session as a [schedule] notice and you write whatever the user gets; nothing reaches the user on its own. " +
   `Modes: ${MODE_RULE} ` +
   "schedule: at (ISO 8601 date-time; without an offset it is the job's time zone), after (a span such as 30m or 2h), every (a span, at least 5m) or cron (5 fields in the job's time zone, runs at least 5 minutes apart). " +
   "check: a bash command run in your environment before each run: exit 0 runs the job with its output, exit 1 skips it quietly, anything else counts as a failure. " +
+  "model: a separate job runs on your main model, or on one of your delegate models when you give one, named as session_list shows them (such as provider/model or provider/model@effort); a main job takes no model. " +
+  "If that delegate model is later removed from your settings, the job's runs fail until you change or remove its model. " +
   "A bot has at most 20 jobs. In a scheduled run's own session only update and delete of that run's job are available, without an id."
 
 export const SCHEDULE_RESULT_DESCRIPTION =
@@ -132,6 +134,11 @@ export default class BotScheduleTools {
                   },
                   { type: "null" },
                 ],
+              },
+              model: {
+                description:
+                  "For a separate job: one of your delegate models; without it the job runs on your main model. null removes it (update).",
+                oneOf: [{ type: "string" }, { type: "null" }],
               },
               timezone: {
                 type: "string",

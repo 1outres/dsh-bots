@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { modelChoiceSchema } from "../models/domain"
 
 export const SCHEDULE_MODES = ["main", "separate"] as const
 export type ScheduleMode = (typeof SCHEDULE_MODES)[number]
@@ -41,6 +42,7 @@ export const jobRecordSchema = z.object({
   timezone: z.string().min(1),
   instruction: z.string().min(1),
   check: scheduleCheckSchema.optional(),
+  model: modelChoiceSchema.optional(),
   enabled: z.boolean(),
   createdBy: z.object({ sessionId: z.string().min(1) }),
   createdAt: z.number().int().nonnegative(),

@@ -31,6 +31,10 @@
         "required": false,
         "type": "{ command: string; timeoutSeconds: number }"
       },
+      "model": {
+        "required": false,
+        "type": "{ kind: \"profile-default\" } | { kind: \"fixed\"; provider: string; model: string; reasoningEffort?: string }"
+      },
       "enabled": {
         "required": true,
         "type": "boolean"

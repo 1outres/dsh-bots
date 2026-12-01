@@ -13,6 +13,12 @@ export function delegateNamed(
   return delegates.find((choice) => modelIdOf(choice) === id)
 }
 
+export function missingDelegateMessage(delegates: readonly BotModelChoice[], id: string): string {
+  return delegates.length === 0
+    ? "model: this bot has no delegate models, so omit model; your owner adds delegates in the bot's settings"
+    : `model: "${id}" is not one of your delegate models: ${delegates.map(modelIdOf).join(", ")}`
+}
+
 export function isDelegate(delegates: readonly BotModelChoice[], choice: BotModelChoice): boolean {
   return delegates.some((delegate) => sameModelChoice(delegate, choice))
 }

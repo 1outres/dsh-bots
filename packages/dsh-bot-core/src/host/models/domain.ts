@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-const choiceSchema = z.discriminatedUnion("kind", [
+export const modelChoiceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("profile-default") }),
   z.object({
     kind: z.literal("fixed"),
@@ -12,9 +12,9 @@ const choiceSchema = z.discriminatedUnion("kind", [
 
 export const botModelsRecordSchema = z.object({
   roles: z.object({
-    main: choiceSchema.optional(),
-    utility: choiceSchema.optional(),
-    delegates: z.array(choiceSchema).optional(),
+    main: modelChoiceSchema.optional(),
+    utility: modelChoiceSchema.optional(),
+    delegates: z.array(modelChoiceSchema).optional(),
   }),
   mainPending: z.literal(true).optional(),
   updatedAt: z.number().int().nonnegative(),

@@ -13,7 +13,7 @@ import {
 } from "../../shared/managed-sessions"
 import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
-import { delegateNamed, modelIdOf } from "../models/delegates"
+import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
 import type { TranscriptMessage } from "../spoken-messages"
 import type { ManagedFollow } from "./follow"
 import { type MainMessage, mainMessage, mainMessageLead, type PeerRelay } from "./messages"
@@ -203,11 +203,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     const { delegates } = deps.models(botId)
     const choice = delegateNamed(delegates, id)
     if (choice !== undefined) return choice
-    throw new SessionToolError(
-      delegates.length === 0
-        ? "model: this bot has no delegate models, so omit model; your owner adds delegates in the bot's settings"
-        : `model: "${id}" is not one of your delegate models: ${delegates.map(modelIdOf).join(", ")}`,
-    )
+    throw new SessionToolError(missingDelegateMessage(delegates, id))
   }
 
   const create = async (

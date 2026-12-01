@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { settle } from "./connectors-support"
-import { exited, job, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
+import { DEEP, exited, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
 
 async function stored(setup: ReturnType<typeof scheduleSetup>, overrides = {}) {
   return setup.store.putJob("job-1", job(overrides))
@@ -117,6 +117,51 @@ describe("schedule runner", () => {
     expect(run.failure?.message).toContain("could not start: preset not ready")
     expect(() => setup.runner.result("sep-1", { outcome: "nothing" })).toThrow(/no scheduled run/)
   })
+
+  it("separate: opens the session on the job's delegate model, or on the main model", async () => {
+    const setup = scheduleSetup()
+    const target = await stored(setup, { mode: "separate", model: LIGHT })
+    const withModel = setup.runner.start(target, "schedule", NOW)
+    await settle()
+    setup.runner.result("sep-1", { outcome: "nothing" })
+    setup.runner.sessionEvent("sep-1", turnEnd({ kind: "completed" }))
+    expect((await withModel).state).toBe("nothing")
+    const plain = await setup.store.putJob("job-2", job({ mode: "separate" }))
+    const withoutModel = setup.runner.start(plain, "schedule", NOW)
+    await settle()
+    setup.runner.result("sep-2", { outcome: "nothing" })
+    setup.runner.sessionEvent("sep-2", turnEnd({ kind: "completed" }))
+    expect((await withoutModel).state).toBe("nothing")
+    expect(setup.opened).toEqual([
+      { title: "Schedule: Digest", model: { role: "delegate", choice: LIGHT } },
+      { title: "Schedule: Digest", model: { role: "main" } },
+    ])
+  })
+
+  it.each([
+    { label: "a fixed", model: DEEP, shown: "p/deep@high" },
+    {
+      label: "the profile-default",
+      model: { kind: "profile-default" } as const,
+      shown: "profile-default",
+    },
+  ])(
+    "separate: $label delegate the bot no longer has fails the run, never using the main model",
+    async ({ model, shown }) => {
+      const setup = scheduleSetup()
+      const target = await stored(setup, { mode: "separate", model })
+      await setup.modelStore.configure("b1", { delegates: [LIGHT] })
+      const run = await setup.runner.start(target, "schedule", NOW)
+      expect(run).toMatchObject({ state: "failed", failure: { stage: "run" } })
+      expect(run.failure?.message).toBe(
+        `its session could not start on model ${shown}: bot "b1" has no such delegate model; a session starts on its main model or one of its delegates. Give the job one of the bot's delegate models with schedule update, or remove its model with model: null`,
+      )
+      expect(setup.opened).toEqual([])
+      expect(setup.prompts).toEqual([])
+      expect(setup.notices[0]?.text).toContain(`could not start on model ${shown}`)
+      expect(setup.store.job("job-1")?.model).toEqual(model)
+    },
+  )
 
   it("fails the runs a restart interrupted and archives their sessions", async () => {
     const setup = scheduleSetup()

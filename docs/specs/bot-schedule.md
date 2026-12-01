@@ -59,6 +59,7 @@ interface ScheduleJob {
   readonly timezone: string // 作成時に確定（bot 設定 → 引数で上書き）
   readonly instruction: string
   readonly check?: ScheduleCheck
+  readonly model?: BotModelChoice // separate だけ。ボットのデリゲートモデルの1つ
   readonly enabled: boolean
   readonly createdBy: { readonly sessionId: string }
   readonly createdAt: number
@@ -112,13 +113,13 @@ Main は普段どおり返答する。伝えることが無ければ `stay_silen
 
 ### `schedule`（Main セッション）
 
-| action   | 引数                                                 | 結果                                               |
-| -------- | ---------------------------------------------------- | -------------------------------------------------- |
-| `create` | name, mode, schedule, instruction, check?, timezone? | ジョブ + 次回3回分（ジョブの timezone の現地時刻） |
-| `list`   | —                                                    | 全ジョブの要約（次回、直近の結果、enabled）        |
-| `update` | id + 変えたい項目（enabled 含む）                    | ジョブ + 次回3回分                                 |
-| `delete` | id                                                   | 削除したジョブ                                     |
-| `run`    | id                                                   | 受け付けた旨。結果は後で Main に届く               |
+| action   | 引数                                                         | 結果                                               |
+| -------- | ------------------------------------------------------------ | -------------------------------------------------- |
+| `create` | name, mode, schedule, instruction, check?, model?, timezone? | ジョブ + 次回3回分（ジョブの timezone の現地時刻） |
+| `list`   | —                                                            | 全ジョブの要約（次回、直近の結果、enabled）        |
+| `update` | id + 変えたい項目（enabled 含む）                            | ジョブ + 次回3回分                                 |
+| `delete` | id                                                           | 削除したジョブ                                     |
+| `run`    | id                                                           | 受け付けた旨。結果は後で Main に届く               |
 
 ツール説明に入れる判断基準:
 
@@ -132,7 +133,7 @@ Main は普段どおり返答する。伝えることが無ければ `stay_silen
 - `schedule_result`: `{ outcome: "report", report: string } | { outcome: "nothing" }`。1回だけ呼べる。
 - `schedule` は自分のジョブの `update` / `delete` だけ（`id` は不要、自分に固定）。
 
-モデルの指定はどのツールにも出さない。
+モデルを選べるのは `schedule` の `model` だけ（下の「実装で確定したこと」）。
 
 ## 5. 実装の順序
 
@@ -190,3 +191,10 @@ Web UI での一覧・管理は最初の範囲に含めない。
 - **bot の timezone**: `BotRecord.timezone`（省略可のフィールド、互換）。新しいボットは作成時に送られたタイムゾーン（ブラウザのもの）、
   タイムゾーンの無い既存のボット（それまで Host のタイムゾーンで動いていた）は起動時に一度だけ Host のタイムゾーンを書き込む。`BotView.timezone` と `bots` Remote の `update` で読み書きし、
   設定の General に入力欄を足した（スケジュール自体の Web UI は範囲外のまま）。
+- **separate のモデル**: separate のジョブは `model` にボットのデリゲートモデルを1つ指定できる。名前は `session_start` と同じ形
+  （`profile-default`、`<provider>/<model>`、`<provider>/<model>@<effort>`）で、`delegateNamed` で選ぶ。
+  指定しないジョブはメインモデルで動く。デリゲートでない名前は、使えるデリゲートの一覧を付けて断る。
+  `update` では `model: null` で外す。main のジョブはモデルを持たない。作成時も変更時も、変更後のジョブが main で model を持つなら断り、
+  model を黙って消さない（main に変えるときは `model: null` も渡す）。保存したデリゲートがあとでボットの設定から消えたり変わったりしたら、
+  その回の実行はセッションを開けずに失敗（`run`）し、メインモデルでは代わりに動かさない。
+  `jobs` に足した `model` は省略可なので、`dsh_bot_schedules` は version 1 のまま（既存のジョブはモデル無しとして読む）。

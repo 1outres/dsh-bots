@@ -1,4 +1,6 @@
 import { z } from "zod"
+import type { BotModelChoice } from "../../shared/models"
+import { modelIdOf } from "../models/delegates"
 import {
   type JobRecord,
   SCHEDULE_MODES,
@@ -6,6 +8,7 @@ import {
   type ScheduleJob,
   type ScheduleRun,
 } from "./domain"
+import { delegateModel, withFittingModel } from "./model"
 import {
   canonicalTimezone,
   describeSchedule,
@@ -43,12 +46,14 @@ const fields = {
   schedule: scheduleInputSchema,
   instruction: z.string().trim().min(1).max(MAX_INSTRUCTION_LENGTH),
   timezone: z.string().min(1),
+  model: z.string().min(1),
 }
 
 export const createInputSchema = z.strictObject({
   ...fields,
   timezone: fields.timezone.optional(),
   check: checkInputSchema.optional(),
+  model: fields.model.optional(),
 })
 export type CreateInput = z.infer<typeof createInputSchema>
 
@@ -59,6 +64,7 @@ export const updateInputSchema = z.strictObject({
   instruction: fields.instruction.optional(),
   timezone: fields.timezone.optional(),
   check: checkInputSchema.nullable().optional(),
+  model: fields.model.nullable().optional(),
   enabled: z.boolean().optional(),
 })
 export type UpdateInput = z.infer<typeof updateInputSchema>
@@ -87,18 +93,27 @@ const requireFirstRun = (timing: Timing, now: number): number => {
   return first
 }
 
-export function newJob(
-  input: CreateInput,
-  context: {
-    readonly botId: string
-    readonly sessionId: string
-    readonly botTimezone: string
-    readonly now: number
-  },
-): JobRecord {
+const replaced = <T, I>(
+  current: T | undefined,
+  given: I | null | undefined,
+  make: (input: I) => T,
+): T | undefined => (given === undefined ? current : given === null ? undefined : make(given))
+
+export interface JobChangeContext {
+  readonly now: number
+  readonly delegates: readonly BotModelChoice[]
+}
+
+export interface NewJobContext extends JobChangeContext {
+  readonly botId: string
+  readonly sessionId: string
+  readonly botTimezone: string
+}
+
+export function newJob(input: CreateInput, context: NewJobContext): JobRecord {
   const timezone = canonicalTimezone(input.timezone ?? context.botTimezone)
   const schedule = planSchedule(input.schedule, timezone, context.now)
-  return {
+  return withFittingModel({
     botId: context.botId,
     name: input.name,
     mode: input.mode,
@@ -106,16 +121,22 @@ export function newJob(
     timezone,
     instruction: input.instruction,
     ...(input.check === undefined ? {} : { check: checkOf(input.check) }),
+    ...(input.model === undefined ? {} : { model: delegateModel(context.delegates, input.model) }),
     enabled: true,
     createdBy: { sessionId: context.sessionId },
     createdAt: context.now,
     updatedAt: context.now,
     nextRunAt: requireFirstRun({ schedule, timezone }, context.now),
     failureStreak: 0,
-  }
+  })
 }
 
-export function changedJob(job: JobRecord, change: UpdateInput, now: number): JobRecord {
+export function changedJob(
+  job: JobRecord,
+  change: UpdateInput,
+  context: JobChangeContext,
+): JobRecord {
+  const { now } = context
   const timezone = change.timezone === undefined ? job.timezone : canonicalTimezone(change.timezone)
   const schedule =
     change.schedule === undefined ? job.schedule : planSchedule(change.schedule, timezone, now)
@@ -123,16 +144,12 @@ export function changedJob(job: JobRecord, change: UpdateInput, now: number): Jo
     change.schedule !== undefined || (timezone !== job.timezone && schedule.kind === "cron")
   const enabled = change.enabled ?? job.enabled
   const resumed = enabled && !job.enabled && schedule.kind !== "at"
-  const { check: _check, nextRunAt: _next, ...rest } = job
-  const check =
-    change.check === undefined
-      ? job.check
-      : change.check === null
-        ? undefined
-        : checkOf(change.check)
+  const { check: _check, model: _model, nextRunAt: _next, ...rest } = job
+  const check = replaced(job.check, change.check, checkOf)
+  const model = replaced(job.model, change.model, (id) => delegateModel(context.delegates, id))
   const nextRunAt =
     retimed || resumed ? requireFirstRun({ schedule, timezone }, now) : job.nextRunAt
-  return {
+  return withFittingModel({
     ...rest,
     ...(change.name === undefined ? {} : { name: change.name }),
     ...(change.mode === undefined ? {} : { mode: change.mode }),
@@ -141,9 +158,10 @@ export function changedJob(job: JobRecord, change: UpdateInput, now: number): Jo
     timezone,
     enabled,
     ...(check === undefined ? {} : { check }),
+    ...(model === undefined ? {} : { model }),
     ...(nextRunAt === undefined ? {} : { nextRunAt }),
     updatedAt: now,
-  }
+  })
 }
 
 export const isArmed = (job: JobRecord): job is JobRecord & { nextRunAt: number } =>
@@ -159,6 +177,7 @@ export interface JobView {
   readonly timezone: string
   readonly instruction: string
   readonly check?: { readonly command: string; readonly timeout_seconds: number }
+  readonly model?: string
   readonly enabled: boolean
   readonly next_runs: readonly string[]
   readonly last_run?: {
@@ -186,6 +205,7 @@ export function jobView(
     ...(job.check === undefined
       ? {}
       : { check: { command: job.check.command, timeout_seconds: job.check.timeoutSeconds } }),
+    ...(job.model === undefined ? {} : { model: modelIdOf(job.model) }),
     enabled: job.enabled,
     next_runs: job.enabled ? upcomingRuns(timing, job.nextRunAt, upcoming).map(local) : [],
     ...(lastRun === undefined
@@ -206,6 +226,7 @@ export function describeJob(view: JobView): string {
     `"${view.name}" (${view.id}) — ${view.mode}, ${view.schedule}${view.enabled ? "" : ", disabled"}`,
     `  next: ${view.next_runs.length > 0 ? view.next_runs.join(", ") : "none"}`,
   ]
+  if (view.model !== undefined) lines.push(`  model: ${view.model}`)
   if (view.check !== undefined) {
     lines.push(`  check (${view.check.timeout_seconds}s): ${view.check.command}`)
   }

@@ -3238,7 +3238,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     async notify(botId, notice) {
       await outbox.enqueue(botId, "schedule", notice)
     },
-    openSession: async (botId, title) => (await sessions.create(botId, { title })).sessionId,
+    openSession: async (botId, title, model) =>
+      (await sessions.create(botId, { title, model })).sessionId,
     async prompt(sessionId, prompt) {
       const resolved = await services.sessionController.resolveAgent(sessionId)
       if ("error" in resolved) throw resolved.error
@@ -3307,6 +3308,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       skillPanel.jobsChanged()
     },
     botTimezone: (botId) => registry.timezoneOf(botId),
+    delegates: (botId) => modelStore.get(botId).models.delegates,
     peerTurn: peerTurnOf,
     now: Date.now,
     newId: () => `job-${randomUUID().replaceAll("-", "").slice(0, 8)}`,

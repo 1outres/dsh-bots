@@ -1,15 +1,30 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { createCheckRunner } from "../src/host/schedule/check"
+import { jobRecordSchema } from "../src/host/schedule/domain"
 import { changedJob, newJob } from "../src/host/schedule/jobs"
 import { createScheduleTools, type ScheduleCaller } from "../src/host/schedule/tools"
 import { CALL_SCHEDULE_TOOL, SCHEDULE_TOOL_AVAILABLE } from "../src/internal"
 import BotScheduleTools, { MODE_RULE, SCHEDULE_DESCRIPTION } from "../src/plugins/schedule"
 import { settle } from "./connectors-support"
-import { job, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
+import { DEEP, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
 
 describe("schedule jobs", () => {
-  const context = { botId: "b1", sessionId: "main-1", botTimezone: "Asia/Tokyo", now: NOW }
+  const delegates = [LIGHT, DEEP, { kind: "profile-default" }] as const
+  const context = {
+    botId: "b1",
+    sessionId: "main-1",
+    botTimezone: "Asia/Tokyo",
+    now: NOW,
+    delegates,
+  }
+  const at = (now: number) => ({ now, delegates })
+  const separate = {
+    name: "Feed",
+    mode: "separate",
+    schedule: { kind: "every", interval: "1h" },
+    instruction: "Read the feed.",
+  } as const
 
   it("takes the bot's zone unless given one, and a check's default time limit", () => {
     const created = newJob(
@@ -44,13 +59,62 @@ describe("schedule jobs", () => {
 
   it("restarts a changed schedule from now, skips what passed while disabled, removes a check", () => {
     const base = job({ check: { command: "c", timeoutSeconds: 10 }, nextRunAt: NOW - 90 * MINUTE })
-    expect(changedJob(base, { name: "Renamed" }, NOW).nextRunAt).toBe(NOW - 90 * MINUTE)
-    expect(changedJob(base, { schedule: { kind: "every", interval: "10m" } }, NOW).nextRunAt).toBe(
-      NOW + 10 * MINUTE,
+    expect(changedJob(base, { name: "Renamed" }, at(NOW)).nextRunAt).toBe(NOW - 90 * MINUTE)
+    expect(
+      changedJob(base, { schedule: { kind: "every", interval: "10m" } }, at(NOW)).nextRunAt,
+    ).toBe(NOW + 10 * MINUTE)
+    const paused = changedJob(base, { enabled: false }, at(NOW))
+    expect(changedJob(paused, { enabled: true }, at(NOW + MINUTE)).nextRunAt).toBe(
+      NOW + 61 * MINUTE,
     )
-    const paused = changedJob(base, { enabled: false }, NOW)
-    expect(changedJob(paused, { enabled: true }, NOW + MINUTE).nextRunAt).toBe(NOW + 61 * MINUTE)
-    expect(changedJob(base, { check: null }, NOW)).not.toHaveProperty("check")
+    expect(changedJob(base, { check: null }, at(NOW))).not.toHaveProperty("check")
+  })
+
+  it("keeps a separate job's delegate model, named the way session_start names it", () => {
+    expect(newJob(separate, context)).not.toHaveProperty("model")
+    expect(newJob({ ...separate, model: "p/deep@high" }, context).model).toEqual(DEEP)
+    expect(newJob({ ...separate, model: "profile-default" }, context).model).toEqual({
+      kind: "profile-default",
+    })
+    expect(() => newJob({ ...separate, model: "p/other" }, context)).toThrow(
+      'model: "p/other" is not one of your delegate models: p/light, p/deep@high, profile-default',
+    )
+    expect(() => newJob({ ...separate, model: "p/light" }, { ...context, delegates: [] })).toThrow(
+      "model: this bot has no delegate models, so omit model; your owner adds delegates in the bot's settings",
+    )
+  })
+
+  it("changes or removes a job's model, and keeps it when the change leaves it alone", () => {
+    const base = job({ mode: "separate", model: LIGHT })
+    expect(changedJob(base, { model: "p/deep@high" }, at(NOW)).model).toEqual(DEEP)
+    expect(changedJob(base, { model: null }, at(NOW))).not.toHaveProperty("model")
+    expect(changedJob(base, { name: "Renamed" }, { now: NOW, delegates: [] }).model).toEqual(LIGHT)
+    expect(() => changedJob(base, { model: "p/other" }, at(NOW))).toThrow(
+      /not one of your delegate/,
+    )
+  })
+
+  it("refuses a model on a main job, judged on the job the input leads to", () => {
+    const refusal = /only a separate job runs on a model of its own/
+    expect(() => newJob({ ...separate, mode: "main", model: "p/light" }, context)).toThrow(refusal)
+    const withModel = job({ mode: "separate", model: LIGHT })
+    expect(() => changedJob(withModel, { mode: "main" }, at(NOW))).toThrow(refusal)
+    expect(changedJob(withModel, { mode: "main", model: null }, at(NOW))).toMatchObject({
+      mode: "main",
+    })
+    expect(changedJob(withModel, { mode: "main", model: null }, at(NOW))).not.toHaveProperty(
+      "model",
+    )
+    expect(() => changedJob(job(), { model: "p/light" }, at(NOW))).toThrow(refusal)
+    expect(changedJob(job(), { model: null }, at(NOW))).not.toHaveProperty("model")
+  })
+
+  it("reads jobs stored before jobs had a model", () => {
+    expect(jobRecordSchema.parse(job())).not.toHaveProperty("model")
+    expect(jobRecordSchema.parse(job({ mode: "separate", model: DEEP })).model).toEqual(DEEP)
+    expect(
+      jobRecordSchema.safeParse(job({ model: { kind: "fixed", provider: "p" } as never })).success,
+    ).toBe(false)
   })
 })
 
@@ -68,6 +132,7 @@ function toolsSetup(callerOf: (agentId: string) => ScheduleCaller) {
       changes += 1
     },
     botTimezone: () => "UTC",
+    delegates: (botId) => setup.modelStore.get(botId).models.delegates,
     peerTurn: (agentId) => peerTurns.has(agentId),
     now: setup.clock.now,
     newId: () => `job-${++ids}`,
@@ -120,6 +185,46 @@ describe("schedule tools", () => {
     expect(changes()).toBe(3)
   })
 
+  it("sets a separate job's delegate model and shows it in every answer", async () => {
+    const { tools } = toolsSetup(mainOrRun)
+    const call = (args: unknown) =>
+      tools.call("b1", "tok", { agentId: "main-1", tool: "schedule", args })
+    const created = await call({ ...create, model: "p/light" })
+    expect(created.text).toContain("\n  model: p/light")
+    expect(created.data).toMatchObject({ job: { model: "p/light" } })
+    const listed = await call({ action: "list" })
+    expect(listed.text).toContain("  model: p/light")
+    expect(listed.data).toMatchObject({ jobs: [{ model: "p/light" }] })
+    const changed = await call({ action: "update", id: "job-1", model: "p/deep@high" })
+    expect(changed.data).toMatchObject({ job: { model: "p/deep@high" } })
+    await expect(call({ ...create, model: "p/other" })).rejects.toThrow(
+      'model: "p/other" is not one of your delegate models: p/light, p/deep@high, profile-default',
+    )
+    await expect(call({ ...create, mode: "main", model: "p/light" })).rejects.toThrow(
+      /only a separate job/,
+    )
+    await expect(call({ action: "update", id: "job-1", mode: "main" })).rejects.toThrow(
+      /only a separate job/,
+    )
+    await expect(call({ action: "update", id: "job-1", model: 3 })).rejects.toThrow(/model/)
+    const main = await call({ action: "update", id: "job-1", mode: "main", model: null })
+    expect(main.data).toMatchObject({ job: { mode: "main" } })
+    expect(main.data).not.toHaveProperty("job.model")
+    expect(main.text).not.toContain("model:")
+  })
+
+  it("tells a bot without delegate models to omit model", async () => {
+    const setup = toolsSetup(mainOrRun)
+    await setup.modelStore.configure("b1", { delegates: [] })
+    await expect(
+      setup.tools.call("b1", "tok", {
+        agentId: "main-1",
+        tool: "schedule",
+        args: { ...create, model: "p/light" },
+      }),
+    ).rejects.toThrow("model: this bot has no delegate models, so omit model")
+  })
+
   it("keeps a bot to 20 jobs", async () => {
     const { tools } = toolsSetup(mainOrRun)
     const call = (args: unknown) =>
@@ -151,6 +256,9 @@ describe("schedule tools", () => {
     )
     expect((await runCall("schedule", { action: "update", name: "Feed" })).data).toMatchObject({
       job: { id: "job-1", name: "Feed" },
+    })
+    expect((await runCall("schedule", { action: "update", model: "p/light" })).data).toMatchObject({
+      job: { id: "job-1", model: "p/light" },
     })
     const target = setup.store.job("job-1")
     if (target === undefined) throw new Error("job missing")
@@ -189,7 +297,11 @@ describe("schedule row", () => {
     const registered = new Map<
       string,
       {
-        definition: { description: string; execute(args: unknown, exec: unknown): Promise<unknown> }
+        definition: {
+          description: string
+          parameters: Record<string, unknown>
+          execute(args: unknown, exec: unknown): Promise<unknown>
+        }
         when: (context: { agent: { id: string } }) => boolean
       }
     >()
@@ -209,6 +321,7 @@ describe("schedule row", () => {
           definition: {
             name: string
             description: string
+            parameters: Record<string, unknown>
             execute(args: unknown, exec: unknown): Promise<unknown>
           },
           options: { when: (context: { agent: { id: string } }) => boolean },
@@ -227,6 +340,13 @@ describe("schedule row", () => {
     expect(registered.get("schedule_result")?.when({ agent: { id: "main-1" } })).toBe(false)
     expect(registered.get("schedule")?.definition.description).toContain(MODE_RULE)
     expect(SCHEDULE_DESCRIPTION).toContain("use a background command instead of a schedule")
+    expect(SCHEDULE_DESCRIPTION).toContain("delegate models")
+    expect(registered.get("schedule")?.definition.parameters).toMatchObject({
+      properties: {
+        model: { oneOf: [{ type: "string" }, { type: "null" }] },
+        check: { oneOf: [{ type: "object" }, { type: "null" }] },
+      },
+    })
     const result = await registered
       .get("schedule")
       ?.definition.execute({ action: "list" }, { agent: { id: "main-1" } })

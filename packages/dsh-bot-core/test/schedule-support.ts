@@ -1,15 +1,64 @@
+import type { BotSessionModelRequest } from "../src/contract"
+import { createModelCatalog } from "../src/host/models/catalog"
+import type { BotModelsRecord } from "../src/host/models/domain"
+import { createBotModels } from "../src/host/models/models"
+import { createBotModelStore } from "../src/host/models/store"
 import type { CheckResult } from "../src/host/schedule/check"
 import type { JobRecord, RunRecord } from "../src/host/schedule/domain"
 import type { ScheduleNotice } from "../src/host/schedule/notice"
 import { createScheduleRunner } from "../src/host/schedule/runner"
 import { createScheduler } from "../src/host/schedule/scheduler"
 import { createScheduleStore } from "../src/host/schedule/store"
+import { type BotModelChoice, PROFILE_DEFAULT_MODEL } from "../src/shared/models"
 import { memoryTable } from "./channels-support"
 import { manualClock } from "./connectors-support"
 import { writeQueue } from "./support/storage"
 
 export const NOW = Date.parse("2026-11-23T10:00:00Z")
 export const MINUTE = 60_000
+
+export const LIGHT = {
+  kind: "fixed",
+  provider: "p",
+  model: "light",
+} as const satisfies BotModelChoice
+export const DEEP = {
+  kind: "fixed",
+  provider: "p",
+  model: "deep",
+  reasoningEffort: "high",
+} as const satisfies BotModelChoice
+
+function scheduleModels(now: () => number) {
+  const table = memoryTable<BotModelsRecord>()
+  table.rows.set("b1", {
+    roles: {
+      main: PROFILE_DEFAULT_MODEL,
+      utility: PROFILE_DEFAULT_MODEL,
+      delegates: [LIGHT, DEEP, PROFILE_DEFAULT_MODEL],
+    },
+    updatedAt: NOW,
+  })
+  const store = createBotModelStore({ queue: writeQueue(), models: table, now })
+  const models = createBotModels({
+    store,
+    catalog: createModelCatalog({
+      llm: {
+        listProviders: () => [{ id: "p", name: "P" }],
+        listModels: async () => [
+          { id: "light", name: "Light" },
+          { id: "deep", name: "Deep" },
+        ],
+        resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: "high", name: "High" }] } }),
+        resolveCallConfig: async () => ({}),
+      },
+      profileDefault: () => ({ provider: "p", model: "light" }),
+    }),
+    profileDefault: () => ({ provider: "p", model: "light" }),
+    exists: (botId) => botId === "b1",
+  })
+  return { store, models }
+}
 
 export function job(overrides: Partial<JobRecord> = {}): JobRecord {
   return {
@@ -40,6 +89,8 @@ export function scheduleSetup() {
   const warnings: string[] = []
   const checks: CheckResult[] = []
   const state = { sessions: 0, openFails: false, checkThrows: false }
+  const opened: { title: string; model: BotSessionModelRequest }[] = []
+  const models = scheduleModels(clock.now)
   let ids = 0
   const runner = createScheduleRunner({
     store,
@@ -52,8 +103,10 @@ export function scheduleSetup() {
     async notify(_botId, notice) {
       notices.push(notice)
     },
-    async openSession() {
+    async openSession(botId, title, model) {
       if (state.openFails) throw new Error("preset not ready")
+      await models.models.sessionModel(botId, model)
+      opened.push({ title, model })
       state.sessions += 1
       return `sep-${state.sessions}`
     },
@@ -95,6 +148,8 @@ export function scheduleSetup() {
     checks,
     state,
     started,
+    opened,
+    modelStore: models.store,
   }
 }
 

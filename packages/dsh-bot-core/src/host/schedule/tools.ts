@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { ScheduleToolName, ScheduleToolRequest, ScheduleToolResponse } from "../../internal"
+import type { BotModelChoice } from "../../shared/models"
 import { storageClosed } from "../storage/lifetime"
 import type { ScheduleJob } from "./domain"
 import {
@@ -33,6 +34,7 @@ export interface ScheduleToolsDeps {
   runner: Pick<ScheduleRunner, "isRunning" | "start" | "result">
   changed(): void
   botTimezone(botId: string): string
+  delegates(botId: string): readonly BotModelChoice[]
   peerTurn(agentId: string): boolean
   now(): number
   newId(): string
@@ -105,6 +107,7 @@ export function createScheduleTools(deps: ScheduleToolsDeps): ScheduleTools {
           sessionId: caller.sessionId,
           botTimezone: deps.botTimezone(botId),
           now,
+          delegates: deps.delegates(botId),
         })
         const job = await deps.store.putJob(deps.newId(), record)
         deps.changed()
@@ -119,7 +122,10 @@ export function createScheduleTools(deps: ScheduleToolsDeps): ScheduleTools {
       }
       case "update": {
         const job = requireJob(botId, target)
-        const record = changedJob(job, parseInput(updateInputSchema, fields), now)
+        const record = changedJob(job, parseInput(updateInputSchema, fields), {
+          now,
+          delegates: deps.delegates(botId),
+        })
         const updated = await deps.store.putJob(job.id, record)
         deps.changed()
         return answer(updated, "Updated.")

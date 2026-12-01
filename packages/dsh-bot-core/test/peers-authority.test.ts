@@ -47,6 +47,7 @@ describe("a turn that took in a peer's message", () => {
       runner: setup.runner,
       changed: () => {},
       botTimezone: () => "UTC",
+      delegates: () => [],
       peerTurn: (agentId) => agentId === "peer-main",
       now: setup.clock.now,
       newId: () => "job-1",

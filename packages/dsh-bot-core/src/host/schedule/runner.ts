@@ -1,8 +1,12 @@
+import type { BotSessionModelRequest } from "../../contract"
 import { endedTurnOf, type TurnEndReason } from "../channels/feed"
+import { modelIdOf } from "../models/delegates"
+import { BotSessionModelRefusal } from "../models/models"
 import { type CheckRunner, checkVerdict } from "./check"
 import { chooseNotice, type NoticeChoice } from "./choice"
 import type { RunFailure, RunTrigger, ScheduleJob, ScheduleRun } from "./domain"
 import { recursArmed } from "./jobs"
+import { sessionModelOf } from "./model"
 import {
   type CheckOutput,
   emptyNotice,
@@ -25,7 +29,7 @@ export interface ScheduleRunnerDeps {
   store: ScheduleStore
   check: CheckRunner
   notify(botId: string, notice: ScheduleNotice): Promise<void>
-  openSession(botId: string, title: string): Promise<string>
+  openSession(botId: string, title: string, model: BotSessionModelRequest): Promise<string>
   prompt(sessionId: string, prompt: ScheduleNotice): Promise<void>
   archive(sessionId: string): Promise<void>
   later(ms: number, work: () => void): () => void
@@ -57,6 +61,15 @@ type ToldOutcome = Extract<RunOutcome, { readonly kind: "ran" | "reported" }>
 type Ending =
   | { readonly outcome: ToldOutcome; readonly notice: (recoveredFrom: number) => ScheduleNotice }
   | { readonly outcome: Exclude<RunOutcome, ToldOutcome> }
+
+const startFailure = (job: ScheduleJob, error: unknown): string => {
+  if (job.model === undefined) return `its session could not start: ${messageOf(error)}`
+  const advice =
+    error instanceof BotSessionModelRefusal
+      ? ". Give the job one of the bot's delegate models with schedule update, or remove its model with model: null"
+      : ""
+  return `its session could not start on model ${modelIdOf(job.model)}: ${messageOf(error)}${advice}`
+}
 
 const runFailure = (message: string): Ending => ({
   outcome: { kind: "failed", failure: { stage: "run", message } },
@@ -143,9 +156,9 @@ export function createScheduleRunner(deps: ScheduleRunnerDeps): ScheduleRunner {
   ): Promise<ScheduleRun> => {
     let sessionId: string
     try {
-      sessionId = await deps.openSession(job.botId, `Schedule: ${job.name}`)
+      sessionId = await deps.openSession(job.botId, `Schedule: ${job.name}`, sessionModelOf(job))
     } catch (error) {
-      return conclude(job, run, runFailure(`its session could not start: ${messageOf(error)}`))
+      return conclude(job, run, runFailure(startFailure(job, error)))
     }
     const opened = await deps.store.putRun(run.id, withSession(run, sessionId))
     let settle: (reason: TurnEndReason | "time-limit") => void = () => {}
