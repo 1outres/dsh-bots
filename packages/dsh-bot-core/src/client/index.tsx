@@ -54,6 +54,7 @@ import { wireMainComposer } from "./wiring/main-composer"
 import { wireMainView } from "./wiring/main-view"
 import { wireMains } from "./wiring/mains"
 import { wireNotes } from "./wiring/notes"
+import { wireNotifyMute } from "./wiring/notify"
 import { wireOnboarding } from "./wiring/onboarding"
 import { wirePanels } from "./wiring/panels"
 import { NAMESPACE } from "./wiring/plugin"
@@ -91,6 +92,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => bots.dispose(), "bot-core: bots store")
   wireStyles(ctx, bots)
   wireInbox(ctx, bots)
+  wireNotifyMute(ctx, bots)
   const actionWaiting = watchWaiting(remote, ctx.connection.generation)
   ctx.effect(() => () => actionWaiting.dispose(), "bot-core: waiting connector actions")
   const senderWaiting = watchSenderWaiting(remote, ctx.connection.generation)

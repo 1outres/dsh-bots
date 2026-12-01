@@ -1,5 +1,6 @@
+import { botSessionIds } from "../shared/bots"
 import { derive, type Observable } from "./observable"
-import { type BotsState, botSessionIds, snapshotOf } from "./session-classification"
+import { type BotsState, snapshotOf } from "./session-classification"
 
 const NONE: ReadonlySet<string> = new Set()
 

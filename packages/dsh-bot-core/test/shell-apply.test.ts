@@ -30,6 +30,7 @@ import type { BotsSnapshot, BotView } from "../src/shared/bots"
 import type { BotChannelsSnapshot } from "../src/shared/channels"
 import type { BotDirectoryListing } from "../src/shared/files"
 import type { BotInteractionsSnapshot } from "../src/shared/interactions"
+import type { NotifyMuteFace, NotifyMuteRule } from "../src/shared/notify-mute"
 import { botPresetId } from "../src/shared/preset"
 import { REMOTE_PACKAGE } from "../src/shared/remote-contract"
 
@@ -128,6 +129,7 @@ function injectedBy<T>(registration: Registration | undefined): T {
 interface FakeOptions {
   sidebar?: boolean
   inbox?: InboxVisibilityFace
+  notifyMute?: NotifyMuteFace
   mountFailure?: Error
 }
 
@@ -461,6 +463,11 @@ function fakeContext(options: FakeOptions = {}) {
       if (deps.includes("inboxVisibility")) {
         expect(deps).toEqual(["inboxVisibility"])
         if (options.inbox !== undefined) callback({ ...ctx, inboxVisibility: options.inbox })
+        return
+      }
+      if (deps.includes("notifyMute")) {
+        expect(deps).toEqual(["notifyMute"])
+        if (options.notifyMute !== undefined) callback({ ...ctx, notifyMute: options.notifyMute })
         return
       }
       if (!options.sidebar) return
@@ -939,6 +946,23 @@ describe("client apply(): the bot session shell", () => {
     fake.stream.push(LISTED)
     await settle()
     expect([...source.getSnapshot()].sort()).toEqual(["m1", "s1"])
+    expect(off).not.toHaveBeenCalled()
+    fake.dispose()
+    expect(off).toHaveBeenCalledTimes(1)
+  })
+
+  it("mutes the bot sessions in the notify plugin until bot-core unloads", async () => {
+    const off = vi.fn()
+    const mute = vi.fn((_rule: NotifyMuteRule) => off)
+    const fake = fakeContext({ notifyMute: { mute } })
+    apply(fake.ctx)
+    expect(mute).toHaveBeenCalledTimes(1)
+    const rule = mute.mock.calls[0]?.[0]
+    if (rule === undefined) throw new Error("mute was not called")
+    expect(rule.kinds).toEqual(["question", "plan-review", "completion"])
+    fake.stream.push(LISTED)
+    await settle()
+    expect([...rule.sessions.getSnapshot()].sort()).toEqual(["m1", "s1"])
     expect(off).not.toHaveBeenCalled()
     fake.dispose()
     expect(off).toHaveBeenCalledTimes(1)

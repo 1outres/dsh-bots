@@ -3,13 +3,12 @@ import type { SessionListState, SessionSummary } from "../src/client/dsh/context
 import { type MainBinding, mainBindingOf, watchMainBinding } from "../src/client/main-session"
 import {
   type BotsState,
-  botSessionIds,
   classifySession,
   createSessionClassifier,
   type SessionClass,
   snapshotOf,
 } from "../src/client/session-classification"
-import type { BotsSnapshot } from "../src/shared/bots"
+import { type BotsSnapshot, botSessionIds } from "../src/shared/bots"
 import { bot, creating, value } from "./support/client"
 
 const x = bot("x", "m1", ["s1"])

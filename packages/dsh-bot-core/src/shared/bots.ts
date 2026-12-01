@@ -63,6 +63,17 @@ export interface BotsSnapshot {
   readonly preparingSessionIds: readonly string[]
 }
 
+export function botSessionIds(snapshot: BotsSnapshot): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const pending of snapshot.pending) {
+    for (const id of pending.sessionIds) ids.add(id)
+  }
+  for (const bot of snapshot.bots) {
+    for (const id of sessionsOfBot(bot)) ids.add(id)
+  }
+  return ids
+}
+
 export interface BotAccepted {
   readonly accepted: true
 }

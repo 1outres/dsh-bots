@@ -219,6 +219,7 @@ import { createNoteTools } from "./host/notes/tools"
 import { createNoticeDelivery, type NoticeAgent, type NoticeMessage } from "./host/notices/delivery"
 import { NOTICES_DOMAIN, type NoticeRecord } from "./host/notices/domain"
 import { createNoticeOutbox, type PeerNoticeOrigin } from "./host/notices/outbox"
+import { wireHostNotifyMute } from "./host/notify-mute"
 import { createWelcomeChannels } from "./host/onboarding/channels"
 import { ONBOARDING_DOMAIN, type OnboardingRecord } from "./host/onboarding/domain"
 import { followWelcomeBot } from "./host/onboarding/follow"
@@ -4443,6 +4444,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       fetch: (botId, token, request, signal) => webBridge.fetch(botId, token, request, signal),
     },
   })
+  wireHostNotifyMute(ctx, lifecycle)
   new BotsRemoteService(ctx, {
     lifecycle,
     update: (id, input) => registry.update(id, input),
