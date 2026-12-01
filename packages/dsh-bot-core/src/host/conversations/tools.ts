@@ -1,5 +1,8 @@
 import { z } from "zod"
 import type { ConversationToolName } from "../../internal"
+import { PAGE_CHARS, pageAt } from "../paging/pages"
+import { pastEnd } from "../paging/texts"
+import { spokenText } from "../spoken-messages"
 import { ConversationToolError } from "./errors"
 import {
   type Conversation,
@@ -9,7 +12,7 @@ import {
   type SessionLog,
 } from "./history"
 import { parsePeriod } from "./period"
-import { renderRead, renderSearch, type UnreadConversation } from "./render"
+import { renderPage, renderRead, renderSearch, type UnreadConversation } from "./render"
 import { searchConversations } from "./search"
 import type { ConversationSource, OwnerConversations } from "./sources"
 import { NOT_COMPACTED, NOTHING_COMPACTED, READ_AROUND, SEARCH_LIMIT, UNAVAILABLE } from "./texts"
@@ -51,14 +54,58 @@ const searchSchema = z.strictObject({
 
 const around = z.number().int().min(0).max(READ_AROUND.max).optional()
 
-const readSchema = z.strictObject({
+type ReadRequest =
+  | {
+      readonly kind: "around"
+      readonly session: string
+      readonly message: number
+      readonly earlier: number
+      readonly later: number
+    }
+  | {
+      readonly kind: "page"
+      readonly session: string
+      readonly message: number
+      readonly offset: number
+    }
+
+const readArgs = z.strictObject({
   session: z.string().trim().min(1),
   message: z.number().int().min(0),
   earlier: around,
   later: around,
+  offset: z.number().int().min(0).optional(),
 })
 
-function parse<T>(schema: z.ZodType<T>, args: unknown): T {
+type ReadArgs = z.infer<typeof readArgs>
+
+const AROUND_ARGS = ["earlier", "later"] as const
+
+function checkReadArgs(args: ReadArgs, ctx: z.RefinementCtx<ReadArgs>) {
+  if (args.offset === undefined) return
+  for (const name of AROUND_ARGS) {
+    if (args[name] !== undefined) {
+      ctx.addIssue({ code: "custom", path: [name], message: "does not go with offset" })
+    }
+  }
+}
+
+function readRequestOf(args: ReadArgs): ReadRequest {
+  if (args.offset !== undefined) {
+    return { kind: "page", session: args.session, message: args.message, offset: args.offset }
+  }
+  return {
+    kind: "around",
+    session: args.session,
+    message: args.message,
+    earlier: args.earlier ?? READ_AROUND.default,
+    later: args.later ?? READ_AROUND.default,
+  }
+}
+
+const readSchema = readArgs.superRefine(checkReadArgs).transform(readRequestOf)
+
+function parse<T>(schema: z.ZodType<T, unknown>, args: unknown): T {
   const result = schema.safeParse(args ?? {})
   if (result.success) return result.data
   const issues = result.error.issues.map((issue) =>
@@ -180,22 +227,21 @@ export function createConversationTools(deps: ConversationToolsDeps): Conversati
       signal,
     )
     const index = conversation.messages.findIndex((message) => message.seq === input.message)
-    if (index < 0) {
+    const message = conversation.messages[index]
+    if (message === undefined) {
       throw new ConversationToolError(
         conversation.kind === "current"
           ? `#${input.message} ${NOT_COMPACTED}`
           : `#${input.message} is not a message of that conversation; use a number conversation_search showed`,
       )
     }
-    return renderRead(
-      conversation,
-      index,
-      {
-        earlier: input.earlier ?? READ_AROUND.default,
-        later: input.later ?? READ_AROUND.default,
-      },
-      deps.timezone(request.botId),
-    )
+    const timezone = deps.timezone(request.botId)
+    if (input.kind === "around") return renderRead(conversation, index, input, timezone)
+    const outcome = pageAt(spokenText(message), input.offset, PAGE_CHARS)
+    if (outcome.kind === "past-end") {
+      throw new ConversationToolError(pastEnd(outcome.offset, outcome.total))
+    }
+    return renderPage(conversation, message, outcome.page, timezone)
   }
 
   const handlers: Readonly<

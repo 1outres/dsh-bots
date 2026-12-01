@@ -5,6 +5,7 @@ import type {
   BotAnswerResult,
   BotInteraction,
   BotInteractionAnswer,
+  BotPlanReviewInteraction,
 } from "../../shared/interactions"
 import {
   type BotManagedSession,
@@ -14,14 +15,30 @@ import {
 import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
 import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
+import { PAGE_CHARS, pageAt, type TextPage } from "../paging/pages"
+import { pastEnd } from "../paging/texts"
 import type { TranscriptMessage } from "../spoken-messages"
 import type { ManagedFollow } from "./follow"
 import { type MainMessage, mainMessage, mainMessageLead, type PeerRelay } from "./messages"
+import {
+  renderMessagePage,
+  renderPlanPage,
+  type SessionReadData,
+  type SessionReadRequest,
+  type SessionState,
+  sessionReadSchema,
+} from "./read"
 import type { ManagedSessions } from "./sessions"
-import { describeInteraction, renderTranscript, transcriptOf } from "./transcript"
+import {
+  describeInteraction,
+  renderTranscript,
+  type TranscriptEntry,
+  transcriptOf,
+  transcriptTextOf,
+} from "./transcript"
 import type { DshWait } from "./waits"
 
-export type SessionActivity = "idle" | "running"
+export type SessionActivity = Exclude<SessionState, "waiting">
 
 export interface ManagedToolsDeps {
   refusal(botId: string, token: string, agentId: string): string | undefined
@@ -68,8 +85,6 @@ export class SessionToolError extends Error {
   }
 }
 
-export const DEFAULT_READ_LIMIT = 10
-export const MAX_READ_LIMIT = 50
 export const MAX_TITLE_LENGTH = 120
 
 const sessionId = z.string().min(1)
@@ -94,11 +109,7 @@ const schemas = {
     message: text,
     mode: z.enum(["queue", "steer"]).optional(),
   }),
-  session_read: z.strictObject({
-    session_id: sessionId,
-    after: z.string().min(1).optional(),
-    limit: z.number().int().min(1).max(MAX_READ_LIMIT).optional(),
-  }),
+  session_read: sessionReadSchema,
   session_answer: z.strictObject({
     session_id: sessionId,
     interaction_id: z.string().min(1),
@@ -119,7 +130,7 @@ const schemas = {
   session_release: z.strictObject({ session_id: sessionId, archive: z.boolean().optional() }),
 } as const satisfies { readonly [Tool in SessionToolName]: z.ZodType }
 
-function parse<T>(schema: z.ZodType<T>, args: unknown): T {
+function parse<T>(schema: z.ZodType<T, unknown>, args: unknown): T {
   const parsed = schema.safeParse(args ?? {})
   if (parsed.success) return parsed.data
   const issue = parsed.error.issues[0]
@@ -168,11 +179,24 @@ function answerOf(
   }
 }
 
+function paged(text: string, offset: number): TextPage {
+  const outcome = pageAt(text, offset, PAGE_CHARS)
+  if (outcome.kind === "past-end") {
+    throw new SessionToolError(pastEnd(outcome.offset, outcome.total))
+  }
+  return outcome.page
+}
+
 const PERMISSION_TEXT = (grant: BotWorkspaceGrant) =>
   `sandbox ${grant.permission.sandbox}, approval ${grant.permission.approval}`
 
+interface SessionReadResponse {
+  readonly text: string
+  readonly data: SessionReadData
+}
+
 export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
-  const stateOf = (session: BotManagedSession) =>
+  const stateOf = (session: BotManagedSession): SessionState =>
     deps.interactions(session.sessionId).some((interaction) => interaction.kind !== "approval") ||
     deps.waits(session.sessionId).length > 0
       ? "waiting"
@@ -252,6 +276,99 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     return session
   }
 
+  const readMessages = async (
+    session: BotManagedSession,
+    request: Extract<SessionReadRequest, { kind: "messages" }>,
+  ): Promise<SessionReadResponse> => {
+    const transcript = transcriptOf(await deps.messages(session.sessionId), {
+      ...(request.after === undefined ? {} : { after: request.after }),
+      limit: request.limit,
+    })
+    const waiting = deps.interactions(session.sessionId)
+    const inDsh = deps.waits(session.sessionId)
+    const state = stateOf(session)
+    const lines = [
+      `Session ${session.sessionId}${placeText(session)}: ${state}; questions answered by ${ANSWERER_TEXT[session.answerer]}.`,
+      ...(waiting.length === 0
+        ? []
+        : [
+            "Waiting for an answer:",
+            ...waiting.map((interaction) => describeInteraction(session.sessionId, interaction)),
+          ]),
+      ...(inDsh.length === 0
+        ? []
+        : [
+            "Waiting for your owner in the Web UI:",
+            ...inDsh.map((wait) => `- ${wait.kind}: ${wait.summary}`),
+          ]),
+      renderTranscript(session.sessionId, transcript),
+      ...(transcript.cursor === undefined ? [] : [`cursor: ${transcript.cursor}`]),
+    ]
+    return {
+      text: lines.join("\n"),
+      data: { kind: "messages", state, waiting, waitingForOwner: inDsh, ...transcript },
+    }
+  }
+
+  const readMessage = async (
+    session: BotManagedSession,
+    request: Extract<SessionReadRequest, { kind: "message" }>,
+  ): Promise<SessionReadResponse> => {
+    const found = transcriptTextOf(await deps.messages(session.sessionId), request.messageId)
+    if (found === undefined) {
+      throw new SessionToolError(
+        `message_id: "${request.messageId}" is not a message session_read shows in this session`,
+      )
+    }
+    const message: TranscriptEntry = {
+      id: found.id,
+      speaker: found.speaker,
+      page: paged(found.text, request.offset),
+    }
+    return {
+      text: renderMessagePage(session.sessionId, message),
+      data: { kind: "message", sessionId: session.sessionId, message },
+    }
+  }
+
+  const readPlan = (
+    session: BotManagedSession,
+    request: Extract<SessionReadRequest, { kind: "plan" }>,
+  ): SessionReadResponse => {
+    const review = deps
+      .interactions(session.sessionId)
+      .find(
+        (open): open is BotPlanReviewInteraction =>
+          open.id === request.interactionId && open.kind === "plan-review",
+      )
+    if (review === undefined) {
+      throw new SessionToolError(
+        `interaction_id: "${request.interactionId}" is not a plan review waiting in this session (see session_read)`,
+      )
+    }
+    const page = paged(review.plan, request.offset)
+    return {
+      text: renderPlanPage(session.sessionId, review.id, page),
+      data: { kind: "plan", sessionId: session.sessionId, interactionId: review.id, page },
+    }
+  }
+
+  const read = (
+    botId: string,
+    mainSessionId: string,
+    request: SessionReadRequest,
+  ): Promise<SessionReadResponse> | SessionReadResponse => {
+    const session = managed(botId, mainSessionId, request.sessionId)
+    switch (request.kind) {
+      case "messages":
+        return readMessages(session, request)
+      case "message":
+        return readMessage(session, request)
+      case "plan":
+        return readPlan(session, request)
+    }
+  }
+
   const run = async (
     botId: string,
     mainSessionId: string,
@@ -281,34 +398,8 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         await send(mainSessionId, session, input.message, input.mode ?? "queue")
         return { text: `Sent to session ${session.sessionId}.`, data: { sent: session.sessionId } }
       }
-      case "session_read": {
-        const input = parse(schemas.session_read, args)
-        const session = managed(botId, mainSessionId, input.session_id)
-        const transcript = transcriptOf(await deps.messages(session.sessionId), {
-          ...(input.after === undefined ? {} : { after: input.after }),
-          limit: input.limit ?? DEFAULT_READ_LIMIT,
-        })
-        const waiting = deps.interactions(session.sessionId)
-        const inDsh = deps.waits(session.sessionId)
-        const lines = [
-          `Session ${session.sessionId}${placeText(session)}: ${stateOf(session)}; questions answered by ${ANSWERER_TEXT[session.answerer]}.`,
-          ...(waiting.length === 0
-            ? []
-            : ["Waiting for an answer:", ...waiting.map(describeInteraction)]),
-          ...(inDsh.length === 0
-            ? []
-            : [
-                "Waiting for your owner in the Web UI:",
-                ...inDsh.map((wait) => `- ${wait.kind}: ${wait.summary}`),
-              ]),
-          renderTranscript(transcript),
-          ...(transcript.cursor === undefined ? [] : [`cursor: ${transcript.cursor}`]),
-        ]
-        return {
-          text: lines.join("\n"),
-          data: { state: stateOf(session), waiting, waitingForOwner: inDsh, ...transcript },
-        }
-      }
+      case "session_read":
+        return read(botId, mainSessionId, parse(schemas.session_read, args))
       case "session_answer": {
         const input = parse(schemas.session_answer, args)
         const session = managed(botId, mainSessionId, input.session_id)

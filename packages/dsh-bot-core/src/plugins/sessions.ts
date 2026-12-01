@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
+import { OVERVIEW_CHARS, PAGE_CHARS } from "../host/paging/pages"
 import {
   CALL_SESSION_TOOL,
   type CallSessionTool,
@@ -69,13 +70,29 @@ export const SESSION_TOOLS: {
   },
   session_read: {
     description:
-      "Read a session you manage: whether it is running, idle or waiting for an answer, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones).",
+      "Read a session you manage: whether it is running, idle or waiting for an answer, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
+      `A message or plan longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
     parameters: {
       session_id: SESSION_ID,
       after: { type: "string", description: "The cursor of a previous session_read." },
       limit: {
         type: "integer",
         description: "At most this many messages, the newest ones; default 10, at most 50.",
+      },
+      message_id: {
+        type: "string",
+        description:
+          "Read only this message (the id in [ ] after its speaker), from offset. Give offset too; do not give after or limit.",
+      },
+      interaction_id: {
+        type: "string",
+        description:
+          "Read only the plan of this waiting plan review, from offset. Give offset too; do not give after or limit.",
+      },
+      offset: {
+        type: "integer",
+        description:
+          "Where to start in the message or plan, in characters from 0. The cut mark gives the number.",
       },
     },
   },

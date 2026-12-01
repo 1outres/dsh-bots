@@ -1,5 +1,7 @@
+import { firstPage, OVERVIEW_CHARS, type TextPage, windowAround } from "../paging/pages"
+import { pageRange, pageText, type ReadOn } from "../paging/texts"
 import { counted } from "../plural"
-import { spokenLines } from "../spoken-messages"
+import { spokenText } from "../spoken-messages"
 import type { Conversation, ConversationMessage } from "./history"
 import type { ConversationMatch, SearchOutcome } from "./search"
 import type { ConversationKind } from "./sources"
@@ -9,7 +11,6 @@ export const RESULT_BOUNDS = {
   match: 400,
   beforeMatch: 120,
   neighbor: 200,
-  read: 2000,
 } as const
 
 const KINDS: Readonly<Record<ConversationKind, string>> = {
@@ -27,13 +28,11 @@ const LATER = { one: "later message", other: "later messages" } as const
 const ELLIPSIS = "…"
 
 function window(text: string, from: number, max: number): string {
-  const points = [...text]
-  const start = Math.max(0, Math.min(from, points.length - max))
-  const end = Math.min(points.length, start + max)
+  const shown = windowAround(text, from, max)
   return [
-    start > 0 ? ELLIPSIS : "",
-    points.slice(start, end).join(""),
-    end < points.length ? ELLIPSIS : "",
+    shown.offset > 0 ? ELLIPSIS : "",
+    shown.text,
+    shown.next === undefined ? "" : ELLIPSIS,
   ].join("")
 }
 
@@ -65,15 +64,31 @@ function heading(conversation: Conversation, timezone: string): string {
   return `${KINDS[conversation.kind]}${title}${span}`
 }
 
-function messageHead(message: ConversationMessage, timezone: string, match: boolean): string {
-  return `[#${message.seq} · ${formatTime(message.time, timezone)} · ${SPEAKERS[message.speaker]}${match ? " · match" : ""}]`
+function messageHead(
+  message: ConversationMessage,
+  timezone: string,
+  note: string | undefined,
+): string {
+  return `[#${message.seq} · ${formatTime(message.time, timezone)} · ${SPEAKERS[message.speaker]}${note === undefined ? "" : ` · ${note}`}]`
+}
+
+const readOn = (conversation: Conversation, message: ConversationMessage): ReadOn => ({
+  tool: "conversation_read",
+  args: { session: conversation.sessionId, message: message.seq },
+})
+
+function readHeading(conversation: Conversation, timezone: string): string[] {
+  return [
+    `${heading(conversation, timezone)} (times in ${timezone}). ${RECORD_NOTE}`,
+    `session: ${conversation.sessionId}`,
+  ]
 }
 
 function matchedText(match: ConversationMatch): string {
   const { message } = match
   const at = [...message.text.slice(0, match.start)].length
   const excerpt = window(message.text, at - RESULT_BOUNDS.beforeMatch, RESULT_BOUNDS.match)
-  return spokenLines({ ...message, text: excerpt }).join("\n")
+  return spokenText({ ...message, text: excerpt })
 }
 
 function renderGroup(
@@ -96,9 +111,9 @@ function renderGroup(
     const message = conversation.messages[index] as ConversationMessage
     const match = matched.get(index)
     lines.push(
-      messageHead(message, timezone, match !== undefined),
+      messageHead(message, timezone, match === undefined ? undefined : "match"),
       match === undefined
-        ? clipped(spokenLines(message).join("\n"), RESULT_BOUNDS.neighbor)
+        ? clipped(spokenText(message), RESULT_BOUNDS.neighbor)
         : matchedText(match),
     )
   }
@@ -165,15 +180,27 @@ export function renderRead(
   const end = Math.min(conversation.messages.length, index + around.later + 1)
   const later = conversation.messages.length - end
   return [
-    `${heading(conversation, timezone)} (times in ${timezone}). ${RECORD_NOTE}`,
-    `session: ${conversation.sessionId}`,
+    ...readHeading(conversation, timezone),
     ...(start > 0 ? [`(${counted(start, EARLIER)})`] : []),
     ...conversation.messages
       .slice(start, end)
       .flatMap((message) => [
-        messageHead(message, timezone, false),
-        clipped(spokenLines(message).join("\n"), RESULT_BOUNDS.read),
+        messageHead(message, timezone, undefined),
+        pageText(firstPage(spokenText(message), OVERVIEW_CHARS), readOn(conversation, message)),
       ]),
     ...(later > 0 ? [`(${counted(later, LATER)})`] : []),
+  ].join("\n")
+}
+
+export function renderPage(
+  conversation: Conversation,
+  message: ConversationMessage,
+  page: TextPage,
+  timezone: string,
+): string {
+  return [
+    ...readHeading(conversation, timezone),
+    messageHead(message, timezone, pageRange(page)),
+    pageText(page, readOn(conversation, message)),
   ].join("\n")
 }

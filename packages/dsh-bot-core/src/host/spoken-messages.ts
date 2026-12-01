@@ -57,3 +57,5 @@ export function spokenLines(spoken: SpokenMessage): readonly string[] {
     ...(spoken.tools.length === 0 ? [] : [`[called: ${spoken.tools.join(", ")}]`]),
   ]
 }
+
+export const spokenText = (spoken: SpokenMessage): string => spokenLines(spoken).join("\n")

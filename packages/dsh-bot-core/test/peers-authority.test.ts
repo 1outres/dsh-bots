@@ -132,7 +132,13 @@ describe("a turn that took in a peer's message", () => {
       transcriptOf([{ id: "m1", role: "user", content: message.content, source: message.source }], {
         limit: 10,
       }).entries,
-    ).toEqual([{ id: "m1", speaker: "main", text: "Summarize it." }])
+    ).toEqual([
+      {
+        id: "m1",
+        speaker: "main",
+        page: { text: "Summarize it.", offset: 0, end: 13, total: 13, next: undefined },
+      },
+    ])
 
     const session: BotManagedSession = {
       botId: "a",

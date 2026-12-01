@@ -51,6 +51,7 @@ export const CONVERSATION_TOOLS: {
       },
       earlier: { type: "integer", description: CONVERSATION_READ_PARAMETERS.earlier },
       later: { type: "integer", description: CONVERSATION_READ_PARAMETERS.later },
+      offset: { type: "integer", description: CONVERSATION_READ_PARAMETERS.offset },
     },
   },
 }

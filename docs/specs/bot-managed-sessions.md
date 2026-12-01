@@ -86,22 +86,24 @@ Main 自身の `session_release` と削除以外は Main に notice（kind `rele
 dsh-tools の `register(definition, { when })` で **Main セッションの Agent だけに見せる**。届いた呼び出しも bot-core で確かめ、Main 以外（Web セッション、管理中の子、スケジュール、サブエージェント）には
 「Main セッションでしか使えない」旨のエラーを返す（schedule・stay_silent と同じ `mainSessionRefusal`）。
 
-| ツール            | 引数                                                                                           | 結果                                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `session_start`   | `target`（`"bot"` か `"workspace:<id>"`、必須）, `title`, `instruction`, `model?`, `answerer?` | 作ったセッションの ID と記録。`instruction` が最初のメッセージとして届き、ターンが始まる                                     |
-| `session_send`    | `session_id`, `message`, `mode?`（`queue` 既定 / `steer`）                                     | 受け付けた旨                                                                                                                 |
-| `session_read`    | `session_id`, `after?`（前回の `cursor`）, `limit?`（既定 10、最大 50）                        | 状態、答えを待っている質問、`after` より後の発言（古い順、末尾 `limit` 件）と `cursor`                                       |
-| `session_answer`  | `session_id`, `interaction_id`, 質問なら `answers`、plan review なら `approved` と `feedback?` | 受け付けた旨（回答者が `main` のときだけ）                                                                                   |
-| `session_stop`    | `session_id`                                                                                   | 走っているターンを止める（Web UI の停止と同じ `session.cancel`）                                                             |
-| `session_list`    | —                                                                                              | 管理中のセッション（ID、label、ワークスペース、origin、回答者、状態）、許可されたワークスペース（§10.1）と選べるモデル（§6） |
-| `session_release` | `session_id`, `archive?`                                                                       | 管理をやめる。`archive: true` ならアーカイブ（走っている作業も止まる）                                                       |
+| ツール            | 引数                                                                                                                         | 結果                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `session_start`   | `target`（`"bot"` か `"workspace:<id>"`、必須）, `title`, `instruction`, `model?`, `answerer?`                               | 作ったセッションの ID と記録。`instruction` が最初のメッセージとして届き、ターンが始まる                                                 |
+| `session_send`    | `session_id`, `message`, `mode?`（`queue` 既定 / `steer`）                                                                   | 受け付けた旨                                                                                                                             |
+| `session_read`    | `session_id`, `after?`（前回の `cursor`）, `limit?`（既定 10、最大 50）。または `message_id` か `interaction_id` と `offset` | 状態、答えを待っている質問、`after` より後の発言（古い順、末尾 `limit` 件）と `cursor`。`offset` つきなら、その 1 発言か plan の続きだけ |
+| `session_answer`  | `session_id`, `interaction_id`, 質問なら `answers`、plan review なら `approved` と `feedback?`                               | 受け付けた旨（回答者が `main` のときだけ）                                                                                               |
+| `session_stop`    | `session_id`                                                                                                                 | 走っているターンを止める（Web UI の停止と同じ `session.cancel`）                                                                         |
+| `session_list`    | —                                                                                                                            | 管理中のセッション（ID、label、ワークスペース、origin、回答者、状態）、許可されたワークスペース（§10.1）と選べるモデル（§6）             |
+| `session_release` | `session_id`, `archive?`                                                                                                     | 管理をやめる。`archive: true` ならアーカイブ（走っている作業も止まる）                                                                   |
 
 - **Main からのメッセージ**（`instruction`、`session_send`）は user ロールのメッセージで、source `{ kind: "bot-main-relay", form: "relay" }`、本文の先頭に
   `Your Main session sent a message:` を付ける（DSH の `send_message` の relay と同じ形）。オーナーが Web UI で書いたもの（source `user`）と区別できる。
   `queue` は `followup`（走っていればその後の自分のターン、止まっていれば起こす）、`steer` は走っているターンの次のステップに `inject`（止まっていれば `followup`）。
 - **`session_read`** はセッションの Agent を読み込み（必要なら resume）、`deriveMessages()` から作る。各発言は
   `owner`（source `user`）/ `main`（`bot-main-relay`）/ `notice`（他の source。summary だけ）/ `assistant`（テキストと、呼んだツールの名前）。ツールの結果は出さない。
-  1 件は 2000 文字で切る。状態は `running` / `idle` / `waiting`（答えを待つ質問がある）。
+  1 件は 2000 文字（コードポイント）で切る。plan review の plan も同じ。切った印に続きを読む呼び出しを書く（`… [cut: 8500 more characters; read on with session_read session_id="s2" message_id="a1" offset=2000]`）。
+  `message_id`（または `interaction_id`）と `offset` で、その 1 つだけを 8000 文字ずつ読む。`after`・`limit` とは一緒に使えない。`offset` は 0 なら常に読め、それ以外は長さより小さくする。
+  状態は `running` / `idle` / `waiting`（答えを待つ質問がある）。
 - **`session_answer`** は bot-core の interaction board（`host/interactions/board.ts`）に、答えた者 `{ via: "main" }` として渡す（形の検査は Web UI・チャネルと同じ `interactionAnswerProblem`）。
 - `session_stop` で止めたターンの終わり（cancelled）は Main に知らせない（自分で止めたので）。この記録はメモリだけ（再起動で消えるが、止めたターンは再起動で残らない）。
 

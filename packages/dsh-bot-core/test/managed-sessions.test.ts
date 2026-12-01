@@ -8,7 +8,7 @@ import { createManagedPanel } from "../src/host/managed/panel"
 import { createManagedSessions } from "../src/host/managed/sessions"
 import { createManagedStore } from "../src/host/managed/store"
 import { createManagedTools } from "../src/host/managed/tools"
-import { renderTranscript, transcriptOf } from "../src/host/managed/transcript"
+import { renderTranscript, transcriptOf, transcriptTextOf } from "../src/host/managed/transcript"
 import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
@@ -293,6 +293,13 @@ describe("transcripts", () => {
     source: TranscriptMessage["source"],
     content: TranscriptMessage["content"],
   ): TranscriptMessage => ({ id, role, source, content })
+  const whole = (text: string) => ({
+    text,
+    offset: 0,
+    end: [...text].length,
+    total: [...text].length,
+    next: undefined,
+  })
   const messages = [
     message("u1", "user", { kind: "user" }, [{ type: "text", text: "hello" }]),
     message("c1", "user", { kind: "agent-instructions", form: "instructions" }, [
@@ -316,15 +323,15 @@ describe("transcripts", () => {
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
     expect(transcriptOf(messages, { limit: 3 })).toEqual({
       entries: [
-        { id: "a1", speaker: "assistant", text: "Adding.\n[called: bash]" },
-        { id: "n1", speaker: "notice", text: "a notice" },
-        { id: "a2", speaker: "assistant", text: "3" },
+        { id: "a1", speaker: "assistant", page: whole("Adding.\n[called: bash]") },
+        { id: "n1", speaker: "notice", page: whole("a notice") },
+        { id: "a2", speaker: "assistant", page: whole("3") },
       ],
       omitted: 2,
       cursor: "a2",
     })
     expect(transcriptOf(messages, { after: "u1", limit: 1 }).entries).toEqual([
-      { id: "a2", speaker: "assistant", text: "3" },
+      { id: "a2", speaker: "assistant", page: whole("3") },
     ])
     expect(transcriptOf(messages, { after: "a2", limit: 5 })).toEqual({
       entries: [],
@@ -342,13 +349,40 @@ describe("transcripts", () => {
   })
 
   it("counts what the limit left out in the singular and the plural", () => {
-    const entries = [{ id: "a2", speaker: "assistant", text: "3" }] as const
-    expect(renderTranscript({ entries, omitted: 1, cursor: "a2" })).toBe(
+    const entries = [{ id: "a2", speaker: "assistant", page: whole("3") }] as const
+    expect(renderTranscript("s2", { entries, omitted: 1, cursor: "a2" })).toBe(
       "(1 earlier message left out)\n--- session [a2]\n3",
     )
-    expect(renderTranscript({ entries, omitted: 2, cursor: "a2" })).toMatch(
+    expect(renderTranscript("s2", { entries, omitted: 2, cursor: "a2" })).toMatch(
       /^\(2 earlier messages left out\)/,
     )
+  })
+
+  it("cuts a long message at 2,000 characters and says how to read on", () => {
+    const long = message("a3", "assistant", { kind: "model" }, [
+      { type: "text", text: "😀".repeat(2500) },
+    ])
+    const transcript = transcriptOf([long], { limit: 5 })
+    expect(transcript.entries).toEqual([
+      {
+        id: "a3",
+        speaker: "assistant",
+        page: { text: "😀".repeat(2000), offset: 0, end: 2000, total: 2500, next: 2000 },
+      },
+    ])
+    expect(renderTranscript("s2", transcript)).toBe(
+      `--- session [a3]\n${"😀".repeat(2000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a3" offset=2000]`,
+    )
+  })
+
+  it("finds one message by its id, as the transcript shows it", () => {
+    expect(transcriptTextOf(messages, "r1")).toEqual({
+      id: "r1",
+      speaker: "main",
+      text: "Add 1 and 2.",
+    })
+    expect(transcriptTextOf(messages, "t1")).toBeUndefined()
+    expect(transcriptTextOf(messages, "x")).toBeUndefined()
   })
 })
 
@@ -393,6 +427,7 @@ describe("session tools", () => {
     const archived: string[] = []
     const stopping: string[] = []
     const open = new Map<string, BotInteraction[]>()
+    const transcripts = new Map<string, TranscriptMessage[]>()
     const tools = createManagedTools({
       peerRelay: () => undefined,
       refusal: (_botId, token, agentId) =>
@@ -417,7 +452,7 @@ describe("session tools", () => {
       async send(sessionId, message, mode) {
         sent.push({ sessionId, message, mode })
       },
-      messages: async () => [],
+      messages: async (sessionId) => transcripts.get(sessionId) ?? [],
       activity: (sessionId) => (sessionId === "s1" ? "running" : "idle"),
       interactions: (sessionId) => open.get(sessionId) ?? [],
       async answer(sessionId, _id, answer) {
@@ -447,10 +482,23 @@ describe("session tools", () => {
       archived,
       stopping,
       open,
+      transcripts,
       waits,
       refuse,
     }
   }
+  const said = (id: string, text: string): TranscriptMessage => ({
+    id,
+    role: "assistant",
+    source: { kind: "model" },
+    content: [{ type: "text", text }],
+  })
+  const toolResult = (id: string): TranscriptMessage => ({
+    id,
+    role: "tool",
+    source: { kind: "tool" },
+    content: [{ type: "text", text: "3" }],
+  })
 
   it("is the Main session's only", async () => {
     const h = setup()
@@ -555,6 +603,135 @@ describe("session tools", () => {
     expect(read.text).toContain("Session s2: waiting; questions answered by you.")
     expect(read.text).toContain("  - [a] Which? (options: x)")
     expect(read.text).toContain("(no new messages)")
+  })
+
+  it("pages through a long message from the offset its cut mark gives", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    const text = `${"a".repeat(2000)}${"b".repeat(8000)}${"c".repeat(500)}`
+    h.transcripts.set("s2", [said("a1", text), toolResult("t1")])
+    const overview = await h.call("session_read", { session_id: "s2" })
+    expect(overview.text).toContain(
+      `--- session [a1]\n${"a".repeat(2000)}… [cut: 8500 more characters; read on with session_read session_id="s2" message_id="a1" offset=2000]`,
+    )
+    expect(overview.data).toMatchObject({
+      kind: "messages",
+      entries: [{ id: "a1", page: { offset: 0, end: 2000, total: 10500, next: 2000 } }],
+    })
+    const second = await h.call("session_read", {
+      session_id: "s2",
+      message_id: "a1",
+      offset: 2000,
+    })
+    expect(second.text).toBe(
+      [
+        "Session s2: one message, characters 2000–9999 of 10500.",
+        "--- session [a1]",
+        `${"b".repeat(8000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a1" offset=10000]`,
+      ].join("\n"),
+    )
+    expect(second.data).toEqual({
+      kind: "message",
+      sessionId: "s2",
+      message: {
+        id: "a1",
+        speaker: "assistant",
+        page: { text: "b".repeat(8000), offset: 2000, end: 10000, total: 10500, next: 10000 },
+      },
+    })
+    const last = await h.call("session_read", { session_id: "s2", message_id: "a1", offset: 10000 })
+    expect(last.text).toBe(
+      [
+        "Session s2: one message, characters 10000–10499 of 10500.",
+        "--- session [a1]",
+        "c".repeat(500),
+      ].join("\n"),
+    )
+    const start = await h.call("session_read", { session_id: "s2", message_id: "a1", offset: 0 })
+    expect(start.text).toMatch(/^Session s2: one message, characters 0–7999 of 10500\.\n/)
+  })
+
+  it("reads an empty message from 0 only", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    h.transcripts.set("s2", [
+      {
+        id: "r1",
+        role: "user",
+        source: { kind: "bot-main-relay", form: "relay" },
+        content: [{ type: "text", text: "Your Main session sent a message:" }],
+      },
+    ])
+    const empty = await h.call("session_read", { session_id: "s2", message_id: "r1", offset: 0 })
+    expect(empty.text).toBe(
+      "Session s2: one message, no characters (it is empty).\n--- you (Main) [r1]\n",
+    )
+    await expect(
+      h.call("session_read", { session_id: "s2", message_id: "r1", offset: 1 }),
+    ).rejects.toThrow("offset 1 is past the end: the text has 0 characters")
+  })
+
+  it("pages through the plan of a waiting plan review", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    const plan = `${"p".repeat(2000)}${"q".repeat(10)}`
+    h.open.set("s2", [{ id: "i3", kind: "plan-review", question: "ok?", plan }])
+    const overview = await h.call("session_read", { session_id: "s2" })
+    expect(overview.text).toContain(
+      `- interaction i3: plan review — ok?\n${"p".repeat(2000)}… [cut: 10 more characters; read on with session_read session_id="s2" interaction_id="i3" offset=2000]`,
+    )
+    const rest = await h.call("session_read", {
+      session_id: "s2",
+      interaction_id: "i3",
+      offset: 2000,
+    })
+    expect(rest.text).toBe(
+      `Session s2: plan of interaction i3, characters 2000–2009 of 2010.\n${"q".repeat(10)}`,
+    )
+    expect(rest.data).toEqual({
+      kind: "plan",
+      sessionId: "s2",
+      interactionId: "i3",
+      page: { text: "q".repeat(10), offset: 2000, end: 2010, total: 2010, next: undefined },
+    })
+  })
+
+  it("refuses a page read whose arguments do not fit together or point at nothing", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    h.transcripts.set("s2", [said("a1", "short"), toolResult("t1")])
+    h.open.set("s2", [question])
+    const refusals: readonly (readonly [Record<string, unknown>, string])[] = [
+      [{ message_id: "a1" }, "offset: needed with message_id (0 reads from the start)"],
+      [{ interaction_id: "q1" }, "offset: needed with interaction_id (0 reads from the start)"],
+      [{ offset: 0 }, "offset: goes only with message_id or interaction_id"],
+      [{ message_id: "a1", offset: 0, after: "a1" }, "after: does not go with message_id"],
+      [{ message_id: "a1", offset: 0, limit: 5 }, "limit: does not go with message_id"],
+      [{ interaction_id: "q1", offset: 0, limit: 5 }, "limit: does not go with interaction_id"],
+      [
+        { message_id: "a1", interaction_id: "q1", offset: 0 },
+        "interaction_id: give message_id or interaction_id, not both",
+      ],
+      [{ message_id: "a1", offset: -1 }, "offset"],
+      [{ message_id: "a1", offset: 1.5 }, "offset"],
+      [{ message_id: "x", offset: 0 }, 'message_id: "x" is not a message session_read shows'],
+      [{ message_id: "t1", offset: 0 }, 'message_id: "t1" is not a message session_read shows'],
+      [{ message_id: "a1", offset: 5 }, "offset 5 is past the end: the text has 5 characters"],
+      [
+        { interaction_id: "q1", offset: 0 },
+        'interaction_id: "q1" is not a plan review waiting in this session',
+      ],
+      [
+        { interaction_id: "x", offset: 0 },
+        'interaction_id: "x" is not a plan review waiting in this session',
+      ],
+    ]
+    for (const [args, error] of refusals) {
+      await expect(h.call("session_read", { session_id: "s2", ...args })).rejects.toThrow(error)
+    }
+    await expect(
+      h.call("session_read", { session_id: "s9", message_id: "a1", offset: 0 }),
+    ).rejects.toThrow("not managed")
   })
 
   it("stops a running turn, marking its end as the Main's own, and releases with an archive", async () => {
@@ -690,6 +867,8 @@ describe("session tools in Workspaces", () => {
     for (const [tool, args] of [
       ["session_send", { session_id: "ws1", message: "hi" }],
       ["session_read", { session_id: "ws1" }],
+      ["session_read", { session_id: "ws1", message_id: "a1", offset: 0 }],
+      ["session_read", { session_id: "ws1", interaction_id: "i1", offset: 0 }],
       ["session_stop", { session_id: "ws1" }],
       ["session_release", { session_id: "ws1" }],
     ] as const) {

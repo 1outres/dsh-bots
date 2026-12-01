@@ -1,3 +1,5 @@
+import { OVERVIEW_CHARS, PAGE_CHARS } from "../paging/pages"
+
 export const SEARCH_LIMIT = { default: 10, max: 30 } as const
 export const READ_AROUND = { default: 5, max: 20 } as const
 
@@ -19,13 +21,16 @@ export const CONVERSATION_SEARCH_PARAMETERS = {
 } as const
 
 export const CONVERSATION_READ_DESCRIPTION =
-  "Read the messages around one message of a past conversation that conversation_search found: give its session and the message number (#…) it showed."
+  "Read the messages around one message of a past conversation that conversation_search found: give its session and the message number (#…) it showed. " +
+  `A message longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call conversation_read again with offset. That shows only that message, ${PAGE_CHARS} characters at a time.`
 
 export const CONVERSATION_READ_PARAMETERS = {
   session: "The conversation's session id, as conversation_search shows it.",
   message: "The number of the message to read around (the # of a search result).",
   earlier: `Messages before it (default ${READ_AROUND.default}, at most ${READ_AROUND.max}).`,
   later: `Messages after it (default ${READ_AROUND.default}, at most ${READ_AROUND.max}).`,
+  offset:
+    "Read only this message, from this character on (counted from 0). The cut mark gives the number. Do not give earlier or later with it.",
 } as const
 
 export const NOTHING_COMPACTED =
