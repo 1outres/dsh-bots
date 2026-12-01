@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { InboxVisibilityFace, SessionIdsSource } from "../src/client/dsh/inbox"
+import type {
+  InboxGroupsFace,
+  InboxGroupsSource,
+  InboxVisibilityFace,
+  SessionIdsSource,
+} from "../src/client/dsh/inbox"
 import type { BotsFace } from "../src/client/face"
 import type { FilesFace } from "../src/client/files/files-face"
 import type { DshSettingsPageFace } from "../src/client/global-settings/DshSettingsPage"
@@ -129,6 +134,7 @@ function injectedBy<T>(registration: Registration | undefined): T {
 interface FakeOptions {
   sidebar?: boolean
   inbox?: InboxVisibilityFace
+  inboxGroups?: InboxGroupsFace
   notifyMute?: NotifyMuteFace
   mountFailure?: Error
 }
@@ -464,6 +470,13 @@ function fakeContext(options: FakeOptions = {}) {
       if (deps.includes("inboxVisibility")) {
         expect(deps).toEqual(["inboxVisibility"])
         if (options.inbox !== undefined) callback({ ...ctx, inboxVisibility: options.inbox })
+        return
+      }
+      if (deps.includes("inboxGroups")) {
+        expect(deps).toEqual(["inboxGroups"])
+        if (options.inboxGroups !== undefined) {
+          callback({ ...ctx, inboxGroups: options.inboxGroups })
+        }
         return
       }
       if (deps.includes("notifyMute")) {
@@ -947,6 +960,20 @@ describe("client apply(): the bot session shell", () => {
     fake.stream.push(LISTED)
     await settle()
     expect([...source.getSnapshot()].sort()).toEqual(["m1", "s1"])
+    expect(off).not.toHaveBeenCalled()
+    fake.dispose()
+    expect(off).toHaveBeenCalledTimes(1)
+  })
+
+  it("groups the managed Workspace sessions in the inbox plugin until bot-core unloads", async () => {
+    const off = vi.fn()
+    const group = vi.fn((_source: InboxGroupsSource) => off)
+    const fake = fakeContext({ inboxGroups: { group } })
+    apply(fake.ctx)
+    expect(group).toHaveBeenCalledTimes(1)
+    const source = group.mock.calls[0]?.[0]
+    if (source === undefined) throw new Error("group was not called")
+    expect(source.getSnapshot()).toEqual([])
     expect(off).not.toHaveBeenCalled()
     fake.dispose()
     expect(off).toHaveBeenCalledTimes(1)

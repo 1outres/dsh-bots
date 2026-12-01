@@ -93,7 +93,6 @@ export function apply(ctx: ClientContext): void {
   const bots = watchBots(remote, ctx.connection.generation)
   ctx.effect(() => () => bots.dispose(), "bot-core: bots store")
   wireStyles(ctx, bots)
-  wireInbox(ctx, bots)
   wireNotifyMute(ctx, bots)
   const actionWaiting = watchWaiting(remote, ctx.connection.generation)
   ctx.effect(() => () => actionWaiting.dispose(), "bot-core: waiting connector actions")
@@ -131,6 +130,7 @@ export function apply(ctx: ClientContext): void {
   const actions = createBotActions(ctx, bots, progress, mains, notices)
   const managed = watchManagedSessions(remote, ctx.connection.generation, actions.status)
   ctx.effect(() => () => managed.dispose(), "bot-core: managed sessions")
+  wireInbox(ctx, { bots, managed, t: ctx.locale.bind(NAMESPACE) })
   const workspaces = watchWorkspaces(remote, ctx.connection.generation)
   ctx.effect(() => () => workspaces.dispose(), "bot-core: Workspace grants")
   const workspaceSessions = { bots, workspaces: ctx.workspaces.list, grants: workspaces, managed }

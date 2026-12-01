@@ -758,6 +758,7 @@ const EN = {
   "workspaceSession.release": "Stop letting {bot} manage",
   "workspaceSession.answerer.main": "Let {bot} answer its questions",
   "workspaceSession.managed": "Managed by {bot}",
+  "inbox.group": "Managed by {bot}",
   "registration.refused.mainComposer":
     "The bot's composer could not replace DSH's on its Main session (another plugin holds its place; see the browser console).",
   "mainComposer.label": "Message the bot",
@@ -1549,6 +1550,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "workspaceSession.release": "{bot} に任せるのをやめる",
   "workspaceSession.answerer.main": "質問は {bot} が答える",
   "workspaceSession.managed": "{bot} が管理中",
+  "inbox.group": "{bot} が管理中のセッション",
   "registration.refused.mainComposer":
     "ボットの Main セッションで DSH の入力欄をボットの入力欄に置き換えられませんでした（ほかのプラグインが先に登録しています。ブラウザーのコンソールを確認してください）。",
   "mainComposer.label": "ボットへのメッセージ",
