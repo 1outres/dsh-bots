@@ -20,17 +20,16 @@ describe("text pages", () => {
   })
 
   it("keep a short text whole, counting code points", () => {
-    expect(firstPage("héllo 😀", 10)).toEqual({
+    expect(firstPage("héllo 😀", 10)).toStrictEqual({
       text: "héllo 😀",
       offset: 0,
       end: 7,
       total: 7,
-      next: undefined,
     })
   })
 
   it("cut a long text at the size and say where to read on, never splitting a surrogate pair", () => {
-    expect(firstPage("😀".repeat(5), 3)).toEqual({
+    expect(firstPage("😀".repeat(5), 3)).toStrictEqual({
       text: "😀😀😀",
       offset: 0,
       end: 3,
@@ -41,51 +40,49 @@ describe("text pages", () => {
 
   it("read on from an offset, up to the end", () => {
     const text = "abcdefghij"
-    expect(pageAt(text, 2, 4)).toEqual({
+    expect(pageAt(text, 2, 4)).toStrictEqual({
       kind: "page",
       page: { text: "cdef", offset: 2, end: 6, total: 10, next: 6 },
     })
-    expect(pageAt(text, 6, 4)).toEqual({
+    expect(pageAt(text, 6, 4)).toStrictEqual({
       kind: "page",
-      page: { text: "ghij", offset: 6, end: 10, total: 10, next: undefined },
+      page: { text: "ghij", offset: 6, end: 10, total: 10 },
     })
-    expect(pageAt("a😀b😀c", 3, 2)).toEqual({
+    expect(pageAt("a😀b😀c", 3, 2)).toStrictEqual({
       kind: "page",
-      page: { text: "😀c", offset: 3, end: 5, total: 5, next: undefined },
+      page: { text: "😀c", offset: 3, end: 5, total: 5 },
     })
   })
 
   it("refuse an offset at or past the end, but read an empty text from 0", () => {
-    expect(pageAt("abc", 3, 4)).toEqual({ kind: "past-end", offset: 3, total: 3 })
-    expect(pageAt("abc", 9, 4)).toEqual({ kind: "past-end", offset: 9, total: 3 })
-    expect(pageAt("", 0, 4)).toEqual({
+    expect(pageAt("abc", 3, 4)).toStrictEqual({ kind: "past-end", offset: 3, total: 3 })
+    expect(pageAt("abc", 9, 4)).toStrictEqual({ kind: "past-end", offset: 9, total: 3 })
+    expect(pageAt("", 0, 4)).toStrictEqual({
       kind: "page",
-      page: { text: "", offset: 0, end: 0, total: 0, next: undefined },
+      page: { text: "", offset: 0, end: 0, total: 0 },
     })
-    expect(pageAt("", 1, 4)).toEqual({ kind: "past-end", offset: 1, total: 0 })
+    expect(pageAt("", 1, 4)).toStrictEqual({ kind: "past-end", offset: 1, total: 0 })
   })
 
   it("make a full window around a place, moved back from the end", () => {
-    expect(windowAround("abcdefghij", 8, 4)).toEqual({
+    expect(windowAround("abcdefghij", 8, 4)).toStrictEqual({
       text: "ghij",
       offset: 6,
       end: 10,
       total: 10,
-      next: undefined,
     })
-    expect(windowAround("abcdefghij", -3, 4)).toEqual({
+    expect(windowAround("abcdefghij", -3, 4)).toStrictEqual({
       text: "abcd",
       offset: 0,
       end: 4,
       total: 10,
       next: 4,
     })
-    expect(windowAround("abc", 1, 4)).toEqual({
+    expect(windowAround("abc", 1, 4)).toStrictEqual({
       text: "abc",
       offset: 0,
       end: 3,
       total: 3,
-      next: undefined,
     })
   })
 })

@@ -12,6 +12,7 @@ import { createPeerSend } from "../src/host/peers/send"
 import { createPeerStore } from "../src/host/peers/store"
 import type { PartyTurn } from "../src/host/turns/parties"
 import { memoryTable } from "./channels-support"
+import { expectLosslessJson } from "./support/lossless"
 import { writeQueue } from "./support/storage"
 
 const MINUTE = 60_000
@@ -157,6 +158,7 @@ describe("peer_send", () => {
       message: "Could you check hunter2?\nThanks.",
     })
     const [entry] = h.enqueued
+    expectLosslessJson(result.data)
     const id = (result.data as { sent: string }).sent
     expect(id).toMatch(/^p_/)
     expect(result.text).toBe(

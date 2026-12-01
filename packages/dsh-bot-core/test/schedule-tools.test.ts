@@ -8,6 +8,7 @@ import { CALL_SCHEDULE_TOOL, SCHEDULE_TOOL_AVAILABLE } from "../src/internal"
 import BotScheduleTools, { MODE_RULE, SCHEDULE_DESCRIPTION } from "../src/plugins/schedule"
 import { settle } from "./connectors-support"
 import { DEEP, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
+import { expectLosslessJson } from "./support/lossless"
 
 describe("schedule jobs", () => {
   const delegates = [LIGHT, DEEP, { kind: "profile-default" }] as const
@@ -211,6 +212,21 @@ describe("schedule tools", () => {
     expect(main.data).toMatchObject({ job: { mode: "main" } })
     expect(main.data).not.toHaveProperty("job.model")
     expect(main.text).not.toContain("model:")
+  })
+
+  it("answers every action with lossless JSON data", async () => {
+    const { tools } = toolsSetup(mainOrRun)
+    const call = async (args: unknown) => {
+      const response = await tools.call("b1", "tok", { agentId: "main-1", tool: "schedule", args })
+      expectLosslessJson(response.data)
+      return response
+    }
+    await call(create)
+    await call({ ...create, model: "p/light", check: { command: "test -f flag" } })
+    await call({ action: "update", id: "job-1", enabled: false })
+    await call({ action: "update", id: "job-2", model: null, check: null })
+    await call({ action: "list" })
+    await call({ action: "delete", id: "job-2" })
   })
 
   it("tells a bot without delegate models to omit model", async () => {

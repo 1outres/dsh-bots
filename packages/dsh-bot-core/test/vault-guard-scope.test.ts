@@ -1,9 +1,7 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { EntryTree, Group, Loader } from "@deepseek-ai/cordis-plugin-loader"
 import { bindScopeParent, createScope } from "@deepseek-ai/dsh-scope"
-import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt"
-import { type ToolDefinition, ToolsService } from "@deepseek-ai/dsh-tools"
-import { executeToolBatch, ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
 import type {
   FeedbackFeatureRecord,
@@ -26,6 +24,7 @@ import BotFeedbackTool from "../src/plugins/feedback"
 import BotVaultGuard from "../src/plugins/vault-guard"
 import { memoryTable } from "./support/skills-fs"
 import { writeQueue } from "./support/storage"
+import { toolPipeline } from "./support/tool-pipeline"
 import { EXAMPLE, OWNER, vaultHarness } from "./vaults-support"
 
 const SECRET = "hunter2-correct-horse"
@@ -146,15 +145,8 @@ class PresetTree extends EntryTree {
 async function host() {
   const root = new Context()
   await root.plugin(TestLoader)
-  await root.plugin(SystemPrompt, {})
-  await root.plugin(ToolsService)
+  const { tools, call } = await toolPipeline(root)
   await root.plugin(FakeBot)
-  const tools = root.get("tools") as unknown as ToolsService
-  const pipeline = new ToolExecutionPipeline(root)
-  tools.setExecutor({
-    describe: () => ({ schemas: [] }),
-    execute: (input) => executeToolBatch(input, pipeline, () => 4),
-  })
   let owner: Context | undefined
   await root.plugin({
     name: "agent-presets",
@@ -176,30 +168,6 @@ async function host() {
     const agent = { id }
     if (parent !== undefined) bindScopeParent(agent, parent)
     return agent
-  }
-  let calls = 0
-  const call = async (agent: object | undefined, name: string, args: object = {}) => {
-    const signal = new AbortController().signal
-    const toolSet =
-      agent === undefined
-        ? undefined
-        : await tools.resolve({ agent: agent as never, modelSelection: {} as never, signal })
-    const batch = await tools.execute({
-      ...(toolSet === undefined ? {} : { toolSet }),
-      calls: [
-        {
-          type: "tool-call",
-          id: `call-${++calls}` as never,
-          name,
-          arguments: JSON.stringify(args),
-        },
-      ],
-      signal: new AbortController().signal,
-      ...(agent === undefined ? {} : { agent: agent as never }),
-    })
-    const result = batch.results[0]?.result
-    if (result === undefined) throw new Error("no result")
-    return result
   }
   const run = async (agent: object | undefined, name: string) =>
     JSON.stringify((await call(agent, name)).content)

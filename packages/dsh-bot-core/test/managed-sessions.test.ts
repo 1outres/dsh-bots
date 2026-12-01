@@ -1,5 +1,6 @@
+import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
-import type { BotSessionModelRequest } from "../src/contract"
+import { BOT_SERVICE, type BotSessionModelRequest } from "../src/contract"
 import type { ManagedSessionRecord } from "../src/host/managed/domain"
 import { createManagedFollow } from "../src/host/managed/follow"
 import type { MainMessage } from "../src/host/managed/messages"
@@ -7,16 +8,25 @@ import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/noti
 import { createManagedPanel } from "../src/host/managed/panel"
 import { createManagedSessions } from "../src/host/managed/sessions"
 import { createManagedStore } from "../src/host/managed/store"
-import { createManagedTools } from "../src/host/managed/tools"
+import { createManagedTools, type ManagedTools } from "../src/host/managed/tools"
 import { renderTranscript, transcriptOf, transcriptTextOf } from "../src/host/managed/transcript"
 import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
+import {
+  CALL_SESSION_TOOL,
+  SESSION_TOOL_NAMES,
+  SESSION_TOOLS_AVAILABLE,
+  type SessionToolRequest,
+} from "../src/internal"
+import BotSessionTools from "../src/plugins/sessions"
 import type { BotInteraction, BotInteractionAnswer } from "../src/shared/interactions"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotModelChoice } from "../src/shared/models"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
+import { expectLosslessJson } from "./support/lossless"
 import { writeQueue } from "./support/storage"
+import { toolPipeline } from "./support/tool-pipeline"
 
 function memoryTable<V>() {
   const map = new Map<string, V>()
@@ -30,6 +40,19 @@ function memoryTable<V>() {
     delete: async (key: string) => map.delete(key),
   }
 }
+
+const sessionBot = (tools: ManagedTools) =>
+  class SessionBot extends Service {
+    constructor(ctx: Context) {
+      super(ctx, BOT_SERVICE)
+    }
+    [SESSION_TOOLS_AVAILABLE](botId: string, token: string, agentId: string) {
+      return tools.available(botId, token, agentId)
+    }
+    [CALL_SESSION_TOOL](botId: string, token: string, request: SessionToolRequest) {
+      return tools.call(botId, token, request)
+    }
+  }
 
 function world() {
   const table = memoryTable<ManagedSessionRecord>()
@@ -298,7 +321,6 @@ describe("transcripts", () => {
     offset: 0,
     end: [...text].length,
     total: [...text].length,
-    next: undefined,
   })
   const messages = [
     message("u1", "user", { kind: "user" }, [{ type: "text", text: "hello" }]),
@@ -321,7 +343,7 @@ describe("transcripts", () => {
   ]
 
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
-    expect(transcriptOf(messages, { limit: 3 })).toEqual({
+    expect(transcriptOf(messages, { limit: 3 })).toStrictEqual({
       entries: [
         { id: "a1", speaker: "assistant", page: whole("Adding.\n[called: bash]") },
         { id: "n1", speaker: "notice", page: whole("a notice") },
@@ -330,14 +352,15 @@ describe("transcripts", () => {
       omitted: 2,
       cursor: "a2",
     })
-    expect(transcriptOf(messages, { after: "u1", limit: 1 }).entries).toEqual([
+    expect(transcriptOf(messages, { after: "u1", limit: 1 }).entries).toStrictEqual([
       { id: "a2", speaker: "assistant", page: whole("3") },
     ])
-    expect(transcriptOf(messages, { after: "a2", limit: 5 })).toEqual({
+    expect(transcriptOf(messages, { after: "a2", limit: 5 })).toStrictEqual({
       entries: [],
       omitted: 0,
       cursor: "a2",
     })
+    expect(transcriptOf([], { limit: 5 })).toStrictEqual({ entries: [], omitted: 0 })
     expect(transcriptOf(messages.slice(0, 3), { limit: 5 }).entries.map((e) => e.speaker)).toEqual([
       "owner",
       "main",
@@ -363,7 +386,7 @@ describe("transcripts", () => {
       { type: "text", text: "😀".repeat(2500) },
     ])
     const transcript = transcriptOf([long], { limit: 5 })
-    expect(transcript.entries).toEqual([
+    expect(transcript.entries).toStrictEqual([
       {
         id: "a3",
         speaker: "assistant",
@@ -465,8 +488,11 @@ describe("session tools", () => {
       },
       follow: { stopping: (sessionId) => stopping.push(sessionId) },
     })
-    const call = (tool: Parameters<typeof tools.call>[2]["tool"], args: unknown, agentId = "m") =>
-      tools.call("a", "t", { agentId, tool, args })
+    const call = async (tool: SessionToolRequest["tool"], args: unknown, agentId = "m") => {
+      const response = await tools.call("a", "t", { agentId, tool, args })
+      expectLosslessJson(response.data)
+      return response
+    }
     const refuse = (reason: string | undefined) => {
       refused = reason
     }
@@ -603,6 +629,14 @@ describe("session tools", () => {
     expect(read.text).toContain("Session s2: waiting; questions answered by you.")
     expect(read.text).toContain("  - [a] Which? (options: x)")
     expect(read.text).toContain("(no new messages)")
+    expect(read.data).toStrictEqual({
+      kind: "messages",
+      state: "waiting",
+      waiting: [question],
+      waitingForOwner: [],
+      entries: [],
+      omitted: 0,
+    })
   })
 
   it("pages through a long message from the offset its cut mark gives", async () => {
@@ -630,7 +664,7 @@ describe("session tools", () => {
         `${"b".repeat(8000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a1" offset=10000]`,
       ].join("\n"),
     )
-    expect(second.data).toEqual({
+    expect(second.data).toStrictEqual({
       kind: "message",
       sessionId: "s2",
       message: {
@@ -647,6 +681,15 @@ describe("session tools", () => {
         "c".repeat(500),
       ].join("\n"),
     )
+    expect(last.data).toStrictEqual({
+      kind: "message",
+      sessionId: "s2",
+      message: {
+        id: "a1",
+        speaker: "assistant",
+        page: { text: "c".repeat(500), offset: 10000, end: 10500, total: 10500 },
+      },
+    })
     const start = await h.call("session_read", { session_id: "s2", message_id: "a1", offset: 0 })
     expect(start.text).toMatch(/^Session s2: one message, characters 0–7999 of 10500\.\n/)
   })
@@ -688,11 +731,11 @@ describe("session tools", () => {
     expect(rest.text).toBe(
       `Session s2: plan of interaction i3, characters 2000–2009 of 2010.\n${"q".repeat(10)}`,
     )
-    expect(rest.data).toEqual({
+    expect(rest.data).toStrictEqual({
       kind: "plan",
       sessionId: "s2",
       interactionId: "i3",
-      page: { text: "q".repeat(10), offset: 2000, end: 2010, total: 2010, next: undefined },
+      page: { text: "q".repeat(10), offset: 2000, end: 2010, total: 2010 },
     })
   })
 
@@ -748,6 +791,55 @@ describe("session tools", () => {
     expect(h.ended).toEqual([])
     expect(h.sessions.list()).toEqual([])
   })
+
+  it("returns the data of every tool through DSH's tool pipeline", async () => {
+    const h = setup()
+    const root = new Context()
+    const pipeline = await toolPipeline(root)
+    await root.plugin(sessionBot(h.tools))
+    await root.plugin(BotSessionTools, { botId: "a", token: "t" })
+    await h.sessions.entrust("a", "s2")
+    h.transcripts.set("s2", [said("a1", "short"), said("a2", "x".repeat(2010)), toolResult("t1")])
+    h.open.set("s2", [
+      question,
+      { id: "i3", kind: "plan-review", question: "ok?", plan: "p".repeat(2010) },
+      {
+        id: "ap1",
+        kind: "approval",
+        subject: "bash",
+        question: { en: "Run it?" },
+        actions: ["allow-once", "reject"],
+        delegated: false,
+      },
+    ])
+    h.waits.set("s2", [{ id: "d1", kind: "approval", summary: "bash: rm" }])
+    const calls: readonly (readonly [SessionToolRequest["tool"], object])[] = [
+      ["session_list", {}],
+      ["session_start", { target: "bot", title: "Sum", instruction: "go" }],
+      ["session_read", { session_id: "s1" }],
+      ["session_read", { session_id: "s2" }],
+      ["session_read", { session_id: "s2", after: "a1", limit: 1 }],
+      ["session_read", { session_id: "s2", message_id: "a1", offset: 0 }],
+      ["session_read", { session_id: "s2", message_id: "a2", offset: 2000 }],
+      ["session_read", { session_id: "s2", interaction_id: "i3", offset: 2000 }],
+      ["session_send", { session_id: "s2", message: "hi" }],
+      [
+        "session_answer",
+        { session_id: "s2", interaction_id: "q1", answers: [{ id: "a", selected: ["x"] }] },
+      ],
+      ["session_stop", { session_id: "s1" }],
+      ["session_stop", { session_id: "s2" }],
+      ["session_list", {}],
+      ["session_release", { session_id: "s1", archive: true }],
+    ]
+    for (const [tool, args] of calls) {
+      const result = await pipeline.call({ id: "m" }, tool, args)
+      expect(result.isError ? result.content : undefined, `${tool} ${JSON.stringify(args)}`).toBe(
+        undefined,
+      )
+    }
+    expect(new Set(calls.map(([tool]) => tool))).toEqual(new Set(SESSION_TOOL_NAMES))
+  })
 })
 
 describe("session tools in Workspaces", () => {
@@ -797,8 +889,11 @@ describe("session tools in Workspaces", () => {
       archive: async () => {},
       follow: { stopping: () => {} },
     })
-    const call = (tool: Parameters<typeof tools.call>[2]["tool"], args: unknown) =>
-      tools.call("a", "t", { agentId: "m", tool, args })
+    const call = async (tool: SessionToolRequest["tool"], args: unknown) => {
+      const response = await tools.call("a", "t", { agentId: "m", tool, args })
+      expectLosslessJson(response.data)
+      return response
+    }
     return {
       ...w,
       call,

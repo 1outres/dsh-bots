@@ -6,7 +6,7 @@ export interface TextPage {
   readonly offset: number
   readonly end: number
   readonly total: number
-  readonly next: number | undefined
+  readonly next?: number
 }
 
 export type PageOutcome =
@@ -20,7 +20,7 @@ function slice(points: readonly string[], offset: number, size: number): TextPag
     offset,
     end,
     total: points.length,
-    next: end < points.length ? end : undefined,
+    ...(end < points.length ? { next: end } : {}),
   }
 }
 

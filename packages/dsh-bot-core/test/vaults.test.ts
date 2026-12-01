@@ -3,9 +3,11 @@ import type { ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
 import { findPrints, indexPrints, printsOf, variantsOf } from "../src/host/vaults/fingerprints"
 import { postDecision } from "../src/host/vaults/guard-decision"
+import { credentialsListAnswer } from "../src/host/vaults/texts"
 import { rpIdAllowed, siteMatches } from "../src/shared/vaults"
 import { base64Bytes, base64UrlBytes, jsonStringBytes } from "../src/vault-bytes"
 import { SecretBytes } from "../src/vault-contract"
+import { expectLosslessJson } from "./support/lossless"
 import {
   EXAMPLE,
   forRun,
@@ -188,6 +190,59 @@ describe("fingerprints", () => {
   it("keeps no print of a value shorter than 6 bytes", async () => {
     expect(await printsOf(encode("12345"), keys, testDigest)).toEqual([])
     expect(variantsOf(encode("123456")).length).toBeGreaterThan(0)
+  })
+})
+
+describe("credentials_list answer", () => {
+  it("leaves out a username and a problem a login does not have, as lossless JSON", () => {
+    const answer = credentialsListAnswer([
+      {
+        credential: {
+          handle: "c1",
+          label: "Example",
+          sites: [{ origin: "https://example.test", subdomains: true }],
+          kinds: ["password", "username"],
+          desktop: false,
+        },
+        connectors: ["browser"],
+        state: "available",
+      },
+      {
+        credential: {
+          handle: "c2",
+          label: "Mail",
+          username: "ann",
+          sites: [],
+          kinds: ["otp"],
+          desktop: true,
+        },
+        connectors: [],
+        state: "missing",
+      },
+    ])
+    expectLosslessJson(answer.data)
+    expect(answer.data).toStrictEqual({
+      credentials: [
+        {
+          handle: "c1",
+          label: "Example",
+          sites: ["https://example.test (and subdomains)"],
+          fields: ["username", "password"],
+          desktop: false,
+          connectors: ["browser"],
+        },
+        {
+          handle: "c2",
+          label: "Mail",
+          username: "ann",
+          sites: [],
+          fields: ["otp"],
+          desktop: true,
+          connectors: [],
+          problem: "its item is gone; tell your owner",
+        },
+      ],
+    })
   })
 })
 

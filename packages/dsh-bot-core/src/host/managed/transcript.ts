@@ -22,7 +22,7 @@ export interface TranscriptEntry {
 export interface Transcript {
   readonly entries: readonly TranscriptEntry[]
   readonly omitted: number
-  readonly cursor: string | undefined
+  readonly cursor?: string
 }
 
 const SPOKEN_SPEAKERS = { person: "owner", bot: "assistant" } as const
@@ -62,10 +62,11 @@ export function transcriptOf(
   }
   const entries = messages.slice(start).flatMap((message) => textOf(message) ?? [])
   const kept = entries.slice(-options.limit)
+  const last = messages.at(-1)
   return {
     entries: kept.map(overviewOf),
     omitted: entries.length - kept.length,
-    cursor: messages.at(-1)?.id ?? options.after,
+    ...(last === undefined ? {} : { cursor: last.id }),
   }
 }
 
