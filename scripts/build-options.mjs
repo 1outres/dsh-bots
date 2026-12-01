@@ -13,6 +13,7 @@ export function hostBuildOptions(entry, outfile) {
     format: "esm",
     platform: "neutral",
     target: "es2022",
+    supported: { "import-attributes": true },
     logLevel: "warning",
   }
 }

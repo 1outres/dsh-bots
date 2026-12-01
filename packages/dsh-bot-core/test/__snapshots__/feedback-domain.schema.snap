@@ -1,0 +1,22 @@
+{
+  "name": "dsh_bot_feedback",
+  "version": 1,
+  "tables": {
+    "reports": {
+      "[shape 1]": {
+        "required": true,
+        "type": "{ id: string; botId: string; botName: string; kind: \"bug\" | \"missing\" | \"friction\" | \"idea\"; title: string; tried: string; happened: string; workaround?: string; wanted: string; tools: string[]; connectors: string[]; origin: { sessionId: string; sessionKind: \"main\" | \"web\" | \"delegated\" | \"schedule\"; version: string; dshVersion: string; model: { provider: string; model: string } }; createdAt: number; lastAt: number; occurrences: number; recent: ({ sessionId: string; sessionKind: \"main\" | \"web\" | \"delegated\" | \"schedule\"; version: string; dshVersion: string; model: { provider: string; model: string }; at: number; happened: string; workaround?: string })[]; status: \"new\" | \"acknowledged\"; statusAt?: number }"
+      },
+      "[shape 2]": {
+        "required": true,
+        "type": "{ id: string; botId: string; botName: string; kind: \"bug\" | \"missing\" | \"friction\" | \"idea\"; title: string; tried: string; happened: string; workaround?: string; wanted: string; tools: string[]; connectors: string[]; origin: { sessionId: string; sessionKind: \"main\" | \"web\" | \"delegated\" | \"schedule\"; version: string; dshVersion: string; model: { provider: string; model: string } }; createdAt: number; lastAt: number; occurrences: number; recent: ({ sessionId: string; sessionKind: \"main\" | \"web\" | \"delegated\" | \"schedule\"; version: string; dshVersion: string; model: { provider: string; model: string }; at: number; happened: string; workaround?: string })[]; status: \"done\" | \"wontfix\"; statusAt: number }"
+      }
+    },
+    "settings": {
+      "enabled": {
+        "required": true,
+        "type": "true"
+      }
+    }
+  }
+}

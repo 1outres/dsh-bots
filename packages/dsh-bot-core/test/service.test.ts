@@ -47,6 +47,10 @@ function fakeBackend(): FakeBackend {
       prepare: async () => undefined,
       pinned: () => "",
     },
+    feedback: {
+      available: () => false,
+      call: async () => ({ text: "" }),
+    },
     settings: {
       register: () => () => {},
       list: () => [],

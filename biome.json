@@ -117,6 +117,7 @@
         "!packages/dsh-bot-core/src/plugins/skills.ts",
         "!packages/dsh-bot-core/src/plugins/conversations.ts",
         "!packages/dsh-bot-core/src/plugins/settings.ts",
+        "!packages/dsh-bot-core/src/plugins/feedback.ts",
         "!packages/dsh-bot-core/src/plugins/spaces.ts",
         "!packages/dsh-bot-core/src/plugins/vaults.ts"
       ]
@@ -156,6 +157,10 @@
     {
       "path": "./.biome/plugins/76-setting-change-writes.grit",
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/settings/store.ts"]
+    },
+    {
+      "path": "./.biome/plugins/101-feedback-store-writes.grit",
+      "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/feedback/store.ts"]
     },
     {
       "path": "./.biome/plugins/85-space-store-writes.grit",

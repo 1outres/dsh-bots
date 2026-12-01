@@ -135,7 +135,7 @@ describe("design rule configuration", () => {
   })
 
   it.each(plugins)("%s states its rule number in its name and in every message", (name) => {
-    const prefix = /^(\d{2})-[a-z0-9-]+\.grit$/.exec(name)?.[1]
+    const prefix = /^(\d{2,3})-[a-z0-9-]+\.grit$/.exec(name)?.[1]
     expect(prefix).toBeDefined()
     const source = readFileSync(join(root, ".biome", "plugins", name), "utf8")
     const messages = [...source.matchAll(/message = "Design rule (\d+): /g)].map(

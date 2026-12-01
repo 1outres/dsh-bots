@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 import type { Context } from "@deepseek-ai/cordis"
 import { installModelSelection } from "@deepseek-ai/dsh-agent"
+import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy"
 import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
@@ -142,6 +143,14 @@ import { createEventStore } from "./host/events/store"
 import { createConnectorOwnTools } from "./host/events/tools"
 import { visibleEvents } from "./host/events/visibility"
 import {
+  FEEDBACK_DOMAIN,
+  type FeedbackReportRecord,
+  type FeedbackSettingsRecord,
+} from "./host/feedback/domain"
+import { createFeedbackPanel } from "./host/feedback/panel"
+import { createFeedbackStore } from "./host/feedback/store"
+import { createFeedbackTool } from "./host/feedback/tool"
+import {
   createBotFiles,
   createEnvironmentFilesKeeper,
   DEFAULT_FILES_LIMITS,
@@ -271,6 +280,7 @@ import {
   BotConnectorsRemoteService,
   BotEnvironmentHostRemoteService,
   BotEnvironmentRemoteService,
+  BotFeedbackRemoteService,
   BotFilesRemoteService,
   BotGroupsRemoteService,
   BotHeartbeatRemoteService,
@@ -347,8 +357,8 @@ import {
   type SkillSettingsRecord,
   type SkillUsageRecord,
 } from "./host/skills/domain"
+import { onlySkillManage } from "./host/skills/guard"
 import type { SkillsFileSystem, SkillsPlace } from "./host/skills/library"
-import { SKILL_MANAGE_TOOL } from "./host/skills/manage"
 import { createSkillPanel } from "./host/skills/panel"
 import { createSkillRetentions, UNUSED_ARCHIVE_REASON } from "./host/skills/retention"
 import { createReviewSessions, createSkillReviews } from "./host/skills/review"
@@ -758,6 +768,12 @@ interface SettingsDomain {
   close(): Promise<void>
 }
 
+interface FeedbackDomain {
+  table(name: "reports"): BotTable<FeedbackReportRecord>
+  table(name: "settings"): BotTable<FeedbackSettingsRecord>
+  close(): Promise<void>
+}
+
 interface HeartbeatsDomain {
   table(name: "settings"): BotTable<HeartbeatSettingsRecord>
   close(): Promise<void>
@@ -963,6 +979,7 @@ interface HostServices {
     open(spec: typeof SETTINGS_DOMAIN): Promise<SettingsDomain>
     open(spec: typeof HEARTBEATS_DOMAIN): Promise<HeartbeatsDomain>
     open(spec: typeof SPACES_DOMAIN): Promise<SpacesDomain>
+    open(spec: typeof FEEDBACK_DOMAIN): Promise<FeedbackDomain>
   }
   workspaceRegistry: {
     readonly archivedSessionIds: readonly string[]
@@ -2710,9 +2727,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       async setup(agentCtx, created) {
         installModelSelection(agentCtx)
         created.model.select(selection)
-        ;(agentCtx as unknown as ScopedTools).tools.guard((execution) =>
-          execution.name === SKILL_MANAGE_TOOL ? undefined : REVIEW_REFUSAL,
-        )
+        ;(agentCtx as unknown as ScopedTools).tools.guard(onlySkillManage(REVIEW_REFUSAL))
         await host.agentPresets.mount(agentCtx, request.agentPreset)
       },
     })
@@ -3333,9 +3348,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         async setup(agentCtx, created) {
           installModelSelection(agentCtx)
           if (model.kind === "fixed") created.model.select(model.selection)
-          ;(agentCtx as unknown as ScopedTools).tools.guard((execution) =>
-            execution.name === SKILL_MANAGE_TOOL ? undefined : CURATION_REFUSAL,
-          )
+          ;(agentCtx as unknown as ScopedTools).tools.guard(onlySkillManage(CURATION_REFUSAL))
           await host.agentPresets.mount(agentCtx, state.id)
         },
       })
@@ -4086,6 +4099,50 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   new BotSettingsRemoteService(ctx, settingsPanel)
 
+  const feedbackDomain = await storage.open(() => services.storageDomain.open(FEEDBACK_DOMAIN))
+  const feedbackStore = createFeedbackStore({
+    queue: storage.queue(),
+    feedbackReports: feedbackDomain.table("reports"),
+    feedbackSettings: feedbackDomain.table("settings"),
+  })
+  const forgetFeedbackSettings = () =>
+    feedbackStore
+      .forgetSettings((botId) => table.get(botId) !== undefined)
+      .catch((error: unknown) => {
+        if (storageClosed(error)) return
+        warn(`bot-core: could not forget the feedback settings of deleted bots: ${String(error)}`)
+      })
+  ctx.effect(
+    () => registry.subscribe(() => void forgetFeedbackSettings()),
+    "bot-core: feedback settings of bots",
+  )
+  void forgetFeedbackSettings()
+  const feedbackTool = createFeedbackTool({
+    sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
+    kind(botId, agentId) {
+      const agent = host.agents.get(agentId)
+      if (agent === undefined || sessionBotOf(agent) !== botId) return undefined
+      return sessionKindOf(sessionKinds, botId, agent)
+    },
+    route: (agentId) => host.agents.get(agentId)?.session.requestHeader()?.config,
+    botName: (botId) => table.get(botId)?.name,
+    connector: (connectorId) => connectorCatalog.get(connectorId) !== undefined,
+    store: feedbackStore,
+    version: manifest.version,
+    dshVersion: dshManifest.version,
+    newId: () => `fb-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+    now: Date.now,
+  })
+  new BotFeedbackRemoteService(
+    ctx,
+    createFeedbackPanel({
+      store: feedbackStore,
+      bots: () => registry.list().map((bot) => ({ id: bot.id, name: bot.name })),
+      onBots: (listener) => registry.subscribe(listener),
+      now: Date.now,
+    }),
+  )
+
   const describePrompt = createPromptFacts<LiveAgent>({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
     agent: (agentId) => host.agents.get(agentId),
@@ -4105,6 +4162,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     connectors: (botId) => connectors.states(botId),
     web: () => webState.status(),
     logins: (botId) => vaultStore.grants(botId).length > 0,
+    feedback: (botId) => feedbackStore.enabled(botId),
     peers: {
       membership: (botId) => peerGroups.membership(botId),
       bot: peerBot,
@@ -4349,6 +4407,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     (SPACE_TOOL_NAMES as readonly string[]).includes(name)
 
   new BotService(ctx, {
+    feedback: {
+      available: (botId, token, agentId) => feedbackTool.available(botId, token, agentId),
+      call: (botId, token, request) => feedbackTool.call(botId, token, request),
+    },
     spaces: {
       list: (botId) => botSpaces?.spaces(botId) ?? [],
       subscribe(listener) {

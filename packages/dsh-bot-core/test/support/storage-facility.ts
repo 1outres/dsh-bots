@@ -3,6 +3,7 @@ import { DomainFacility } from "@deepseek-ai/dsh-storage-domain"
 
 interface StoredUnit {
   readonly tables: Record<string, Record<string, unknown>>
+  readonly backups: Record<string, unknown>
   global: unknown
 }
 
@@ -36,7 +37,7 @@ export function memoryFacility() {
   const stored = (name: string) => {
     let unit = units.get(name)
     if (unit === undefined) {
-      unit = { tables: {}, global: null }
+      unit = { tables: {}, backups: {}, global: null }
       units.set(name, unit)
     }
     return unit
@@ -72,6 +73,12 @@ export function memoryFacility() {
         await waitIfHeld(descriptor.name)
         for (const key of keys) delete tableOf(table)[key]
       },
+      async backupRecord(table, key) {
+        const name = `${table}/${key}.backup`
+        unit.backups[name] = tableOf(table)[key]
+        delete tableOf(table)[key]
+        return name
+      },
       async setGlobal(value) {
         await waitIfHeld(descriptor.name)
         unit.global = structuredClone(value)
@@ -93,6 +100,7 @@ export function memoryFacility() {
       facility.open(spec as never) as unknown as Promise<D>,
     log,
     records: (unit: string, table: string) => stored(unit).tables[table] ?? {},
+    backups: (unit: string) => stored(unit).backups,
     holdWrite(unit: string): HeldWrite {
       const held = hold(unit)
       holds.push(held)

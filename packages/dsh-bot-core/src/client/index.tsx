@@ -10,6 +10,7 @@ import { createConnectionsFeed, createConnectionsModel } from "./connections-mod
 import { createConnectorsHub } from "./connectors-hub"
 import { createConnectorsModel } from "./connectors-model"
 import { createEnvironmentClient } from "./environment/client"
+import { createFeedbackFeed } from "./feedback/model"
 import { createGroupsFeed } from "./groups/model"
 import { createHeartbeatClient } from "./heartbeat/client"
 import { en, ja } from "./i18n"
@@ -43,6 +44,7 @@ import { channelDefaults, createDialogStores, creationOptions, wireDialogs } fro
 import { wireDrawer } from "./wiring/drawer"
 import { wireDshSettings } from "./wiring/dsh-settings"
 import { wireEnvironment } from "./wiring/environment"
+import { wireFeedback } from "./wiring/feedback"
 import { wireFiles } from "./wiring/files"
 import { wireGlobalSettings } from "./wiring/global-settings"
 import { wireGroups } from "./wiring/groups"
@@ -256,6 +258,7 @@ export function apply(ctx: ClientContext): void {
   wireSharedChannels(ctx, sharedChannels, screens)
   wireVmHost(ctx, createVmHostClient(remote), screens)
   wireGroups(ctx, { groups, bots }, screens)
+  wireFeedback(ctx, createFeedbackFeed(vaultDeps), screens)
   const onboarding = wireOnboarding(ctx, {
     remote,
     bots,

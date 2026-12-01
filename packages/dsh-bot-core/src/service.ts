@@ -30,6 +30,7 @@ import {
   type BotEnvironmentServices,
   CALL_CONNECTOR_TOOL,
   CALL_CONVERSATION_TOOL,
+  CALL_FEEDBACK_TOOL,
   CALL_NOTE_TOOL,
   CALL_PEER_TOOL,
   CALL_SCHEDULE_TOOL,
@@ -39,6 +40,7 @@ import {
   CALL_SPACE_TOOL,
   type CallConnectorTool,
   type CallConversationTool,
+  type CallFeedbackTool,
   type CallNoteTool,
   type CallPeerTool,
   type CallScheduleTool,
@@ -60,6 +62,9 @@ import {
   type CredentialsAvailable,
   DESCRIBE_PROMPT,
   type DescribePrompt,
+  FEEDBACK_TOOL_AVAILABLE,
+  type FeedbackToolAvailable,
+  type FeedbackToolCall,
   GUARD_TOOL_ARGUMENTS,
   GUARD_TOOL_RESULT,
   type GuardArgumentsRequest,
@@ -172,6 +177,12 @@ export interface BotBackend {
   readonly vaults: BotVaultsBackend
   readonly settings: BotSettingsBackend
   readonly spaces: BotSpacesBackend
+  readonly feedback: BotFeedbackBackend
+}
+
+export interface BotFeedbackBackend {
+  readonly available: FeedbackToolAvailable
+  readonly call: CallFeedbackTool
 }
 
 export interface BotSpacesBackend {
@@ -639,6 +650,14 @@ export class BotService extends Service implements Bot {
 
   [CALL_SPACE_TOOL](botId: string, token: string, request: SpaceToolCall, signal: AbortSignal) {
     return this[BACKEND].spaces.call(botId, token, request, signal)
+  }
+
+  [FEEDBACK_TOOL_AVAILABLE](botId: string, token: string, agentId: string) {
+    return this[BACKEND].feedback.available(botId, token, agentId)
+  }
+
+  [CALL_FEEDBACK_TOOL](botId: string, token: string, request: FeedbackToolCall) {
+    return this[BACKEND].feedback.call(botId, token, request)
   }
 
   environment(): BotEnvironmentInfo | undefined {

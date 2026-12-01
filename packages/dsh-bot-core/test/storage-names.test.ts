@@ -5,6 +5,7 @@ import { CONNECTIONS_DOMAIN } from "../src/host/connections/domain"
 import { CONNECTORS_DOMAIN } from "../src/host/connectors/domain"
 import { BOTS_DOMAIN } from "../src/host/domain"
 import { EVENTS_DOMAIN } from "../src/host/events/domain"
+import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
 import { MAINS_DOMAIN } from "../src/host/mains/domain"
 import { MANAGED_SESSIONS_DOMAIN } from "../src/host/managed/domain"
@@ -26,6 +27,7 @@ const DOMAINS = [
   CONNECTIONS_DOMAIN,
   CONNECTORS_DOMAIN,
   EVENTS_DOMAIN,
+  FEEDBACK_DOMAIN,
   HEARTBEATS_DOMAIN,
   MAINS_DOMAIN,
   MANAGED_SESSIONS_DOMAIN,

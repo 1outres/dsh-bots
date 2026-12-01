@@ -152,6 +152,7 @@ function botNotes() {
 class FakeBot extends Service {
   readonly asked: string[] = []
   status: BotStatusFacts = STATUS
+  readonly feedback = new Set<string>()
   readonly memory = botNotes()
   constructor(ctx: Context) {
     super(ctx, "bot")
@@ -180,6 +181,7 @@ class FakeBot extends Service {
       ...(peers === undefined ? {} : { peers }),
       channels: [{ name: "Discord", formatHint: DISCORD_HINT }],
       logins: false,
+      feedback: this.feedback.has(agentId),
       status: this.status,
     }
   }
@@ -387,6 +389,7 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
         "bot:management",
         "bot:logins",
         "bot:peer-group",
+        "bot:feedback",
       ])
     }
 
@@ -501,6 +504,19 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
       expect(renderContextSnapshot(without)).not.toContain("Peer bots (group")
       expect(renderContextSnapshot(within)).toContain('Peer bots (group "Research"):')
     }
+  })
+
+  it("keeps the system prompt when feedback is turned on, and puts its rules in the context of the next assembly", async () => {
+    const h = await host()
+    const bot = await h.mount(botRows())
+    const main = h.agentOf("session-main", bot)
+    const before = await h.assemble(main)
+    expect(renderContextSnapshot(before)).not.toContain("## Feedback to dsh-bots")
+    h.bot.feedback.add("session-main")
+    const after = await h.assemble(main)
+    expect(renderPrompt(after)).toBe(renderPrompt(before))
+    expect(renderContextSnapshot(after)).toContain("## Feedback to dsh-bots")
+    expect(renderContextSnapshot(after)).toContain("Before you report, call feedback action=list.")
   })
 
   it("keeps the system prompt when the status changes, and says so in the context", async () => {

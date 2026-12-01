@@ -67,6 +67,12 @@ import type {
   IdentityRemoval,
 } from "../shared/environment-host"
 import type {
+  BotFeedbackApi,
+  BotFeedbackView,
+  FeedbackReportView,
+  FeedbackStatus,
+} from "../shared/feedback"
+import type {
   BotByteReadOptions,
   BotDirectoryListing,
   BotFileBytes,
@@ -214,6 +220,7 @@ import type { ConnectorPanel } from "./connectors/panel"
 import type { ConnectorStreams } from "./connectors/streams"
 import type { EnvironmentHostPanel } from "./environment-host/panel"
 import type { EnvironmentPanel } from "./environment-spec/panel"
+import type { FeedbackPanel } from "./feedback/panel"
 import type { BotFiles } from "./files"
 import type { HeartbeatPanel } from "./heartbeat/panel"
 import type { InteractionPanel } from "./interactions/panel"
@@ -1718,6 +1725,51 @@ export class BotSpacesRemoteService extends TypertRemoteService implements BotSp
   }
 }
 
+export const BOT_FEEDBACK_REMOTE = "botFeedback" satisfies RemoteNamespace
+
+const FEEDBACK = Symbol("botFeedbackPanel")
+
+export class BotFeedbackRemoteService extends TypertRemoteService implements BotFeedbackApi {
+  [FEEDBACK]: FeedbackPanel
+
+  constructor(ctx: Context, panel: FeedbackPanel) {
+    super(ctx, BOT_FEEDBACK_REMOTE)
+    this[FEEDBACK] = panel
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(signal?: AbortSignal): AsyncIterable<BotFeedbackView> {
+    const panel = this[FEEDBACK]
+    const caller = this.ctx.invocation?.peer.principal
+    panel.view(caller)
+    yield* watchStream(
+      () => panel.view(caller),
+      (listener) => panel.subscribe(listener),
+      signal,
+    )
+  }
+
+  @Remote
+  async report(reportId: string): Promise<FeedbackReportView> {
+    return this[FEEDBACK].report(this.ctx.invocation?.peer.principal, reportId)
+  }
+
+  @Remote
+  setEnabled(botId: string, enabled: boolean): Promise<BotFeedbackView> {
+    return this[FEEDBACK].setEnabled(this.ctx.invocation?.peer.principal, botId, enabled)
+  }
+
+  @Remote
+  setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView> {
+    return this[FEEDBACK].setStatus(this.ctx.invocation?.peer.principal, reportId, status)
+  }
+
+  @Remote
+  deleteReport(reportId: string): Promise<BotFeedbackView> {
+    return this[FEEDBACK].deleteReport(this.ctx.invocation?.peer.principal, reportId)
+  }
+}
+
 export const REMOTE_SERVICES = {
   bots: BotsRemoteService,
   botFiles: BotFilesRemoteService,
@@ -1744,6 +1796,7 @@ export const REMOTE_SERVICES = {
   botSenders: BotSendersRemoteService,
   botGroups: BotGroupsRemoteService,
   botSpaces: BotSpacesRemoteService,
+  botFeedback: BotFeedbackRemoteService,
 } as const satisfies {
   readonly [Namespace in RemoteNamespace]: new (
     ...args: never[]

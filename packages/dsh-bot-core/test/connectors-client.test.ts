@@ -66,6 +66,7 @@ function mounted(botConnectors: Partial<BotConnectorsRemote>): Promise<RemoteMou
       botSenders: {} as never,
       botGroups: {} as never,
       botSpaces: {} as never,
+      botFeedback: {} as never,
     },
   })
 }

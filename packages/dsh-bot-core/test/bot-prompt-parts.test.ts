@@ -92,7 +92,8 @@ describe("createPromptFacts", () => {
   const facts = createPromptFacts({
     peers: peerDeps(undefined),
     sealed: (botId, token) => botId === "a" && token === "t",
-    agent: (agentId) => (agentId === "ghost" ? undefined : agent(agentId)),
+    agent: (agentId) =>
+      agentId === "ghost" ? undefined : agent(agentId, agentId === "child" ? "main" : undefined),
     botOf: (live) => (live.id === "other" ? "b" : "a"),
     kind: records,
     management: (_botId, sessionId) =>
@@ -100,6 +101,7 @@ describe("createPromptFacts", () => {
     botName: (botId) => (botId === "a" ? "Mia" : undefined),
     channels: () => [{ name: "Discord", formatHint: "hint" }],
     logins: () => false,
+    feedback: (botId) => botId === "a",
     channelStatus: () => [{ name: "Discord", status: { state: "connected" }, owners: [] }],
     connectors: () => [
       connector("Gmail", true, { state: "ready", since: 1 }, [
@@ -130,6 +132,7 @@ describe("createPromptFacts", () => {
     expect(facts("a", "t", "side")).toEqual({
       botName: "Mia",
       logins: false,
+      feedback: true,
       session: "web",
       channels: [{ name: "Discord", formatHint: "hint" }],
       status: {
@@ -152,6 +155,14 @@ describe("createPromptFacts", () => {
       management: { answerer: "main" },
     })
     expect(facts("a", "t", "main").management).toBeUndefined()
+  })
+
+  it("offers feedback in the bot's Main, Web, delegated and schedule sessions and their reviews only", () => {
+    for (const agentId of ["main", "side", "task", "run", "review"]) {
+      expect(facts("a", "t", agentId).feedback, agentId).toBe(true)
+    }
+    expect(facts("a", "t", "child").feedback).toBe(false)
+    expect(facts("a", "t", "curator").feedback).toBe(false)
   })
 
   it("refuses another revision's token, another bot's Agent and an Agent that is not live", () => {
@@ -306,6 +317,7 @@ describe("BOT_PROMPT_SECTIONS", () => {
     session: "main",
     channels: [{ name: "Discord", formatHint: "tables do not render." }, { name: "Plain" }],
     logins: false,
+    feedback: false,
     status: {
       channels: [],
       connectors: [],

@@ -467,6 +467,10 @@ export const SETTINGS_ROW_ID = "env-bot-core-settings"
 
 export const SETTINGS_ROW_PLUGIN = "@1outres/dsh-bot-core/settings"
 
+export const FEEDBACK_ROW_ID = "env-bot-core-feedback"
+
+export const FEEDBACK_ROW_PLUGIN = "@1outres/dsh-bot-core/feedback"
+
 export const SPACES_ROW_ID = "env-bot-core-spaces"
 
 export const SPACES_ROW_PLUGIN = "@1outres/dsh-bot-core/spaces"
@@ -556,6 +560,7 @@ const BOT_CORE_ROWS = [
   { id: SKILLS_ROW_ID, plugin: SKILLS_ROW_PLUGIN },
   { id: CONVERSATIONS_ROW_ID, plugin: CONVERSATIONS_ROW_PLUGIN },
   { id: SETTINGS_ROW_ID, plugin: SETTINGS_ROW_PLUGIN },
+  { id: FEEDBACK_ROW_ID, plugin: FEEDBACK_ROW_PLUGIN },
   { id: SPACES_ROW_ID, plugin: SPACES_ROW_PLUGIN },
   { id: WEB_BRIDGE_ROW_ID, plugin: WEB_BRIDGE_ROW_PLUGIN },
 ] as const

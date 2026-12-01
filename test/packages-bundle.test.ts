@@ -88,6 +88,19 @@ describe.each(builtDirectoryNames(root))("%s host bundles", (name) => {
   })
 })
 
+describe("bot-core's host bundle", () => {
+  it("keeps the JSON import attribute of the DSH manifest it reads at run time", async () => {
+    const result = await build({
+      ...hostBuildOptions(join(root, "packages", "dsh-bot-core", "src", "index.ts"), "out.js"),
+      write: false,
+      logLevel: "silent",
+    })
+    expect(result.outputFiles?.[0]?.text).toContain(
+      'from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }',
+    )
+  })
+})
+
 const PROTOCOL_PACKAGES = ["imapflow", "nodemailer", "postal-mime"]
 
 describe("the mail library's entry points", () => {

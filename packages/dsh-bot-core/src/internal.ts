@@ -281,6 +281,7 @@ export interface BotPromptFacts {
   readonly peers?: BotPeerFacts
   readonly channels: readonly BotPromptChannel[]
   readonly logins: boolean
+  readonly feedback: boolean
   readonly status: BotStatusFacts
 }
 
@@ -513,6 +514,27 @@ export type ListCredentials = (
   agentId: string,
   signal: AbortSignal,
 ) => Promise<{ readonly text: string; readonly data: unknown }>
+
+export const FEEDBACK_TOOL_AVAILABLE: unique symbol = Symbol.for(
+  "@1outres/dsh-bot-core#feedbackToolAvailable",
+) as never
+
+export type FeedbackToolAvailable = (botId: string, token: string, agentId: string) => boolean
+
+export const CALL_FEEDBACK_TOOL: unique symbol = Symbol.for(
+  "@1outres/dsh-bot-core#callFeedbackTool",
+) as never
+
+export interface FeedbackToolCall {
+  readonly agentId: string
+  readonly args: unknown
+}
+
+export type CallFeedbackTool = (
+  botId: string,
+  token: string,
+  request: FeedbackToolCall,
+) => Promise<{ readonly text: string }>
 
 export const SPACE_TOOLS_AVAILABLE: unique symbol = Symbol.for(
   "@1outres/dsh-bot-core#spaceToolsAvailable",

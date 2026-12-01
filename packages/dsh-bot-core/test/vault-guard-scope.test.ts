@@ -5,14 +5,23 @@ import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt"
 import { type ToolDefinition, ToolsService } from "@deepseek-ai/dsh-tools"
 import { executeToolBatch, ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
 import { describe, expect, it } from "vitest"
+import type { FeedbackReportRecord, FeedbackSettingsRecord } from "../src/host/feedback/domain"
+import { createFeedbackStore, type FeedbackStore } from "../src/host/feedback/store"
+import { createFeedbackTool, type FeedbackTool } from "../src/host/feedback/tool"
 import { createVaultRows } from "../src/host/vaults/rows"
 import {
+  CALL_FEEDBACK_TOOL,
+  FEEDBACK_TOOL_AVAILABLE,
+  type FeedbackToolCall,
   GUARD_TOOL_ARGUMENTS,
   GUARD_TOOL_RESULT,
   type GuardArgumentsRequest,
   type GuardResultRequest,
 } from "../src/internal"
+import BotFeedbackTool from "../src/plugins/feedback"
 import BotVaultGuard from "../src/plugins/vault-guard"
+import { memoryTable } from "./support/skills-fs"
+import { writeQueue } from "./support/storage"
 import { EXAMPLE, OWNER, vaultHarness } from "./vaults-support"
 
 const SECRET = "hunter2-correct-horse"
@@ -52,10 +61,38 @@ class ConnectorRow {
 
 const harness = vaultHarness()
 const BOT_AGENTS = new Set(["main", "helper", "child"])
+const MAINS: Readonly<Record<string, string>> = { a: "main", b: "b-main" }
+const botOfAgent = (agentId: string) =>
+  BOT_AGENTS.has(agentId) ? "a" : agentId === MAINS.b ? "b" : undefined
+
+function feedbackOf(): { readonly store: FeedbackStore; readonly tool: FeedbackTool } {
+  const store = createFeedbackStore({
+    queue: writeQueue(),
+    feedbackReports: memoryTable<FeedbackReportRecord>(),
+    feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
+  })
+  let ids = 0
+  const tool = createFeedbackTool({
+    sealed: (botId, token) => MAINS[botId] !== undefined && token === "sealed",
+    kind: (botId, agentId) => (MAINS[botId] === agentId ? "main" : undefined),
+    route: () => ({ provider: "p", model: "m" }),
+    botName: () => "Mia",
+    connector: () => false,
+    store,
+    version: "0.4.2",
+    dshVersion: "0.2.2-rc.5",
+    newId: () => `fb-${++ids}`,
+    now: () => 1,
+  })
+  return { store, tool }
+}
+
+let feedback = feedbackOf()
+
 const rows = createVaultRows<{ id: string }>({
-  sealed: (botId, token) => botId === "a" && token === "sealed",
+  sealed: (botId, token) => MAINS[botId] !== undefined && token === "sealed",
   agent: (agentId) => ({ id: agentId }),
-  botOf: (agent) => (BOT_AGENTS.has(agent.id) ? "a" : undefined),
+  botOf: (agent) => botOfAgent(agent.id),
   checks: harness.checks,
   access: harness.access,
   store: harness.store,
@@ -71,6 +108,12 @@ class FakeBot extends Service {
   [GUARD_TOOL_RESULT](botId: string, token: string, request: GuardResultRequest) {
     return rows.guardResult(botId, token, request)
   }
+  [FEEDBACK_TOOL_AVAILABLE](botId: string, token: string, agentId: string) {
+    return feedback.tool.available(botId, token, agentId)
+  }
+  [CALL_FEEDBACK_TOOL](botId: string, token: string, request: FeedbackToolCall) {
+    return feedback.tool.call(botId, token, request)
+  }
 }
 
 const modules: Record<string, unknown> = {
@@ -78,6 +121,7 @@ const modules: Record<string, unknown> = {
   "@test/guard": Guard,
   "@test/connector": ConnectorRow,
   "@1outres/dsh-bot-core/vault-guard": BotVaultGuard,
+  "@1outres/dsh-bot-core/feedback": BotFeedbackTool,
 }
 
 class TestLoader extends Loader {
@@ -130,7 +174,13 @@ async function host() {
   }
   let calls = 0
   const call = async (agent: object | undefined, name: string, args: object = {}) => {
+    const signal = new AbortController().signal
+    const toolSet =
+      agent === undefined
+        ? undefined
+        : await tools.resolve({ agent: agent as never, modelSelection: {} as never, signal })
     const batch = await tools.execute({
+      ...(toolSet === undefined ? {} : { toolSet }),
       calls: [
         {
           type: "tool-call",
@@ -198,6 +248,17 @@ describe("tools/post-execute from a row in a bot's preset group", () => {
 
 describe("the vault guard row on DSH's tool registry", () => {
   const LEAK = EXAMPLE.login.password
+  const grantExampleLogin = async () => {
+    if (harness.store.grants("a").length > 0) return
+    const account = await harness.addAccount()
+    await harness.panel.grant(OWNER, "a", {
+      accountId: account.id,
+      vaultId: EXAMPLE.vaultId,
+      itemId: EXAMPLE.login.itemId,
+      kinds: ["password"],
+      connectors: ["browser"],
+    })
+  }
   const objectTool = (name: string, body: () => Promise<object>): ToolDefinition => ({
     name,
     description: name,
@@ -210,14 +271,7 @@ describe("the vault guard row on DSH's tool registry", () => {
   })
 
   it("withholds a bot's secret from every tool's value and content, for that bot's Agents only", async () => {
-    const account = await harness.addAccount()
-    await harness.panel.grant(OWNER, "a", {
-      accountId: account.id,
-      vaultId: EXAMPLE.vaultId,
-      itemId: EXAMPLE.login.itemId,
-      kinds: ["password"],
-      connectors: ["browser"],
-    })
+    await grantExampleLogin()
     const h = await host()
     h.tools.register(
       objectTool("bash", async () => ({ stdout: `cat secret.txt\n${LEAK}\n`, exitCode: 0 })),
@@ -277,6 +331,93 @@ describe("the vault guard row on DSH's tool registry", () => {
     }
     expect(counts.get("tool-result:redacted")).toBe(6)
     expect(counts.get("tool-arguments:exposed")).toBe(2)
+  })
+
+  const feedbackRows = (botId: string) => [
+    {
+      id: "env-bot-core-feedback",
+      name: "@1outres/dsh-bot-core/feedback",
+      config: { botId, token: "sealed" },
+    },
+    {
+      id: "env-bot-core-vault-guard",
+      name: "@1outres/dsh-bot-core/vault-guard",
+      config: { botId, token: "sealed" },
+    },
+  ]
+  const leaking = {
+    action: "report",
+    kind: "bug",
+    title: "Login failed",
+    tried: "Sign in",
+    happened: `The page showed ${LEAK}`,
+    wanted: "Hide it",
+  }
+
+  it("refuses feedback whose text holds a bot's secret before it is stored, also from a nested call", async () => {
+    feedback = feedbackOf()
+    await grantExampleLogin()
+    await feedback.store.setEnabled("a", true)
+    const h = await host()
+    const main = h.agentOf("main", await h.mount(feedbackRows("a")))
+    h.tools.register(
+      textTool(
+        "program",
+        async (
+          _args,
+          exec: { agent?: object; token: symbol; signal: AbortSignal; toolSet?: unknown },
+        ) => {
+          const nested = await h.tools.execute({
+            calls: [
+              {
+                type: "tool-call",
+                id: "nested" as never,
+                name: "feedback",
+                arguments: JSON.stringify(leaking),
+              },
+            ],
+            signal: exec.signal,
+            ...(exec.agent === undefined ? {} : { agent: exec.agent as never }),
+            ...(exec.toolSet === undefined ? {} : { toolSet: exec.toolSet as never }),
+          })
+          return JSON.stringify(nested.results[0]?.result.content)
+        },
+      ),
+    )
+    const before = harness.store.incidents("a").length
+    const denied = await h.call(main, "feedback", leaking)
+    expect(denied.isError).toBe(true)
+    expect(JSON.stringify(denied.content)).toContain("hold the secret of Example login")
+    const nested = await h.call(main, "program")
+    expect(JSON.stringify(nested.content)).toContain("hold the secret of Example login")
+    expect(feedback.store.reports()).toEqual([])
+    const added = harness.store
+      .incidents("a")
+      .slice(0, harness.store.incidents("a").length - before)
+    expect(
+      added.every(
+        (incident) => incident.source === "tool-arguments" && incident.tool === "feedback",
+      ),
+    ).toBe(true)
+    const clean = await h.call(main, "feedback", {
+      ...leaking,
+      happened: "The page showed an error",
+    })
+    expect(clean.isError).toBe(false)
+    expect(JSON.stringify(clean.content)).toContain("Sent feedback fb-1")
+    expect(feedback.store.reports()).toHaveLength(1)
+  })
+
+  it("lets the same feedback through for a bot with no login, which the guard has nothing to look for", async () => {
+    feedback = feedbackOf()
+    await feedback.store.setEnabled("b", true)
+    const h = await host()
+    const main = h.agentOf(MAINS.b as string, await h.mount(feedbackRows("b")))
+    const sent = await h.call(main, "feedback", leaking)
+    expect(sent.isError).toBe(false)
+    expect(JSON.stringify(sent.content)).toContain("Sent feedback fb-1")
+    expect(feedback.store.reports().map((report) => report.happened)).toEqual([leaking.happened])
+    expect(harness.store.incidents("b")).toEqual([])
   })
 
   it("blocks an outcome the guard cannot vouch for (an Agent not of the bot)", async () => {

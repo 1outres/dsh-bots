@@ -377,6 +377,7 @@ function fakeContext(options: FakeOptions = {}) {
         })),
       },
       botSpaces: {},
+      botFeedback: {},
     },
     options.mountFailure,
   )
@@ -1043,6 +1044,7 @@ describe("client apply(): bot-core's Remote", () => {
         "botSenders",
         "botGroups",
         "botSpaces",
+        "botFeedback",
       ]),
     )
 
@@ -1142,6 +1144,7 @@ describe("client apply(): bot-core's Remote", () => {
       "bot-core.vaults",
       "bot-core.groups",
       "bot-core.spaces",
+      "bot-core.feedback",
     ])
     expect(global.flow.target.getSnapshot()).toBeNull()
 

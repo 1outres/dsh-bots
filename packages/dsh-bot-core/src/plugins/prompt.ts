@@ -5,6 +5,7 @@ import { BOT_SERVICE, botOf } from "../contract"
 import { agentIdOf } from "../host/prompt/assembly"
 import { withoutExcluded } from "../host/prompt/exclusions"
 import {
+  BOT_FEEDBACK_CONTEXT,
   BOT_LOGINS_CONTEXT,
   BOT_MANAGEMENT_CONTEXT,
   BOT_NAME_VARIABLE,
@@ -60,6 +61,7 @@ export default class BotPrompt {
       BOT_MANAGEMENT_CONTEXT,
       BOT_LOGINS_CONTEXT,
       BOT_PEER_GROUP_CONTEXT,
+      BOT_FEEDBACK_CONTEXT,
     ]) {
       ctx.systemPrompt.context({
         name: part.name,

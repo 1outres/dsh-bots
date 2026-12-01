@@ -1,4 +1,5 @@
 import { CONNECTIONS_EN, CONNECTIONS_JA } from "./i18n-connections"
+import { FEEDBACK_EN, FEEDBACK_JA } from "./i18n-feedback"
 import { GROUPS_EN, GROUPS_JA } from "./i18n-groups"
 import { ONBOARDING_EN, ONBOARDING_JA } from "./i18n-onboarding"
 import { SENDERS_EN, SENDERS_JA } from "./i18n-senders"
@@ -786,6 +787,7 @@ const EN = {
   ...VM_HOST_EN,
   ...GROUPS_EN,
   ...SPACES_EN,
+  ...FEEDBACK_EN,
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof EN
@@ -1576,6 +1578,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   ...VM_HOST_JA,
   ...GROUPS_JA,
   ...SPACES_JA,
+  ...FEEDBACK_JA,
 }
 
 export const en: Readonly<Record<string, string>> = EN

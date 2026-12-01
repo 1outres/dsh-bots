@@ -5,6 +5,7 @@ import { CONNECTIONS_CSS } from "./styles-connections"
 import { CONNECTOR_PANELS_CSS } from "./styles-connector-panels"
 import { CONNECTORS_CSS } from "./styles-connectors"
 import { DIALOG_CSS } from "./styles-dialog"
+import { FEEDBACK_CSS } from "./styles-feedback"
 import { FILES_CSS } from "./styles-files"
 import { GROUPS_CSS } from "./styles-groups"
 import { INTERACTIONS_CSS } from "./styles-interactions"
@@ -47,4 +48,5 @@ export const BOTS_CSS =
   LIFECYCLE_CSS +
   ONBOARDING_CSS +
   VM_HOST_CSS +
-  SPACES_CSS
+  SPACES_CSS +
+  FEEDBACK_CSS

@@ -1,0 +1,15 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `feedbackReports`,
+    `$_.feedbackReports`,
+    `$_?.feedbackReports`,
+    `feedbackSettings`,
+    `$_.feedbackSettings`,
+    `$_?.feedbackSettings`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 101: do not write the feedback tables here; go through the feedback store (host/feedback/store.ts), which serializes writes, keeps the limits of each report and bot and tells the Web UI."
+  )
+}

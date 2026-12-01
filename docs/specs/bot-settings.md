@@ -58,6 +58,7 @@ interface BotSettingEntry {
 | 環境、ワークスペース、Main の入れ替え、Web lookup（全体の設定） | 読むだけ                                     | never   |
 | ハートビート（docs/specs/bot-heartbeat.md）                     | オン・オフ、間隔、時間帯                     | free    |
 
+- dsh-bots への要望（docs/specs/bot-feedback.md）のオン・オフは目録に入れない（オフのボットに機能を見せないため）。
 - `free` でも、§4 の条件を満たさなければ変えられない。
 - 割り当ては各区画の定義に書く。この表はその初期値。
 

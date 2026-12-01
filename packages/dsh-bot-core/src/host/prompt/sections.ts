@@ -1,5 +1,6 @@
 import type { BotPromptChannel, BotPromptFacts, BotSessionKind } from "../../internal"
 import { CONVERSATIONS_SECTION } from "../conversations/texts"
+import { FEEDBACK_PROMPT } from "../feedback/texts"
 import { SKILLS_SECTION } from "../skills/texts"
 import { SPACES_SECTION } from "../spaces/texts"
 import { VAULT_PROMPT } from "../vaults/texts"
@@ -133,6 +134,12 @@ export const BOT_PEER_GROUP_CONTEXT: BotPromptPart = {
     peers === undefined || !conversing(session)
       ? ""
       : renderPeerGroup(peers, { mainSession: session === "main" }),
+}
+
+export const BOT_FEEDBACK_CONTEXT: BotPromptPart = {
+  name: "bot:feedback",
+  order: 350,
+  text: (facts) => (facts.feedback ? FEEDBACK_PROMPT : ""),
 }
 
 export const BOT_LOGINS_CONTEXT: BotPromptPart = {

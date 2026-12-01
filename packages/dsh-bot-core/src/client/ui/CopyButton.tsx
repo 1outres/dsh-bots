@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Button } from "./Button"
 import type { DataMarks } from "./marks"
 
-const clipboardWritable = () =>
+export const clipboardWritable = () =>
   typeof navigator !== "undefined" && navigator.clipboard !== undefined
 
 export function CopyButton(props: {

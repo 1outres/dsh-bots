@@ -3,11 +3,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Context, Service } from "@deepseek-ai/cordis"
+import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import manifest from "../package.json"
 import { type BotEnvironment, botOf, type EnsureOptions } from "../src/contract"
 import type { BotRecord, BotSessionRecord } from "../src/host/domain"
 import type { EnvironmentHostPanel } from "../src/host/environment-host/panel"
 import type { EnvironmentPanel } from "../src/host/environment-spec/panel"
+import type { FeedbackPanel } from "../src/host/feedback/panel"
 import { DEFAULT_FILES_LIMITS } from "../src/host/files"
 import type { MainPanel } from "../src/host/mains/panel"
 import type { NotesPanel } from "../src/host/notes/panel"
@@ -20,9 +23,11 @@ import * as core from "../src/index"
 import {
   ATTACH_ENVIRONMENT_SERVICES,
   type AttachEnvironmentServices,
+  CALL_FEEDBACK_TOOL,
   CALL_SCHEDULE_TOOL,
   CALL_SESSION_TOOL,
   CALL_SETTINGS_TOOL,
+  type CallFeedbackTool,
   type CallScheduleTool,
   type CallSessionTool,
   type CallSettingsTool,
@@ -49,6 +54,7 @@ const onboardingPanels = vi.hoisted(() => [] as OnboardingPanel[])
 const environmentHostPanels = vi.hoisted(() => [] as EnvironmentHostPanel[])
 const skillPanels = vi.hoisted(() => [] as SkillPanel[])
 const notesPanels = vi.hoisted(() => [] as NotesPanel[])
+const feedbackPanels = vi.hoisted(() => [] as FeedbackPanel[])
 const channelRemotes = vi.hoisted(() => [] as unknown[])
 const starters = vi.hoisted(() => [] as ((botId: string) => Promise<{ sessionId: string }>)[])
 const followups = vi.hoisted(() => [] as { sessionId: string; text: string; summary: string }[])
@@ -85,6 +91,11 @@ vi.mock("../src/host/remote", () => ({
   BotSettingsRemoteService: class {},
   BotHeartbeatRemoteService: class {},
   BotSpacesRemoteService: class {},
+  BotFeedbackRemoteService: class {
+    constructor(_ctx: unknown, panel: FeedbackPanel) {
+      feedbackPanels.push(panel)
+    }
+  },
   BotChannelsRemoteService: class {
     constructor(_ctx: unknown, panels: unknown) {
       channelRemotes.push(panels)
@@ -142,6 +153,7 @@ interface FakeAgent {
     events: { type: string; data: unknown }[]
     append(type: string, data: unknown): void
     ownEvents(): { type: string; data: unknown }[]
+    requestHeader(): { config: { provider: string; model: string } } | undefined
   }
   injected: unknown[]
   inject(message: unknown): void
@@ -356,6 +368,12 @@ function host(rows: Map<string, BotRecord>, root: Context) {
           events.push({ type, data })
         },
         ownEvents: () => events,
+        requestHeader: () => {
+          const selection = lastEvent(created.session, "model/selection") as
+            | { provider: string; model: string }
+            | undefined
+          return selection === undefined ? undefined : { config: selection }
+        },
       },
       injected: [],
       inject: (message) => {
@@ -1422,6 +1440,57 @@ describe("bot-core apply", () => {
         .settingsAreas()
         .map((area) => area.id),
     ).toContain("general")
+  })
+
+  it("serves the feedback row once the owner turns a bot on, with the session's model and the running versions", async () => {
+    const h = await start(new Map([["a", bot()]]))
+    await flush()
+    const group = h.presets.get("bot-a")?.plugins[0] as unknown as { config: PluginRowLike[] }
+    const token = group.config.find((entry) => entry.id === "env-bot-core-feedback")?.config?.token
+    expect(token).toBeDefined()
+    const main = h.agent("m", "bot-a", "bot-a")
+    await h.announce(main)
+    main.model.select({ provider: "p", model: "big" })
+    const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
+    const call = (service[CALL_FEEDBACK_TOOL] as CallFeedbackTool).bind(service)
+    const report = {
+      action: "report",
+      kind: "friction",
+      title: "Slow file listing",
+      tried: "List the workspace",
+      happened: "It took a minute",
+      wanted: "Faster listing",
+    }
+    await expect(call("a", token ?? "", { agentId: "m", args: report })).rejects.toThrow(
+      "feedback is not available in this session",
+    )
+    const panel = feedbackPanels.at(-1) as FeedbackPanel
+    const owner = { kind: "owner" }
+    expect(() => panel.view({ kind: "guest" })).toThrow("only the owner")
+    await panel.setEnabled(owner, "a", true)
+    expect(
+      botOf(h.ctx)
+        .settingsAreas()
+        .map((area) => area.id),
+    ).not.toContain("feedback")
+    expect((await call("a", token ?? "", { agentId: "m", args: report })).text).toMatch(
+      /^Sent feedback fb-[0-9a-f]{12}\./,
+    )
+    const [summary] = panel.view(owner).reports
+    expect(summary).toMatchObject({
+      bot: { botId: "a", name: "A", deleted: false },
+      sessionKind: "main",
+    })
+    expect(panel.report(owner, summary?.id).origin).toEqual({
+      sessionId: "m",
+      sessionKind: "main",
+      version: manifest.version,
+      dshVersion: dshManifest.version,
+      model: { provider: "p", model: "big" },
+    })
+    await expect(call("a", "forged", { agentId: "m", args: { action: "list" } })).rejects.toThrow(
+      "was not registered",
+    )
   })
 
   it("opens Spaces under DSH's home and serves them on the webServer once both are there", async () => {

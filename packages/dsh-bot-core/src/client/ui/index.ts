@@ -1,6 +1,6 @@
 export { BackRow } from "./BackRow"
 export { Button, type ButtonProps } from "./Button"
-export { CopyButton } from "./CopyButton"
+export { CopyButton, clipboardWritable } from "./CopyButton"
 export { type Choice, searchChoices, stepChoice } from "./choices"
 export { COMMITTED, type CommitResult, commitWith } from "./commit"
 export { EmptyState, type EmptyStateProps, ErrorText } from "./EmptyState"
@@ -10,7 +10,13 @@ export type { DataMarks } from "./marks"
 export { NoteRow, type NoteRowProps } from "./NoteRow"
 export { OptionPicker, type OptionPickerProps, type PickerOption } from "./OptionPicker"
 export { type PendingEdits, PendingEditsContext, usePendingEdit } from "./pending-edits"
-export { type QueryState, useQuery } from "./query"
+export {
+  type QueryState,
+  type RefreshingQueryState,
+  startRefresh,
+  useQuery,
+  useRefreshingQuery,
+} from "./query"
 export {
   AddRow,
   BlockRow,

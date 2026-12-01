@@ -4,7 +4,7 @@
 
 ## 目的
 
-bot-core はストレージドメインを 20 個（Host に 19 個、`credentials` の子に `dsh_bot_channels` が 1 個）開く。以前は各ドメインの disposer が `void domain.close()` で close の promise を捨てていたので、Cordis は close を待たずに次の `apply` を始めた。DSH の storage-domain は、閉じ終わるまで名前を空けない（閉じている途中の `open` は `already-open`）。このため、書き込みの途中で bot-core を読み直すと `apply` が `already-open` で失敗し、bot-core 全体（`credentials` の子なら全チャネル）が止まることがあった。
+bot-core はストレージドメインを 21 個（Host に 20 個、`credentials` の子に `dsh_bot_channels` が 1 個）開く（Host の 20 個目は docs/specs/bot-feedback.md の `dsh_bot_feedback`）。以前は各ドメインの disposer が `void domain.close()` で close の promise を捨てていたので、Cordis は close を待たずに次の `apply` を始めた。DSH の storage-domain は、閉じ終わるまで名前を空けない（閉じている途中の `open` は `already-open`）。このため、書き込みの途中で bot-core を読み直すと `apply` が `already-open` で失敗し、bot-core 全体（`credentials` の子なら全チャネル）が止まることがあった。
 
 また、各ストアは自分の直列の書き込み列（`serial`）を持っていたが、閉じるときにそれを待つものが無かった。閉じ始めた後の書き込みは `closed` で断られ、複数の記録を書く変更（ボットのグループの変更など）が途中までしか保存されないことがあった。
 
@@ -29,7 +29,7 @@ interface StorageLifetime {
   4. 1 つでも失敗したら、残りも閉じた上で `AggregateError` で失敗する（Cordis がログに出す。プロセスは落ちない）。
 - `close` は何度呼んでも同じ promise を返す。
 
-bot-core の `apply` は最初の effect として `ctx.effect(() => () => storage.close(), "bot-core: storage")` を登録し、19 個のドメインを `storage.open(() => services.storageDomain.open(SPEC))` で開く。Cordis は disposer を登録の逆順に始めるので、保存は最後に閉じ始め、Cordis は close の promise を待ってから次の `apply` を始める。ただし、逆順なのは始める順だけで、disposer は同時に走る（`Promise.all`）。ほかの disposer の非同期の後半（`realizer.dispose`、`attachments.dispose`、`hub.dispose`、`vaultSessions.dispose`）は保存が閉じている間も走り、そこからの書き込みは `StorageClosedError` で断られる。`credentials` の子は自分の寿命（`channelStorage`）を持ち、その子の最初の effect で閉じる。`dshHomePath` の子（Spaces）と `credentials` の子（Web 検索の秘密）が使う列と錠は、子の中ではなく `apply` で 1 回だけ作る。子が読み直すたびに列が増えたり、閉じ始めた後に子の中で `queue()` が投げたりしないため。
+bot-core の `apply` は最初の effect として `ctx.effect(() => () => storage.close(), "bot-core: storage")` を登録し、20 個のドメインを `storage.open(() => services.storageDomain.open(SPEC))` で開く。Cordis は disposer を登録の逆順に始めるので、保存は最後に閉じ始め、Cordis は close の promise を待ってから次の `apply` を始める。ただし、逆順なのは始める順だけで、disposer は同時に走る（`Promise.all`）。ほかの disposer の非同期の後半（`realizer.dispose`、`attachments.dispose`、`hub.dispose`、`vaultSessions.dispose`）は保存が閉じている間も走り、そこからの書き込みは `StorageClosedError` で断られる。`credentials` の子は自分の寿命（`channelStorage`）を持ち、その子の最初の effect で閉じる。`dshHomePath` の子（Spaces）と `credentials` の子（Web 検索の秘密）が使う列と錠は、子の中ではなく `apply` で 1 回だけ作る。子が読み直すたびに列が増えたり、閉じ始めた後に子の中で `queue()` が投げたりしないため。
 
 プラグインの更新（DSH の HMR）は、古いプラグインを `registry.delete` で外し、その fiber のアンロード（disposer の promise を含む）を `fiber.await()` で待ってから新しいプラグインを登録する（`dsh-hmr` の `reload`）。設定の変更は `fiber.update` による読み直しで、これもアンロードの後にロードする。どちらの場合も、新しい `apply` が `open` を呼ぶのは古い寿命が閉じ終わった後なので、`already-open` にならない。
 

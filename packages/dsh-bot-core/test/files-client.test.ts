@@ -37,6 +37,7 @@ const mounted = (botFiles: Partial<BotFilesRemote>): Promise<RemoteMount> =>
       botSenders: {} as never,
       botGroups: {} as never,
       botSpaces: {} as never,
+      botFeedback: {} as never,
     },
   })
 

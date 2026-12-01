@@ -19,6 +19,7 @@ import type {
 } from "../shared/connectors"
 import type { BotEnvironmentApi, BotEnvironmentView } from "../shared/environment"
 import type { BotEnvironmentHostApi, BotEnvironmentHostState } from "../shared/environment-host"
+import type { BotFeedbackApi, BotFeedbackView } from "../shared/feedback"
 import type { BotFilesApi } from "../shared/files-api"
 import type { BotHeartbeatApi, BotHeartbeatView } from "../shared/heartbeat"
 import type { BotInteractionsApi, BotInteractionsSnapshot } from "../shared/interactions"
@@ -178,6 +179,10 @@ export interface BotSpacesRemote extends Remoted<Omit<BotSpacesApi, "watch">> {
   watch(): StreamHandle<BotSpacesView>
 }
 
+export interface BotFeedbackRemote extends Remoted<Omit<BotFeedbackApi, "watch">> {
+  watch(): StreamHandle<BotFeedbackView>
+}
+
 export interface BotCoreRemote {
   readonly bots: BotsRemote
   readonly botFiles: BotFilesRemote
@@ -204,6 +209,7 @@ export interface BotCoreRemote {
   readonly botSenders: BotSendersRemote
   readonly botGroups: BotGroupsRemote
   readonly botSpaces: BotSpacesRemote
+  readonly botFeedback: BotFeedbackRemote
 }
 
 export type RemoteMount =

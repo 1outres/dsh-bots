@@ -672,6 +672,11 @@ describe("createPresetRealizer", () => {
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
+            id: "env-bot-core-feedback",
+            name: "@1outres/dsh-bot-core/feedback",
+            config: { botId: "a", token: realizer.registration("a")?.revisionToken },
+          },
+          {
             id: "env-bot-core-spaces",
             name: "@1outres/dsh-bot-core/spaces",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },

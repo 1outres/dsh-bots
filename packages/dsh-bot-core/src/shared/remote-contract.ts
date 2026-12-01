@@ -4,6 +4,7 @@ import type { BotConnectionsApi } from "./connections"
 import type { BotConnectorActionsApi, BotConnectorStreamsApi, BotConnectorsApi } from "./connectors"
 import type { BotEnvironmentApi } from "./environment"
 import type { BotEnvironmentHostApi } from "./environment-host"
+import type { BotFeedbackApi } from "./feedback"
 import type { BotFilesApi } from "./files-api"
 import type { BotHeartbeatApi } from "./heartbeat"
 import type { BotInteractionsApi } from "./interactions"
@@ -52,6 +53,7 @@ export interface BotCoreApi {
   readonly botSenders: BotSendersApi
   readonly botGroups: BotGroupsApi
   readonly botSpaces: BotSpacesApi
+  readonly botFeedback: BotFeedbackApi
 }
 
 export type RemoteNamespace = keyof BotCoreApi
@@ -82,6 +84,7 @@ export const REMOTE_NAMESPACES = [
   "botSenders",
   "botGroups",
   "botSpaces",
+  "botFeedback",
 ] as const satisfies readonly RemoteNamespace[]
 
 export const REMOTE_CONTRACT_CODES = [
@@ -352,6 +355,13 @@ export const REMOTE_METHODS: {
     revokeLink: { parameters: [{ name: "spaceId" }, { name: "linkId" }] },
     discard: { parameters: [{ name: "spaceId" }] },
     setPublicBaseUrl: { parameters: [{ name: "url" }] },
+  },
+  botFeedback: {
+    watch: { parameters: [], stream: true, cancellable: true },
+    report: { parameters: [{ name: "reportId" }] },
+    setEnabled: { parameters: [{ name: "botId" }, { name: "enabled" }] },
+    setStatus: { parameters: [{ name: "reportId" }, { name: "status" }] },
+    deleteReport: { parameters: [{ name: "reportId" }] },
   },
 }
 
