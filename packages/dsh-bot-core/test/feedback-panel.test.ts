@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { FeedbackReportRecord, FeedbackSettingsRecord } from "../src/host/feedback/domain"
+import type {
+  FeedbackFeatureRecord,
+  FeedbackReportRecord,
+  FeedbackSettingsRecord,
+} from "../src/host/feedback/domain"
 import { createFeedbackPanel } from "../src/host/feedback/panel"
 import { createFeedbackStore } from "../src/host/feedback/store"
 import { occurrence, report } from "./support/feedback"
@@ -14,6 +18,7 @@ function setup() {
     queue: writeQueue(),
     feedbackReports: memoryTable<FeedbackReportRecord>(),
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
+    feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
   })
   let bots = [
     { id: "a", name: "Mia" },
@@ -52,6 +57,8 @@ describe("the botFeedback panel", () => {
     await expect(panel.setEnabled(GUEST, "a", true)).rejects.toThrow(refused)
     await expect(panel.setStatus(GUEST, "fb-1", "done")).rejects.toThrow(refused)
     await expect(panel.deleteReport(GUEST, "fb-1")).rejects.toThrow(refused)
+    await expect(panel.setFeatureEnabled(GUEST, true)).rejects.toThrow(refused)
+    expect(store.featureEnabled()).toBe(false)
     expect(store.get("fb-1")?.status).toBe("new")
     expect(store.enabled("a")).toBe(false)
   })
@@ -111,6 +118,18 @@ describe("the botFeedback panel", () => {
     expect(rest).toEqual(stored)
     expect(() => panel.report(OWNER, "fb-9")).toThrow('there is no feedback "fb-9"')
     expect(() => panel.report(OWNER, 3)).toThrow("the report id must be text")
+  })
+
+  it("shows and changes the Host switch of the feature, and refuses a value that is not true or false", async () => {
+    const { panel, store } = setup()
+    expect(panel.view(OWNER).enabled).toBe(false)
+    const on = await panel.setFeatureEnabled(OWNER, true)
+    expect(on.enabled).toBe(true)
+    expect(store.featureEnabled()).toBe(true)
+    expect((await panel.setFeatureEnabled(OWNER, false)).enabled).toBe(false)
+    await expect(panel.setFeatureEnabled(OWNER, "on")).rejects.toThrow(
+      "enabled must be true or false",
+    )
   })
 
   it("turns a bot on and off, and refuses a bot that does not exist or a value that is not true or false", async () => {

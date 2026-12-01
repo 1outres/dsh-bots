@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   FEEDBACK_DOMAIN,
+  type FeedbackFeatureRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
 } from "../src/host/feedback/domain"
@@ -15,12 +16,18 @@ import { memoryFacility } from "./support/storage-facility"
 function setup() {
   const feedbackReports = memoryTable<FeedbackReportRecord>()
   const feedbackSettings = memoryTable<FeedbackSettingsRecord>()
-  const store = createFeedbackStore({ queue: writeQueue(), feedbackReports, feedbackSettings })
+  const feedbackFeature = memoryTable<FeedbackFeatureRecord>()
+  const store = createFeedbackStore({
+    queue: writeQueue(),
+    feedbackReports,
+    feedbackSettings,
+    feedbackFeature,
+  })
   let changes = 0
   store.subscribe(() => {
     changes += 1
   })
-  return { store, feedbackReports, feedbackSettings, changes: () => changes }
+  return { store, feedbackReports, feedbackSettings, feedbackFeature, changes: () => changes }
 }
 
 describe("the feedback store", () => {
@@ -34,6 +41,22 @@ describe("the feedback store", () => {
     expect(store.enabled("a")).toBe(false)
     expect(feedbackSettings.rows.has("a")).toBe(false)
     expect(changes()).toBe(2)
+  })
+
+  it("keeps the feature off for the whole Host until the owner turns it on, and keeps each bot's setting and the reports while it is off", async () => {
+    const { store, feedbackFeature, changes } = setup()
+    expect(store.featureEnabled()).toBe(false)
+    await store.setEnabled("a", true)
+    await store.add(report("fb-1"))
+    await store.setFeatureEnabled(true)
+    expect(store.featureEnabled()).toBe(true)
+    expect([...feedbackFeature.rows]).toEqual([["feedback", { enabled: true }]])
+    await store.setFeatureEnabled(false)
+    expect(store.featureEnabled()).toBe(false)
+    expect(feedbackFeature.rows.size).toBe(0)
+    expect(store.enabled("a")).toBe(true)
+    expect(store.get("fb-1")).toBeDefined()
+    expect(changes()).toBe(4)
   })
 
   it("stores a report and reads it back", async () => {
@@ -130,7 +153,16 @@ describe("the feedback store", () => {
 interface FeedbackDomain {
   table(name: "reports"): BotTable<FeedbackReportRecord>
   table(name: "settings"): BotTable<FeedbackSettingsRecord>
+  table(name: "feature"): BotTable<FeedbackFeatureRecord>
   close(): Promise<void>
+}
+
+const BEFORE_THE_SWITCH = {
+  ...FEEDBACK_DOMAIN,
+  tables: {
+    reports: FEEDBACK_DOMAIN.tables.reports,
+    settings: FEEDBACK_DOMAIN.tables.settings,
+  },
 }
 
 describe("the feedback store on DSH's storage domain", () => {
@@ -141,9 +173,26 @@ describe("the feedback store on DSH's storage domain", () => {
       queue: lifetime.queue(),
       feedbackReports: domain.table("reports"),
       feedbackSettings: domain.table("settings"),
+      feedbackFeature: domain.table("feature"),
     })
     return { store, lifetime }
   }
+
+  it("opens what the version before the Host switch stored, with the switch off and the reports and bot settings kept", async () => {
+    const memory = memoryFacility()
+    const lifetime = createStorageLifetime()
+    const domain = await lifetime.open(() => memory.open<FeedbackDomain>(BEFORE_THE_SWITCH))
+    await domain.table("reports").put("fb-1", report("fb-1"))
+    await domain.table("settings").put("a", { enabled: true })
+    await lifetime.close()
+    expect(memory.records("dsh_bot_feedback", "feature")).toEqual({})
+    const { store } = await openStore(memory)
+    expect(store.featureEnabled()).toBe(false)
+    expect(store.enabled("a")).toBe(true)
+    expect(store.reports().map((entry) => entry.id)).toEqual(["fb-1"])
+    await store.setFeatureEnabled(true)
+    expect(memory.records("dsh_bot_feedback", "feature")).toEqual({ feedback: { enabled: true } })
+  })
 
   it("skips a stored report that does not fit the schema, such as a closed one without its time", async () => {
     const memory = memoryFacility()

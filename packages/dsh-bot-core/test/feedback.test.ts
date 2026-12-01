@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { FeedbackReportRecord, FeedbackSettingsRecord } from "../src/host/feedback/domain"
+import type {
+  FeedbackFeatureRecord,
+  FeedbackReportRecord,
+  FeedbackSettingsRecord,
+} from "../src/host/feedback/domain"
 import { createFeedbackStore } from "../src/host/feedback/store"
 import { createFeedbackTool, FeedbackToolError } from "../src/host/feedback/tool"
 import { onlySkillManage } from "../src/host/skills/guard"
@@ -40,6 +44,7 @@ function setup(options: { enabled?: readonly string[] } = {}) {
     queue: writeQueue(),
     feedbackReports,
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
+    feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
   })
   let clock = 1000
   let ids = 0
@@ -67,6 +72,7 @@ function setup(options: { enabled?: readonly string[] } = {}) {
     now: () => ++clock,
   })
   const enable = async () => {
+    await store.setFeatureEnabled(true)
     for (const botId of options.enabled ?? ["a"]) await store.setEnabled(botId, true)
   }
   const call = (args: unknown, agentId = "main", botId = "a") =>
@@ -92,6 +98,31 @@ describe("who may send feedback", () => {
     const h = setup()
     await h.enable()
     expect(h.tool.available("a", "t-a", "unrecorded")).toBe(false)
+  })
+
+  it("is off for every bot while the owner keeps the feature off for the Host, and back once it is on", async () => {
+    const h = setup()
+    await h.enable()
+    await h.store.setFeatureEnabled(false)
+    expect(h.tool.available("a", "t-a", "main")).toBe(false)
+    expect(h.kinds).toEqual([])
+    await expect(h.call(FULL)).rejects.toThrow("feedback is not available in this session")
+    expect(h.store.reports()).toEqual([])
+    await h.store.setFeatureEnabled(true)
+    expect(h.tool.available("a", "t-a", "main")).toBe(true)
+    await expect(h.call(FULL)).resolves.toContain("Sent feedback")
+  })
+
+  it("refuses a report when the owner turns the feature off while the call waits its turn", async () => {
+    const h = setup()
+    await h.enable()
+    const first = h.call(FULL)
+    const second = h.call(FULL)
+    const off = h.store.setFeatureEnabled(false)
+    await first
+    await off
+    await expect(second).rejects.toThrow("feedback is not available in this session")
+    expect(h.store.reports()).toHaveLength(1)
   })
 
   it("does not look up the session of a bot that is off", () => {

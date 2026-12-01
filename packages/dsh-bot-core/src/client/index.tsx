@@ -258,7 +258,8 @@ export function apply(ctx: ClientContext): void {
   wireSharedChannels(ctx, sharedChannels, screens)
   wireVmHost(ctx, createVmHostClient(remote), screens)
   wireGroups(ctx, { groups, bots }, screens)
-  wireFeedback(ctx, createFeedbackFeed(vaultDeps), screens)
+  const feedback = createFeedbackFeed(vaultDeps)
+  wireFeedback(ctx, feedback, screens)
   const onboarding = wireOnboarding(ctx, {
     remote,
     bots,
@@ -271,7 +272,7 @@ export function apply(ctx: ClientContext): void {
     sharedChannels,
   })
   wireGlobalSettings(ctx, screens)
-  wireDshSettings(ctx, { openGlobalSettings: () => screens.openGlobalSettings() })
+  wireDshSettings(ctx, { openGlobalSettings: () => screens.openGlobalSettings(), feedback })
   wireDrawer(ctx, [
     dialogs.createDialog,
     dialogs.settings,

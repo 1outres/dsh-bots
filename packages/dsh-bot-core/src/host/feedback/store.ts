@@ -3,6 +3,8 @@ import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
 import {
   type ClosedFeedbackReport,
+  FEEDBACK_FEATURE_KEY,
+  type FeedbackFeatureRecord,
   type FeedbackOccurrenceRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
@@ -13,9 +15,12 @@ export interface FeedbackStoreDeps {
   readonly queue: WriteQueue
   readonly feedbackReports: BotTable<FeedbackReportRecord>
   readonly feedbackSettings: BotTable<FeedbackSettingsRecord>
+  readonly feedbackFeature: BotTable<FeedbackFeatureRecord>
 }
 
 export interface FeedbackStore {
+  featureEnabled(): boolean
+  setFeatureEnabled(enabled: boolean): Promise<void>
   enabled(botId: string): boolean
   setEnabled(botId: string, enabled: boolean): Promise<void>
   reports(): readonly FeedbackReportRecord[]
@@ -48,7 +53,7 @@ const closedOldestFirst = (left: ClosedFeedbackReport, right: ClosedFeedbackRepo
   left.statusAt - right.statusAt || (left.id < right.id ? -1 : 1)
 
 export function createFeedbackStore(deps: FeedbackStoreDeps): FeedbackStore {
-  const { queue, feedbackReports, feedbackSettings } = deps
+  const { queue, feedbackReports, feedbackSettings, feedbackFeature } = deps
   const listeners = new Set<() => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener()
@@ -66,6 +71,13 @@ export function createFeedbackStore(deps: FeedbackStoreDeps): FeedbackStore {
       .sort(closedOldestFirst)
       .slice(0, -FEEDBACK_LIMITS.closedPerBot)
   return {
+    featureEnabled: () => feedbackFeature.get(FEEDBACK_FEATURE_KEY)?.enabled === true,
+    setFeatureEnabled: (enabled) =>
+      queue.run(async () => {
+        if (enabled) await feedbackFeature.put(FEEDBACK_FEATURE_KEY, { enabled: true })
+        else await feedbackFeature.delete(FEEDBACK_FEATURE_KEY)
+        changed()
+      }),
     enabled: (botId) => feedbackSettings.get(botId)?.enabled === true,
     setEnabled: (botId, enabled) =>
       queue.run(async () => {

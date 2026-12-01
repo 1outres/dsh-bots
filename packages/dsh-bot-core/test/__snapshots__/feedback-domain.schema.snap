@@ -17,6 +17,12 @@
         "required": true,
         "type": "true"
       }
+    },
+    "feature": {
+      "enabled": {
+        "required": true,
+        "type": "true"
+      }
     }
   }
 }

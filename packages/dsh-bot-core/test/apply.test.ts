@@ -1468,6 +1468,10 @@ describe("bot-core apply", () => {
     const owner = { kind: "owner" }
     expect(() => panel.view({ kind: "guest" })).toThrow("only the owner")
     await panel.setEnabled(owner, "a", true)
+    await expect(call("a", token ?? "", { agentId: "m", args: report })).rejects.toThrow(
+      "feedback is not available in this session",
+    )
+    await panel.setFeatureEnabled(owner, true)
     expect(
       botOf(h.ctx)
         .settingsAreas()

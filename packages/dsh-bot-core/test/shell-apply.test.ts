@@ -1171,7 +1171,6 @@ describe("client apply(): bot-core's Remote", () => {
       "bot-core.vaults",
       "bot-core.groups",
       "bot-core.spaces",
-      "bot-core.feedback",
     ])
     expect(global.flow.target.getSnapshot()).toBeNull()
 

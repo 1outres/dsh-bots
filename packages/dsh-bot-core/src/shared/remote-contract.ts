@@ -359,6 +359,7 @@ export const REMOTE_METHODS: {
   botFeedback: {
     watch: { parameters: [], stream: true, cancellable: true },
     report: { parameters: [{ name: "reportId" }] },
+    setFeatureEnabled: { parameters: [{ name: "enabled" }] },
     setEnabled: { parameters: [{ name: "botId" }, { name: "enabled" }] },
     setStatus: { parameters: [{ name: "reportId" }, { name: "status" }] },
     deleteReport: { parameters: [{ name: "reportId" }] },

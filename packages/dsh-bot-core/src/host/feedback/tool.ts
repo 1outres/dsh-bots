@@ -16,6 +16,7 @@ import {
 } from "./args"
 import type { FeedbackReportRecord, FeedbackSourceRecord } from "./domain"
 import { type FeedbackStore, FeedbackStoreError } from "./store"
+import { feedbackActive } from "./switches"
 import { NOT_AVAILABLE, notOpenText } from "./texts"
 
 export { FeedbackToolError } from "./args"
@@ -26,7 +27,7 @@ export interface FeedbackToolDeps {
   route(agentId: string): FeedbackModel | undefined
   botName(botId: string): string | undefined
   connector(connectorId: string): boolean
-  store: Pick<FeedbackStore, "enabled" | "reports" | "add" | "addOccurrence">
+  store: Pick<FeedbackStore, "featureEnabled" | "enabled" | "reports" | "add" | "addOccurrence">
   readonly version: string
   readonly dshVersion: string
   newId(): string
@@ -166,7 +167,7 @@ export function createFeedbackTool(deps: FeedbackToolDeps): FeedbackTool {
 
   return {
     available(botId, token, agentId) {
-      if (!deps.store.enabled(botId)) return false
+      if (!feedbackActive(deps.store, botId)) return false
       try {
         return offersFeedback(true, sessionKindOf(botId, token, agentId))
       } catch {
@@ -175,13 +176,13 @@ export function createFeedbackTool(deps: FeedbackToolDeps): FeedbackTool {
     },
     async call(botId, token, request) {
       const kind = sessionKindOf(botId, token, request.agentId)
-      if (!deps.store.enabled(botId) || !isFeedbackSessionKind(kind)) {
+      if (!feedbackActive(deps.store, botId) || !isFeedbackSessionKind(kind)) {
         throw new FeedbackToolError(NOT_AVAILABLE)
       }
       const args = parseFeedbackArgs(request.args, deps.connector)
       if (args.action === "list") return { text: list(botId) }
       return lines.run(botId, async () => {
-        if (!deps.store.enabled(botId)) throw new FeedbackToolError(NOT_AVAILABLE)
+        if (!feedbackActive(deps.store, botId)) throw new FeedbackToolError(NOT_AVAILABLE)
         const source = sourceOf(request.agentId, kind)
         const text =
           args.action === "report"

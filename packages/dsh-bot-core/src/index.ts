@@ -144,11 +144,13 @@ import { createConnectorOwnTools } from "./host/events/tools"
 import { visibleEvents } from "./host/events/visibility"
 import {
   FEEDBACK_DOMAIN,
+  type FeedbackFeatureRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
 } from "./host/feedback/domain"
 import { createFeedbackPanel } from "./host/feedback/panel"
 import { createFeedbackStore } from "./host/feedback/store"
+import { feedbackActive } from "./host/feedback/switches"
 import { createFeedbackTool } from "./host/feedback/tool"
 import {
   createBotFiles,
@@ -771,6 +773,7 @@ interface SettingsDomain {
 interface FeedbackDomain {
   table(name: "reports"): BotTable<FeedbackReportRecord>
   table(name: "settings"): BotTable<FeedbackSettingsRecord>
+  table(name: "feature"): BotTable<FeedbackFeatureRecord>
   close(): Promise<void>
 }
 
@@ -4104,6 +4107,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     queue: storage.queue(),
     feedbackReports: feedbackDomain.table("reports"),
     feedbackSettings: feedbackDomain.table("settings"),
+    feedbackFeature: feedbackDomain.table("feature"),
   })
   const forgetFeedbackSettings = () =>
     feedbackStore
@@ -4162,7 +4166,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     connectors: (botId) => connectors.states(botId),
     web: () => webState.status(),
     logins: (botId) => vaultStore.grants(botId).length > 0,
-    feedback: (botId) => feedbackStore.enabled(botId),
+    feedback: (botId) => feedbackActive(feedbackStore, botId),
     peers: {
       membership: (botId) => peerGroups.membership(botId),
       bot: peerBot,

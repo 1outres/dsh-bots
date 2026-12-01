@@ -122,7 +122,14 @@
   "packages/dsh-bot-core/src/host/bad-session-create.ts": ["2:1", "5:1", "8:1", "11:1"],
   "packages/dsh-bot-core/src/host/bad-session-query.ts": ["1:55", "2:55"],
   "packages/dsh-bot-core/src/host/bad-setting-change-writes.ts": ["9:76", "10:76"],
-  "packages/dsh-bot-core/src/host/bad-feedback-writes.ts": ["13:101", "14:101", "15:101", "16:101"],
+  "packages/dsh-bot-core/src/host/bad-feedback-writes.ts": [
+    "17:101",
+    "18:101",
+    "19:101",
+    "20:101",
+    "21:101",
+    "22:101"
+  ],
   "packages/dsh-bot-core/src/host/bad-shared-channel-writes.ts": ["9:80", "10:80"],
   "packages/dsh-bot-core/src/host/bad-skill-writes.ts": [
     "10:54",

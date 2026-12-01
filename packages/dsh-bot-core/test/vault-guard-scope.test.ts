@@ -5,7 +5,11 @@ import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt"
 import { type ToolDefinition, ToolsService } from "@deepseek-ai/dsh-tools"
 import { executeToolBatch, ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
 import { describe, expect, it } from "vitest"
-import type { FeedbackReportRecord, FeedbackSettingsRecord } from "../src/host/feedback/domain"
+import type {
+  FeedbackFeatureRecord,
+  FeedbackReportRecord,
+  FeedbackSettingsRecord,
+} from "../src/host/feedback/domain"
 import { createFeedbackStore, type FeedbackStore } from "../src/host/feedback/store"
 import { createFeedbackTool, type FeedbackTool } from "../src/host/feedback/tool"
 import { createVaultRows } from "../src/host/vaults/rows"
@@ -70,6 +74,7 @@ function feedbackOf(): { readonly store: FeedbackStore; readonly tool: FeedbackT
     queue: writeQueue(),
     feedbackReports: memoryTable<FeedbackReportRecord>(),
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
+    feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
   })
   let ids = 0
   const tool = createFeedbackTool({
@@ -357,6 +362,7 @@ describe("the vault guard row on DSH's tool registry", () => {
   it("refuses feedback whose text holds a bot's secret before it is stored, also from a nested call", async () => {
     feedback = feedbackOf()
     await grantExampleLogin()
+    await feedback.store.setFeatureEnabled(true)
     await feedback.store.setEnabled("a", true)
     const h = await host()
     const main = h.agentOf("main", await h.mount(feedbackRows("a")))
@@ -410,6 +416,7 @@ describe("the vault guard row on DSH's tool registry", () => {
 
   it("lets the same feedback through for a bot with no login, which the guard has nothing to look for", async () => {
     feedback = feedbackOf()
+    await feedback.store.setFeatureEnabled(true)
     await feedback.store.setEnabled("b", true)
     const h = await host()
     const main = h.agentOf(MAINS.b as string, await h.mount(feedbackRows("b")))

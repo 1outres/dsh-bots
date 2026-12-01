@@ -25,6 +25,7 @@ export type FeedbackState =
 
 export interface FeedbackOperations {
   report(reportId: string): Promise<FeedbackReportView>
+  setFeatureEnabled(enabled: boolean): Promise<BotFeedbackView>
   setEnabled(botId: string, enabled: boolean): Promise<BotFeedbackView>
   setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView>
   deleteReport(reportId: string): Promise<BotFeedbackView>
@@ -116,6 +117,8 @@ export function createFeedbackFeed(deps: FeedbackDeps): FeedbackFeed {
     open: () => follow(deps),
     extend: () => ({
       report: (reportId) => call(deps.mount, (feedback) => feedback.report(reportId)),
+      setFeatureEnabled: (enabled) =>
+        call(deps.mount, (feedback) => feedback.setFeatureEnabled(enabled)),
       setEnabled: (botId, enabled) =>
         call(deps.mount, (feedback) => feedback.setEnabled(botId, enabled)),
       setStatus: (reportId, status) =>

@@ -27,6 +27,7 @@ export interface FeedbackPanelDeps {
 export interface FeedbackPanel {
   view(caller: RemoteCaller | undefined): BotFeedbackView
   report(caller: RemoteCaller | undefined, reportId: unknown): FeedbackReportView
+  setFeatureEnabled(caller: RemoteCaller | undefined, enabled: unknown): Promise<BotFeedbackView>
   setEnabled(
     caller: RemoteCaller | undefined,
     botId: unknown,
@@ -47,6 +48,11 @@ function requireOwner(caller: RemoteCaller | undefined): void {
   if (caller?.kind !== "owner") {
     throw new Error("only the owner of this DSH reads and manages feedback")
   }
+}
+
+function switchOf(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("enabled must be true or false")
+  return value
 }
 
 function reportIdOf(value: unknown): string {
@@ -97,6 +103,7 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
     const names = botNames()
     const reports = [...store.reports()].sort(newestFirst)
     return {
+      enabled: store.featureEnabled(),
       bots: deps.bots().map((bot) => ({
         botId: bot.id,
         name: bot.name,
@@ -121,13 +128,17 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
       requireOwner(caller)
       return reportViewOf(botNames(), known(reportIdOf(reportId)))
     },
+    async setFeatureEnabled(caller, enabled) {
+      requireOwner(caller)
+      await store.setFeatureEnabled(switchOf(enabled))
+      return viewOf()
+    },
     async setEnabled(caller, botId, enabled) {
       requireOwner(caller)
       if (typeof botId !== "string" || !botNames().has(botId)) {
         throw new Error(`there is no bot "${String(botId)}"`)
       }
-      if (typeof enabled !== "boolean") throw new Error("enabled must be true or false")
-      await store.setEnabled(botId, enabled)
+      await store.setEnabled(botId, switchOf(enabled))
       return viewOf()
     },
     async setStatus(caller, reportId, status) {

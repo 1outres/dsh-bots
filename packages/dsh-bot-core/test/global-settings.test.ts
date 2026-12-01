@@ -2,8 +2,11 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { createSignInSeats } from "../src/client/accounts/sign-in-slot"
+import type { FeedbackState } from "../src/client/feedback/model"
 import {
+  changeFeedbackFeature,
   DshSettingsPage,
+  FeedbackFeatureRow,
   leaveForGlobalSettings,
 } from "../src/client/global-settings/DshSettingsPage"
 import type { GlobalSettingsTarget } from "../src/client/global-settings/flow"
@@ -218,16 +221,72 @@ describe("GlobalSettingsScreen", () => {
   })
 })
 
+const feedbackFace = (state: FeedbackState) => {
+  const store = value(state)
+  return {
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
+    setFeatureEnabled: vi.fn(async () => ({ enabled: true, bots: [], reports: [] })),
+  }
+}
+
+const READY_OFF: FeedbackState = {
+  status: "ready",
+  view: { enabled: false, bots: [], reports: [] },
+}
+
 describe("DSH settings page", () => {
-  it("is one row with the way to the dsh-bots settings", () => {
+  it("is a row with the way to the dsh-bots settings and a row with the feedback switch", () => {
     const html = renderToStaticMarkup(
-      createElement(DshSettingsPage, { t, close() {}, openGlobalSettings() {} }),
+      createElement(DshSettingsPage, {
+        t,
+        close() {},
+        openGlobalSettings() {},
+        feedback: feedbackFace(READY_OFF),
+      }),
     )
     expect(html).toContain("section.globalSettings")
     expect(html).toMatch(/data-variant="row"[^>]*data-dshb-dsh-settings-open="">dshSettings.open/)
+    expect(html).toContain("dshSettings.feedback")
+    expect(html).toMatch(
+      /role="switch"[^>]*aria-checked="false"[^>]*aria-label="dshSettings.feedback"/,
+    )
     expect(html).not.toContain("<p")
-    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html.match(/<button/g)).toHaveLength(2)
     expect(html).not.toContain("<input")
+  })
+
+  it("shows the feedback switch as it is on the Host, and holds it while it loads or cannot be read", () => {
+    const row = (state: FeedbackState, failure: string | null = null) =>
+      renderToStaticMarkup(
+        createElement(FeedbackFeatureRow, { t, state, failure, onChange: () => {} }),
+      )
+    expect(row({ status: "ready", view: { enabled: true, bots: [], reports: [] } })).toMatch(
+      /aria-checked="true"/,
+    )
+    expect(row({ status: "loading" })).toMatch(/aria-checked="false"[^>]*disabled=""/)
+    const failed = row({ status: "failed", failure: { kind: "refused", message: "no" } })
+    expect(failed).toMatch(/disabled=""/)
+    expect(failed).toContain("feedback.unavailable(no)")
+    expect(row(READY_OFF, "error.generic(no)")).toContain("error.generic(no)")
+  })
+
+  it("turns the feature on and off through the Remote, and says why it could not", async () => {
+    const failures: (string | null)[] = []
+    const ok = vi.fn(async () => ({ enabled: true, bots: [], reports: [] }))
+    await changeFeedbackFeature(
+      { t, feedback: { setFeatureEnabled: ok }, fail: (m) => failures.push(m) },
+      true,
+    )
+    expect(ok).toHaveBeenCalledWith(true)
+    const refused = vi.fn(async () => {
+      throw new Error("only the owner")
+    })
+    await changeFeedbackFeature(
+      { t, feedback: { setFeatureEnabled: refused }, fail: (m) => failures.push(m) },
+      false,
+    )
+    expect(failures).toEqual([null, null, "error.generic(only the owner)"])
   })
 
   it("closes DSH's settings, then opens the dsh-bots settings", () => {

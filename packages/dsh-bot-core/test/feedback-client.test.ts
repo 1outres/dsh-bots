@@ -22,10 +22,12 @@ import {
   reportQueryKey,
   statusTone,
 } from "../src/client/feedback/view"
+import { createGlobalSettingsSections } from "../src/client/global-settings/sections"
 import { FEEDBACK_EN, FEEDBACK_JA } from "../src/client/i18n-feedback"
 import { createStore } from "../src/client/observable"
 import type { BotCoreRemote, RemoteMount } from "../src/client/remote"
 import { startRefresh } from "../src/client/ui/query"
+import { followFeedbackSection } from "../src/client/wiring/feedback"
 import type { BotFeedbackView, FeedbackReportView, FeedbackSummary } from "../src/shared/feedback"
 import { t, value } from "./support/client"
 
@@ -174,6 +176,7 @@ describe("the feedback list", () => {
 
   it("offers every bot that has a switch or a report, deleted ones by their recorded name", () => {
     const view: BotFeedbackView = {
+      enabled: true,
       bots: [
         { botId: "a", name: "Mia", enabled: true, open: 1 },
         { botId: "c", name: "Kai", enabled: false, open: 0 },
@@ -221,6 +224,10 @@ function fakeFeed(
       calls.push(`report ${id}`)
       return report
     },
+    setFeatureEnabled: async (enabled) => {
+      calls.push(`feature ${enabled}`)
+      return (state as { view: BotFeedbackView }).view
+    },
     setEnabled: async (botId, enabled) => {
       calls.push(`enabled ${botId} ${enabled}`)
       return (state as { view: BotFeedbackView }).view
@@ -255,6 +262,7 @@ const render = (feed: FeedbackFeed, detailId: string | null = null) =>
 
 describe("FeedbackSection", () => {
   const view: BotFeedbackView = {
+    enabled: true,
     bots: [
       { botId: "a", name: "Mia", enabled: true, open: 1 },
       { botId: "b", name: "Nova", enabled: false, open: 0 },
@@ -277,7 +285,9 @@ describe("FeedbackSection", () => {
   })
 
   it("says when there is nothing to show, while loading and when it failed", () => {
-    expect(render(fakeFeed(ready({ bots: [], reports: [] })))).toContain("feedback.empty")
+    expect(render(fakeFeed(ready({ enabled: true, bots: [], reports: [] })))).toContain(
+      "feedback.empty",
+    )
     expect(render(fakeFeed({ status: "loading" }))).toContain("feedback.loading")
     expect(
       render(fakeFeed({ status: "failed", failure: { kind: "refused", message: "no" } })),
@@ -328,8 +338,8 @@ describe("createFeedbackFeed", () => {
         calls.push(`enabled ${botId} ${enabled}`)
         return { ok: false, error: { message: "only the owner" } }
       },
-      setStatus: async () => ({ ok: true, value: { bots: [], reports: [] } }),
-      deleteReport: async () => ({ ok: true, value: { bots: [], reports: [] } }),
+      setStatus: async () => ({ ok: true, value: { enabled: true, bots: [], reports: [] } }),
+      deleteReport: async () => ({ ok: true, value: { enabled: true, bots: [], reports: [] } }),
     }
     const mount: Promise<RemoteMount> = Promise.resolve({
       status: "mounted",
@@ -338,9 +348,12 @@ describe("createFeedbackFeed", () => {
     const feed = createFeedbackFeed({ mount, generation: createStore<object | undefined>({}) })
     const off = feed.subscribe(() => {})
     await vi.waitFor(() => expect(handles).toHaveLength(1))
-    handles[0]?.push({ bots: [], reports: [] })
+    handles[0]?.push({ enabled: true, bots: [], reports: [] })
     await vi.waitFor(() =>
-      expect(feed.getSnapshot()).toEqual({ status: "ready", view: { bots: [], reports: [] } }),
+      expect(feed.getSnapshot()).toEqual({
+        status: "ready",
+        view: { enabled: true, bots: [], reports: [] },
+      }),
     )
     await expect(feed.report("fb-1")).resolves.toEqual(detail())
     await expect(feed.setEnabled("a", true)).rejects.toThrow("only the owner")
@@ -419,6 +432,7 @@ describe("FeedbackReport", () => {
 
 describe("FeedbackList", () => {
   const view: BotFeedbackView = {
+    enabled: true,
     bots: [
       { botId: "a", name: "Mia", enabled: true, open: 1 },
       { botId: "b", name: "Nova", enabled: false, open: 0 },
@@ -480,7 +494,7 @@ describe("the feedback actions", () => {
     const result = async (call: string) => {
       calls.push(call)
       if (options.failing === true) throw new Error("only the owner")
-      return { bots: [], reports: [] }
+      return { enabled: true, bots: [], reports: [] }
     }
     const actions = feedbackActions({
       t,
@@ -543,7 +557,11 @@ describe("reading a report again", () => {
   })
 
   it("reads again when the report's status or last time changes, and not once it is gone", () => {
-    const view: BotFeedbackView = { bots: [], reports: [summary("fb-1", { lastAt: 4 })] }
+    const view: BotFeedbackView = {
+      enabled: true,
+      bots: [],
+      reports: [summary("fb-1", { lastAt: 4 })],
+    }
     expect(reportQueryKey(view, "fb-1")).toBe("fb-1:4:new")
     expect(
       reportQueryKey(
@@ -551,6 +569,47 @@ describe("reading a report again", () => {
         "fb-1",
       ),
     ).toBe("fb-1:4:done")
-    expect(reportQueryKey({ bots: [], reports: [] }, "fb-1")).toBeNull()
+    expect(reportQueryKey({ enabled: true, bots: [], reports: [] }, "fb-1")).toBeNull()
+  })
+})
+
+describe("the Feedback section of the dsh-bots settings", () => {
+  const feedState = (state: FeedbackState) => {
+    const store = value(state)
+    return { feed: { getSnapshot: store.getSnapshot, subscribe: store.subscribe }, store }
+  }
+  const ready = (enabled: boolean): FeedbackState => ({
+    status: "ready",
+    view: { enabled, bots: [], reports: [] },
+  })
+  const section = {
+    id: "bot-core.feedback",
+    order: 500,
+    label: () => "Feedback",
+    icon: () => null,
+    component: () => null,
+  }
+
+  it("is listed only while the owner keeps the feature on", () => {
+    const sections = createGlobalSettingsSections()
+    const { feed, store } = feedState({ status: "loading" })
+    const stop = followFeedbackSection(feed, sections, section)
+    const ids = () => sections.getSnapshot().map((item) => item.id)
+    expect(ids()).toEqual([])
+    store.set(ready(true))
+    expect(ids()).toEqual(["bot-core.feedback"])
+    store.set(ready(true))
+    expect(ids()).toEqual(["bot-core.feedback"])
+    store.set(ready(false))
+    expect(ids()).toEqual([])
+    store.set(ready(true))
+    store.set({ status: "failed", failure: { kind: "connection", message: "lost" } })
+    expect(ids()).toEqual(["bot-core.feedback"])
+    store.set({ status: "loading" })
+    expect(ids()).toEqual(["bot-core.feedback"])
+    stop()
+    expect(ids()).toEqual([])
+    store.set(ready(true))
+    expect(ids()).toEqual([])
   })
 })

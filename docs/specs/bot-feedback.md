@@ -28,10 +28,17 @@ lead が決めた方針（この仕様で変えたところは §12 に書く）
 
 ### 2.1 中身と置き場所
 
-- ボットごとの真偽値 `enabled`。既定は `false`（記録が無ければオフ）。
+設定は 2 段ある。機能を使えるのは、全体のスイッチとボットごとのスイッチが **両方とも** オンのボットだけ。
+
+- **全体のスイッチ**（Host に 1 つ）: dsh-bots の機能全体を使うかどうか。既定は `false`。
+  - 保存は `dsh_bot_feedback` の表 `feature`。キーは `feedback`。オンのときだけ `{ enabled: true }` の記録があり、オフにすると記録を消す（`settings` と同じ形）。
+  - 変えるのは Remote `botFeedback` の `setFeatureEnabled` だけ（§8.2）。呼べるのは DSH のオーナーだけ。
+  - 画面は DSH 標準の設定ウィンドウの dsh-bots のページにある「Enable feedback」（ja:「要望を有効にする」）のスイッチ（§8.3）。
+  - オフにすると、dsh-bots の設定の Feedback の節を出さず、どのボットにもツールと文を出さない。ボットごとの設定と報告は消さないので、オンに戻せば元どおりになる。
+- **ボットごとのスイッチ**: ボットごとの真偽値 `enabled`。既定は `false`（記録が無ければオフ）。
 - 保存は新しい保存ドメイン `dsh_bot_feedback` の表 `settings`（§5）。キーはボットの id。オンのときだけ `{ enabled: true }` の記録があり、オフにすると記録を消す（スキルの `marks` と同じ形）。
 - 変えるのは Remote `botFeedback` の `setEnabled` だけ（§8）。呼べるのは DSH のオーナーだけ。
-- 画面は dsh-bots の設定の「Feedback」の節の、ボットの一覧のスイッチ（§8.3）。
+- 画面は dsh-bots の設定の「Feedback」の節の、ボットの一覧のスイッチ（§8.3）。全体のスイッチがオフの間は、この節ごと出ない。
 
 ### 2.2 `bot_settings` の扱い
 
@@ -44,7 +51,8 @@ lead が決めた方針（この仕様で変えたところは §12 に書く）
 
 - ツールは dsh-tools の `register(definition, { when })` で出し分ける。`when` はモデルのステップごとに評価される（`@deepseek-ai/dsh-tools` の README:「`register(definition, { when })` evaluates a synchronous or asynchronous condition once for each model step」）。
 - プロンプトの文は、セクションではなくコンテキスト `bot:feedback` にする（§7.1）。セクションはセッションの間ずっと同じ文面にする決まりがある（docs/specs/bot-system-prompt.md §1）。コンテキストは送る前に読み直され、変わったときだけ送り直される。
-- このため、設定を変えると、そのボットの走っているセッションにも **次のステップから** 反映される。オンにすると次のステップからツールと文が見え、オフにすると次のステップから消える。
+- `when`、コンテキストの事実（`BotPromptFacts.feedback`）、`execute` の中での確かめ直しは、どれも全体のスイッチとボットごとのスイッチの両方を見る（`host/feedback/switches.ts` の `feedbackActive`）。
+- このため、どちらのスイッチを変えても、そのボットの走っているセッションに **次のステップから** 反映される。オンにすると次のステップからツールと文が見え、オフにすると次のステップから消える。
 - 同じ形の前例がある。ログイン情報の許可は途中で増減するので、`credentials_list` は `when` で、文はコンテキスト `bot:logins` で出している（docs/specs/bot-vaults.md の「実装で確定したこと（`feat/vault-core`）」の「システムプロンプトの段落」）。Web lookup のキーも、入れると次のステップからツールが見える（docs/specs/bot-web.md）。
 - 切り替えたステップでツールの宣言が変わるので、プロンプトキャッシュはそこから先が効かなくなる。切り替えはまれなので、これは受け入れる。
 - オフにしたとき、そのステップで既に受け付けた呼び出しが残ることがある。`execute` は設定をもう一度確かめ、オフなら何も保存せずに失敗にする（§4.7）。
@@ -52,6 +60,8 @@ lead が決めた方針（この仕様で変えたところは §12 に書く）
 テストで確かめること:
 
 - 記録の無いボットはオフ。`setEnabled(true)` で記録ができ、`setEnabled(false)` で消える。
+- 全体のスイッチは記録が無ければオフ。オフの間は、ボットごとのスイッチがオンのボットにもツールと文が出ず、`execute` も断る。オフにしてもボットごとの設定と報告は残り、オンに戻せば出る。
+- 全体のスイッチが入る前に作られた保存のファイル（表 `feature` が無いもの）を開くと、全体のスイッチはオフで、報告とボットごとの設定はそのまま読める。
 - オフのボットの Main で、ツールの一覧に `feedback` が無く、コンテキストに `bot:feedback` の文が無い。
 - 同じセッションで設定をオンにすると、次のステップのツールの一覧とコンテキストに現れる。オフにすると次のステップで消える。
 - ステップの途中でオフにしてから `execute` を呼ぶと、失敗になり、何も保存されない。
@@ -245,6 +255,8 @@ export const feedbackReportSchema = z.union([openReport, closedReport])
 
 export const feedbackSettingsSchema = z.object({ enabled: z.literal(true) })
 
+export const feedbackFeatureSchema = z.object({ enabled: z.literal(true) })
+
 export const FEEDBACK_DOMAIN = {
   name: "dsh_bot_feedback",
   version: 1,
@@ -253,11 +265,12 @@ export const FEEDBACK_DOMAIN = {
   tables: {
     reports: { valueSchema: feedbackReportSchema },
     settings: { valueSchema: feedbackSettingsSchema },
+    feature: { valueSchema: feedbackFeatureSchema },
   },
 } as const
 ```
 
-- `reports` のキーは報告の id、`settings` のキーはボットの id。
+- `reports` のキーは報告の id、`settings` のキーはボットの id、`feature` のキーは `feedback`（全体のスイッチ。§2.1）。
 - `FEEDBACK_KINDS`、`FEEDBACK_STATUSES`、上限の数は `shared/feedback.ts` に置く（Web UI と共有する）。
 - `recent` は最初の報告を含まない（最初の報告は報告自身の項目にある）。`occurrences` は 1 と、これまでの `append` の数の和。
 - 報告は開いている（`new`、`acknowledged`）か閉じている（`done`、`wontfix`）かの union。閉じた報告は `statusAt` を必ず持つ。
@@ -419,18 +432,20 @@ Never include secrets, personal details, or the content of emails, messages or f
 
 `shared/feedback.ts`（型）、`host/feedback/panel.ts`（実装）、`host/remote.ts` の `BotFeedbackRemoteService`、`shared/remote-contract.ts` の `botFeedback`（`REMOTE_NAMESPACES` と `REMOTE_METHODS` にも足す）。
 
-| メソッド                      | 内容                                                                                                                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `watch()`                     | 状態のストリーム。ボットの一覧（id、名前、`enabled`、閉じていない報告の数）と、全報告の要約（id、ボット（id、名前、消したか）、種類、状態、題、回数、作った日時、最後の日時、最初のセッションの種類） |
-| `report(reportId)`            | 1 件の全部（本文、`tools`、`connectors`、`origin`（モデルと DSH のバージョンを含む）、`recent`）とボット（id、名前、消したか）                                                                        |
-| `setEnabled(botId, enabled)`  | ボットの設定を変える                                                                                                                                                                                  |
-| `setStatus(reportId, status)` | 状態を変える                                                                                                                                                                                          |
-| `deleteReport(reportId)`      | 報告を消す                                                                                                                                                                                            |
+| メソッド                      | 内容                                                                                                                                                                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watch()`                     | 状態のストリーム。全体のスイッチ（`enabled`）、ボットの一覧（id、名前、`enabled`、閉じていない報告の数）と、全報告の要約（id、ボット（id、名前、消したか）、種類、状態、題、回数、作った日時、最後の日時、最初のセッションの種類） |
+| `setFeatureEnabled(enabled)`  | 全体のスイッチを変える                                                                                                                                                                                                             |
+| `report(reportId)`            | 1 件の全部（本文、`tools`、`connectors`、`origin`（モデルと DSH のバージョンを含む）、`recent`）とボット（id、名前、消したか）                                                                                                     |
+| `setEnabled(botId, enabled)`  | ボットの設定を変える                                                                                                                                                                                                               |
+| `setStatus(reportId, status)` | 状態を変える                                                                                                                                                                                                                       |
+| `deleteReport(reportId)`      | 報告を消す                                                                                                                                                                                                                         |
 
 - どのメソッドも（`watch` を含めて）、呼んだ人の principal が `owner` かを確かめる（`botVaults` と同じ。`host/vaults/panel.ts` の `owner()`）。違えば `only the owner of this DSH reads and manages feedback` で断る。
 - 消すメソッドの名前は `remove` にしない（設計ルール 21。ブラウザは Remote を、すでに `remove` を持つ名前空間のサービスの下に載せるので、同じ名前のメソッドは隠れる）。
 - 無い報告とボットの id は断る。`setStatus` の状態は §5.3 の 4 つだけ。
-- `setEnabled`、`setStatus`、`deleteReport` は変えた後の状態（`watch` と同じ形）を返す。
+- `setFeatureEnabled`、`setEnabled`、`setStatus`、`deleteReport` は変えた後の状態（`watch` と同じ形）を返す。
+- DSH 標準の設定ページと Feedback の節は、同じ `watch` の状態を見る（クライアントの feed は 1 つ）。
 - ボットの名前: ボットがいる間は今の名前、消した後は報告した時点の名前を返し、消したことも返す（`deleted`）。
 - 要約に本文を入れないのは、`watch` が変更のたびに全体を送るため。一覧の絞り込みは要約だけでできる。
 
@@ -438,7 +453,10 @@ Never include secrets, personal details, or the content of emails, messages or f
 
 `client/feedback/`（`client.ts` Remote の面、`model.ts` 絞り込みと並び、`markdown.ts` コピーの文、`FeedbackSection.tsx` 一覧、`FeedbackReportPage.tsx` 詳細）、配線は `client/wiring/feedback.ts`、文言は `client/i18n-feedback.ts`（`FEEDBACK_EN` / `FEEDBACK_JA` を `client/i18n.ts` に混ぜる。vaults と同じ形）。
 
-- 置き場所: dsh-bots の設定の節「Feedback」（ja:「要望」）。order 500（Spaces の 300 の後）。アイコンは新しい `IconFeedback`（吹き出し）。
+- 全体のスイッチ: DSH 標準の設定ウィンドウの dsh-bots のページ（`client/global-settings/DshSettingsPage.tsx`）に、「dsh-bots の設定を開く」行の下に 1 行足す。ラベル「Enable feedback」（ja:「要望を有効にする」）と `Switch` だけで、説明の文は付けない。状態を読み込んでいる間と読めないときはスイッチを押せない。読めないときと変えられなかったときは、理由を行の `meta` に赤で出す。
+- 置き場所: dsh-bots の設定の節「Feedback」（ja:「要望」）。order 500（Spaces の 300 の後）。アイコンは新しい `IconFeedback`（吹き出し）。全体のスイッチがオンの間だけ出す（§2.1）。
+- 節の出し方: Shared channels の節（`client/wiring/channels-shared.ts`）と同じく、feed を追って節を登録したり外したりする（`client/wiring/feedback.ts` の `followFeedbackSection`）。決めるのは `ready` の状態だけで、読み込み中や接続が切れたときは今の状態のままにする（つなぎ直しのたびに節が消えないため）。
+- 節を開いている間に全体のスイッチがオフになったら、dsh-bots の設定の決まり（`client/global-settings/flow.ts`）どおり、残っている最初の節に移る（詳細のページも閉じる）。
 - ナビの印（バッジ）は付けない。ナビの点は対応が要るもの（`warning` / `danger`）にだけ付ける決まりで（docs/specs/ui-design.md の Settings modal）、新しい要望はそれに当たらないため。付けるかどうかは §11 で確かめる。
 - 一覧のページ:
   - グループ「Bots」（ja:「ボット」）: ボットごとに 1 行。名前、`meta` に閉じていない報告の数、右端に `Switch`（`setEnabled`）。変えたらすぐ保存する（ui-design.md の原則 3）。
@@ -613,6 +631,17 @@ TDD は、ストア → ツール（設定とセッションの判定を含む�
 - ページがクリップボードに書けないとき（HTTP で開いたなど、`navigator.clipboard` が無いとき）は、詳細の「Markdown」の行ごと出さない。`CopyButton` はその場合にボタンだけを出さない作りで、ほかの画面（Spaces、アカウント、VM host）ではボタンの横にコードなどほかの中身があるので行は残る。この行はボタンのほかに中身が無いので、行を出すかどうかを `clipboardWritable()`（`client/ui/CopyButton.tsx` から export した）で決める。`CopyButton` の振る舞いは変えていない。
 - コピーの Markdown の `###` の見出しの後に空行を入れた（§8.4 の例のとおり）。
 - 一覧が空のときの文を、報告が 1 件も無いとき（「要望はまだありません」）と、絞り込みで 0 件のとき（「条件に合う要望はありません」）で分けた。
+
+**全体のスイッチ（2026-12-01、ユーザの要望）**
+
+機能を小さく、目立たないようにするため、Host 全体のスイッチを足した（§2.1、§8.2、§8.3）。
+
+- **保存**: `dsh_bot_feedback` に表 `feature` を足した（キー `feedback`、`{ enabled: true }`）。版は 1 のまま、`compatibleVersions` も変えていない。表を足すのは互換の変更で、前の版が作った保存のファイルには表 `feature` が無く、DSH の storage は無い表を空として読むため（スイッチはオフになる）。スキーマのスナップショット（設計ルール 27）は `--update` で直した。ドメインの global を使わなかったのは、bot-core のストアの書き込みの決まり（設計ルール 100 の `test/queue-jobs.test.ts` は `BotTable` の `put` / `delete` だけを認める）と、書き込みの場所の決まり（設計ルール 101 の GritQL は受け手の名前で当てる）をそのまま使えるため。表の名前は `feedbackFeature` で、設計ルール 101 の対象に足した。
+- **古い版に戻したとき**: 前の版の bot-core は表 `feature` を知らないので、次に書くときにこの表を落とす。戻した後に新しい版へ上げ直すと、全体のスイッチはオフに戻る（報告とボットごとの設定は残る）。
+- **既存の利用者**: 上げた直後は全体のスイッチがオフなので、ボットごとのスイッチがオンでも、オーナーが全体のスイッチを入れるまでツールは出ない。
+- **判定**: `feedbackActive(store, botId)`（`host/feedback/switches.ts`）が両方のスイッチを見る。ツールの `when`、`execute` の中での確かめ直し（ボットごとの直列の中も）、プロンプトの事実の 3 か所で同じ関数を使う。
+- **Remote**: `watch` の状態（`BotFeedbackView`）に `enabled` を足し、`setFeatureEnabled(enabled)` を足した。オーナーの検査はほかのメソッドと同じ。
+- **画面**: DSH 標準の設定ページの face に feed を渡し、`FeedbackFeatureRow`（値を受けるだけの行）と `changeFeedbackFeature`（Remote を呼んで失敗の文を返す）に分けてテストする。dsh-bots の設定の Feedback の節は `followFeedbackSection` が出したり外したりする。どのボットも使わない間でも、feed（`watch`）はページを開いている間ずっとつながる（Shared channels と同じ）。
 
 **確かめていないこと**
 

@@ -105,6 +105,7 @@ export interface FeedbackBotView {
 }
 
 export interface BotFeedbackView {
+  readonly enabled: boolean
   readonly bots: readonly FeedbackBotView[]
   readonly reports: readonly FeedbackSummary[]
 }
@@ -112,6 +113,7 @@ export interface BotFeedbackView {
 export interface BotFeedbackApi {
   watch(signal?: AbortSignal): AsyncIterable<BotFeedbackView>
   report(reportId: string): Promise<FeedbackReportView>
+  setFeatureEnabled(enabled: boolean): Promise<BotFeedbackView>
   setEnabled(botId: string, enabled: boolean): Promise<BotFeedbackView>
   setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView>
   deleteReport(reportId: string): Promise<BotFeedbackView>
