@@ -1,6 +1,7 @@
 import type { PostToolDecision, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import type { BotChannelStatus } from "./shared/channels"
 import type { ConnectorReadiness } from "./shared/connectors"
+import type { BotSessionKind } from "./shared/sessions"
 import type { BotWebStatus } from "./shared/web"
 
 export const ATTACH_ENVIRONMENT_SERVICES: unique symbol = Symbol.for(
@@ -236,7 +237,7 @@ export const DESCRIBE_PROMPT: unique symbol = Symbol.for(
   "@1outres/dsh-bot-core#describePrompt",
 ) as never
 
-export type BotSessionKind = "main" | "web" | "delegated" | "schedule" | "subagent" | "curator"
+export type { BotSessionKind }
 
 export interface BotPromptChannel {
   readonly name: string
@@ -284,9 +285,16 @@ export interface BotPeerFacts {
   readonly timezone: string
 }
 
+export interface BotToolOffer {
+  readonly family: string
+  readonly name: string
+  readonly sessions: readonly BotSessionKind[]
+}
+
 export interface BotPromptFacts {
   readonly botName: string
   readonly session: BotSessionKind
+  readonly mainTools: readonly string[]
   readonly management?: BotManagementFacts
   readonly peers?: BotPeerFacts
   readonly channels: readonly BotPromptChannel[]
@@ -550,7 +558,12 @@ export const SPACE_TOOLS_AVAILABLE: unique symbol = Symbol.for(
   "@1outres/dsh-bot-core#spaceToolsAvailable",
 ) as never
 
-export type SpaceToolsAvailable = (botId: string, token: string, agentId: string) => boolean
+export type SpaceToolsAvailable = (
+  botId: string,
+  token: string,
+  agentId: string,
+  tool: string,
+) => boolean
 
 export const CALL_SPACE_TOOL: unique symbol = Symbol.for(
   "@1outres/dsh-bot-core#callSpaceTool",

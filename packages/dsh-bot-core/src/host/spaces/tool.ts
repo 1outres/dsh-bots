@@ -24,6 +24,8 @@ import {
   NO_SUCH_SPACE,
   NOT_THE_OWNER_DELETE,
   type SpaceToolName,
+  spaceToolNotOffered,
+  spaceToolOffered,
   visibilityApproval,
   visitorWritesApproval,
 } from "./texts"
@@ -65,7 +67,7 @@ export interface SpaceToolsDeps {
 }
 
 export interface SpaceTools {
-  available(botId: string, token: string, agentId: string): boolean
+  available(botId: string, token: string, agentId: string, tool: SpaceToolName): boolean
   call(
     botId: string,
     token: string,
@@ -73,8 +75,6 @@ export interface SpaceTools {
     signal: AbortSignal,
   ): Promise<{ readonly text: string }>
 }
-
-const CONVERSING: readonly BotSessionKind[] = ["main", "web"]
 
 type Args = Readonly<Record<string, unknown>>
 
@@ -349,19 +349,17 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
   }
 
   return {
-    available(botId, token, agentId) {
+    available(botId, token, agentId, tool) {
       try {
-        return CONVERSING.includes(sessionOf(botId, token, agentId).kind)
+        return spaceToolOffered(tool, sessionOf(botId, token, agentId).kind)
       } catch {
         return false
       }
     },
     async call(botId, token, request, signal) {
       const session = sessionOf(botId, token, request.agentId)
-      if (!CONVERSING.includes(session.kind)) {
-        throw new SpaceToolError(
-          "Spaces work only in your conversations with your owner (your Main session and sessions your owner opens)",
-        )
+      if (!spaceToolOffered(request.tool, session.kind)) {
+        throw new SpaceToolError(spaceToolNotOffered(request.tool))
       }
       try {
         return { text: await run(botId, session, request.tool, argsOf(request.args), signal) }

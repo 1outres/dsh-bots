@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { PeerToolRequest, PeerToolResponse } from "../../internal"
+import type { BotToolOffer, PeerToolRequest, PeerToolResponse } from "../../internal"
 import type { NoticeWithdrawal } from "../notices/delivery"
 import type { NoticeContent, PeerNoticeOrigin } from "../notices/outbox"
 import { storageClosed } from "../storage/lifetime"
@@ -13,6 +13,12 @@ import type { PeerPairPauses } from "./pair-pauses"
 import type { PeerState, PeerStore } from "./store"
 
 export type PeerStatusTopic = "peer" | "peer-status"
+
+export const PEER_TOOL_SESSIONS = ["main"] as const
+
+export const PEER_TOOL_OFFERS: readonly BotToolOffer[] = [
+  { family: "peer", name: "peer_send", sessions: PEER_TOOL_SESSIONS },
+]
 
 export interface PeerNotices {
   enqueue(

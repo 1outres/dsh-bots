@@ -57,7 +57,7 @@ import { createChannelSettings } from "./host/channels/settings"
 import { createSharedChannelPanel } from "./host/channels/shared-panel"
 import { createSharedSettings } from "./host/channels/shared-settings"
 import { createTurnSilence, turnBoundaryOf } from "./host/channels/silence"
-import { createSilencer } from "./host/channels/stay-silent"
+import { createSilencer, STAY_SILENT_SESSIONS } from "./host/channels/stay-silent"
 import {
   type CredentialRecords,
   createSecretVault,
@@ -115,8 +115,11 @@ import { createConnectorRuns } from "./host/connectors/runs"
 import { createConnectorSettings } from "./host/connectors/settings"
 import { createConnectorStatuses } from "./host/connectors/statuses"
 import { createConnectorStreams } from "./host/connectors/streams"
-import { createConnectorToolSurface } from "./host/connectors/tools"
-import { createBotConversations } from "./host/conversations/bot-conversations"
+import { connectorToolOffers, createConnectorToolSurface } from "./host/connectors/tools"
+import {
+  CONVERSATION_TOOL_OFFERS,
+  createBotConversations,
+} from "./host/conversations/bot-conversations"
 import type { SessionLog, LoggedEvent as SessionLogEvent } from "./host/conversations/history"
 import { ownerConversations } from "./host/conversations/sources"
 import { createConversationTools, type SessionLogReader } from "./host/conversations/tools"
@@ -220,7 +223,11 @@ import { createManagedPanel } from "./host/managed/panel"
 import { createSessionSources } from "./host/managed/reading"
 import { createManagedSessions } from "./host/managed/sessions"
 import { createManagedStore } from "./host/managed/store"
-import { createManagedTools } from "./host/managed/tools"
+import {
+  createManagedTools,
+  SESSION_TOOL_OFFERS,
+  SESSION_TOOL_SESSIONS,
+} from "./host/managed/tools"
 import { turnsTracked } from "./host/managed/turn-origin"
 import { createManagedWaits } from "./host/managed/waits"
 import { createWorkspaceSessions } from "./host/managed/workspace-session"
@@ -277,7 +284,12 @@ import { peerMachineOf } from "./host/peers/machine"
 import { peerOriginOf } from "./host/peers/origin"
 import { createPeerPairPauses } from "./host/peers/pair-pauses"
 import { createPeerPanel } from "./host/peers/panel"
-import { createPeerSend, type PeerNotices } from "./host/peers/send"
+import {
+  createPeerSend,
+  PEER_TOOL_OFFERS,
+  PEER_TOOL_SESSIONS,
+  type PeerNotices,
+} from "./host/peers/send"
 import { createPeerStore } from "./host/peers/store"
 import { createBotPermissions, type PermissionPresets } from "./host/permission"
 import { createSessionPreparations } from "./host/preparations"
@@ -292,7 +304,11 @@ import { createPresetRealizer } from "./host/preset/realize"
 import { BotPresetNotReadyError, createBotSessions } from "./host/preset/session"
 import type { ComposedPreset, WebComposition } from "./host/preset/types"
 import { createPromptFacts } from "./host/prompt/facts"
-import { type SessionKindDeps, sessionKindOf } from "./host/prompt/session-kind"
+import {
+  createSessionCaller,
+  type SessionKindDeps,
+  sessionKindOf,
+} from "./host/prompt/session-kind"
 import {
   type BotTable,
   createBotRegistry,
@@ -335,7 +351,11 @@ import { createScheduleRunner } from "./host/schedule/runner"
 import { createScheduler } from "./host/schedule/scheduler"
 import { createScheduleStore } from "./host/schedule/store"
 import { canonicalTimezone } from "./host/schedule/timing"
-import { createScheduleTools, type ScheduleCaller } from "./host/schedule/tools"
+import {
+  createScheduleTools,
+  SCHEDULE_TOOL_OFFERS,
+  type ScheduleCaller,
+} from "./host/schedule/tools"
 import { createSenderAnswers } from "./host/senders/answers"
 import {
   SENDERS_DOMAIN,
@@ -368,8 +388,8 @@ import { SETTINGS_DOMAIN } from "./host/settings/domain"
 import { createSettingsPanel } from "./host/settings/panel"
 import { createSettingChangeStore } from "./host/settings/store"
 import { SETTING_CHANGES_LABEL } from "./host/settings/texts"
-import { createSettingsTool } from "./host/settings/tool"
-import { createBotSkills } from "./host/skills/bot-skills"
+import { createSettingsTool, SETTINGS_TOOL_OFFERS } from "./host/settings/tool"
+import { createBotSkills, SKILL_TOOL_OFFERS } from "./host/skills/bot-skills"
 import { createSkillCuration } from "./host/skills/curation"
 import {
   type CuratorCreation,
@@ -406,6 +426,7 @@ import {
   LINK_LABEL,
   PUBLISH_LABEL,
   SPACE_TOOL_NAMES,
+  SPACE_TOOL_OFFERS,
   type SpaceToolName,
 } from "./host/spaces/texts"
 import { WRAPPER_SCRIPT } from "./host/spaces/wrapper"
@@ -441,7 +462,7 @@ import { createWebTester } from "./host/web/tester"
 import { createWebSecretVault } from "./host/web/vault"
 import { createWorkingDirectoryAccess, type EnvironmentFs } from "./host/working-directory"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
-import type { BotEnvironmentServices, BotStatusChannel } from "./internal"
+import type { BotEnvironmentServices, BotSessionKind, BotStatusChannel } from "./internal"
 import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
 import type { BotView } from "./shared/bots"
@@ -2260,6 +2281,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     isStartedByMain: (botId, sessionId) =>
       registry.botOfSession(sessionId) === botId && registry.startedByMain(sessionId),
   }
+  const sessionCaller = createSessionCaller<LiveAgent>({
+    current: (botId, token) => realizer.registration(botId)?.revisionToken === token,
+    agent: (agentId) => host.agents.get(agentId),
+    botOf: (agent) => sessionBotOf(agent),
+    reviewing: (agentId) => reviewSessions.get(agentId) !== undefined,
+    kind: sessionKinds,
+  })
   const botNotes = createBotNotes<LiveAgent>({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
     agent: (agentId) => host.agents.get(agentId),
@@ -2538,19 +2566,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     (listener) => interactions.subscribe(listener),
   )
   const mainSessionRefusal =
-    (tool: string) =>
+    (tool: string, sessions: readonly ["main"]) =>
     (botId: string, token: string, agentId: string): string | undefined => {
-      if (realizer.registration(botId)?.revisionToken !== token) {
-        return "this preset revision of the bot is no longer the registered one; start a new turn"
-      }
-      const agent = host.agents.get(agentId)
-      if (agent === undefined || sessionBotOf(agent) !== botId) {
-        return `${tool} runs only in a session of this bot`
-      }
-      if (table.get(botId)?.mainSessionId !== agentId) {
-        return `${tool} works only in the bot's Main session, the conversation its channels are connected to (not in other sessions or subagents)`
-      }
-      return undefined
+      const caller = sessionCaller(botId, token, agentId, tool)
+      if (caller.kind === "refused") return caller.reason
+      return (sessions as readonly BotSessionKind[]).includes(caller.kind)
+        ? undefined
+        : `${tool} works only in the bot's Main session, the conversation its channels are connected to (not in other sessions or subagents)`
     }
   const turnSilence = createTurnSilence()
   events.on("session/event", (session: { id: string }, event: SessionEventLike) => {
@@ -2558,7 +2580,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     if (boundary !== undefined) turnSilence.follow(session.id, boundary)
   })
   const silencer = createSilencer({
-    refusal: mainSessionRefusal("stay_silent"),
+    refusal: mainSessionRefusal("stay_silent", STAY_SILENT_SESSIONS),
     silence: turnSilence,
   })
   const noticesDomain = await storage.open(() => services.storageDomain.open(NOTICES_DOMAIN))
@@ -3086,7 +3108,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   ctx.effect(() => () => peerDelivery.dispose(), "bot-core: peer message delivery")
   peerDelivery.start()
   const peerSend = createPeerSend({
-    refusal: mainSessionRefusal("peer_send"),
+    refusal: mainSessionRefusal("peer_send", PEER_TOOL_SESSIONS),
     groups: peerGroups,
     store: peerStore,
     pairPauses: peerPairPauses,
@@ -3865,7 +3887,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     signal: () => AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
   })
   const managedTools = createManagedTools({
-    refusal: mainSessionRefusal("this tool"),
+    refusal: mainSessionRefusal("this tool", SESSION_TOOL_SESSIONS),
     sessions: managed,
     models(botId) {
       const { main, delegates } = modelStore.get(botId).models
@@ -4075,22 +4097,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   pruneEventsLater()
   eventDelivery.start()
   eventPoller.sync()
-  const connectorCaller = (botId: string, token: string, agentId: string): ConnectorCaller => {
-    if (realizer.registration(botId)?.revisionToken !== token) {
-      return {
-        kind: "refused",
-        reason: "this preset revision of the bot is no longer the registered one; start a new turn",
-      }
-    }
-    const agent = host.agents.get(agentId)
-    if (agent === undefined || sessionBotOf(agent) !== botId) {
-      return { kind: "refused", reason: "a connector tool runs only in a session of this bot" }
-    }
-    return {
-      kind: table.get(botId)?.mainSessionId === agentId ? "main" : "bot",
-      sessionId: agentId,
-    }
-  }
+  const connectorCaller = (botId: string, token: string, agentId: string): ConnectorCaller =>
+    sessionCaller(botId, token, agentId, "a connector tool")
   const connectorPanel = createConnectorPanel({
     catalog: connectorCatalog,
     settings: connectorSettings,
@@ -4113,6 +4121,15 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     spec: (botId) => specStore.get(botId),
     subscribeSpecs: (listener) => specStore.subscribe(listener),
   })
+  const connectorSurface = createConnectorToolSurface({
+    catalog: connectorCatalog,
+    permissions: connectorPermissions,
+    settings: connectorSettings,
+    ledger,
+    usableAccounts: (botId, connector) =>
+      connectorAccounts.usable(botId, connector).map((record) => record.id),
+    subscribeAccounts: (listener) => connectionStore.subscribe(listener),
+  })
   const connectors = createConnectorsBackend({
     catalog: connectorCatalog,
     permissions: connectorPermissions,
@@ -4121,15 +4138,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     statuses,
     ledger,
     broker,
-    surface: createConnectorToolSurface({
-      catalog: connectorCatalog,
-      permissions: connectorPermissions,
-      settings: connectorSettings,
-      ledger,
-      usableAccounts: (botId, connector) =>
-        connectorAccounts.usable(botId, connector).map((record) => record.id),
-      subscribeAccounts: (listener) => connectionStore.subscribe(listener),
-    }),
+    surface: connectorSurface,
     panel: connectorPanel,
     own: createConnectorOwnTools({
       catalog: connectorCatalog,
@@ -4449,6 +4458,16 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     web: () => webState.status(),
     logins: (botId) => vaultStore.grants(botId).length > 0,
     feedback: (botId) => feedbackActive(feedbackStore, botId),
+    toolOffers: (botId) => [
+      ...SESSION_TOOL_OFFERS,
+      ...PEER_TOOL_OFFERS,
+      ...SCHEDULE_TOOL_OFFERS,
+      ...SETTINGS_TOOL_OFFERS,
+      ...SKILL_TOOL_OFFERS,
+      ...CONVERSATION_TOOL_OFFERS,
+      ...(botSpaces === undefined ? [] : SPACE_TOOL_OFFERS),
+      ...connectorToolOffers(connectorSurface.tools(botId)),
+    ],
     peers: {
       membership: (botId) => peerGroups.membership(botId),
       bot: peerBot,
@@ -4706,8 +4725,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
           spaceListeners.delete(listener)
         }
       },
-      available: (botId, token, agentId) =>
-        botSpaces?.tools.available(botId, token, agentId) === true,
+      available: (botId, token, agentId, tool) =>
+        isSpaceTool(tool) && botSpaces?.tools.available(botId, token, agentId, tool) === true,
       async call(botId, token, request, signal) {
         if (botSpaces === undefined) throw new Error("Spaces are not available on this Host")
         if (!isSpaceTool(request.tool)) throw new Error(`there is no Space tool "${request.tool}"`)

@@ -411,6 +411,7 @@ export function brokerSetup(
 export const call = (tool: string, args: Record<string, string>, botId = "b1") => ({
   botId,
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId: "mail",
   tool,
   args,

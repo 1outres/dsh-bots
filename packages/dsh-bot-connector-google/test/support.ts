@@ -104,6 +104,7 @@ export async function ready(setup: ReturnType<typeof googleSetup>) {
 export const call = (connectorId: string, tool: string, args: Record<string, unknown>) => ({
   botId: "b1",
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId,
   tool,
   args: args as never,

@@ -645,8 +645,8 @@ export class BotService extends Service implements Bot {
     return this[BACKEND].spaces.subscribe(listener)
   }
 
-  [SPACE_TOOLS_AVAILABLE](botId: string, token: string, agentId: string) {
-    return this[BACKEND].spaces.available(botId, token, agentId)
+  [SPACE_TOOLS_AVAILABLE](botId: string, token: string, agentId: string, tool: string) {
+    return this[BACKEND].spaces.available(botId, token, agentId, tool)
   }
 
   [CALL_SPACE_TOOL](botId: string, token: string, request: SpaceToolCall, signal: AbortSignal) {

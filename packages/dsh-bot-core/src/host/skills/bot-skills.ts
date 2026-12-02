@@ -1,5 +1,5 @@
 import { posix } from "node:path"
-import type { BotSessionKind, BotSkillEntry, SkillToolRequest } from "../../internal"
+import type { BotSessionKind, BotSkillEntry, BotToolOffer, SkillToolRequest } from "../../internal"
 import type { InvalidSkill } from "../../shared/skills"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "../prompt/session-kind"
 import { createKeyedSerial } from "../serial"
@@ -9,6 +9,7 @@ import {
   changes,
   createSkillManager,
   parseSkillArgs,
+  SKILL_MANAGE_TOOL,
   type SkillActor,
   type SkillManageArgs,
   type SkillManagerDeps,
@@ -36,6 +37,10 @@ export interface BotSkillsDeps<A extends KindAgent> {
 }
 
 const MANAGING_SESSIONS: readonly BotSessionKind[] = ["main", "web", "curator"]
+
+export const SKILL_TOOL_OFFERS: readonly BotToolOffer[] = [
+  { family: "skill", name: SKILL_MANAGE_TOOL, sessions: MANAGING_SESSIONS },
+]
 
 export const PEER_TURN_REFUSAL =
   "skill_manage changes skills only in turns with your owner; this turn took in a message from a peer bot, so only list and view work here. Tell your owner if a skill should change"

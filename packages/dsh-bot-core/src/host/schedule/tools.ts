@@ -1,5 +1,11 @@
 import { z } from "zod"
-import type { ScheduleToolName, ScheduleToolRequest, ScheduleToolResponse } from "../../internal"
+import type {
+  BotSessionKind,
+  BotToolOffer,
+  ScheduleToolName,
+  ScheduleToolRequest,
+  ScheduleToolResponse,
+} from "../../internal"
 import type { BotModelChoice } from "../../shared/models"
 import { storageClosed } from "../storage/lifetime"
 import type { ScheduleJob } from "./domain"
@@ -22,6 +28,16 @@ export const SCHEDULE_ACTIONS = ["create", "list", "update", "delete", "run"] as
 
 export const PEER_TURN_REFUSAL =
   "schedule jobs are created, changed and run only at your owner's request; this turn took in a message from a peer bot, so only list works here. Tell your owner if a job is needed"
+
+export const SCHEDULE_TOOL_SESSIONS: Readonly<Record<ScheduleToolName, readonly BotSessionKind[]>> =
+  {
+    schedule: ["main", "schedule"],
+    schedule_result: ["schedule"],
+  }
+
+export const SCHEDULE_TOOL_OFFERS: readonly BotToolOffer[] = (
+  ["schedule", "schedule_result"] as const
+).map((name) => ({ family: "schedule", name, sessions: SCHEDULE_TOOL_SESSIONS[name] }))
 
 export type ScheduleCaller =
   | { readonly kind: "main"; readonly sessionId: string }
@@ -55,6 +71,11 @@ const resultSchema = z.discriminatedUnion("outcome", [
   z.strictObject({ outcome: z.literal("report"), report: z.string().trim().min(1) }),
   z.strictObject({ outcome: z.literal("nothing") }),
 ])
+
+const offeredTo = (
+  tool: ScheduleToolName,
+  caller: Exclude<ScheduleCaller, { kind: "refused" }>,
+): boolean => SCHEDULE_TOOL_SESSIONS[tool].includes(caller.kind === "run" ? "schedule" : "main")
 
 export function createScheduleTools(deps: ScheduleToolsDeps): ScheduleTools {
   const view = (job: ScheduleJob) => jobView(job, deps.store.runs(job.id)[0], UPCOMING_COUNT)
@@ -157,13 +178,13 @@ export function createScheduleTools(deps: ScheduleToolsDeps): ScheduleTools {
   return {
     available(botId, token, agentId, tool) {
       const caller = deps.caller(botId, token, agentId)
-      return tool === "schedule" ? caller.kind !== "refused" : caller.kind === "run"
+      return caller.kind !== "refused" && offeredTo(tool, caller)
     },
     async call(botId, token, request) {
       const caller = deps.caller(botId, token, request.agentId)
       if (caller.kind === "refused") throw new Error(caller.reason)
       if (request.tool === "schedule") return schedule(botId, caller, request.args)
-      if (caller.kind !== "run") {
+      if (!offeredTo(request.tool, caller) || caller.kind !== "run") {
         throw new Error("schedule_result works only in the session of a scheduled separate run")
       }
       const result: ScheduleResult = parseInput(resultSchema, request.args)

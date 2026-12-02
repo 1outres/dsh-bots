@@ -466,6 +466,7 @@ describe("connector accounts", () => {
     const call = (tool: string, args: Record<string, string>) => ({
       botId: "b1",
       sessionId: "main-1",
+      caller: "main" as const,
       connectorId: "inbox",
       tool,
       args,
@@ -509,6 +510,7 @@ describe("connector accounts", () => {
       {
         botId: "b1",
         sessionId: "main-1",
+        caller: "main" as const,
         connectorId: "inbox",
         tool: "send",
         args: { account: "ann@acme.test", to: "z" },
@@ -564,6 +566,7 @@ describe("connector accounts", () => {
         {
           botId: "b1",
           sessionId: "m",
+          caller: "main" as const,
           connectorId: "inbox",
           tool: "read",
           args: { account: "bob@acme.test", id: "1" },
@@ -575,6 +578,7 @@ describe("connector accounts", () => {
       {
         botId: "b1",
         sessionId: "m",
+        caller: "main" as const,
         connectorId: "inbox",
         tool: "read",
         args: { account: "ann@acme.test", id: "1" },

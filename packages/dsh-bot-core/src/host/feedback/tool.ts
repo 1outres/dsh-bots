@@ -2,11 +2,10 @@ import type { BotSessionKind } from "../../internal"
 import {
   FEEDBACK_LIMITS,
   type FeedbackModel,
-  type FeedbackSessionKind,
-  isFeedbackSessionKind,
   isOpenFeedback,
   offersFeedback,
 } from "../../shared/feedback"
+import { isWorkingSession, type WorkingSessionKind } from "../../shared/sessions"
 import { createKeyedSerial } from "../serial"
 import {
   type FeedbackAppendArgs,
@@ -76,7 +75,7 @@ export function createFeedbackTool(deps: FeedbackToolDeps): FeedbackTool {
     return kind
   }
 
-  const sourceOf = (agentId: string, sessionKind: FeedbackSessionKind): FeedbackSourceRecord => {
+  const sourceOf = (agentId: string, sessionKind: WorkingSessionKind): FeedbackSourceRecord => {
     const model = deps.route(agentId)
     if (model === undefined) {
       throw new Error(`bot-core: session "${agentId}" has made no model request yet`)
@@ -176,7 +175,7 @@ export function createFeedbackTool(deps: FeedbackToolDeps): FeedbackTool {
     },
     async call(botId, token, request) {
       const kind = sessionKindOf(botId, token, request.agentId)
-      if (!feedbackActive(deps.store, botId) || !isFeedbackSessionKind(kind)) {
+      if (!feedbackActive(deps.store, botId) || !isWorkingSession(kind)) {
         throw new FeedbackToolError(NOT_AVAILABLE)
       }
       const args = parseFeedbackArgs(request.args, deps.connector)

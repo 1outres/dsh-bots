@@ -1,9 +1,5 @@
-import type {
-  FeedbackKind,
-  FeedbackModel,
-  FeedbackReportView,
-  FeedbackSessionKind,
-} from "../../shared/feedback"
+import type { FeedbackKind, FeedbackModel, FeedbackReportView } from "../../shared/feedback"
+import type { WorkingSessionKind } from "../../shared/sessions"
 
 const KINDS: Readonly<Record<FeedbackKind, string>> = {
   bug: "Bug",
@@ -12,7 +8,7 @@ const KINDS: Readonly<Record<FeedbackKind, string>> = {
   idea: "Idea",
 }
 
-const SESSIONS: Readonly<Record<FeedbackSessionKind, string>> = {
+const SESSIONS: Readonly<Record<WorkingSessionKind, string>> = {
   main: "Main",
   web: "Web",
   delegated: "Delegated",

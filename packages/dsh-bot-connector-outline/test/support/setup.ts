@@ -113,6 +113,7 @@ export type OutlineSetup = Awaited<ReturnType<typeof outlineSetup>>
 export const call = (tool: string, args: Record<string, unknown>, account = "ann@example.com") => ({
   botId: "b1",
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId: "outline",
   tool,
   args: { account, ...args } as never,

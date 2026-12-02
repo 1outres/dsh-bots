@@ -1,6 +1,8 @@
+import type { BotSessionKind } from "../../internal"
 import type { BotConnectorsBackend } from "../../service"
-import type { ConnectorJson } from "../../shared/connectors"
+import { type ConnectorJson, connectorServes } from "../../shared/connectors"
 import type { ConnectorOwnTools } from "../events/tools"
+import type { SessionCaller } from "../prompt/session-kind"
 import type { ConnectorBroker } from "./broker"
 import type { ConnectorCatalog } from "./catalog"
 import { permissionChangeSchema } from "./domain"
@@ -10,11 +12,10 @@ import type { ConnectorPermissions } from "./permissions"
 import type { ConnectorReadinessKeeper } from "./readiness"
 import type { ConnectorSettings } from "./settings"
 import type { ConnectorStatuses } from "./statuses"
+import { NOT_SERVED } from "./texts"
 import type { ConnectorToolSurface } from "./tools"
 
-export type ConnectorCaller =
-  | { readonly kind: "main" | "bot"; readonly sessionId: string }
-  | { readonly kind: "refused"; readonly reason: string }
+export type ConnectorCaller = SessionCaller
 
 export interface ConnectorsBackendDeps {
   catalog: ConnectorCatalog
@@ -39,16 +40,15 @@ const issueOf = (error: {
   return `${issue?.message ?? "malformed"}${at}`
 }
 
-const MAIN_ONLY =
-  "works only in the bot's Main session, the conversation its channels are connected to (not in other sessions or subagents)"
-
 export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnectorsBackend {
   const requireBot = (botId: string) => {
     if (!deps.exists(botId)) throw new Error(`bot "${botId}" does not exist`)
   }
-  const visibleTo = (botId: string, name: string, kind: "main" | "bot") => {
-    const spec = deps.surface.tools(botId).find((tool) => tool.name === name)
-    return spec !== undefined && (spec.sessions === "bot" || kind === "main")
+  const specOf = (botId: string, name: string) =>
+    deps.surface.tools(botId).find((tool) => tool.name === name)
+  const visibleTo = (botId: string, name: string, kind: BotSessionKind) => {
+    const spec = specOf(botId, name)
+    return spec !== undefined && connectorServes(spec.sessions, kind)
   }
   return {
     register: (connector) => deps.catalog.register(connector),
@@ -93,10 +93,14 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
     async callTool(botId, token, request, signal) {
       const caller = deps.caller(botId, token, request.agentId)
       if (caller.kind === "refused") throw new Error(caller.reason)
+      const spec = specOf(botId, request.name)
       const route = deps.surface.route(botId, request.name)
-      if (route === undefined) throw new Error(`${request.name} is not available to this bot now`)
-      if (!visibleTo(botId, request.name, caller.kind))
-        throw new Error(`${request.name} ${MAIN_ONLY}`)
+      if (spec === undefined || route === undefined) {
+        throw new Error(`${request.name} is not available to this bot now`)
+      }
+      if (!connectorServes(spec.sessions, caller.kind)) {
+        throw new Error(`${request.name} ${NOT_SERVED[spec.sessions]}`)
+      }
       switch (route.kind) {
         case "pending-list":
           return deps.broker.pending(botId)
@@ -116,6 +120,7 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
             {
               botId,
               sessionId: caller.sessionId,
+              caller: caller.kind,
               connectorId: route.connectorId,
               tool: route.tool,
               args: request.args as ConnectorJson,

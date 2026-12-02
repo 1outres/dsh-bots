@@ -1,6 +1,7 @@
-import type { BotSessionKind } from "../../internal"
+import type { BotSessionKind, BotToolOffer } from "../../internal"
 import type { BotSettingsArea } from "../../settings-contract"
 import type { BotChannelText } from "../../shared/channels"
+import { CONVERSING_SESSION_KINDS } from "../../shared/sessions"
 import {
   type BotSettingChange,
   type BotSettingChangeItem,
@@ -123,7 +124,14 @@ export interface SettingsTool {
   ): Promise<{ readonly text: string }>
 }
 
-const CONVERSING: readonly BotSessionKind[] = ["main", "web"]
+export const SETTINGS_TOOL_SESSIONS = CONVERSING_SESSION_KINDS
+
+export const SETTINGS_TOOL_OFFERS: readonly BotToolOffer[] = [
+  { family: SETTINGS_TOOL, name: SETTINGS_TOOL, sessions: SETTINGS_TOOL_SESSIONS },
+]
+
+const offered = (kind: BotSessionKind) =>
+  (SETTINGS_TOOL_SESSIONS as readonly BotSessionKind[]).includes(kind)
 
 interface PlannedChange {
   readonly entry: BotSettingEntry
@@ -364,14 +372,14 @@ export function createSettingsTool(deps: SettingsToolDeps): SettingsTool {
   return {
     available(botId, token, agentId) {
       try {
-        return CONVERSING.includes(sessionOf(botId, token, agentId).kind)
+        return offered(sessionOf(botId, token, agentId).kind)
       } catch {
         return false
       }
     },
     async call(botId, token, request, signal) {
       const session = sessionOf(botId, token, request.agentId)
-      if (!CONVERSING.includes(session.kind)) {
+      if (!offered(session.kind)) {
         throw new SettingsToolError(
           `${SETTINGS_TOOL} works only in your conversations with your owner (your Main session and sessions your owner opens)`,
         )

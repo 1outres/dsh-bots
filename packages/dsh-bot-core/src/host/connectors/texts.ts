@@ -1,4 +1,5 @@
-import type { ConnectorAction, ConnectorJson } from "../../shared/connectors"
+import type { BotSessionKind } from "../../internal"
+import type { ConnectorAction, ConnectorJson, ConnectorSessions } from "../../shared/connectors"
 import { connectorToolName } from "../../shared/connectors"
 import type { ToolOutput } from "./execution"
 import type { ImageRef } from "./images"
@@ -34,20 +35,49 @@ export function doneReply(tool: string, output: ToolOutput): ConnectorToolReply 
   }
 }
 
-export function awaitingReply(action: ConnectorAction): ConnectorToolReply {
+export const NOT_SERVED: Readonly<Record<ConnectorSessions, string>> = {
+  main: "works only in the bot's Main session, the conversation its channels are connected to (not in other sessions or subagents)",
+  working:
+    "works only in the bot's Main session, its Web sessions, the sessions its Main session starts and its separate schedule runs (not in subagents)",
+  bot: "works in every session of the bot",
+}
+
+const KEPT =
+  "Do not call the tool again for this request: the call is kept, and its result will reach"
+
+const WAITING_TEXT: Readonly<Record<"main" | "web" | "handed", readonly string[]>> = {
+  main: [
+    `${KEPT} you later as a`,
+    `${NOTICE_FRAME} message. Do not go on with work that depends on its result. Tell the user that it is`,
+    "waiting for their approval.",
+  ],
+  web: [
+    `${KEPT} your Main session later as a`,
+    `${NOTICE_FRAME} message, not this session. Do not go on with work that depends on its result. Tell the user`,
+    "that it is waiting for their approval.",
+  ],
+  handed: [
+    `${KEPT} your Main session later as a`,
+    `${NOTICE_FRAME} message, not this session. Do not go on with work that depends on its result.`,
+    "Say in your result that it is waiting for the user's approval.",
+  ],
+}
+
+const waitingFor = (caller: BotSessionKind): keyof typeof WAITING_TEXT =>
+  caller === "main" ? "main" : caller === "web" ? "web" : "handed"
+
+export function awaitingReply(action: ConnectorAction, caller: BotSessionKind): ConnectorToolReply {
   return {
     text: [
       `Awaiting the user's approval: ${label(action)} was not run yet.`,
       `It stays pending until ${iso(action.expiresAt)} (action id ${action.id}).`,
-      "Do not call the tool again for this request: the call is kept, and its result will reach you later as a",
-      `${NOTICE_FRAME} message. Do not go on with work that depends on its result. Tell the user that it is`,
-      "waiting for their approval.",
+      ...WAITING_TEXT[waitingFor(caller)],
     ].join(" "),
     data: { status: "awaiting-approval", actionId: action.id, expiresAt: iso(action.expiresAt) },
   }
 }
 
-export function endedReply(action: ConnectorAction): ConnectorToolReply {
+export function endedReply(action: ConnectorAction, caller: BotSessionKind): ConnectorToolReply {
   const { status } = action
   const base = { actionId: action.id, state: status.state }
   switch (status.state) {
@@ -81,7 +111,7 @@ export function endedReply(action: ConnectorAction): ConnectorToolReply {
     case "cancelled":
       return { text: `${label(action)} was cancelled. It did not run.`, data: base }
     default:
-      return awaitingReply(action)
+      return awaitingReply(action, caller)
   }
 }
 

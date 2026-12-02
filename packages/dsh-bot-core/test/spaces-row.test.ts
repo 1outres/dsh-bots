@@ -9,8 +9,8 @@ class FakeBot extends Service {
   constructor(ctx: Context) {
     super(ctx, "bot")
   }
-  [SPACE_TOOLS_AVAILABLE](_botId: string, _token: string, agentId: string) {
-    return agentId === "main"
+  [SPACE_TOOLS_AVAILABLE](_botId: string, _token: string, agentId: string, tool: string) {
+    return agentId === "main" || (agentId === "task" && tool !== "space_link")
   }
   async [CALL_SPACE_TOOL](botId: string, token: string, request: SpaceToolCall) {
     this.calls.push(
@@ -50,6 +50,11 @@ describe("@1outres/dsh-bot-core/spaces", () => {
     ) as Registered
     expect(publish.options.when({ agent: { id: "main" } })).toBe(true)
     expect(publish.options.when({ agent: { id: "run" } })).toBe(false)
+    expect(publish.options.when({ agent: { id: "task" } })).toBe(true)
+    const link = tools.registered.find(
+      (tool) => tool.definition.name === "space_link",
+    ) as Registered
+    expect(link.options.when({ agent: { id: "task" } })).toBe(false)
     expect(
       await publish.definition.execute(
         { space: "demo" },

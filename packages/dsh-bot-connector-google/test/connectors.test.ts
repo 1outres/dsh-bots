@@ -70,7 +70,7 @@ describe("the Google connectors", () => {
       expect(byPermission("allow")).toEqual([...spec.allow].sort())
       expect(byPermission("ask")).toEqual([...spec.ask].sort())
       expect(byPermission("disallow")).toEqual([])
-      expect(connector.sessions).toBe("main")
+      expect(connector.sessions).toBe(connector.id === "gcal" ? "working" : "main")
       expect(connector.minimumSpec).toBeUndefined()
       expect(connector.preparation).toBeUndefined()
     }

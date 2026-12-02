@@ -133,19 +133,19 @@ type MainRotationOverride = {
 
 すべて「ボット id → その時点の `mainSessionId`」を毎回引くので、記録を変えれば新 Main に向く:
 
-| 箇所                                                          | 振る舞い                                                                                 |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| チャネルの入力（`host/channels/conversation.ts`）             | 入力ゲートを通り、届ける直前に Main を引く                                               |
-| チャネルの出力（`host/channels/feed.ts` `botOfMainSession`）  | 新 Main のイベントだけが流れる。旧 Main はアーカイブされ何も出ない                       |
-| コマンド（`/stop` `/status` `/new`）                          | その時点の Main                                                                          |
-| notice outbox（`host/notices/delivery.ts`）                   | 入力ゲートを通る。旧 Main に渡したが記録されていないものは、新 Main に同じ id で送り直す |
-| schedule の `main` モード                                     | notice outbox 経由なので上と同じ。`schedule` ツールの呼び出し元判定もその時点の Main     |
-| heartbeat（`host/heartbeat/`）                                | notice outbox 経由。idle の判定と送る前の確かめ直しもその時点の Main                     |
-| コネクター（`sessions: "main"`、呼び出し元の `main` / `bot`） | その時点の Main                                                                          |
-| `stay_silent` / present（チャネルへのファイル）               | その時点の Main のものだけが届く                                                         |
-| interaction の「Main」（`InteractionPlace.main`）             | 開いている間は切り替えないので、新 Main で開いたものだけが Main のもの                   |
-| プロンプトのセッション種別（`host/prompt/session-kind.ts`）   | 現 Main は `main`、過去の Main を復元して書くと `web` 扱い                               |
-| Main ガード（`host/main.ts`）                                 | 現 Main だけを守る                                                                       |
+| 箇所                                                           | 振る舞い                                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| チャネルの入力（`host/channels/conversation.ts`）              | 入力ゲートを通り、届ける直前に Main を引く                                               |
+| チャネルの出力（`host/channels/feed.ts` `botOfMainSession`）   | 新 Main のイベントだけが流れる。旧 Main はアーカイブされ何も出ない                       |
+| コマンド（`/stop` `/status` `/new`）                           | その時点の Main                                                                          |
+| notice outbox（`host/notices/delivery.ts`）                    | 入力ゲートを通る。旧 Main に渡したが記録されていないものは、新 Main に同じ id で送り直す |
+| schedule の `main` モード                                      | notice outbox 経由なので上と同じ。`schedule` ツールの呼び出し元判定もその時点の Main     |
+| heartbeat（`host/heartbeat/`）                                 | notice outbox 経由。idle の判定と送る前の確かめ直しもその時点の Main                     |
+| コネクター（`sessions: "main"`、呼び出し元はセッションの種類） | その時点の Main                                                                          |
+| `stay_silent` / present（チャネルへのファイル）                | その時点の Main のものだけが届く                                                         |
+| interaction の「Main」（`InteractionPlace.main`）              | 開いている間は切り替えないので、新 Main で開いたものだけが Main のもの                   |
+| プロンプトのセッション種別（`host/prompt/session-kind.ts`）    | 現 Main は `main`、過去の Main を復元して書くと `web` 扱い                               |
+| Main ガード（`host/main.ts`）                                  | 現 Main だけを守る                                                                       |
 
 ## 5. きっかけごとの振る舞い
 

@@ -1,4 +1,5 @@
-import { FEEDBACK_STATUSES, type FeedbackSessionKind } from "../../shared/feedback"
+import { FEEDBACK_STATUSES } from "../../shared/feedback"
+import type { WorkingSessionKind } from "../../shared/sessions"
 
 export const FEEDBACK_DESK_TOOL = "bot_feedback"
 
@@ -32,7 +33,7 @@ export const READ_DATA_NOTICE =
 
 export const READ_NEXT_STEP = "When you have handled it, call action=set_status with this id."
 
-export const DESK_SESSION_NAMES: Readonly<Record<FeedbackSessionKind, string>> = {
+export const DESK_SESSION_NAMES: Readonly<Record<WorkingSessionKind, string>> = {
   main: "Main session",
   web: "Web session",
   delegated: "Delegated session",

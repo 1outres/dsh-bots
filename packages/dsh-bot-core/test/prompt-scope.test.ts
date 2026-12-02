@@ -11,17 +11,20 @@ import {
   SystemPrompt,
 } from "@deepseek-ai/dsh-system-prompt"
 import { describe, expect, it } from "vitest"
+import { SESSION_TOOL_OFFERS } from "../src/host/managed/tools"
 import { createBotNotes } from "../src/host/notes/bot-notes"
 import { createInitialNotes } from "../src/host/notes/initial"
 import { createNoteTools } from "../src/host/notes/tools"
 import { composeBotPreset } from "../src/host/preset/compose"
 import { DEFAULT_PERSONA } from "../src/host/preset/default-template"
+import { mainOnlyTools } from "../src/host/prompt/main-tools"
 import {
   type BotManagementFacts,
   type BotPeerFacts,
   type BotPromptFacts,
   type BotSessionKind,
   type BotStatusFacts,
+  type BotToolOffer,
   CALL_NOTE_TOOL,
   DESCRIBE_PROMPT,
   type NoteStepRequest,
@@ -149,9 +152,18 @@ function botNotes() {
   return { notes, initial, fs }
 }
 
+const OFFERS: readonly BotToolOffer[] = [
+  ...SESSION_TOOL_OFFERS,
+  { family: "bot_settings", name: "bot_settings", sessions: ["main", "web"] },
+  { family: "gmail", name: "gmail_search", sessions: ["main"] },
+  { family: "gmail", name: "gmail_send", sessions: ["main"] },
+  { family: "gcal", name: "gcal_list_events", sessions: ["main", "web", "delegated", "schedule"] },
+]
+
 class FakeBot extends Service {
   readonly asked: string[] = []
   status: BotStatusFacts = STATUS
+  offers: readonly BotToolOffer[] = OFFERS
   readonly feedback = new Set<string>()
   readonly memory = botNotes()
   constructor(ctx: Context) {
@@ -177,6 +189,7 @@ class FakeBot extends Service {
     return {
       botName: "Mia",
       session,
+      mainTools: mainOnlyTools(this.offers, session),
       ...(management === undefined ? {} : { management }),
       ...(peers === undefined ? {} : { peers }),
       channels: [{ name: "Discord", formatHint: DISCORD_HINT }],
@@ -390,6 +403,7 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
         "bot:logins",
         "bot:peer-group",
         "bot:feedback",
+        "bot:main-tools",
       ])
     }
 
@@ -517,6 +531,27 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
     expect(renderPrompt(after)).toBe(renderPrompt(before))
     expect(renderContextSnapshot(after)).toContain("## Feedback to dsh-bots")
     expect(renderContextSnapshot(after)).toContain("Before you report, call feedback action=list.")
+  })
+
+  it("keeps the system prompt when the bot's connectors change, and names the Main's tools anew in the context", async () => {
+    const h = await host()
+    const bot = await h.mount(botRows())
+    for (const agentId of ["session-main", "session-delegated", "session-schedule"]) {
+      const agent = h.agentOf(agentId, bot)
+      h.bot.offers = OFFERS
+      const before = await h.assemble(agent)
+      expect(renderContextSnapshot(before)).toContain(
+        "Tools only in your Main session: session_*, bot_settings, gmail_*",
+      )
+      h.bot.offers = OFFERS.filter((offer) => offer.family !== "gmail")
+      const after = await h.assemble(agent)
+      expect(renderPrompt(after)).toBe(renderPrompt(before))
+      expect(renderContextSnapshot(after)).toContain(
+        "Tools only in your Main session: session_*, bot_settings\n",
+      )
+    }
+    const helper = await h.assemble(h.agentOf("session-helper", h.agentOf("session-main", bot)))
+    expect(renderContextSnapshot(helper)).not.toContain("Tools only in your Main session")
   })
 
   it("keeps the system prompt when the status changes, and says so in the context", async () => {

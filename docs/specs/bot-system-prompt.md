@@ -16,27 +16,29 @@
 
 DSH の system メッセージ（セクション、order 順）と、毎ターン user ロールで添えるコンテキストに分ける。セッションの途中で変わるものはコンテキストに置き、セクションはセッションの間ずっと同じ文面にする（プロンプトキャッシュのため）。
 
-| 種類             | order     | 名前                   | 中身                                                                                        | 持ち主                    |
-| ---------------- | --------- | ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------- |
-| セクション       | -1000     | harness identity       | `You are an AI agent powered by DeepSeek Harness.`（今のまま）                              | DSH                       |
-| セクション       | 0         | persona prefix         | §2.1 Identity（default テンプレートの `DEFAULT_PERSONA` を置き換える）                      | テンプレート              |
-| セクション       | 100       | `bot:principles`       | §2.2 Operating principles                                                                   | bot-core                  |
-| セクション       | 1000–3100 | 各ツール               | 今のまま                                                                                    | 各プラグイン              |
-| セクション       | 4000      | `bot:environment`      | §2.3 Your environment                                                                       | bot-core                  |
-| セクション       | 4100      | `bot:session`          | §2.4 This session（セッションの種類ごとに文面を選ぶ）                                       | bot-core                  |
-| セクション       | 4150      | `bot:managed-sessions` | Sessions you manage（`bot-managed-sessions.md`。Main だけ）                                 | bot-core                  |
-| セクション       | 4160      | `bot:peers`            | Peer bots（`bot-collab.md` §9.2。Main だけ。グループの有無で変えない）                      | bot-core                  |
-| セクション       | 4200      | `bot:messages`         | §2.5 Messages and channels（Main と Web セッションだけ）                                    | bot-core                  |
-| セクション       | 4300      | `bot:workspace-files`  | §2.6 AGENTS.md and SOUL.md                                                                  | bot-core                  |
-| セクション       | 4400      | `bot:memory`           | Memory（`bot-notes.md` §8）                                                                 | bot-core                  |
-| セクション       | 4450      | `bot:conversations`    | Past conversations（`bot-session-search.md` §7。Main と Web だけ）                          | bot-core                  |
-| コンテキスト     | 300       | `bot:status`           | §3 チャネルとコネクターの状態                                                               | bot-core                  |
-| コンテキスト     | 310       | `bot:pinned-notes`     | ピン留めノート（`bot-notes.md` §6）                                                         | bot-core（notes 行）      |
-| コンテキスト     | 320       | `bot:management`       | Main が管理するセッションの説明（`bot-managed-sessions.md`）                                | bot-core                  |
-| コンテキスト     | 330       | `bot:logins`           | ログイン（`bot-vaults.md`）                                                                 | bot-core                  |
-| コンテキスト     | 340       | `bot:peer-group`       | 仲間の一覧（`bot-collab.md` §9.2。Main と Web、グループにいるときだけ）                     | bot-core                  |
-| コンテキスト     | 350       | `bot:feedback`         | dsh-bots への要望（`bot-feedback.md` §7。オンのボットの Main、Web、委任、スケジュールだけ） | bot-core                  |
-| 最初のメッセージ | —         | agent-instructions     | workspace の AGENTS.md と SOUL.md の本文（§4）                                              | DSH の agent-instructions |
+| 種類             | order     | 名前                   | 中身                                                                                           | 持ち主                    |
+| ---------------- | --------- | ---------------------- | ---------------------------------------------------------------------------------------------- | ------------------------- |
+| セクション       | -1000     | harness identity       | `You are an AI agent powered by DeepSeek Harness.`（今のまま）                                 | DSH                       |
+| セクション       | 0         | persona prefix         | §2.1 Identity（default テンプレートの `DEFAULT_PERSONA` を置き換える）                         | テンプレート              |
+| セクション       | 100       | `bot:principles`       | §2.2 Operating principles                                                                      | bot-core                  |
+| セクション       | 1000–3100 | 各ツール               | 今のまま                                                                                       | 各プラグイン              |
+| セクション       | 4000      | `bot:environment`      | §2.3 Your environment                                                                          | bot-core                  |
+| セクション       | 4100      | `bot:session`          | §2.4 This session（セッションの種類ごとに文面を選ぶ）                                          | bot-core                  |
+| セクション       | 4150      | `bot:managed-sessions` | Sessions you manage（`bot-managed-sessions.md`。Main だけ）                                    | bot-core                  |
+| セクション       | 4160      | `bot:peers`            | Peer bots（`bot-collab.md` §9.2。Main だけ。グループの有無で変えない）                         | bot-core                  |
+| セクション       | 4200      | `bot:messages`         | §2.5 Messages and channels（Main と Web セッションだけ）                                       | bot-core                  |
+| セクション       | 4300      | `bot:workspace-files`  | §2.6 AGENTS.md and SOUL.md                                                                     | bot-core                  |
+| セクション       | 4400      | `bot:memory`           | Memory（`bot-notes.md` §8）                                                                    | bot-core                  |
+| セクション       | 4450      | `bot:conversations`    | Past conversations（`bot-session-search.md` §7。Main と Web だけ）                             | bot-core                  |
+| セクション       | 4600      | `bot:spaces`           | Spaces（`bot-spaces.md` §7.1。Main、Web、委任、スケジュール。委任とスケジュールには 1 行足す） | bot-core                  |
+| コンテキスト     | 300       | `bot:status`           | §3 チャネルとコネクターの状態                                                                  | bot-core                  |
+| コンテキスト     | 310       | `bot:pinned-notes`     | ピン留めノート（`bot-notes.md` §6）                                                            | bot-core（notes 行）      |
+| コンテキスト     | 320       | `bot:management`       | Main が管理するセッションの説明（`bot-managed-sessions.md`）                                   | bot-core                  |
+| コンテキスト     | 330       | `bot:logins`           | ログイン（`bot-vaults.md`）                                                                    | bot-core                  |
+| コンテキスト     | 340       | `bot:peer-group`       | 仲間の一覧（`bot-collab.md` §9.2。Main と Web、グループにいるときだけ）                        | bot-core                  |
+| コンテキスト     | 350       | `bot:feedback`         | dsh-bots への要望（`bot-feedback.md` §7。オンのボットの Main、Web、委任、スケジュールだけ）    | bot-core                  |
+| コンテキスト     | 360       | `bot:main-tools`       | Main にしか無いツール（§1.1。Main、委任、スケジュールだけ）                                    | bot-core                  |
+| 最初のメッセージ | —         | agent-instructions     | workspace の AGENTS.md と SOUL.md の本文（§4）                                                 | DSH の agent-instructions |
 
 bot-core の節は、今のプロンプト用の行 `env-bot-core-prompt`（`plugins/prompt.ts`、どのテンプレートでも必ず入る）に置く。テンプレートや overlay が担うのは、1 行目のペルソナとツールの構成だけ。
 
@@ -52,6 +54,18 @@ bot-core の節は、今のプロンプト用の行 `env-bot-core-prompt`（`plu
   - `sessions` テーブルにボットのものとして記録されている（`Bot.createSession`、取り込んだフォーク）→ Web セッション。
   - どれでもない → 組み立てが失敗する。
   - **既知の制限**: run の記録は job ごとに直近のものだけ残る（job を消すと消える）。記録が消えた後にアーカイブから戻したスケジュールのセッションは Web セッションとして扱われる（その時点で一度だけセクションが変わる）。
+- **セッションの種類の集まり**（2026-12-02、`feat/session-tools`）: 種類の一覧と集まりは `src/shared/sessions.ts` に 1 つだけ置く（`internal.ts` の `BotSessionKind` はここから取る）。`WORKING_SESSION_KINDS`（ボットが仕事をするセッション: Main、Web、Main が始めたセッション、スケジュールの単独実行）と `CONVERSING_SESSION_KINDS`（オーナーとの会話: Main と Web）。サブエージェントと整理のセッションはどちらにも入らない。振り返りは元のセッションの種類で判定される。`bot:workspace-files` と `bot:memory` を出すセッション、`feedback` を出すセッション（以前の `FEEDBACK_SESSION_KINDS`）、ピン留めノートを入れるセッション（以前の `PINNED_SESSIONS`）は意味が同じなので、どれも `WORKING_SESSION_KINDS` を使う。
+- **コンテキスト `bot:main-tools`**（2026-12-02、`feat/session-tools`。ボットからの要望 fb-dfd7dd078979、fb-ac618cc1d29f）: 今 Main にしか無いツールを、Main、Main が始めたセッション、スケジュールの単独実行に伝える。有効なコネクターや権限で変わるので、`bot:logins` と同じくセクションではなくコンテキストに置く。
+  - 一覧はツールの宣言から作る。ツールを持つ bot-core の各部分が、ツールごとに出すセッションの種類を `BotToolOffer`（`internal.ts`。`family`、`name`、`sessions`）として宣言する（`SESSION_TOOL_OFFERS`、`PEER_TOOL_OFFERS`、`SCHEDULE_TOOL_OFFERS`、`SETTINGS_TOOL_OFFERS`、`SKILL_TOOL_OFFERS`、`CONVERSATION_TOOL_OFFERS`、`SPACE_TOOL_OFFERS`、コネクターは今見えるツールから `connectorToolOffers`）。同じ宣言を、そのツールの `when` と実行の確かめ直しにも使う（`session_*`、`peer_send` は `mainSessionRefusal` に宣言を渡す）。`index.ts` が集め（Spaces は Spaces の HTTP が動いているときだけ）、`host/prompt/facts.ts` が `BotPromptFacts.mainTools` に入れる。
+  - 選び方（`host/prompt/main-tools.ts` の `mainOnlyTools`）: Main に出すツールのうち、Main では「Main が始めたセッションかスケジュールの単独実行のどちらかに無いもの」、Main が始めたセッションとスケジュールの単独実行では「そのセッションに無いもの」。`family` のツールが全部無いときは `<family>_*` とまとめる（例: `session_*`、`gmail_*`、`connector_pending_*`）。一部だけ無いときは名前を並べる（例: `space_link`）。`family` はツール名の接頭辞にする。
+  - 文（英語）:
+    - Main: `Tools only in your Main session: <一覧>` の次の行に `Sessions you start with session_start and separate schedule runs do not have them. Do work that needs them here yourself instead of handing it to those sessions.`
+    - Main が始めたセッション: 同じ 1 行目の次に `This session does not have them. When the task needs one, do what you can, then end your reply with what you did and what your Main session should do with them.`
+    - スケジュールの単独実行: 同じ 1 行目の次に `This session does not have them. When the job needs one, do what you can, then say in schedule_result what you did and what your Main session should do with them.`
+    - Web、サブエージェント、整理のセッションには入れない。一覧が空なら何も入れない。
+  - Main の一覧には `schedule` も入る（Main が始めたセッションには無い）。スケジュールの単独実行には自分の job を変える・消すだけの `schedule` があるので、その一覧には入らない。
+  - `session_start` の説明と `schedule` の mode の説明（`MODE_RULE`）に、Main にしか無いツール（コンテキストに一覧がある）はそこでは使えない、と 1 文足した。
+  - `bot_settings`、`skill_manage`、`conversation_*`、承認の要る Space のツールは Web にもあるが、任せる先には無いので Main の一覧に入る。`stay_silent` はどのセッションにも見える（Main でだけ動く）ので一覧に入れない。`feedback` は任せる先にもあるので入らない。
 
 ## 2. セクションの原文（草案）
 

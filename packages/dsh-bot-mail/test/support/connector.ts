@@ -135,6 +135,7 @@ export async function signIn(setup: MailSetup, unknown: SenderUnknown = "allow")
 export const call = (tool: string, args: Record<string, unknown>) => ({
   botId: "b1",
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId: SERVICE.id,
   tool,
   args: { account: BOT.username, ...args } as never,

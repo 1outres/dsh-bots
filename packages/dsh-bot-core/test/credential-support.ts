@@ -350,6 +350,7 @@ export function connectedView(result: CredentialConnectResult): ConnectionView {
 export const listCall = (args: Record<string, string> = {}) => ({
   botId: "b1",
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId: "notes",
   tool: "list",
   args: { account: "Ann (127.0.0.1)", ...args },

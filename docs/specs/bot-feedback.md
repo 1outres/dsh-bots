@@ -640,6 +640,10 @@ TDD は、ストア → ツール（設定とセッションの判定を含む�
 - コピーの Markdown の `###` の見出しの後に空行を入れた（§8.4 の例のとおり）。
 - 一覧が空のときの文を、報告が 1 件も無いとき（「要望はまだありません」）と、絞り込みで 0 件のとき（「条件に合う要望はありません」）で分けた。
 
+**出すセッションの集まり（2026-12-02、`feat/session-tools`）**
+
+- `shared/feedback.ts` の `FEEDBACK_SESSION_KINDS` と `FeedbackSessionKind` をやめ、`shared/sessions.ts` の `WORKING_SESSION_KINDS` と `WorkingSessionKind` を使う。値（`main`、`web`、`delegated`、`schedule`）は同じなので、保存の形とスキーマのスナップショットは変わらない。
+
 **全体のスイッチ（2026-12-01、ユーザの要望）**
 
 機能を小さく、目立たないようにするため、Host 全体のスイッチを足した（§2.1、§8.2、§8.3）。

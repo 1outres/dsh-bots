@@ -1,6 +1,12 @@
 import { z } from "zod"
 import type { BotSessionModelRequest } from "../../contract"
-import type { SessionToolName, SessionToolRequest, SessionToolResponse } from "../../internal"
+import {
+  type BotToolOffer,
+  SESSION_TOOL_NAMES,
+  type SessionToolName,
+  type SessionToolRequest,
+  type SessionToolResponse,
+} from "../../internal"
 import type {
   BotAnswerResult,
   BotInteraction,
@@ -57,6 +63,14 @@ import {
 import type { DshWait } from "./waits"
 
 export type SessionActivity = Exclude<SessionState, "waiting">
+
+export const SESSION_TOOL_SESSIONS = ["main"] as const
+
+export const SESSION_TOOL_OFFERS: readonly BotToolOffer[] = SESSION_TOOL_NAMES.map((name) => ({
+  family: "session",
+  name,
+  sessions: SESSION_TOOL_SESSIONS,
+}))
 
 export interface ManagedToolsDeps {
   refusal(botId: string, token: string, agentId: string): string | undefined

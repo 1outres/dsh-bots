@@ -4,9 +4,9 @@ import {
   FEEDBACK_STATUSES,
   type FeedbackModel,
   type FeedbackReportView,
-  type FeedbackSessionKind,
   type FeedbackStatus,
 } from "../../shared/feedback"
+import type { WorkingSessionKind } from "../../shared/sessions"
 import type { GlobalSettingsSectionProps } from "../global-settings/sections"
 import { useNow, useObservable } from "../hooks"
 import { IconFeedback } from "../icons"
@@ -57,7 +57,7 @@ interface PageFailure {
   readonly message: string
 }
 
-const sessionText = (t: Translate, kind: FeedbackSessionKind) => t(`feedback.session.${kind}`)
+const sessionText = (t: Translate, kind: WorkingSessionKind) => t(`feedback.session.${kind}`)
 
 const routeText = (model: FeedbackModel) => `${model.provider}/${model.model}`
 

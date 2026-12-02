@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { SPACE_TOOL_NAMES } from "../src/host/spaces/texts"
+import type { BotSessionKind } from "../src/shared/sessions"
 import { SPACE_LIMITS, spaceIdOf } from "../src/shared/spaces"
 import { call, spacesHarness } from "./support/spaces"
 
@@ -84,13 +86,75 @@ describe("the space tools", () => {
     await expect(call(h, "space_publish", { space: "nope" })).rejects.toThrow("no such space")
   })
 
-  it("are offered in Main and Web sessions only", async () => {
+  it("offer building in every working session, and links, publicity and deletion in Main and Web only", async () => {
     const h = await ready()
-    expect(h.spaces.tools.available("b1", "sealed", "s1")).toBe(true)
-    h.kind = "schedule"
-    expect(h.spaces.tools.available("b1", "sealed", "s1")).toBe(false)
-    await expect(call(h, "space_list", {})).rejects.toThrow("Spaces work only")
-    expect(h.spaces.tools.available("b1", "forged", "s1")).toBe(false)
+    const offered = (kind: BotSessionKind) => {
+      h.kind = kind
+      return SPACE_TOOL_NAMES.filter((tool) => h.spaces.tools.available("b1", "sealed", "s1", tool))
+    }
+    const building = [
+      "space_create",
+      "space_publish",
+      "space_update",
+      "space_list",
+      "space_kv_get",
+      "space_kv_set",
+      "space_post",
+    ]
+    expect(offered("main")).toEqual([...SPACE_TOOL_NAMES])
+    expect(offered("web")).toEqual([...SPACE_TOOL_NAMES])
+    expect(offered("delegated")).toEqual(building)
+    expect(offered("schedule")).toEqual(building)
+    expect(offered("subagent")).toEqual([])
+    expect(offered("curator")).toEqual([])
+    h.kind = "main"
+    expect(h.spaces.tools.available("b1", "forged", "s1", "space_list")).toBe(false)
+  })
+
+  it("build Spaces in a session the Main started and in a separate schedule run", async () => {
+    for (const kind of ["delegated", "schedule"] as const) {
+      const h = await spacesHarness()
+      h.kind = kind
+      await call(h, "space_create", { space: "demo", title: "Demo" })
+      expect((await call(h, "space_publish", { space: "demo" })).text).toContain(
+        "Published revision 1",
+      )
+      await call(h, "space_update", { space: "demo", pinned: true })
+      await call(h, "space_kv_set", { space: "demo", entries: [{ key: "a", value: 1 }] })
+      expect((await call(h, "space_kv_get", { space: "demo", key: "a" })).text).toBe(
+        '{"key":"a","value":1}',
+      )
+      expect((await call(h, "space_post", { space: "demo", name: "ping" })).text).toContain(
+        "No page",
+      )
+      expect(JSON.parse((await call(h, "space_list", {})).text).spaces).toEqual([
+        expect.objectContaining({ space: "demo", revision: 1, pinned: true }),
+      ])
+    }
+  })
+
+  it("refuse the owner's Space tools in a session the Main started, and change nothing", async () => {
+    const h = await ready()
+    h.kind = "delegated"
+    for (const [tool, args] of [
+      ["space_link", { space: "demo", reason: "to check" }],
+      ["space_visibility", { space: "demo", visibility: "public", reason: "to share" }],
+      ["space_visitor_writes", { space: "demo", allowed: true, reason: "a form" }],
+      ["space_delete", { space: "demo" }],
+    ] as const) {
+      await expect(call(h, tool, args)).rejects.toThrow(
+        `${tool} works only in your Main session and the sessions your owner opens`,
+      )
+    }
+    expect(h.approvals.link.asked).toEqual([])
+    expect(h.approvals.visibility.asked).toEqual([])
+    expect(h.spaces.store.list("b1")).toEqual([
+      expect.objectContaining({ slug: "demo", visibility: "owner", visitorWrites: false }),
+    ])
+    h.kind = "subagent"
+    await expect(call(h, "space_list", {})).rejects.toThrow(
+      "space_list works only in your Main session, the sessions your owner opens, the sessions your Main session starts and your separate schedule runs",
+    )
   })
 
   it("delete only in a turn the owner started", async () => {

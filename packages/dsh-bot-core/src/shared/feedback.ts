@@ -1,3 +1,5 @@
+import { isWorkingSession, type WorkingSessionKind } from "./sessions"
+
 export const FEEDBACK_KINDS = ["bug", "missing", "friction", "idea"] as const
 
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]
@@ -23,15 +25,8 @@ export const isFeedbackKind = (value: unknown): value is FeedbackKind =>
 export const isOpenFeedback = (status: FeedbackStatus): status is OpenFeedbackStatus =>
   (OPEN_FEEDBACK_STATUSES as readonly FeedbackStatus[]).includes(status)
 
-export const FEEDBACK_SESSION_KINDS = ["main", "web", "delegated", "schedule"] as const
-
-export type FeedbackSessionKind = (typeof FEEDBACK_SESSION_KINDS)[number]
-
-export const isFeedbackSessionKind = (kind: string): kind is FeedbackSessionKind =>
-  (FEEDBACK_SESSION_KINDS as readonly string[]).includes(kind)
-
 export const offersFeedback = (enabled: boolean, sessionKind: string): boolean =>
-  enabled && isFeedbackSessionKind(sessionKind)
+  enabled && isWorkingSession(sessionKind)
 
 export const FEEDBACK_LIMITS = {
   title: 120,
@@ -53,7 +48,7 @@ export interface FeedbackModel {
 
 export interface FeedbackSourceView {
   readonly sessionId: string
-  readonly sessionKind: FeedbackSessionKind
+  readonly sessionKind: WorkingSessionKind
   readonly version: string
   readonly dshVersion: string
   readonly model: FeedbackModel
@@ -80,7 +75,7 @@ export interface FeedbackSummary {
   readonly occurrences: number
   readonly createdAt: number
   readonly lastAt: number
-  readonly sessionKind: FeedbackSessionKind
+  readonly sessionKind: WorkingSessionKind
 }
 
 export interface FeedbackReportView {

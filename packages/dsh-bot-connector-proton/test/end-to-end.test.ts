@@ -80,6 +80,7 @@ const call = (tool: string, args: Record<string, unknown> = {}) =>
     {
       botId: "b1",
       sessionId: "main-1",
+      caller: "main" as const,
       connectorId: "protonmail",
       tool,
       args: { account: "bot@proton.me", ...args } as never,

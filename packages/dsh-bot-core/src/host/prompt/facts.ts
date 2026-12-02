@@ -7,11 +7,13 @@ import type {
   BotPromptFacts,
   BotStatusChannel,
   BotStatusConnector,
+  BotToolOffer,
 } from "../../internal"
 import type { BotConnectorView } from "../../shared/connectors"
 import { offersFeedback } from "../../shared/feedback"
 import type { BotWebStatus } from "../../shared/web"
 import type { PeerBot, PeerMembership } from "../peers/groups"
+import { mainOnlyTools } from "./main-tools"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "./session-kind"
 
 export interface PromptPeerDeps {
@@ -35,6 +37,7 @@ export interface PromptFactsDeps<A extends KindAgent> {
   web(): BotWebStatus
   logins(botId: string): boolean
   feedback(botId: string): boolean
+  toolOffers(botId: string): readonly BotToolOffer[]
   peers: PromptPeerDeps
 }
 
@@ -95,6 +98,7 @@ export function createPromptFacts<A extends KindAgent>(deps: PromptFactsDeps<A>)
     return {
       botName,
       session,
+      mainTools: mainOnlyTools(deps.toolOffers(botId), session),
       ...(management === undefined ? {} : { management }),
       ...(peers === undefined ? {} : { peers }),
       channels: deps.channels(),

@@ -1,15 +1,19 @@
 import type { BotPromptChannel, BotPromptFacts, BotSessionKind } from "../../internal"
+import { isConversingSession, isWorkingSession } from "../../shared/sessions"
 import { CONVERSATIONS_SECTION } from "../conversations/texts"
 import { FEEDBACK_PROMPT } from "../feedback/texts"
 import { SKILLS_SECTION } from "../skills/texts"
-import { SPACES_SECTION } from "../spaces/texts"
+import { spacesSection } from "../spaces/texts"
 import { VAULT_PROMPT } from "../vaults/texts"
+import { isMainToolsSession } from "./main-tools"
 import { renderPeerGroup } from "./peers"
 import { renderStatus } from "./status"
 import {
   ENVIRONMENT,
   ENVIRONMENT_CONVERSING,
   ENVIRONMENT_HELPER,
+  MAIN_TOOLS_HEAD,
+  MAIN_TOOLS_RULES,
   MANAGED_SESSIONS,
   MANAGEMENT_ANSWERS_MAIN,
   MANAGEMENT_ANSWERS_OWNER,
@@ -44,10 +48,6 @@ const SESSION_TEXT: Readonly<Record<BotSessionKind, string>> = {
   curator: SESSION_CURATOR,
 }
 
-const working = (session: BotSessionKind) => session !== "subagent" && session !== "curator"
-
-const conversing = (session: BotSessionKind) => session === "main" || session === "web"
-
 function messages(channels: readonly BotPromptChannel[]): string {
   const hints = channels.flatMap((channel) =>
     channel.formatHint === undefined ? [] : [`- ${channel.name}: ${channel.formatHint}`],
@@ -61,9 +61,9 @@ export const BOT_PROMPT_SECTIONS: readonly BotPromptPart[] = [
     name: "bot:environment",
     order: 4000,
     text: (facts) =>
-      conversing(facts.session)
+      isConversingSession(facts.session)
         ? ENVIRONMENT_CONVERSING
-        : working(facts.session)
+        : isWorkingSession(facts.session)
           ? ENVIRONMENT
           : ENVIRONMENT_HELPER,
   },
@@ -81,39 +81,39 @@ export const BOT_PROMPT_SECTIONS: readonly BotPromptPart[] = [
   {
     name: "bot:messages",
     order: 4200,
-    text: (facts) => (conversing(facts.session) ? messages(facts.channels) : ""),
+    text: (facts) => (isConversingSession(facts.session) ? messages(facts.channels) : ""),
   },
   {
     name: "bot:workspace-files",
     order: 4300,
-    text: (facts) => (working(facts.session) ? WORKSPACE_FILES : ""),
+    text: (facts) => (isWorkingSession(facts.session) ? WORKSPACE_FILES : ""),
   },
   {
     name: "bot:memory",
     order: 4400,
-    text: (facts) => (working(facts.session) ? MEMORY : ""),
+    text: (facts) => (isWorkingSession(facts.session) ? MEMORY : ""),
   },
   {
     name: "bot:conversations",
     order: 4450,
-    text: (facts) => (conversing(facts.session) ? CONVERSATIONS_SECTION : ""),
+    text: (facts) => (isConversingSession(facts.session) ? CONVERSATIONS_SECTION : ""),
   },
   {
     name: "bot:skills",
     order: 4500,
-    text: (facts) => (conversing(facts.session) ? SKILLS_SECTION : ""),
+    text: (facts) => (isConversingSession(facts.session) ? SKILLS_SECTION : ""),
   },
   {
     name: "bot:spaces",
     order: 4600,
-    text: (facts) => (conversing(facts.session) ? SPACES_SECTION : ""),
+    text: (facts) => spacesSection(facts.session),
   },
 ]
 
 export const BOT_STATUS_CONTEXT: BotPromptPart = {
   name: "bot:status",
   order: 300,
-  text: (facts) => (conversing(facts.session) ? renderStatus(facts.status) : ""),
+  text: (facts) => (isConversingSession(facts.session) ? renderStatus(facts.status) : ""),
 }
 export const BOT_MANAGEMENT_CONTEXT: BotPromptPart = {
   name: "bot:management",
@@ -131,7 +131,7 @@ export const BOT_PEER_GROUP_CONTEXT: BotPromptPart = {
   name: "bot:peer-group",
   order: 340,
   text: ({ session, peers }) =>
-    peers === undefined || !conversing(session)
+    peers === undefined || !isConversingSession(session)
       ? ""
       : renderPeerGroup(peers, { mainSession: session === "main" }),
 }
@@ -140,6 +140,15 @@ export const BOT_FEEDBACK_CONTEXT: BotPromptPart = {
   name: "bot:feedback",
   order: 350,
   text: (facts) => (facts.feedback ? FEEDBACK_PROMPT : ""),
+}
+
+export const BOT_MAIN_TOOLS_CONTEXT: BotPromptPart = {
+  name: "bot:main-tools",
+  order: 360,
+  text: ({ session, mainTools }) =>
+    !isMainToolsSession(session) || mainTools.length === 0
+      ? ""
+      : [`${MAIN_TOOLS_HEAD} ${mainTools.join(", ")}`, MAIN_TOOLS_RULES[session]].join("\n"),
 }
 
 export const BOT_LOGINS_CONTEXT: BotPromptPart = {

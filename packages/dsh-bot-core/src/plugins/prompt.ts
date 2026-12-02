@@ -7,6 +7,7 @@ import { withoutExcluded } from "../host/prompt/exclusions"
 import {
   BOT_FEEDBACK_CONTEXT,
   BOT_LOGINS_CONTEXT,
+  BOT_MAIN_TOOLS_CONTEXT,
   BOT_MANAGEMENT_CONTEXT,
   BOT_NAME_VARIABLE,
   BOT_PEER_GROUP_CONTEXT,
@@ -62,6 +63,7 @@ export default class BotPrompt {
       BOT_LOGINS_CONTEXT,
       BOT_PEER_GROUP_CONTEXT,
       BOT_FEEDBACK_CONTEXT,
+      BOT_MAIN_TOOLS_CONTEXT,
     ]) {
       ctx.systemPrompt.context({
         name: part.name,

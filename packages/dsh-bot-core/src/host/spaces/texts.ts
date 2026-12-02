@@ -1,4 +1,10 @@
+import type { BotToolOffer } from "../../internal"
 import type { BotChannelText } from "../../shared/channels"
+import {
+  type BotSessionKind,
+  CONVERSING_SESSION_KINDS,
+  WORKING_SESSION_KINDS,
+} from "../../shared/sessions"
 import {
   MIB,
   SPACE_LIMITS,
@@ -22,6 +28,52 @@ export const SPACE_TOOL_NAMES = [
 ] as const
 
 export type SpaceToolName = (typeof SPACE_TOOL_NAMES)[number]
+
+const SPACE_AUDIENCES = {
+  working: {
+    sessions: WORKING_SESSION_KINDS,
+    places:
+      "your Main session, the sessions your owner opens, the sessions your Main session starts and your separate schedule runs",
+  },
+  owner: {
+    sessions: CONVERSING_SESSION_KINDS,
+    places: "your Main session and the sessions your owner opens",
+  },
+} as const satisfies Record<
+  string,
+  { readonly sessions: readonly BotSessionKind[]; readonly places: string }
+>
+
+type SpaceAudience = keyof typeof SPACE_AUDIENCES
+
+export const SPACE_TOOL_AUDIENCES: Readonly<Record<SpaceToolName, SpaceAudience>> = {
+  space_create: "working",
+  space_publish: "working",
+  space_update: "working",
+  space_list: "working",
+  space_delete: "owner",
+  space_kv_get: "working",
+  space_kv_set: "working",
+  space_post: "working",
+  space_link: "owner",
+  space_visibility: "owner",
+  space_visitor_writes: "owner",
+}
+
+export const spaceToolSessions = (tool: SpaceToolName): readonly BotSessionKind[] =>
+  SPACE_AUDIENCES[SPACE_TOOL_AUDIENCES[tool]].sessions
+
+export const SPACE_TOOL_OFFERS: readonly BotToolOffer[] = SPACE_TOOL_NAMES.map((name) => ({
+  family: "space",
+  name,
+  sessions: spaceToolSessions(name),
+}))
+
+export const spaceToolOffered = (tool: SpaceToolName, kind: BotSessionKind): boolean =>
+  spaceToolSessions(tool).includes(kind)
+
+export const spaceToolNotOffered = (tool: SpaceToolName): string =>
+  `${tool} works only in ${SPACE_AUDIENCES[SPACE_TOOL_AUDIENCES[tool]].places}`
 
 const SPACE_ARG = "The Space's slug (lowercase letters, digits and '-', up to 40)."
 
@@ -78,6 +130,22 @@ export const SPACES_SECTION = [
   "- Never ask for passwords, keys or other secrets on a page.",
   "- Give a page's URL only from space_link (or let your owner open it in the Web UI); never build one yourself.",
 ].join("\n")
+
+const listed = (names: readonly string[]) =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`
+
+export function spacesSection(kind: BotSessionKind): string {
+  if (!spaceToolOffered("space_create", kind)) return ""
+  const missing = SPACE_TOOL_NAMES.filter((tool) => !spaceToolOffered(tool, kind))
+  return missing.length === 0
+    ? SPACES_SECTION
+    : [
+        SPACES_SECTION,
+        `- This session has no ${listed(missing)}: they are in ${SPACE_AUDIENCES.owner.places}. What a page sends reaches your Main session, not this one. When a Space needs one of those tools, say so in what you return to your Main session.`,
+      ].join("\n")
+}
 
 export const NOT_THE_OWNER_DELETE =
   "a Space is deleted only when your owner asks you to: this turn was not started by your owner, so nothing was deleted. Tell your owner, or ask them to delete it in the Web UI"

@@ -17,7 +17,7 @@ export interface Config {
 
 export const MODE_RULE =
   "Use main when the work should continue this conversation, with its context and leaving its steps in it. " +
-  "Use separate when it should run apart from the conversation and only its outcome should come back to you; its instruction must then stand on its own. " +
+  "Use separate when it should run apart from the conversation and only its outcome should come back to you; its instruction must then stand on its own, and the tools only your Main session has (your context lists them) do not work there. " +
   "For a wait within the current turn, use a background command instead of a schedule."
 
 export const SCHEDULE_DESCRIPTION =

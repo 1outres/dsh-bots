@@ -307,6 +307,7 @@ export function managedSetup(options: FakeBridgeOptions = {}) {
 export const call = (args: Record<string, string>) => ({
   botId: "b1",
   sessionId: "main-1",
+  caller: "main" as const,
   connectorId: "pmail",
   tool: "read",
   args,

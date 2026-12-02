@@ -130,7 +130,7 @@ export default class BotSpacesTools {
                 return call(botId, token, { agentId: exec.agent.id, tool: name, args }, exec.signal)
               },
             }),
-            { when: ({ agent }) => available(botId, token, agent.id) },
+            { when: ({ agent }) => available(botId, token, agent.id, name) },
           ),
         `bot-core: ${name} of bot "${botId}"`,
       )

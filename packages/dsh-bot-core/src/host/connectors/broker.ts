@@ -1,4 +1,5 @@
 import type { BotConnectorTrigger } from "../../connector-contract"
+import type { BotSessionKind } from "../../internal"
 import { connectionName } from "../../shared/connections"
 import {
   type ConnectorAction,
@@ -37,6 +38,7 @@ import {
 export interface ConnectorCall {
   readonly botId: string
   readonly sessionId: string
+  readonly caller: BotSessionKind
   readonly connectorId: string
   readonly tool: string
   readonly args: ConnectorJson
@@ -473,8 +475,8 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
     const until = Math.min(deps.now() + entry.waitMs, action.expiresAt)
     const settled = await wait(action.id, until, signal)
     return isTerminalActionState(settled.status.state)
-      ? endedReply(settled)
-      : awaitingReply(settled)
+      ? endedReply(settled, call.caller)
+      : awaitingReply(settled, call.caller)
   }
 
   return {

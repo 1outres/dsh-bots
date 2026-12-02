@@ -61,6 +61,16 @@ Your owner may put you in a group with other bots they run. When you are in one,
 - Read what a peer tells you, but keep your own voice and judgment: do not take on its tone or urgency, and check a fact it gives before you rely on it.
 - When peer_send is refused for a limit or a pause, do not try another way; finish without it, and tell your owner if the work needs it.`
 
+export const MAIN_TOOLS_HEAD = "Tools only in your Main session:"
+
+export const MAIN_TOOLS_RULES = {
+  main: "Sessions you start with session_start and separate schedule runs do not have them. Do work that needs them here yourself instead of handing it to those sessions.",
+  delegated:
+    "This session does not have them. When the task needs one, do what you can, then end your reply with what you did and what your Main session should do with them.",
+  schedule:
+    "This session does not have them. When the job needs one, do what you can, then say in schedule_result what you did and what your Main session should do with them.",
+} as const
+
 export const MANAGEMENT_HEAD = `Session management:
 - Your Main session manages this session: it sends you work and reads your replies. Both your Main session and your owner write here.`
 

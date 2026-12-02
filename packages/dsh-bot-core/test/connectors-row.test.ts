@@ -25,7 +25,7 @@ async function backendSetup() {
     caller: (_botId, token, agentId) =>
       token !== "tok"
         ? { kind: "refused", reason: "stale revision" }
-        : { kind: agentId === "main-1" ? "main" : "bot", sessionId: agentId },
+        : { kind: agentId === "main-1" ? "main" : "subagent", sessionId: agentId },
   })
   return { ...setup, backend }
 }

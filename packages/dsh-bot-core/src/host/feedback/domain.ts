@@ -2,15 +2,15 @@ import { z } from "zod"
 import {
   CLOSED_FEEDBACK_STATUSES,
   FEEDBACK_KINDS,
-  FEEDBACK_SESSION_KINDS,
   OPEN_FEEDBACK_STATUSES,
 } from "../../shared/feedback"
+import { WORKING_SESSION_KINDS } from "../../shared/sessions"
 
 const modelSchema = z.object({ provider: z.string().min(1), model: z.string().min(1) })
 
 const sourceSchema = z.object({
   sessionId: z.string().min(1),
-  sessionKind: z.enum(FEEDBACK_SESSION_KINDS),
+  sessionKind: z.enum(WORKING_SESSION_KINDS),
   version: z.string().min(1),
   dshVersion: z.string().min(1),
   model: modelSchema,

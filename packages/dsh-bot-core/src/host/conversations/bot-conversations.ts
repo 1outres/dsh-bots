@@ -1,9 +1,11 @@
 import {
   type BotSessionKind,
+  type BotToolOffer,
   CONVERSATION_TOOL_NAMES,
   type ConversationToolRequest,
   type ConversationToolResponse,
 } from "../../internal"
+import { CONVERSING_SESSION_KINDS } from "../../shared/sessions"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "../prompt/session-kind"
 import type { ReviewSessions } from "../skills/review"
 import { ConversationToolError } from "./errors"
@@ -18,7 +20,11 @@ export interface BotConversationsDeps<A extends KindAgent> {
   tools: ConversationTools
 }
 
-export const SEARCHING_SESSIONS: readonly BotSessionKind[] = ["main", "web"]
+const SEARCHING_SESSIONS: readonly BotSessionKind[] = CONVERSING_SESSION_KINDS
+
+export const CONVERSATION_TOOL_OFFERS: readonly BotToolOffer[] = CONVERSATION_TOOL_NAMES.map(
+  (name) => ({ family: "conversation", name, sessions: SEARCHING_SESSIONS }),
+)
 
 export interface BotConversations {
   available(botId: string, token: string, agentId: string): boolean

@@ -13,13 +13,13 @@ requires の有効化・無効化の検査（4 章）は `feat/connector-require
 
 ## 1. 層
 
-| 層           | 内容                                                                                                                                        | 誰が持つか                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 定義         | id、名前、呼べるセッション（`main` / `bot`）、ツールと各ツールの既定の権限、設定の項目、VM に要るリソース、準備の手順、常駐リソースの開き方 | コネクター（静的。`registerConnector` で登録）                                     |
-| 有効化と設定 | bot ごとに「このコネクターを使うか」と設定の値                                                                                              | bot-core（`dsh_bot_connectors` の `settings` 表）。人が Remote / Host API で変える |
-| 準備         | その bot で使えるようにするための手順（VM にパッケージ・ユニットを入れる、アカウントをつなぐ）と、その状態                                  | 手順はコネクター、走らせる時機・直列化・再試行・状態は bot-core                    |
-| 接続         | bot が持つ実体。デスクトップ / ブラウザは VM の 1 つ（＝ bot の環境）、Gmail は複数アカウント（10 章）                                      | 今は環境だけ。アカウントの接続は 10 章                                             |
-| 実行         | ツールの `execute`。どこで何をするかはコネクターの責務（VM で動くものは環境の口、ホストで動くものは認証情報）                               | コネクター。呼ぶ時機と回数は bot-core                                              |
+| 層           | 内容                                                                                                                                                    | 誰が持つか                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 定義         | id、名前、呼べるセッション（`main` / `working` / `bot`）、ツールと各ツールの既定の権限、設定の項目、VM に要るリソース、準備の手順、常駐リソースの開き方 | コネクター（静的。`registerConnector` で登録）                                     |
+| 有効化と設定 | bot ごとに「このコネクターを使うか」と設定の値                                                                                                          | bot-core（`dsh_bot_connectors` の `settings` 表）。人が Remote / Host API で変える |
+| 準備         | その bot で使えるようにするための手順（VM にパッケージ・ユニットを入れる、アカウントをつなぐ）と、その状態                                              | 手順はコネクター、走らせる時機・直列化・再試行・状態は bot-core                    |
+| 接続         | bot が持つ実体。デスクトップ / ブラウザは VM の 1 つ（＝ bot の環境）、Gmail は複数アカウント（10 章）                                                  | 今は環境だけ。アカウントの接続は 10 章                                             |
+| 実行         | ツールの `execute`。どこで何をするかはコネクターの責務（VM で動くものは環境の口、ホストで動くものは認証情報）                                           | コネクター。呼ぶ時機と回数は bot-core                                              |
 
 権限（Allow / Ask / Disallow）、承認待ちの記録（ledger）、Main への通知（notice outbox）、画像の保存、直列化、
 イベントの保存と届け方（10 章）はコネクターの外の共通の仕組みで、コネクターは触らない。
@@ -36,7 +36,7 @@ interface BotConnector<A = undefined> {
   id: string                       // [a-z][a-z0-9_]*、"connector" は予約。ツール名の接頭辞
   name: string
   description?: ConnectorText      // { en, ja? }
-  sessions: "main" | "bot"         // 必須
+  sessions: "main" | "working" | "bot"   // 必須
   settings?: ConnectorSettingField[]   // toggle / choice / integer / text（秘密は無い）
   minimumSpec?: { cpus?, memoryMiB?, diskGiB? }   // 有効にするのに要る VM の最低限のスペック（bot-vm-spec.md）
   creationOption?: "workstation"      // 作成ダイアログのどのオプションに属するか（無ければ属さない）。14 章
@@ -104,7 +104,7 @@ interface BotConnectorContext { bot, settings, environment, signal }
 
 ## 5. 実行
 
-- **呼べるセッション**: `sessions: "main"` は bot の Main セッションだけ、`"bot"` は bot のすべてのセッション（`createSession` のもの、サブエージェント含む）。行（`env-bot-core-connectors`）は dsh-tools の `register(definition, { when })` で、Agent ごとに見せるかを決める（見えないセッションの説明文に「Main だけ」と書かない）。それでも届いた呼び出しは bot-core が断る。`connector_pending_list` / `connector_pending_cancel` は Main だけ。Ask の通知は常に Main に届く。
+- **呼べるセッション**: `sessions: "main"` は bot の Main セッションだけ、`"working"` はボットが仕事をするセッション（Main、Web セッション、Main が `session_start` で始めたセッション、スケジュールの単独実行。サブエージェントと整理のセッションは入らない）、`"bot"` は bot のすべてのセッション（`createSession` のもの、サブエージェント含む）。行（`env-bot-core-connectors`）は dsh-tools の `register(definition, { when })` で、Agent ごとに見せるかを決める（見えないセッションの説明文に「Main だけ」と書かない）。それでも届いた呼び出しは bot-core が断る。`connector_pending_list` / `connector_pending_cancel` は Main だけ。Ask の通知は常に Main に届く。
 - **環境の口**（`BotConnectorEnvironment`、`host/connectors/environment.ts`）: bot-core が登録中のリビジョンの files 行から受け取っている bot の `subprocess`（dsh-subprocess-ssh。VM の bot ユーザ）をそのまま使う。新しい SSH の仕組みは作らない。
   - `exec({ argv, cwd?, env?, stdin?, timeoutMs, maxOutputBytes, signal? })` → `{ exitCode, signal, timedOut, stdout: Uint8Array, stdoutTruncated, stderr }`。stdout は生のバイト列（PNG がそのまま取れる）。シェルは通さない。
   - `spawn({ argv, cwd?, env?, signal })` → stdin（write / end）・stdout（AsyncIterable<Uint8Array>）・done・terminate。MCP の stdio やバイトの中継（`socat - UNIX-CONNECT:…`）に使う。SSH が切れればプロセスも終わる（dsh-ssh ヘルパーの後始末）ので、常駐させたいものは VM の systemd に任せる。
@@ -161,7 +161,7 @@ interface BotConnectorContext { bot, settings, environment, signal }
 | browser_run_code_unsafe                                                                                                                                                                                                                                       | **Disallow** |
 | browser_close / browser_install                                                                                                                                                                                                                               | 登録しない   |
 
-### Gmail（id `gmail`）/ カレンダー（id `gcal`）（sessions `main`、minimumSpec なし、preparation なし。接続は 10 章）
+### Gmail（id `gmail`、sessions `main`）/ カレンダー（id `gcal`、sessions `working`）（minimumSpec なし、preparation なし。接続は 10 章）
 
 | Gmail ツール                                                                                                                                                                                     | 既定  | カレンダー ツール                                                                                                              | 既定  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------ | ----- |
@@ -396,6 +396,15 @@ interface ConnectorEvent {
 - **作成時はオプション 1 つ**（14 章）: 最初はコネクターごとのチェック（各コネクターの `newBots.enabled` が初期値）を並べたが、作成時に選ぶ意味があるのは VM のメモリが変わるデスクトップとブラウザだけで、他は後から設定で足せばよい。そこで bot-core が持つオプションにコネクターが属する形にし、コネクターごとの汎用の仕組みは消した。
 - **requires の切り替えの規則**（`feat/connector-requires-gate`）: 最初は requires を準備状態だけで扱い、ブラウザだけを有効にできた。そのボットではブラウザが「needs Desktop, which is off for this bot: turn it on too」で待ち続け、ツールは見えるが失敗し、VM のメモリは 3072 MiB に上がっていた。有効化の時点で断る（UI と Host の両方）ことにし、逆向き（依存されているものの無効化）も同じ規則で断る。自動で連鎖して有効・無効にはしない。
 - **設計ルール**: 39 に `tool.snapshot()` を足し、43（`preparation.prepare/unprepare()` は readiness.ts、`attachment.open()` は attachments.ts だけ）を足した。46（`recordDecision()` は approvals.ts だけ）は 11 章。
+- **`sessions: "working"` を足した**（2026-12-02、`feat/session-tools`。ボットからの要望 fb-ac618cc1d29f）: Main が `session_start` で任せたセッションと、スケジュールの単独実行で、カレンダーの予定の重複を調べたり予定を作ったりできなかった。そこでカレンダー（`gcal`）だけを `working` にした。
+  - `working` で見えるのは、ボットが仕事をするセッション（`shared/sessions.ts` の `WORKING_SESSION_KINDS`: Main、Web、Main が始めたセッション、スケジュールの単独実行）。サブエージェントと整理のセッションには見えない。値と種類の対応は `shared/connectors.ts` の `CONNECTOR_SESSION_KINDS` が 1 か所で決める。`main` と `bot` の意味は変えていない。
+  - Gmail、Outline、Proton Mail は `main` のまま。これらは外から来た文（メールや他人の文書）を読み、送ることもできる。こうしたツールを、誰も見ていない単独実行や Main が任せたセッションには渡さない（オーナーの決めた方針）。広げたのはカレンダーだけで、ほかのコネクターを広げるかは、要望が来たときにコネクターごとに決める。
+  - コネクターが自分で持つツールのうち、`<id>_accounts` はコネクターの `sessions` に従う（任されたセッションでも、どのアカウントで動くかを調べられる。報告の「gcal_accounts is not a function」はこれが無かったため）。イベントの一覧と既読（`<id>_events_list` / `<id>_events_ack`）と `connector_pending_list` / `connector_pending_cancel` は、Main の仕事なので `main` のまま。
+  - **呼び出し元の種類**: 以前は「Main か、それ以外か」の 2 つだけで判定していた（`connectorCaller`）。今はセッションの種類で判定する（`host/prompt/session-kind.ts` の `createSessionCaller`。中で `recordedKindOf` を使う）。bot-core が記録していないセッションは、投げずに `refused` にする。そのため `when`（`toolAvailable`）は false を返し、ステップの準備全体が `TOOL_ACTIVATION_FAILED` にならない。`callTool` はその理由で断る。振り返りの Agent は、ツールの `when` では元のセッションとして判定し（`index.ts` の `shownAs`。キャッシュのため、元のセッションと同じツールの宣言にする）、呼び出しは `createSessionCaller` が `a background skill review runs skill_manage only` で断る（振り返りの guard もその前に断る）。以前は「Main ではない」として断っていたので、振る舞いは同じ。
+  - 見えないセッションから届いた呼び出しは、何もせずに断る。理由の文は `sessions` の値ごとに `host/connectors/texts.ts` の `NOT_SERVED` にある。
+  - **Ask**: 仕組みは呼び出し元の種類によらない。action には呼んだセッションの id が残り、承認の通知はこれまでどおりチャネルと Web UI に出て、終わった後のお知らせ（notice outbox、topic `connector`）は Main に届く。承認の後に 1 回だけ実行する。仲間のボットの発言を受けたターン（Main が `session_send` で中継したものも含む）では、Allow のツールも Ask になる。これは browser と desktop（`bot`）と同じ流れで、`test/connector-sessions.test.ts` で確かめた。
+  - 承認待ちの返事（`awaitingReply`）の文を、呼び出し元で分けた（`ConnectorCall.caller`）。Main には今までどおり「結果は後で [BOT CONNECTOR NOTICE] として届く」と書く。Web セッションには「結果は Main セッションに届き、このセッションには届かない。承認待ちだとユーザーに伝える」と書く。Main が始めたセッション、スケジュールの単独実行、サブエージェントには「結果は Main セッションに届き、このセッションには届かない。結果の中で承認待ちだと書く」と書く。以前の文は、どのセッションにも「あなたに届く」と書いていた。
+  - **説明文に「Main だけ」と書かない決まり（5 章、この章の「ツールの見せ方」）との関係**: どのツールが Main にしか無いかは、ツールの説明文ではなく、コンテキスト `bot:main-tools`（docs/specs/bot-system-prompt.md §1）で伝える。ツールの説明文は見えるセッションにだけ届くので、見えないセッションに「Main だけ」と書く手段にはならない。コンテキストは有効なコネクターや権限が変わっても次のステップで書き換わり、システムプロンプトとツールの説明は変わらない（キャッシュが崩れない）。この決まりは、見えないツールを説明文で知らせようとして説明文が長くなり、毎回のリクエストに入るのを避けるためのもので、コンテキストで伝えることとは食い違わない。
 
 ## 16. 送信元ポリシー（`feat/sender-policy`）
 

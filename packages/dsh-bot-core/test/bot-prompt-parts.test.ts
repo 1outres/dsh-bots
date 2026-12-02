@@ -126,6 +126,17 @@ describe("createPromptFacts", () => {
       connector("Desktop", false, { state: "disabled" }),
     ],
     web: () => ({ search: { state: "disabled" }, fetch: { state: "disabled" } }),
+    toolOffers: (botId) =>
+      botId === "a"
+        ? [
+            { family: "session", name: "session_start", sessions: ["main"] },
+            {
+              family: "gcal",
+              name: "gcal_list_events",
+              sessions: ["main", "web", "delegated", "schedule"],
+            },
+          ]
+        : [],
   })
 
   it("tells the bot's name, the session's kind and the enabled connectors with their usable accounts", () => {
@@ -134,6 +145,7 @@ describe("createPromptFacts", () => {
       logins: false,
       feedback: true,
       session: "web",
+      mainTools: [],
       channels: [{ name: "Discord", formatHint: "hint" }],
       status: {
         channels: [{ name: "Discord", status: { state: "connected" }, owners: [] }],
@@ -163,6 +175,15 @@ describe("createPromptFacts", () => {
     }
     expect(facts("a", "t", "child").feedback).toBe(false)
     expect(facts("a", "t", "curator").feedback).toBe(false)
+  })
+
+  it("tells the Main and the sessions it hands work to which of its tools only the Main has", () => {
+    for (const agentId of ["main", "task", "run"]) {
+      expect(facts("a", "t", agentId).mainTools, agentId).toEqual(["session_start"])
+    }
+    for (const agentId of ["side", "child", "curator"]) {
+      expect(facts("a", "t", agentId).mainTools, agentId).toEqual([])
+    }
   })
 
   it("refuses another revision's token, another bot's Agent and an Agent that is not live", () => {
@@ -315,6 +336,7 @@ describe("BOT_PROMPT_SECTIONS", () => {
   const base: BotPromptFacts = {
     botName: "Mia",
     session: "main",
+    mainTools: [],
     channels: [{ name: "Discord", formatHint: "tables do not render." }, { name: "Plain" }],
     logins: false,
     feedback: false,
@@ -364,6 +386,21 @@ describe("BOT_PROMPT_SECTIONS", () => {
     )
     expect(BOT_PEER_GROUP_CONTEXT.text({ ...grouped, session: "delegated" })).toBe("")
     expect(BOT_PEER_GROUP_CONTEXT.text(base)).toBe("")
+  })
+
+  it("gives the Spaces section to every working session, telling the others which Space tools only the Main and Web have", () => {
+    const main = textOf("bot:spaces", base)
+    expect(main).toContain("## Spaces")
+    expect(textOf("bot:spaces", { ...base, session: "web" })).toBe(main)
+    expect(main).not.toContain("space_visitor_writes")
+    for (const session of ["delegated", "schedule"] as const) {
+      expect(textOf("bot:spaces", { ...base, session })).toBe(
+        `${main}\n- This session has no space_delete, space_link, space_visibility or space_visitor_writes: they are in your Main session and the sessions your owner opens. What a page sends reaches your Main session, not this one. When a Space needs one of those tools, say so in what you return to your Main session.`,
+      )
+    }
+    for (const session of ["subagent", "curator"] as const) {
+      expect(textOf("bot:spaces", { ...base, session })).toBe("")
+    }
   })
 
   it("ends the messages section with each channel's formatting line", () => {

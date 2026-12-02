@@ -369,6 +369,7 @@ Main はチャネル経由で owners 以外（Discord の allowed users）から
 - **起動元の印の書き込み**: DSH は `agents.create` の中で `agent/created` を出し、bot-core のその listener はフォークを拾うためにボットのプリセットのセッションを記録する。
   そこで先に記録されると `startedBy` が書けない。`Bot.createSession` が作っている最中のセッション ID（`createAgent` が自分で決める）を覚え、その listener はそれを記録しない（記録は `Bot.createSession` が印つきで行う）。
 - **ピン留めノート**: 種類 `delegated` にも `bot:pinned-notes` を入れ、オーナーの発言が名指すノートの notice も付ける（Web セッションと同じ）。子は Main の代わりに仕事をするのでノートを読む。
+- **Main にしか無いツール**（2026-12-02、`feat/session-tools`）: `session_start` の説明の最後に「The tools only your Main session has (your context lists them) do not work there.」を足した。Main には、任せる先に無いツールの一覧と「それが要る仕事は自分でする」を、任されたセッションには「このセッションに無いツールの一覧と、要るときはできたところまでと Main にしてほしいことを返事に書く」を、コンテキスト `bot:main-tools` で伝える（docs/specs/bot-system-prompt.md §1.1）。`## Sessions you manage` の「Main にしか無いツールが要る仕事は Main でする」は、この一覧と合わせて読む。任されたセッションでもカレンダー（`gcal`）と、Space を作る・publish するツールが使える。
 - **セッションのメニュー**: 管理の項目（任せる / 回答者 / やめる）を先に、アーカイブ（またはアーカイブ解除）を区切りの後に置く。アーカイブ済みのセッションに「任せる」は出さない。
 - **失敗の表示**: 任せる・やめる・回答者の変更が断られたら、ボットの行のエラー（アーカイブの失敗と同じ `status`）に出す。
 - **Remote の名前空間**: `botManagedSessions`（`bots` に足さず、専用の面にした。ブラウザは 1 本の `watch` で全ボット分を受け、行の印とメニューに使う）。

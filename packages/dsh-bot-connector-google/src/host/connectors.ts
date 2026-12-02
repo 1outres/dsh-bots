@@ -33,7 +33,7 @@ export function calendarConnector(google: Google, own: OwnChanges): BotConnector
       en: "Read calendars, check free time and keep personal events as the bot's Google accounts; anything guests see asks you first.",
       ja: "ボットの Google アカウントとして予定を読み、空き時間を調べ、参加者のいない予定を管理します。参加者に届く操作は先に確認します。",
     },
-    sessions: "main",
+    sessions: "working",
     connections: { kind: "oauth", provider: GOOGLE_PROVIDER, scopes: [...CALENDAR_SCOPES] },
     events: calendarEvents(google, own),
     tools: calendarTools(google, own),

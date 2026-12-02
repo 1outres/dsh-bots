@@ -49,7 +49,8 @@ export const SESSION_TOOLS: {
     description:
       "Start a session to carry out a task apart from this conversation, and manage it: in your own environment, or in a DSH Workspace your owner granted you (see session_list). Its instruction must stand on its own (the session does not see this conversation). " +
       "It starts working at once; each time its turn ends or it asks a question, a [session] notice reaches you, and you read it with session_read. " +
-      "Your owner sees the session in the Web UI and may write in it too.",
+      "Your owner sees the session in the Web UI and may write in it too. " +
+      "The tools only your Main session has (your context lists them) do not work there.",
     parameters: {
       target: {
         type: "string",

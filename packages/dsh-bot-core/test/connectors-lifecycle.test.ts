@@ -443,7 +443,7 @@ describe("connector sessions", () => {
       panel: createConnectorPanel({ ...setup, exists }),
       exists,
       caller: (_botId, _token, agentId) => ({
-        kind: agentId === "main-1" ? "main" : "bot",
+        kind: agentId === "main-1" ? "main" : "subagent",
         sessionId: agentId,
       }),
     })

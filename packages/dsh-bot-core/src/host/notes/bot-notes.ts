@@ -5,6 +5,7 @@ import type {
   NoteToolRequest,
   NoteToolResponse,
 } from "../../internal"
+import { isWorkingSession } from "../../shared/sessions"
 import { authorshipOf } from "../channels/header"
 import { type KindAgent, type SessionKindDeps, sessionKindOf } from "../prompt/session-kind"
 import { createKeyedSerial } from "../serial"
@@ -34,7 +35,6 @@ export interface BotNotesDeps<A extends KindAgent> {
   peerTurn(agentId: string): boolean
 }
 
-const PINNED_SESSIONS: readonly BotSessionKind[] = ["main", "web", "delegated", "schedule"]
 const MENTION_SESSIONS: readonly BotSessionKind[] = ["main", "web", "delegated"]
 
 export const PINNED_UNREADABLE =
@@ -137,7 +137,7 @@ export function createBotNotes<A extends KindAgent>(deps: BotNotesDeps<A>): BotN
     },
     async prepare(botId, token, request, signal) {
       const kind = kindOf(botId, token, request.agentId)
-      if (!PINNED_SESSIONS.includes(kind) && !MENTION_SESSIONS.includes(kind)) return undefined
+      if (!isWorkingSession(kind) && !MENTION_SESSIONS.includes(kind)) return undefined
       let view: NotesView
       try {
         const place = requirePlace(botId, token)
@@ -186,7 +186,7 @@ export function createBotNotes<A extends KindAgent>(deps: BotNotesDeps<A>): BotN
     },
     pinned(botId, token, agentId) {
       const kind = kindOf(botId, token, agentId)
-      if (!PINNED_SESSIONS.includes(kind)) return ""
+      if (!isWorkingSession(kind)) return ""
       const failure = failures.get(botId)
       if (failure !== undefined) return `${PINNED_UNREADABLE}: ${failure}`
       return pinnedTexts.get(botId) ?? ""

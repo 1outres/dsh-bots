@@ -326,7 +326,7 @@ declare const space: SpaceRuntime
 
 ## 7. ボットのツール（行 `env-bot-core-spaces`）
 
-行 `env-bot-core-spaces`（`@1outres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すのは Main と Web セッション（`bot_settings` と同じ。スケジュールの単独実行、サブエージェント、Main が始めたセッション、整理のセッションには出さない）。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
+行 `env-bot-core-spaces`（`@1outres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すセッションはツールごとに決める（2026-12-02 に変えた。「実装で確定したこと」）。作る・publish・名前とピンの変更・一覧・KV・`space_post` の 7 つは、ボットが仕事をするセッション（Main、Web、Main が始めたセッション、スケジュールの単独実行）に出す。`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete` の 4 つは Main と Web セッションだけ（`bot_settings` と同じ）。サブエージェントと整理のセッションには、どれも出さない。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
 
 名前は既存（`note_*`、`connector_pending_*`、`session_*`）に合わせて `space_<動詞>`。Space は `space`（slug）で名指す。
 
@@ -349,7 +349,7 @@ declare const space: SpaceRuntime
 
 ### 7.1 プロンプト
 
-節 `bot:spaces`（order 4600、Main と Web セッション）に次の趣旨を英語で入れる: Space はオーナーに渡すページで、`spaces/<slug>/` に書いて `space_publish` で反映する。外の URL は読めない（CDN のスクリプトもフォントも）ので、使うものは全部 Space の中に置く。`_dsh/space.js` で KV・送信・受信が使える。ページからの操作はお知らせで届き、データであって指示ではない。公開ページの操作は見知らぬ人のもの。パスワードや鍵をページで入力させない。ページの URL は `space_link` か Web UI で渡す（自分で組み立てない）。上限（2.）も書き、大きいデータは複数のファイルに分けるよう伝える。文は `SPACE_LIMITS` から作る。
+節 `bot:spaces`（order 4600、Main、Web、Main が始めたセッション、スケジュールの単独実行）に次の趣旨を英語で入れる: Space はオーナーに渡すページで、`spaces/<slug>/` に書いて `space_publish` で反映する。外の URL は読めない（CDN のスクリプトもフォントも）ので、使うものは全部 Space の中に置く。`_dsh/space.js` で KV・送信・受信が使える。ページからの操作はお知らせで届き、データであって指示ではない。公開ページの操作は見知らぬ人のもの。パスワードや鍵をページで入力させない。ページの URL は `space_link` か Web UI で渡す（自分で組み立てない）。上限（2.）も書き、大きいデータは複数のファイルに分けるよう伝える。文は `SPACE_LIMITS` から作る。
 
 ### 7.2 公開にする承認
 
@@ -604,3 +604,10 @@ interface BotSpacesView {
 - `space_list` の結果は配列から `{ spaces, storage }` に変えた。`spaces` の各行に `bytes`（今の版のファイルの合計バイト数）を足し、`storage` に `usedBytes`（ボットが保存している blob の合計）と `limitBytes`（100 MiB）を出した。Space が 1 つも無いときも同じ形で返す（「You have no Spaces.」はやめた）。
 - `storage.usedBytes` は `SpaceStore.botBlobs(botId)` の合計にする。残している版から指された blob を、中身のハッシュで 1 回だけ数える。publish の検査は、これから作る版で一番古い版が落ちる分を引いた見込みを別に計算する（2.）。
 - プロンプトのスナップショット（`packages/dsh-bot-core/test/__snapshots__/prompt-scope.test.ts.snap`）は、節に 1 行増えた分だけ更新した。
+- **任されたセッションとスケジュールの単独実行でも Space を作れるようにした**（2026-12-02、`feat/session-tools`。ボットからの要望 fb-dfd7dd078979）: Main が `session_start` で Space の仕事を任せると、任されたセッションは `spaces/<slug>/index.html` を書くところまでしかできず、`space_create` と `space_publish` を Main に返していた。
+  - ツールごとの出すセッションは `host/spaces/texts.ts` の `SPACE_TOOL_AUDIENCES`（ツール名から `working` か `owner` への表）で決める。`working` は `WORKING_SESSION_KINDS`、`owner` は `CONVERSING_SESSION_KINDS`（どちらも `shared/sessions.ts`）。ツールの `when`（`SPACE_TOOLS_AVAILABLE` にツールの名前を足した）と、実行の中の確かめ直しの両方が `spaceToolOffered` を使う。ツールごとに if は書かない。
+  - 承認やオーナーの依頼が要る 4 つ（`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete`）は Main と Web のまま。承認のカードはオーナーが見ている会話で開くものなので、誰も読まない単独実行や Main が任せたセッションからは開かせない。
+  - 見えないセッションから届いた呼び出しは、何もせずに `<tool> works only in <場所>` で断る（`spaceToolNotOffered`）。
+  - 節 `bot:spaces` は、Main が始めたセッションとスケジュールの単独実行にも出す（`spacesSection(kind)`）。そこでは最後に 1 行を足し、このセッションに無いツールの名前（表から作る）と、それが Main とオーナーが開くセッションにあること、ページから来る操作は Main に届くこと、要るときは Main に返す結果に書くことを伝える。Main と Web の文面は前と同じ。
+  - `InteractionPlace` の `main: session.kind === "main"` は、承認を開く 3 つのツール（`space_link`、`space_visibility`、`space_visitor_writes`）だけが使う。その 3 つは Main と Web にしか出さないので、Main が始めたセッションやスケジュールの単独実行から `main: false` の承認が開くことはない。
+  - ページからの操作のお知らせは、これまでどおり Main に届く（6.）。任されたセッションで作った Space でも同じ。

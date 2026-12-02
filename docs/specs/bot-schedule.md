@@ -125,7 +125,7 @@ Main は普段どおり返答する。伝えることが無ければ `stay_silen
 
 > Use `main` when the work should continue this conversation, with its context and leaving its steps in it.
 > Use `separate` when it should run apart from the conversation and only its outcome should come back to you;
-> its instruction must then stand on its own.
+> its instruction must then stand on its own, and the tools only your Main session has (your context lists them) do not work there.
 > For a wait within the current turn, use a background command instead of a schedule.
 
 ### separate のセッションに出すツール
@@ -147,6 +147,9 @@ Web UI での一覧・管理は最初の範囲に含めない。
 ## 実装で確定したこと
 
 実装中に決めた、または上の記述から変えた点（理由つき）。
+
+- **separate では Main だけのツールが使えないことを伝える**（2026-12-02、`feat/session-tools`）: mode の説明（`MODE_RULE`、`plugins/schedule.ts`）の separate の文に「Main にしか無いツール（コンテキストに一覧がある）はそこでは使えない」を足した。単独実行には、そのセッションに無いツールの一覧と、要るときは `schedule_result` に書いて Main に返すことを、コンテキスト `bot:main-tools` で伝える（docs/specs/bot-system-prompt.md §1.1）。単独実行でもカレンダー（`gcal`）と、Space を作る・publish する 7 つのツールが使える（docs/specs/bot-connectors.md「実装で確定したこと」、docs/specs/bot-spaces.md「実装で確定したこと」）。
+- **ツールを出すセッションの宣言**: `schedule` は Main と単独実行、`schedule_result` は単独実行だけ。`host/schedule/tools.ts` の `SCHEDULE_TOOL_SESSIONS` に書き、`when` と実行の確かめ直しと `bot:main-tools` の一覧が同じ宣言を使う。
 
 - **時刻ライブラリ**: `@deepseek-ai/dsh-schedule` は `parseCronInput`（cron の検証と正規化）と
   `resolveEveryOccurrence`（every の取りこぼし判定）を使う。cron の次回・取りこぼし判定、cron のフィールド、
