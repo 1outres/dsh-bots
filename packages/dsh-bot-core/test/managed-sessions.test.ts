@@ -472,11 +472,29 @@ describe("transcripts", () => {
     ).toMatch(/^\(2 earlier messages left out\)/)
   })
 
-  it("cuts a long message at 2,000 characters and says how to read on", () => {
+  it("shows the final reply of a turn up to 8,000 characters and says how to read on", () => {
     const long = message("a3", "assistant", { kind: "model" }, [
-      { type: "text", text: "😀".repeat(2500) },
+      { type: "text", text: "😀".repeat(10500) },
     ])
     const transcript = transcriptOf([long], { limit: 5, tools: 10 }, SESSION_VOICES)
+    expect(transcript.entries).toStrictEqual([
+      {
+        id: "a3",
+        speaker: "assistant",
+        page: { text: "😀".repeat(8000), offset: 0, end: 8000, total: 10500, next: 8000 },
+      },
+    ])
+    expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
+      `--- session [a3]\n${"😀".repeat(8000)}… [cut: 2500 more characters; read on with session_read session_id="s2" message_id="a3" offset=8000]`,
+    )
+  })
+
+  it("cuts an assistant message that calls a tool at 2,000 characters", () => {
+    const step = message("a3", "assistant", { kind: "model" }, [
+      { type: "text", text: "😀".repeat(2500) },
+      { type: "tool-call", id: "c1", name: "bash", arguments: "{}" },
+    ])
+    const transcript = transcriptOf([step], { limit: 5, tools: 10 }, SESSION_VOICES)
     expect(transcript.entries).toStrictEqual([
       {
         id: "a3",
@@ -486,6 +504,24 @@ describe("transcripts", () => {
     ])
     expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
       `--- session [a3]\n${"😀".repeat(2000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a3" offset=2000]`,
+    )
+  })
+
+  it("cuts a tool result at 2,000 characters even when it ends the transcript", () => {
+    const result = {
+      ...message("t1", "tool", { kind: "tool" }, [{ type: "text", text: "😀".repeat(2500) }]),
+      toolCallId: "c1",
+    }
+    const transcript = transcriptOf([result], { limit: 5, tools: 10 }, SESSION_VOICES)
+    expect(transcript.entries).toStrictEqual([
+      {
+        id: "t1",
+        speaker: "tool",
+        page: { text: "😀".repeat(2000), offset: 0, end: 2000, total: 2500, next: 2000 },
+      },
+    ])
+    expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
+      `--- tool [t1]\n${"😀".repeat(2000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="t1" offset=2000]`,
     )
   })
 
@@ -960,32 +996,32 @@ describe("session tools", () => {
     })
   })
 
-  it("pages through a long message from the offset its cut mark gives", async () => {
+  it("pages through a long final reply from the offset its cut mark gives", async () => {
     const h = setup()
     await h.sessions.entrust("a", "s2")
-    const text = `${"a".repeat(2000)}${"b".repeat(8000)}${"c".repeat(500)}`
+    const text = `${"a".repeat(8000)}${"b".repeat(2000)}${"c".repeat(500)}`
     h.transcripts.set("s2", [said("a1", text), toolResult("t1")])
     const overview = await h.call("session_read", { session_id: "s2" })
     expect(overview.text).toContain(
-      `--- session [a1]\n${"a".repeat(2000)}… [cut: 8500 more characters; read on with session_read session_id="s2" message_id="a1" offset=2000]`,
+      `--- session [a1]\n${"a".repeat(8000)}… [cut: 2500 more characters; read on with session_read session_id="s2" message_id="a1" offset=8000]`,
     )
     expect(overview.data).toMatchObject({
       kind: "messages",
       entries: [
-        { id: "a1", page: { offset: 0, end: 2000, total: 10500, next: 2000 } },
+        { id: "a1", page: { offset: 0, end: 8000, total: 10500, next: 8000 } },
         { id: "t1", speaker: "tool", page: { text: "3" } },
       ],
     })
     const second = await h.call("session_read", {
       session_id: "s2",
       message_id: "a1",
-      offset: 2000,
+      offset: 8000,
     })
     expect(second.text).toBe(
       [
-        "Session s2: one message, characters 2000–9999 of 10500.",
+        "Session s2: one message, characters 8000–10499 of 10500.",
         "--- session [a1]",
-        `${"b".repeat(8000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a1" offset=10000]`,
+        `${"b".repeat(2000)}${"c".repeat(500)}`,
       ].join("\n"),
     )
     expect(second.data).toStrictEqual({
@@ -994,7 +1030,12 @@ describe("session tools", () => {
       message: {
         id: "a1",
         speaker: "assistant",
-        page: { text: "b".repeat(8000), offset: 2000, end: 10000, total: 10500, next: 10000 },
+        page: {
+          text: `${"b".repeat(2000)}${"c".repeat(500)}`,
+          offset: 8000,
+          end: 10500,
+          total: 10500,
+        },
       },
     })
     const last = await h.call("session_read", { session_id: "s2", message_id: "a1", offset: 10000 })
@@ -1165,7 +1206,7 @@ describe("session tools", () => {
         },
       },
     ])
-    h.transcripts.set("c1", [said("x1", "child says"), said("x2", "y".repeat(2100))])
+    h.transcripts.set("c1", [said("x1", "child says"), said("x2", "y".repeat(8100))])
   }
 
   it("reads what a session does now, its queue, figures, goal, subagents and presented files", async () => {
@@ -1220,16 +1261,16 @@ describe("session tools", () => {
       /^Subagent look \(continuable, session c1\) of session s2: running\.\n--- session \[x1\]\nchild says\n--- session \[x2\]\n/,
     )
     expect(read.text).toContain(
-      'read on with session_read session_id="s2" subagent="look" message_id="x2" offset=2000]',
+      'read on with session_read session_id="s2" subagent="look" message_id="x2" offset=8000]',
     )
     const page = await h.call("session_read", {
       session_id: "s2",
       subagent: "c1",
       message_id: "x2",
-      offset: 2000,
+      offset: 8000,
     })
     expect(page.text).toBe(
-      "Subagent look of session s2: one message, characters 2000–2099 of 2100.\n--- session [x2]\n" +
+      "Subagent look of session s2: one message, characters 8000–8099 of 8100.\n--- session [x2]\n" +
         "y".repeat(100),
     )
     await expect(

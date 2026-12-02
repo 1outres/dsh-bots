@@ -92,7 +92,7 @@ export const SESSION_TOOLS: {
     description:
       "Read a session you manage: whether it is running, idle or waiting for an answer, what its turn does now (step, tools without a result yet), its queue (with the item ids session_queue takes), its figures (model, context use, speed, time), its goal (with the id and revision session_goal takes), its subagents, the files it presented, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
       "Messages include each tool call's result (tool name, short input, result) and the images and files attached to a message, with the attachment ids session_fetch takes. With subagent, it reads that subagent's messages the same way. " +
-      `A message, tool result or plan longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
+      `The final reply of a turn (an assistant message with no tool call) is cut at ${PAGE_CHARS} characters. Every other message, tool result and plan is cut at ${OVERVIEW_CHARS} characters. The cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
     parameters: {
       session_id: SESSION_ID,
       subagent: SUBAGENT,

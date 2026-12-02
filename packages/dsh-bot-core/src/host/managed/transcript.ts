@@ -1,6 +1,6 @@
 import type { BotInteraction } from "../../shared/interactions"
 import { formatBytes } from "../channels/inbound"
-import { firstPage, OVERVIEW_CHARS, type TextPage } from "../paging/pages"
+import { firstPage, OVERVIEW_CHARS, PAGE_CHARS, type TextPage } from "../paging/pages"
 import { pageText, type ReadOn } from "../paging/texts"
 import { counted } from "../plural"
 import { spokenMessageOf, type TranscriptMessage, textsOf } from "../spoken-messages"
@@ -41,6 +41,11 @@ interface TranscriptParts {
 
 export interface TranscriptText extends TranscriptParts {
   readonly text: string
+}
+
+interface ListedText {
+  readonly text: TranscriptText
+  readonly pageChars: number
 }
 
 export interface TranscriptEntry extends TranscriptParts {
@@ -190,22 +195,39 @@ function textOf(
   return undefined
 }
 
-const overviewOf = ({ text, ...parts }: TranscriptText): TranscriptEntry => ({
-  ...parts,
-  page: firstPage(text, OVERVIEW_CHARS),
-})
+const isFinalReply = (message: TranscriptMessage): boolean =>
+  message.role === "assistant" &&
+  textsOf(message).length > 0 &&
+  !message.content.some((block) => block.type === "tool-call")
 
-const isToolText = (text: TranscriptText) => text.speaker === "tool"
+const pageCharsOf = (message: TranscriptMessage): number =>
+  isFinalReply(message) ? PAGE_CHARS : OVERVIEW_CHARS
 
-function countedTools(texts: readonly TranscriptText[]): readonly ToolCount[] {
+function listedTextOf(
+  message: TranscriptMessage,
+  calls: CallIndex,
+  voices: TranscriptVoices,
+): ListedText | undefined {
+  const text = textOf(message, calls, voices)
+  return text === undefined ? undefined : { text, pageChars: pageCharsOf(message) }
+}
+
+const overviewOf = ({ text, pageChars }: ListedText): TranscriptEntry => {
+  const { text: body, ...parts } = text
+  return { ...parts, page: firstPage(body, pageChars) }
+}
+
+const isToolText = (text: ListedText) => text.text.speaker === "tool"
+
+function countedTools(texts: readonly ListedText[]): readonly ToolCount[] {
   const counts = new Map<string, number>()
-  for (const text of texts) {
+  for (const { text } of texts) {
     if (text.tool !== undefined) counts.set(text.tool.name, (counts.get(text.tool.name) ?? 0) + 1)
   }
   return [...counts].map(([name, count]) => ({ name, count }))
 }
 
-function leftOut(texts: readonly TranscriptText[], before: string | undefined): ToolsLeftOut {
+function leftOut(texts: readonly ListedText[], before: string | undefined): ToolsLeftOut {
   return {
     ...(before === undefined ? {} : { before }),
     count: texts.length,
@@ -213,7 +235,7 @@ function leftOut(texts: readonly TranscriptText[], before: string | undefined): 
   }
 }
 
-function windowStart(texts: readonly TranscriptText[], limit: number): number {
+function windowStart(texts: readonly ListedText[], limit: number): number {
   const spoken = texts.flatMap((text, index) => (isToolText(text) ? [] : [index]))
   const lastLeftOut = spoken[spoken.length - limit - 1]
   return lastLeftOut === undefined ? 0 : lastLeftOut + 1
@@ -232,22 +254,24 @@ export function transcriptOf(
   }
   const calls = callsOf(messages)
   const last = messages.at(-1)
-  const texts = messages.slice(start).flatMap((message) => textOf(message, calls, voices) ?? [])
+  const texts = messages
+    .slice(start)
+    .flatMap((message) => listedTextOf(message, calls, voices) ?? [])
   const from = windowStart(texts, options.limit)
   const shown = texts.slice(from)
   const toolTexts = shown.filter(isToolText)
   const keptTools = new Set(
-    options.tools === 0 ? [] : toolTexts.slice(-options.tools).map((text) => text.id),
+    options.tools === 0 ? [] : toolTexts.slice(-options.tools).map(({ text }) => text.id),
   )
   const entries: TranscriptEntry[] = []
   const toolsLeftOut: ToolsLeftOut[] = []
-  let pending: TranscriptText[] = []
+  let pending: ListedText[] = []
   for (const text of shown) {
-    if (isToolText(text) && !keptTools.has(text.id)) {
+    if (isToolText(text) && !keptTools.has(text.text.id)) {
       pending.push(text)
       continue
     }
-    if (pending.length > 0) toolsLeftOut.push(leftOut(pending, text.id))
+    if (pending.length > 0) toolsLeftOut.push(leftOut(pending, text.text.id))
     pending = []
     entries.push(overviewOf(text))
   }

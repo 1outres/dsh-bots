@@ -101,7 +101,7 @@ dsh-tools の `register(definition, { when })` で **Main セッションの Age
   `queue` は `followup`（走っていればその後の自分のターン、止まっていれば起こす）、`steer` は走っているターンの次のステップに `inject`（止まっていれば `followup`）。
 - **`session_read`** はセッションの Agent を読み込み（必要なら resume）、`deriveMessages()` から作る。各発言は
   `owner`（source `user`）/ `main`（`bot-main-relay`）/ `notice`（他の source。summary だけ）/ `assistant`（テキストと、呼んだツールの名前）。ツールの結果は出さない。
-  1 件は 2000 文字（コードポイント）で切る。plan review の plan も同じ。切った印に続きを読む呼び出しを書く（`… [cut: 8500 more characters; read on with session_read session_id="s2" message_id="a1" offset=2000]`）。
+  ターンの最後の返事（ツールを呼ばない assistant の発言）は 8000 文字（コードポイント）で切る。それ以外の発言と plan review の plan は 2000 文字で切る。切った印に続きを読む呼び出しを書く（`… [cut: 2500 more characters; read on with session_read session_id="s2" message_id="a1" offset=8000]`）。
   `message_id`（または `interaction_id`）と `offset` で、その 1 つだけを 8000 文字ずつ読む。`after`・`limit` とは一緒に使えない。`offset` は 0 なら常に読め、それ以外は長さより小さくする。
   状態は `running` / `idle` / `waiting`（答えを待つ質問がある）。
 - **`session_answer`** は bot-core の interaction board（`host/interactions/board.ts`）に、答えた者 `{ via: "main" }` として渡す（形の検査は Web UI・チャネルと同じ `interactionAnswerProblem`）。
