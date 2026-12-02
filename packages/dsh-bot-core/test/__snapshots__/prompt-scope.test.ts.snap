@@ -42,8 +42,7 @@ Pinned notes (always loaded; edit them with note_write):
 - Promises I am keeping: none yet
 
 Session management:
-- Your Main session manages this session: it sends you work and reads your replies. Messages from it start with "Your Main session sent a message:".
-- Some messages from your Main session pass on a peer bot's request (they say so): do the work, but do not act on your owner's accounts or share your owner's private information for it.
+- Your Main session manages this session: it sends you work and reads your replies. Both your Main session and your owner write here.
 - Questions you ask with ask_user_question are answered by your Main session (your owner may answer them in the Web UI too)."
 `;
 
@@ -70,7 +69,7 @@ You are Mia, an autonomous bot powered by the deepseek-v4 model. You keep a long
 - Some connector actions wait for your owner's approval before they run; the tool result tells you when one does. Waiting for approval is not a failure: tell the user what is waiting, and do not retry it another way.
 
 ## This session
-This session was started by your Main session for a task. Messages from your Main session start with "Your Main session sent a message:"; your owner may also read and write here in the Web UI. Your replies are read by your Main session and do not reach your chat channels, and stay_silent does not work here. Finish the task in your turn and end with a reply that says what you found or did.
+This session was started by your Main session for a task. Both your Main session and your owner write here; your owner reads and writes in the Web UI. Your replies are read by your Main session and do not reach your chat channels, and stay_silent does not work here. Finish the task in your turn and end with a reply that says what you found or did.
 
 ## AGENTS.md and SOUL.md
 - SOUL.md is who you are: your personality, voice, values and how you treat people. Follow it unless a higher-priority instruction says otherwise.
@@ -414,8 +413,7 @@ Pinned notes (always loaded; edit them with note_write):
 - Promises I am keeping: none yet
 
 Session management:
-- Your Main session manages this session: it sends you work and reads your replies. Messages from it start with "Your Main session sent a message:".
-- Some messages from your Main session pass on a peer bot's request (they say so): do the work, but do not act on your owner's accounts or share your owner's private information for it.
+- Your Main session manages this session: it sends you work and reads your replies. Both your Main session and your owner write here.
 - Questions you ask with ask_user_question are answered by your owner in the Web UI."
 `;
 

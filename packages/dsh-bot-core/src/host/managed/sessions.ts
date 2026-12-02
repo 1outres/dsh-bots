@@ -4,6 +4,7 @@ import {
   type BotManagedTarget,
   DEFAULT_ANSWERER,
 } from "../../shared/managed-sessions"
+import type { RelayRecord } from "./domain"
 import type { ManagedEnding } from "./notice"
 import type { ManagedStore } from "./store"
 
@@ -49,6 +50,9 @@ export interface ManagedSessions {
   archived(sessionId: string): Promise<void>
   grantEnded(botId: string, workspaceId: string, by: "revoked" | "workspace-removed"): Promise<void>
   purge(keep: (botId: string) => boolean): Promise<void>
+  relayOf(requestId: string): RelayRecord | undefined
+  recordRelay(requestId: string, relay: RelayRecord): Promise<void>
+  dropRelay(requestId: string): Promise<void>
   subscribe(listener: () => void): () => void
 }
 
@@ -168,6 +172,12 @@ export function createManagedSessions(deps: ManagedSessionsDeps): ManagedSession
       }
     },
     purge: (keep) => store.purge(keep),
+    relayOf: (requestId) => store.relay(requestId),
+    async recordRelay(requestId, relay) {
+      require(relay.botId, relay.sessionId)
+      await store.putRelay(requestId, relay)
+    },
+    dropRelay: (requestId) => store.deleteRelay(requestId),
     subscribe: (listener) => store.subscribe(listener),
   }
 }

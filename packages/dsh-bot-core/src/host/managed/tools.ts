@@ -15,11 +15,11 @@ import {
 import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
 import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
+import type { OperatorAttachment, OperatorMessage, OperatorRoute } from "../operator/contract"
 import { PAGE_CHARS, pageAt, type TextPage } from "../paging/pages"
 import { pastEnd } from "../paging/texts"
 import type { TranscriptMessage } from "../spoken-messages"
 import type { ManagedFollow } from "./follow"
-import { type MainMessage, mainMessage, mainMessageLead, type PeerRelay } from "./messages"
 import {
   renderMessagePage,
   renderPlanPage,
@@ -56,9 +56,9 @@ export interface ManagedToolsDeps {
     botId: string,
   ): readonly { readonly grant: BotWorkspaceGrant; readonly workspace: DshWorkspace }[]
   authority(mainSessionId: string): string | undefined
-  peerRelay(mainSessionId: string): PeerRelay | undefined
-  botName(botId: string): string
-  send(sessionId: string, message: MainMessage, mode: "queue" | "steer"): Promise<void>
+  route(mainSessionId: string): OperatorRoute
+  attachments(botId: string, paths: readonly string[]): Promise<readonly OperatorAttachment[]>
+  prompt(message: OperatorMessage): Promise<void>
   messages(sessionId: string): Promise<readonly TranscriptMessage[]>
   activity(sessionId: string): SessionActivity
   interactions(sessionId: string): readonly BotInteraction[]
@@ -92,6 +92,11 @@ const text = z.string().trim().min(1)
 
 const WORKSPACE_TARGET = /^workspace:(.+)$/
 
+const attachments = z.array(z.strictObject({ path: z.string().trim().min(1) })).optional()
+
+const pathsOf = (list: z.infer<typeof attachments>): readonly string[] =>
+  (list ?? []).map((entry) => entry.path)
+
 const target = z.union([z.literal("bot"), z.string().regex(WORKSPACE_TARGET)], {
   message: 'target must be "bot" or "workspace:<id>" (see session_list)',
 })
@@ -103,11 +108,13 @@ const schemas = {
     instruction: text,
     model: z.string().min(1).optional(),
     answerer: z.enum(["main", "owner"]).optional(),
+    attachments,
   }),
   session_send: z.strictObject({
     session_id: sessionId,
     message: text,
     mode: z.enum(["queue", "steer"]).optional(),
+    attachments,
   }),
   session_read: sessionReadSchema,
   session_answer: z.strictObject({
@@ -259,16 +266,18 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
   const send = (
     mainSessionId: string,
     session: BotManagedSession,
-    text: string,
-    mode: "queue" | "steer",
-  ) => {
-    const relay = session.target.kind === "bot" ? deps.peerRelay(mainSessionId) : undefined
-    return deps.send(
-      session.sessionId,
-      mainMessage(text, mainMessageLead(session.target, deps.botName(session.botId), relay), relay),
-      mode,
-    )
-  }
+    message: {
+      readonly text: string
+      readonly attachments: readonly OperatorAttachment[]
+      readonly mode: "queue" | "steer"
+    },
+  ) =>
+    deps.prompt({
+      botId: session.botId,
+      sessionId: session.sessionId,
+      route: deps.route(mainSessionId),
+      ...message,
+    })
 
   const managed = (botId: string, mainSessionId: string, sessionId: string) => {
     const session = deps.sessions.require(botId, sessionId)
@@ -380,13 +389,18 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         const input = parse(schemas.session_start, args)
         const target = targetOf(input.target)
         authorize(mainSessionId, target)
+        const files = await deps.attachments(botId, pathsOf(input.attachments))
         const created = await create(botId, target, input)
         const session = await deps.sessions.start(botId, created, {
           target,
           answerer: input.answerer ?? DEFAULT_ANSWERER[target.kind],
           label: input.title,
         })
-        await send(mainSessionId, session, input.instruction, "queue")
+        await send(mainSessionId, session, {
+          text: input.instruction,
+          attachments: files,
+          mode: "queue",
+        })
         return {
           text: `Started session ${created} "${input.title}"; its turn is running. When it ends, a [session] notice reaches you.`,
           data: { session },
@@ -395,7 +409,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       case "session_send": {
         const input = parse(schemas.session_send, args)
         const session = managed(botId, mainSessionId, input.session_id)
-        await send(mainSessionId, session, input.message, input.mode ?? "queue")
+        await send(mainSessionId, session, {
+          text: input.message,
+          attachments: await deps.attachments(botId, pathsOf(input.attachments)),
+          mode: input.mode ?? "queue",
+        })
         return { text: `Sent to session ${session.sessionId}.`, data: { sent: session.sessionId } }
       }
       case "session_read":

@@ -23,6 +23,7 @@ export interface BotManagedSession {
   readonly origin: BotManagedOrigin
   readonly label?: string
   readonly since: number
+  readonly archived?: true
 }
 
 export interface BotManagedSessionsSnapshot {

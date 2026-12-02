@@ -256,6 +256,37 @@ describe("a conversation from a session's log", () => {
     ])
   })
 
+  it("names a message the Main sent through its Peer as the Main's, and another caller's as a person's", () => {
+    seq = 0
+    const sent = (id: string, principal: object) =>
+      event(
+        "user/message",
+        DAY,
+        {
+          id,
+          role: "user",
+          content: [{ type: "text", text: id }],
+          source: { kind: "user", principal },
+        },
+        "append",
+      )
+    const conversation = conversationOf(
+      { sessionId: "s", kind: "web" },
+      log(
+        [
+          sent("mine", { kind: "dsh-bot", botId: "a", via: "main" }),
+          sent("theirs", { kind: "share-viewer", shareId: "x" }),
+        ],
+        0,
+      ),
+      new Set(),
+    )
+    expect(conversation.messages.map((message) => [message.text, message.speaker])).toEqual([
+      ["mine", "main"],
+      ["theirs", "person"],
+    ])
+  })
+
   it("leaves out what the caller has in its context: of its own log, all but what a compaction took out", () => {
     seq = 0
     const own = log([

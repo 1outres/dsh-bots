@@ -192,13 +192,17 @@ describe("Main input from the Web UI", () => {
     })
   })
 
-  it("passes an image alone as an image part with no text", async () => {
+  it("passes an image alone as an image part, saved in the bot's inbox too", async () => {
     const { panel, prompts } = setup()
     panel.stage(OWNER, "a", { draft: "d", name: "p.png", mediaType: "image/png", bytes: 2 })
     panel.append(OWNER, "a", "s1", 0, Buffer.from("xy").toString("base64"))
     await panel.send(OWNER, "a", { text: "", attachments: ["s1"] })
     expect(prompts[0]?.content).toEqual([
       { type: "image", mediaType: "image/png", data: "b64:2", name: "p.png" },
+      {
+        type: "text",
+        text: "Attached files, saved in your workspace:\n- /w/.inbox/20261126T140000Z-web/p.png (2 B)",
+      },
     ])
   })
 

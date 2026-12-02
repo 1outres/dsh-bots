@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { PEER_REQUEST_LABEL } from "../src/host/connectors/broker"
 import { createManagedFollow } from "../src/host/managed/follow"
-import { mainMessage, mainMessageLead } from "../src/host/managed/messages"
 import { transcriptOf } from "../src/host/managed/transcript"
 import { createNotebook } from "../src/host/notes/notebook"
 import { createNotesState, createNoteTools, PINNED_LOCKED } from "../src/host/notes/tools"
@@ -117,21 +116,12 @@ describe("a turn that took in a peer's message", () => {
   })
 
   it("relays to a child as a peer's request and keeps the child's notices peer-derived", () => {
-    const relay = { peerMessages: ["p_1"], peerName: "Nova" }
-    const message = mainMessage(
-      "Summarize it.",
-      mainMessageLead({ kind: "bot" }, "Aria", relay),
-      relay,
-    )
-    expect(message.source).toEqual({ kind: "bot-peer-relay", form: "relay", peerMessages: ["p_1"] })
-    expect(message.content[0].text).toBe('Your Main session sent a message for peer bot "Nova":')
+    const source = { kind: "user", principal: { kind: "dsh-bot", botId: "a", via: "peer" } }
     expect(
-      mainMessageLead({ kind: "bot" }, "Aria", { peerMessages: [], peerName: undefined }),
-    ).toBe("Your Main session sent a message for a peer bot:")
-    expect(
-      transcriptOf([{ id: "m1", role: "user", content: message.content, source: message.source }], {
-        limit: 10,
-      }).entries,
+      transcriptOf(
+        [{ id: "m1", role: "user", content: [{ type: "text", text: "Summarize it." }], source }],
+        { limit: 10 },
+      ).entries,
     ).toStrictEqual([
       {
         id: "m1",

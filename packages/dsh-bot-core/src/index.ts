@@ -199,12 +199,12 @@ import { workspaceRefusal } from "./host/managed/authority"
 import {
   MANAGED_SESSIONS_DOMAIN,
   type ManagedSessionRecord,
+  type RelayRecord,
   type WorkspaceGrantRecord,
 } from "./host/managed/domain"
 import { createManagedFollow } from "./host/managed/follow"
 import { createWorkspaceGrants } from "./host/managed/grants"
 import { createGrantStore } from "./host/managed/grants-store"
-import type { MainMessage } from "./host/managed/messages"
 import { type SessionNoticeEvent, sessionNotice } from "./host/managed/notice"
 import { type PermissionCatalog, workspaceOptions } from "./host/managed/options"
 import { createManagedPanel } from "./host/managed/panel"
@@ -240,6 +240,18 @@ import { fetchDueNotes } from "./host/onboarding/releases"
 import { releaseSourceOf } from "./host/onboarding/source"
 import { openOnboardingStore } from "./host/onboarding/store"
 import { acknowledging } from "./host/onboarding/welcome"
+import { createBotAccessPolicy } from "./host/operator/access"
+import { createAttachmentReader } from "./host/operator/attachments"
+import type { OperatorAttachment } from "./host/operator/contract"
+import type {
+  DshAccessPolicy,
+  DshFileUploads,
+  DshInvokeRequest,
+  DshPeer,
+} from "./host/operator/dsh"
+import { createBotPeers } from "./host/operator/peers"
+import type { BotPrincipal } from "./host/operator/principal"
+import { createSessionOps } from "./host/operator/session-ops"
 import { createPeerDelivery } from "./host/peers/delivery"
 import {
   PEERS_DOMAIN,
@@ -523,6 +535,10 @@ export const inject = [
   "workingDirectory",
   "approval",
   "sandboxPolicy",
+  "connection",
+  "typertGateway",
+  "remoteAccess",
+  "fileUploads",
 ]
 
 declare module "@deepseek-ai/dsh-llm" {
@@ -538,7 +554,6 @@ declare module "@deepseek-ai/dsh-llm" {
     "bot-session": { kind: "bot-session"; form: "notice"; summary: string }
     "bot-heartbeat": { kind: "bot-heartbeat"; form: "notice"; summary: string }
     "bot-space": { kind: "bot-space"; form: "notice"; summary: string }
-    "bot-main-relay": { kind: "bot-main-relay"; form: "relay" }
     "bot-peer": {
       kind: "bot-peer"
       form: "notice"
@@ -552,7 +567,6 @@ declare module "@deepseek-ai/dsh-llm" {
       summary: string
       peerMessages: readonly string[]
     }
-    "bot-peer-relay": { kind: "bot-peer-relay"; form: "relay"; peerMessages: readonly string[] }
     "working-directory": { kind: "working-directory" }
   }
 }
@@ -568,6 +582,12 @@ const MAX_DELEGATION_DEPTH = 32
 const MAX_SSH_PAYLOAD_BYTES = 32 * 1024 * 1024
 const MAX_CHANNEL_FILE_BYTES = 512 * 1024 * 1024
 const PRESENTED_READ_MS = 60_000
+
+const OPERATOR_READ_MS = 60_000
+
+async function* singleChunk(data: Uint8Array): AsyncIterable<Uint8Array> {
+  yield data
+}
 const MAIN_INPUT_CHUNK_BYTES = 512 * 1024
 const MAIN_INPUT_STAGING_TTL_MS = 60 * 60_000
 const CHANNEL_QUERY_MS = 15_000
@@ -912,6 +932,7 @@ interface SkillsDomain {
 interface ManagedSessionsDomain {
   table(name: "sessions"): BotTable<ManagedSessionRecord>
   table(name: "workspaces"): BotTable<WorkspaceGrantRecord>
+  table(name: "relays"): BotTable<RelayRecord>
   close(): Promise<void>
 }
 
@@ -1024,6 +1045,18 @@ interface HostServices {
   }
   approval: { overrideOf(session: LiveAgent["session"]): ApprovalPolicy | undefined }
   sandboxPolicy: { overrideOf(session: LiveAgent["session"]): SandboxMode | undefined }
+  connection: {
+    createPeer(options: {
+      readonly principal: BotPrincipal
+      readonly interactions: "none"
+    }): DshPeer
+  }
+  typertGateway: { invoke(request: DshInvokeRequest): Promise<unknown> }
+  remoteAccess: {
+    registerPolicy(kind: BotPrincipal["kind"], policy: DshAccessPolicy): () => void
+    invalidate(): void
+  }
+  fileUploads: DshFileUploads
 }
 
 interface PermissionPresetServices {
@@ -1881,8 +1914,17 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     newId: () => `grp-${randomBytes(6).toString("hex")}`,
     now: Date.now,
   })
+  const managedDomain = await storage.open(() =>
+    services.storageDomain.open(MANAGED_SESSIONS_DOMAIN),
+  )
+  const managedStore = createManagedStore({
+    managedSessions: managedDomain.table("sessions"),
+    relays: managedDomain.table("relays"),
+    queue: storage.queue(),
+  })
   const turnParties = createTurnParties({
     tracked: (sessionId) => registry.botOfSession(sessionId) !== undefined,
+    relayOf: (requestId) => managedStore.relay(requestId)?.peerMessages,
   })
   events.on("session/event", (session: { id: string }, event: SessionEventLike) =>
     turnParties.sessionEvent(session.id, event),
@@ -3447,9 +3489,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     skillCuration.activity(agent.id),
   )
 
-  const managedDomain = await storage.open(() =>
-    services.storageDomain.open(MANAGED_SESSIONS_DOMAIN),
-  )
   const tellManaged = (
     session: BotManagedSession,
     event: SessionNoticeEvent,
@@ -3506,10 +3545,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
   })
   const managed = createManagedSessions({
-    store: createManagedStore({
-      managedSessions: managedDomain.table("sessions"),
-      queue: storage.queue(),
-    }),
+    store: managedStore,
     botOfSession: (sessionId) => registry.botOfSession(sessionId),
     workspaceOfSession,
     granted: (botId, workspaceId) => grants.get(botId, workspaceId) !== undefined,
@@ -3596,11 +3632,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       services.workspaceRegistry.archiveSession(sessionId, { stopActivity: true }),
     warn,
   })
-  const botNameOf = (botId: string) => {
-    const record = table.get(botId)
-    if (record === undefined) throw new Error(`bot "${botId}" does not exist`)
-    return record.name
-  }
   events.on("workspace/session-archived", (request: { sessionId: string }) => {
     managed.archived(request.sessionId).catch((error: unknown) => {
       if (storageClosed(error)) return
@@ -3614,18 +3645,69 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     if (agent === undefined) throw new Error(`the session "${sessionId}" has no live Agent`)
     return agent
   }
-  const sendMainMessage = async (
-    sessionId: string,
-    message: MainMessage,
-    mode: "queue" | "steer",
-  ) => {
-    const agent = await liveAgent(sessionId)
-    const user = createUserMessage({ content: [...message.content], source: message.source })
-    host.agents.withoutInitiator(() => {
-      if (mode === "steer" && agent.status === "running") agent.inject(user)
-      else agent.followup(user)
+  let imageLimits: () => ImageLimits | undefined = () => undefined
+  ctx.inject(["attachments"], (attachmentsCtx) => {
+    const service = (attachmentsCtx as unknown as AttachmentServices).attachments
+    attachmentsCtx.effect(() => {
+      imageLimits = () => service.imageLimits
+      return () => {
+        imageLimits = () => undefined
+      }
+    }, "bot-core: image limits")
+  })
+
+  const botPeers = createBotPeers({
+    create: (principal) => services.connection.createPeer({ principal, interactions: "none" }),
+    warn,
+  })
+  ctx.effect(
+    () =>
+      services.remoteAccess.registerPolicy(
+        "dsh-bot",
+        createBotAccessPolicy({ managed: (botId) => managed.list(botId) }),
+      ),
+    "bot-core: access of bots' Peers",
+  )
+  ctx.effect(
+    () => managed.subscribe(() => services.remoteAccess.invalidate()),
+    "bot-core: access of bots' Peers follows the managed sessions",
+  )
+  const operatorReads = new AbortController()
+  ctx.effect(() => () => operatorReads.abort(), "bot-core: reads of files sent to sessions")
+  const operatorAttachments = createAttachmentReader({
+    environmentOf(botId) {
+      const environment = environmentOf(botId)
+      const workspace = environments.current()?.workspace
+      return environment === undefined || workspace === undefined
+        ? undefined
+        : { fs: environment.fs as EnvironmentFileSystem, workspace }
+    },
+    imageLimits: () => imageLimits(),
+    limits: config.channels.attachments,
+    signal: () => AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+  })
+  const uploadAttachment = (sessionId: string, attachment: OperatorAttachment) =>
+    host.agents.withoutInitiator(async () => {
+      const data = singleChunk(attachment.data)
+      const uploaded =
+        attachment.kind === "image"
+          ? await services.fileUploads.uploadImageStream({
+              sessionId,
+              data,
+              mediaType: attachment.mediaType,
+              name: attachment.name,
+            })
+          : await services.fileUploads.uploadStream({ sessionId, data, name: attachment.name })
+      return uploaded.receiptId
     })
-  }
+  const sessionOps = createSessionOps({
+    peerOf: (botId, via) => botPeers.peerOf(botId, via),
+    invoke: (request) => host.agents.withoutInitiator(() => services.typertGateway.invoke(request)),
+    upload: uploadAttachment,
+    relays: managed,
+    timeZone: (botId) => registry.timezoneOf(botId),
+    newRequestId: () => randomUUID(),
+  })
   const managedTools = createManagedTools({
     refusal: mainSessionRefusal("this tool"),
     sessions: managed,
@@ -3638,14 +3720,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     createInWorkspace: (grant, options) => workspaceSessions.create(grant, options),
     workspaces: (botId) => grants.granted(botId),
     authority: (mainSessionId) => workspaceRefusal(turnParties.current(mainSessionId)),
-    peerRelay(mainSessionId) {
+    route(mainSessionId) {
       const origin = peerOriginOfAgent(mainSessionId)
       return origin === undefined
-        ? undefined
-        : { peerMessages: origin.peerMessages, peerName: peerNameOf(origin.from) }
+        ? { via: "main" }
+        : { via: "peer", peerMessages: origin.peerMessages }
     },
-    botName: botNameOf,
-    send: sendMainMessage,
+    attachments: (botId, paths) => operatorAttachments.read(botId, paths),
+    prompt: (message) => sessionOps.prompt(message),
     messages: async (sessionId) => (await liveAgent(sessionId)).session.deriveMessages(),
     activity: (sessionId) => host.agents.get(sessionId)?.status ?? "idle",
     interactions: (sessionId) => interactions.openIn(sessionId),
@@ -3809,6 +3891,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       modelStore.purge(exists),
       skillStore.purge(exists),
       managed.purge(exists),
+      botPeers.forget(exists),
       grants.purge(exists),
       heartbeatStore.purge(exists),
     ]).then((results) => {
@@ -4562,17 +4645,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }),
     "bot-core: the welcome guide's bot",
   )
-
-  let imageLimits: () => ImageLimits | undefined = () => undefined
-  ctx.inject(["attachments"], (attachmentsCtx) => {
-    const service = (attachmentsCtx as unknown as AttachmentServices).attachments
-    attachmentsCtx.effect(() => {
-      imageLimits = () => service.imageLimits
-      return () => {
-        imageLimits = () => undefined
-      }
-    }, "bot-core: image limits")
-  })
 
   const mainSessionOf = (botId: string) => table.get(botId)?.mainSessionId
   const activityOf = (sessionId: string) => host.agents.get(sessionId)?.status ?? "idle"

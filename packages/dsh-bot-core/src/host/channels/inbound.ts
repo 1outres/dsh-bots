@@ -165,9 +165,8 @@ export async function composePrompt(
   const outcome = planAttachments(deps, request.capability, message.attachments)
   if (!outcome.ok) return outcome
   const { planned } = outcome
-  const files = planned.filter((entry) => entry.image === undefined)
-  const inbox = files.length === 0 ? undefined : deps.inboxOf(request.botId)
-  if (files.length > 0 && inbox === undefined) {
+  const inbox = planned.length === 0 ? undefined : deps.inboxOf(request.botId)
+  if (planned.length > 0 && inbox === undefined) {
     return refuse("environment-unavailable", "The bot's environment cannot take files right now.")
   }
 
@@ -198,14 +197,14 @@ export async function composePrompt(
 
   const saved: { path: string; bytes: number }[] = []
   if (inbox !== undefined) {
-    const names = distinctNames(files.map((entry) => sanitizeFileName(entry.attachment.name)))
+    const names = distinctNames(planned.map((entry) => sanitizeFileName(entry.attachment.name)))
     try {
       const folder = await inbox.writer.createFolder(
         inbox.root,
         inboxFolderName(message.sentAt, request.source),
         signal,
       )
-      for (const [index, entry] of files.entries()) {
+      for (const [index, entry] of planned.entries()) {
         const data = read.get(entry) as Uint8Array
         const path = await inbox.writer.writeFile(folder, names[index] as string, data, signal)
         saved.push({ path, bytes: data.byteLength })

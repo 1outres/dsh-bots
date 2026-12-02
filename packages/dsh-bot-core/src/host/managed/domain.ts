@@ -12,9 +12,18 @@ export const managedSessionRecordSchema = z.object({
   origin: z.enum(["main", "owner"]),
   label: z.string().min(1).optional(),
   since: z.number().int().nonnegative(),
+  archived: z.literal(true).optional(),
 })
 
 export type ManagedSessionRecord = z.infer<typeof managedSessionRecordSchema>
+
+export const relayRecordSchema = z.object({
+  botId: z.string().min(1),
+  sessionId: z.string().min(1),
+  peerMessages: z.array(z.string().min(1)),
+})
+
+export type RelayRecord = z.infer<typeof relayRecordSchema>
 
 const choiceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("profile-default") }),
@@ -44,11 +53,12 @@ export const grantKey = (botId: string, workspaceId: string) => `${botId}/${work
 
 export const MANAGED_SESSIONS_DOMAIN = {
   name: "dsh_bot_managed_sessions",
-  version: 2,
-  compatibleVersions: [1],
+  version: 3,
+  compatibleVersions: [1, 2],
   invalidRecords: "backup-and-skip",
   tables: {
     sessions: { valueSchema: managedSessionRecordSchema },
     workspaces: { valueSchema: workspaceGrantRecordSchema },
+    relays: { valueSchema: relayRecordSchema },
   },
 } as const

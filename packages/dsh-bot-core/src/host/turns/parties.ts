@@ -3,6 +3,7 @@ import { authorshipOf } from "../channels/header"
 import { turnBoundaryOf } from "../channels/silence"
 import { MAIN_MESSAGE_SOURCE, PEER_RELAY_SOURCE } from "../managed/messages"
 import { NOTICE_SOURCES } from "../notices/delivery"
+import { type BotPrincipalVia, botPrincipalOf } from "../operator/principal"
 
 export type TurnParty = "owner" | "other" | "peer" | "system"
 
@@ -14,8 +15,11 @@ export interface TurnInput {
     readonly kind: string
     readonly principal?: unknown
     readonly peerMessages?: unknown
+    readonly rpcId?: unknown
   }
 }
+
+export type RelayLookup = (requestId: string) => readonly string[] | undefined
 
 const SOURCE_PARTIES: ReadonlyMap<string, TurnParty> = new Map<string, TurnParty>([
   [NOTICE_SOURCES.event, "other"],
@@ -33,18 +37,32 @@ const SOURCE_PARTIES: ReadonlyMap<string, TurnParty> = new Map<string, TurnParty
   [MAIN_MESSAGE_SOURCE, "system"],
 ])
 
+const BOT_PARTIES: { readonly [Via in BotPrincipalVia]: TurnParty } = {
+  main: "system",
+  peer: "peer",
+}
+
 export function inputPartyOf(input: TurnInput): TurnParty | undefined {
   const { source } = input
   if (source.kind !== "user") return SOURCE_PARTIES.get(source.kind)
-  if (source.principal !== undefined) return "other"
+  if (source.principal !== undefined) {
+    const bot = botPrincipalOf(source.principal)
+    return bot === undefined ? "other" : BOT_PARTIES[bot.via]
+  }
   const first = input.content.find(
     (block) => block.type === "text" && typeof block.text === "string",
   )
   return first?.text === undefined || authorshipOf(first.text).owner ? "owner" : "other"
 }
 
-export function peerMessagesOf(input: TurnInput): readonly string[] {
-  const { peerMessages } = input.source
+function listedPeerMessages(source: TurnInput["source"], relayOf: RelayLookup): unknown {
+  if (source.principal === undefined) return source.peerMessages
+  if (botPrincipalOf(source.principal)?.via !== "peer") return undefined
+  return typeof source.rpcId === "string" ? relayOf(source.rpcId) : undefined
+}
+
+export function peerMessagesOf(input: TurnInput, relayOf: RelayLookup): readonly string[] {
+  const peerMessages = listedPeerMessages(input.source, relayOf)
   if (!Array.isArray(peerMessages)) return []
   return peerMessages.filter((id): id is string => typeof id === "string" && id !== "")
 }
@@ -89,7 +107,12 @@ const frozen = (draft: TurnDraft): PartyTurn => ({
   peerMessages: [...draft.peerMessages],
 })
 
-export function createTurnParties(deps: { tracked(sessionId: string): boolean }): TurnParties {
+export interface TurnPartiesDeps {
+  tracked(sessionId: string): boolean
+  relayOf: RelayLookup
+}
+
+export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
   const turns = new Map<string, TurnDraft>()
   return {
     sessionEvent(sessionId, event) {
@@ -120,7 +143,7 @@ export function createTurnParties(deps: { tracked(sessionId: string): boolean })
       if (party === undefined) return
       turn.inputs.push(party)
       if (party === "peer") {
-        for (const id of peerMessagesOf(input)) {
+        for (const id of peerMessagesOf(input, deps.relayOf)) {
           if (!turn.peerMessages.includes(id)) turn.peerMessages.push(id)
         }
       }

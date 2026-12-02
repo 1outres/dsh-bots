@@ -94,7 +94,12 @@
   "packages/dsh-bot-core/src/host/bad-interaction-waterfalls.ts": ["2:36", "3:36"],
   "packages/dsh-bot-core/src/host/bad-mail-protocols.ts": ["1:89", "2:90"],
   "packages/dsh-bot-core/src/host/bad-main-writes.ts": ["8:52", "9:52", "10:52"],
-  "packages/dsh-bot-core/src/host/bad-managed-session-writes.ts": ["10:53", "11:53"],
+  "packages/dsh-bot-core/src/host/bad-managed-session-writes.ts": [
+    "14:53",
+    "15:53",
+    "16:53",
+    "17:53"
+  ],
   "packages/dsh-bot-core/src/host/bad-model-writes.ts": ["7:51", "8:51"],
   "packages/dsh-bot-core/src/host/bad-node-imports.ts": ["1:14", "2:14"],
   "packages/dsh-bot-core/src/host/bad-onboarding-writes.ts": ["10:57", "11:57"],

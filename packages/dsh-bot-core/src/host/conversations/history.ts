@@ -61,11 +61,16 @@ function transcriptMessage(event: LoggedEvent): TranscriptMessage {
     return parsed
   })
   const form = optionalString(message.source.form)
+  const { principal } = message.source
   return {
     id: message.id,
     role: message.role,
     content,
-    source: { kind: message.source.kind, ...(form === undefined ? {} : { form }) },
+    source: {
+      kind: message.source.kind,
+      ...(form === undefined ? {} : { form }),
+      ...(principal === undefined ? {} : { principal }),
+    },
   }
 }
 

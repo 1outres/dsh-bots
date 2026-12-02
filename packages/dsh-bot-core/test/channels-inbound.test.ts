@@ -87,7 +87,7 @@ describe("composePrompt", () => {
     expect(writes).toEqual([])
   })
 
-  it("passes images as image parts and saves other files in a new inbox folder", async () => {
+  it("passes images as image parts and saves every attachment in a new inbox folder", async () => {
     const { compose, writes } = setup()
     const result = await compose("look", [
       attachment("shot.png", 100, "image/png"),
@@ -105,6 +105,7 @@ describe("composePrompt", () => {
             "look",
             "",
             "Attached files, saved in your workspace:",
+            "- /w/.inbox/20261123T044509Z-chat/shot.png (100 B)",
             "- /w/.inbox/20261123T044509Z-chat/report.pdf (200 B)",
             "- /w/.inbox/20261123T044509Z-chat/report (2).pdf (10 B)",
           ].join("\n"),
@@ -112,12 +113,14 @@ describe("composePrompt", () => {
       ],
       images: 1,
       saved: [
+        "/w/.inbox/20261123T044509Z-chat/shot.png",
         "/w/.inbox/20261123T044509Z-chat/report.pdf",
         "/w/.inbox/20261123T044509Z-chat/report (2).pdf",
       ],
     })
     expect(writes).toEqual([
       "mkdir /w/.inbox/20261123T044509Z-chat",
+      "write /w/.inbox/20261123T044509Z-chat/shot.png 100",
       "write /w/.inbox/20261123T044509Z-chat/report.pdf 200",
       "write /w/.inbox/20261123T044509Z-chat/report (2).pdf 10",
     ])
@@ -140,16 +143,31 @@ describe("composePrompt", () => {
     })
   })
 
-  it("passes images without text, with the header alone, and without touching the inbox", async () => {
-    const { compose, writes } = setup({ inbox: false })
+  it("passes an image without text after the header and the list of what it saved", async () => {
+    const { compose } = setup()
     expect(await compose("", [attachment("a.jpg", 10, "image/jpeg; charset=binary")])).toEqual({
       ok: true,
       content: [
         { type: "image", mediaType: "image/jpeg", data: "b64:10", name: "a.jpg" },
-        { type: "text", text: HEADER },
+        {
+          type: "text",
+          text: [
+            HEADER,
+            "Attached files, saved in your workspace:",
+            "- /w/.inbox/20261123T044509Z-chat/a.jpg (10 B)",
+          ].join("\n"),
+        },
       ],
       images: 1,
-      saved: [],
+      saved: ["/w/.inbox/20261123T044509Z-chat/a.jpg"],
+    })
+  })
+
+  it("refuses an image too when the bot's environment cannot take it", async () => {
+    const { compose, writes } = setup({ inbox: false })
+    expect(await compose("", [attachment("a.jpg", 10, "image/jpeg")])).toMatchObject({
+      ok: false,
+      failure: { code: "environment-unavailable" },
     })
     expect(writes).toEqual([])
   })

@@ -16,6 +16,17 @@ export interface Config {
   token: string
 }
 
+const ATTACHMENTS = {
+  type: "array",
+  description:
+    "Files of your workspace to send with it (an image is sent as an image), each by its path. If one cannot be read or is too large, nothing is sent.",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: { path: { type: "string", required: true } },
+  },
+} as const
+
 const SESSION_ID = {
   type: "string",
   required: true,
@@ -57,6 +68,7 @@ export const SESSION_TOOLS: {
         description:
           "Who answers the questions it asks: main (you, with session_answer) or owner (your owner, in the Web UI). The default is main for bot and owner for a Workspace. Approvals are always your owner's.",
       },
+      attachments: ATTACHMENTS,
     },
   },
   session_send: {
@@ -66,6 +78,7 @@ export const SESSION_TOOLS: {
       session_id: SESSION_ID,
       message: { type: "string", required: true },
       mode: { type: "string", enum: ["queue", "steer"] },
+      attachments: ATTACHMENTS,
     },
   },
   session_read: {

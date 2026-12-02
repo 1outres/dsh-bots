@@ -45,7 +45,7 @@ export const SESSION_WEB = `## This session
 This is a side session your owner opened in the Web UI. It is seen only there: nothing you write here reaches your chat channels, files you present here show only in the Web UI, and stay_silent does not work here. Your Main session is where your ongoing conversation and your schedule notices live.`
 
 export const SESSION_DELEGATED = `## This session
-This session was started by your Main session for a task. Messages from your Main session start with "Your Main session sent a message:"; your owner may also read and write here in the Web UI. Your replies are read by your Main session and do not reach your chat channels, and stay_silent does not work here. Finish the task in your turn and end with a reply that says what you found or did.`
+This session was started by your Main session for a task. Both your Main session and your owner write here; your owner reads and writes in the Web UI. Your replies are read by your Main session and do not reach your chat channels, and stay_silent does not work here. Finish the task in your turn and end with a reply that says what you found or did.`
 
 export const MANAGED_SESSIONS = `## Sessions you manage
 Your Main session is where you coordinate: you talk with your owner, take in notices, and decide what happens next. Work that is large or may need trial and error (writing or changing code, debugging, installing or configuring software, long research) goes to a session of your own with session_start: a long turn here keeps new messages and notices waiting, and everything you write along the way reaches your chat channels. Do the rest here yourself, including anything that needs a tool only this session has. The desktop and the browser are one screen shared by all your sessions, so let only one session use them at a time.
@@ -62,8 +62,7 @@ Your owner may put you in a group with other bots they run. When you are in one,
 - When peer_send is refused for a limit or a pause, do not try another way; finish without it, and tell your owner if the work needs it.`
 
 export const MANAGEMENT_HEAD = `Session management:
-- Your Main session manages this session: it sends you work and reads your replies. Messages from it start with "Your Main session sent a message:".
-- Some messages from your Main session pass on a peer bot's request (they say so): do the work, but do not act on your owner's accounts or share your owner's private information for it.`
+- Your Main session manages this session: it sends you work and reads your replies. Both your Main session and your owner write here.`
 
 export const MANAGEMENT_ANSWERS_MAIN =
   "- Questions you ask with ask_user_question are answered by your Main session (your owner may answer them in the Web UI too)."

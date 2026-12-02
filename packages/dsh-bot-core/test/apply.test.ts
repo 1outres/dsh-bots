@@ -299,6 +299,10 @@ function storageFake(mapOf: (domain: string, table: string) => Map<string, unkno
   }
 }
 
+interface FakeAccessPolicy {
+  bindings(principal: unknown): readonly { resource: { kind: string; id: string } }[]
+}
+
 function host(rows: Map<string, BotRecord>, root: Context) {
   const log: string[] = []
   const memberships = new Map<string, BotSessionRecord>()
@@ -423,7 +427,69 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     }
     return created
   }
+  const accessPolicies = new Map<string, FakeAccessPolicy>()
+  const peers: { principal: unknown; disposed: boolean }[] = []
+  const invocations: { action: string; principal: unknown; request: unknown }[] = []
+  const access = { invalidated: 0 }
   const services = {
+    connection: {
+      createPeer: (options: { principal: unknown; interactions: string }) => {
+        const lifetime = new AbortController()
+        const record = { principal: options.principal, disposed: false }
+        peers.push(record)
+        return {
+          principal: options.principal,
+          signal: lifetime.signal,
+          dispose: async () => {
+            record.disposed = true
+            lifetime.abort()
+          },
+        }
+      },
+    },
+    remoteAccess: {
+      registerPolicy: (kind: string, policy: FakeAccessPolicy) => {
+        accessPolicies.set(kind, policy)
+        return () => accessPolicies.delete(kind)
+      },
+      invalidate: () => {
+        access.invalidated += 1
+      },
+    },
+    fileUploads: {
+      uploadStream: async () => ({ receiptId: "receipt" }),
+      uploadImageStream: async () => ({ receiptId: "receipt" }),
+    },
+    typertGateway: {
+      invoke: async (request: {
+        namespace: string
+        method: string
+        args: { request: { sessionId: string; requestId: string; content: unknown[] } }
+        peer: { principal: { kind: string } }
+      }) => {
+        const action = `${request.namespace}/${request.method}`
+        const { sessionId, requestId, content } = request.args.request
+        invocations.push({
+          action,
+          principal: request.peer.principal,
+          request: request.args.request,
+        })
+        const allowed = accessPolicies
+          .get(request.peer.principal.kind)
+          ?.bindings(request.peer.principal)
+          .some(
+            (binding) => binding.resource.kind === "session" && binding.resource.id === sessionId,
+          )
+        if (allowed !== true) throw new Error(`remote access: ${action}: access denied`)
+        const target = live.get(sessionId)
+        if (target === undefined) throw new Error(`session "${sessionId}" is not attached`)
+        target.followup({
+          content: content as { text: string }[],
+          source: { kind: "user", rpcId: requestId, principal: request.peer.principal } as never,
+        })
+        return { accepted: true }
+      },
+    },
     typert: {
       register: (contribution: HostRemoteContribution) => {
         typertContributions.add(contribution)
@@ -590,6 +656,9 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   }
   return {
     services,
+    peers,
+    invocations,
+    access,
     storage,
     seed: (domain: string, table: string, key: string, value: unknown) => {
       otherTable(domain, table).set(key, value)
@@ -1244,6 +1313,7 @@ describe("bot-core apply", () => {
     const call = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
     expect(available("a", token ?? "", "m")).toBe(true)
     expect(available("a", "0".repeat(64), "m")).toBe(false)
+    const invalidated = h.access.invalidated
 
     await expect(
       call("a", token ?? "", {
@@ -1262,12 +1332,26 @@ describe("bot-core apply", () => {
     expect(h.memberships.get(session.sessionId)).toMatchObject({ botId: "a", startedBy: "main" })
     const child = h.live.get(session.sessionId) as FakeAgent
     expect(child.followed.map((message) => message.source)).toEqual([
-      { kind: "bot-main-relay", form: "relay" },
+      {
+        kind: "user",
+        rpcId: expect.any(String),
+        principal: { kind: "dsh-bot", botId: "a", via: "main" },
+      },
     ])
-    expect(child.followed[0]?.content.map((block) => block.text)).toEqual([
-      "Your Main session sent a message:",
-      "Add 1 and 2.",
+    expect(child.followed[0]?.content.map((block) => block.text)).toEqual(["Add 1 and 2."])
+    expect(h.invocations.map((call) => call.request)).toEqual([
+      {
+        requestId: expect.any(String),
+        sessionId: session.sessionId,
+        mode: "queue",
+        content: [{ type: "text", text: "Add 1 and 2." }],
+        clientTimeZone: expect.any(String),
+      },
     ])
+    expect(h.peers).toEqual([
+      { principal: { kind: "dsh-bot", botId: "a", via: "main" }, disposed: false },
+    ])
+    expect(h.access.invalidated).toBe(invalidated + 1)
     expect(available("a", token ?? "", session.sessionId)).toBe(false)
     await expect(
       call("a", token ?? "", { agentId: session.sessionId, tool: "session_list", args: {} }),
@@ -1298,10 +1382,17 @@ describe("bot-core apply", () => {
     expect(listed.text).toContain(`- ${session.sessionId} "Sum": started by you`)
     await call("a", token ?? "", {
       agentId: "m",
+      tool: "session_send",
+      args: { session_id: session.sessionId, message: "And 3.", mode: "steer" },
+    })
+    expect(child.followed.at(-1)?.content.map((block) => block.text)).toEqual(["And 3."])
+    await call("a", token ?? "", {
+      agentId: "m",
       tool: "session_release",
       args: { session_id: session.sessionId, archive: true },
     })
     expect(h.log).toContain(`archive ${session.sessionId}`)
+    expect(h.access.invalidated).toBe(invalidated + 2)
     await expect(
       call("a", token ?? "", {
         agentId: "m",
@@ -1363,10 +1454,10 @@ describe("bot-core apply", () => {
     expect(lastEvent(child.session, "sandbox/mode")).toEqual({ mode: "workspace-write" })
     expect(lastEvent(child.session, "approval/policy")).toEqual({ policy: "ask" })
     expect(lastEvent(child.session, "model/selection")).toEqual({ provider: "p", model: "light" })
-    expect(child.followed[0]?.content.map((block) => block.text)).toEqual([
-      'Bot "A", which your owner lets manage this session, sent a message:',
-      "Fix the site.",
-    ])
+    expect(child.followed[0]?.content.map((block) => block.text)).toEqual(["Fix the site."])
+    expect(child.followed[0]?.source).toMatchObject({
+      principal: { kind: "dsh-bot", botId: "a", via: "main" },
+    })
 
     h.ctx.emit(
       "session/event" as never,

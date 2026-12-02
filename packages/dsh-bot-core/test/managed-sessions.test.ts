@@ -1,9 +1,8 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { BOT_SERVICE, type BotSessionModelRequest } from "../src/contract"
-import type { ManagedSessionRecord } from "../src/host/managed/domain"
+import type { ManagedSessionRecord, RelayRecord } from "../src/host/managed/domain"
 import { createManagedFollow } from "../src/host/managed/follow"
-import type { MainMessage } from "../src/host/managed/messages"
 import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/notice"
 import { createManagedPanel } from "../src/host/managed/panel"
 import { createManagedSessions } from "../src/host/managed/sessions"
@@ -12,6 +11,11 @@ import { createManagedTools, type ManagedTools } from "../src/host/managed/tools
 import { renderTranscript, transcriptOf, transcriptTextOf } from "../src/host/managed/transcript"
 import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
+import type {
+  OperatorAttachment,
+  OperatorMessage,
+  OperatorRoute,
+} from "../src/host/operator/contract"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import {
   CALL_SESSION_TOOL,
@@ -56,6 +60,7 @@ const sessionBot = (tools: ManagedTools) =>
 
 function world() {
   const table = memoryTable<ManagedSessionRecord>()
+  const relays = memoryTable<RelayRecord>()
   const ended: string[] = []
   let now = 10
   const owners: Record<string, string> = {
@@ -70,7 +75,7 @@ function world() {
   const members: Record<string, string> = { ws1: "w1", ws2: "w1", ws3: "w2" }
   const grants = new Set(["a/w1"])
   const sessions = createManagedSessions({
-    store: createManagedStore({ queue: writeQueue(), managedSessions: table }),
+    store: createManagedStore({ queue: writeQueue(), managedSessions: table, relays }),
     botOfSession: (sessionId) => owners[sessionId],
     workspaceOfSession: (sessionId) => members[sessionId],
     granted: (botId, workspaceId) => grants.has(`${botId}/${workspaceId}`),
@@ -83,7 +88,7 @@ function world() {
     },
     now: () => (now += 1),
   })
-  return { table, sessions, ended, grants }
+  return { table, relays, sessions, ended, grants }
 }
 
 describe("managed sessions", () => {
@@ -179,6 +184,31 @@ describe("managed sessions", () => {
     await sessions.entrust("b", "t1")
     await sessions.purge((botId) => botId === "b")
     expect([...table.map.keys()]).toEqual(["t1"])
+  })
+
+  it("keeps a peer's relay only for a session the bot manages, and drops it when the management ends", async () => {
+    const { sessions, relays } = world()
+    const relay = (sessionId: string, botId = "a"): RelayRecord => ({
+      botId,
+      sessionId,
+      peerMessages: ["p_1"],
+    })
+    await expect(sessions.recordRelay("r0", relay("s1"))).rejects.toThrow("not managed")
+    await sessions.entrust("a", "s1")
+    await sessions.entrust("a", "s2")
+    await sessions.entrust("b", "t1")
+    await expect(sessions.recordRelay("r0", relay("s1", "b"))).rejects.toThrow("not managed")
+    await sessions.recordRelay("r1", relay("s1"))
+    await sessions.recordRelay("r2", relay("s2"))
+    await sessions.recordRelay("r3", relay("t1", "b"))
+    expect(sessions.relayOf("r1")).toEqual(relay("s1"))
+    await sessions.release("a", "s1", "main")
+    expect(sessions.relayOf("r1")).toBeUndefined()
+    await sessions.dropRelay("r2")
+    await sessions.dropRelay("r2")
+    expect([...relays.map.keys()]).toEqual(["r3"])
+    await sessions.purge((botId) => botId === "a")
+    expect([...relays.map.keys()]).toEqual([])
   })
 
   it("refuses the owner's input that is not an id or an answerer, and bots that are not listed", async () => {
@@ -342,6 +372,37 @@ describe("transcripts", () => {
     message("a2", "assistant", { kind: "model" }, [{ type: "text", text: "3" }]),
   ]
 
+  it("reads the Main's prompt by its principal, the owner's by none, and an old relay without its lead", () => {
+    const said = transcriptOf(
+      [
+        message("u1", "user", { kind: "user" }, [{ type: "text", text: "hello" }]),
+        message(
+          "p1",
+          "user",
+          { kind: "user", principal: { kind: "dsh-bot", botId: "a", via: "main" } },
+          [{ type: "text", text: "Add 1 and 2." }],
+        ),
+        message(
+          "p2",
+          "user",
+          { kind: "user", principal: { kind: "dsh-bot", botId: "a", via: "peer" } },
+          [{ type: "text", text: "For Nova." }],
+        ),
+        message("r1", "user", { kind: "bot-peer-relay", form: "relay" }, [
+          { type: "text", text: 'Your Main session sent a message for peer bot "Nova":' },
+          { type: "text", text: "Old." },
+        ]),
+      ],
+      { limit: 10 },
+    ).entries
+    expect(said.map((entry) => [entry.speaker, entry.page.text])).toEqual([
+      ["owner", "hello"],
+      ["main", "Add 1 and 2."],
+      ["main", "For Nova."],
+      ["main", "Old."],
+    ])
+  })
+
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
     expect(transcriptOf(messages, { limit: 3 })).toStrictEqual({
       entries: [
@@ -444,7 +505,9 @@ describe("session tools", () => {
     const inWorkspace: { workspaceId: string; title: string; model: BotModelChoice }[] = []
     let refused: string | undefined
     const waits = new Map<string, DshWait[]>()
-    const sent: { sessionId: string; message: MainMessage; mode: string }[] = []
+    const sent: OperatorMessage[] = []
+    const reads: { botId: string; paths: readonly string[] }[] = []
+    let route: OperatorRoute = { via: "main" }
     const answered: { sessionId: string; answer: BotInteractionAnswer }[] = []
     const stopped: string[] = []
     const archived: string[] = []
@@ -452,7 +515,14 @@ describe("session tools", () => {
     const open = new Map<string, BotInteraction[]>()
     const transcripts = new Map<string, TranscriptMessage[]>()
     const tools = createManagedTools({
-      peerRelay: () => undefined,
+      route: () => route,
+      async attachments(botId, paths) {
+        reads.push({ botId, paths })
+        if (paths.includes("missing.txt")) throw new Error('attachments: "missing.txt": no file')
+        return paths.map(
+          (path): OperatorAttachment => ({ kind: "file", name: path, data: new Uint8Array() }),
+        )
+      },
       refusal: (_botId, token, agentId) =>
         token !== "t" ? "stale" : agentId === "m" ? undefined : "only in the Main session",
       sessions: w.sessions,
@@ -470,10 +540,9 @@ describe("session tools", () => {
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
       authority: () => refused,
-      botName: () => "Ada",
       waits: (sessionId) => waits.get(sessionId) ?? [],
-      async send(sessionId, message, mode) {
-        sent.push({ sessionId, message, mode })
+      async prompt(message) {
+        sent.push(message)
       },
       messages: async (sessionId) => transcripts.get(sessionId) ?? [],
       activity: (sessionId) => (sessionId === "s1" ? "running" : "idle"),
@@ -503,6 +572,10 @@ describe("session tools", () => {
       created,
       inWorkspace,
       sent,
+      reads,
+      routeAs: (next: OperatorRoute) => {
+        route = next
+      },
       answered,
       stopped,
       archived,
@@ -561,17 +634,55 @@ describe("session tools", () => {
     expect(h.sessions.get("s1")).toMatchObject({ origin: "main", answerer: "main", label: "Sum" })
     expect(h.sent).toEqual([
       {
+        botId: "a",
         sessionId: "s1",
+        route: { via: "main" },
+        text: "Add 1 and 2.",
+        attachments: [],
         mode: "queue",
-        message: {
-          content: [
-            { type: "text", text: "Your Main session sent a message:" },
-            { type: "text", text: "Add 1 and 2." },
-          ],
-          source: { kind: "bot-main-relay", form: "relay" },
-        },
       },
     ])
+  })
+
+  it("sends files of the bot's workspace with a message, and starts nothing when one cannot be read", async () => {
+    const h = setup()
+    await expect(
+      h.call("session_start", {
+        target: "bot",
+        title: "Sum",
+        instruction: "go",
+        attachments: [{ path: "a.txt" }, { path: "missing.txt" }],
+      }),
+    ).rejects.toThrow('"missing.txt": no file')
+    expect(h.created).toEqual([])
+    expect(h.sessions.list()).toEqual([])
+    await h.call("session_start", {
+      target: "bot",
+      title: "Sum",
+      instruction: "go",
+      attachments: [{ path: "a.txt" }],
+    })
+    await h.call("session_send", {
+      session_id: "s1",
+      message: "and this",
+      attachments: [{ path: "b.png" }],
+    })
+    expect(h.reads.at(-1)).toEqual({ botId: "a", paths: ["b.png"] })
+    expect(h.sent.map((message) => message.attachments.map((file) => file.name))).toEqual([
+      ["a.txt"],
+      ["b.png"],
+    ])
+    await expect(
+      h.call("session_send", { session_id: "s1", message: "x", attachments: [{ file: "c" }] }),
+    ).rejects.toThrow("attachments.0")
+  })
+
+  it("sends for a peer as the Peer of peers, as the Main decides from its turn", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    h.routeAs({ via: "peer", peerMessages: ["p_1"] })
+    await h.call("session_send", { session_id: "s2", message: "for Nova" })
+    expect(h.sent.at(-1)?.route).toEqual({ via: "peer", peerMessages: ["p_1"] })
   })
 
   it("says a bot without delegates starts sessions on its main model only", async () => {
@@ -701,8 +812,8 @@ describe("session tools", () => {
       {
         id: "r1",
         role: "user",
-        source: { kind: "bot-main-relay", form: "relay" },
-        content: [{ type: "text", text: "Your Main session sent a message:" }],
+        source: { kind: "user", principal: { kind: "dsh-bot", botId: "a", via: "main" } },
+        content: [{ type: "text", text: "  " }],
       },
     ])
     const empty = await h.call("session_read", { session_id: "s2", message_id: "r1", offset: 0 })
@@ -854,11 +965,12 @@ describe("session tools in Workspaces", () => {
   const setup = () => {
     const w = world()
     const created: { workspaceId: string; title: string; model: BotModelChoice }[] = []
-    const sent: { sessionId: string; message: MainMessage }[] = []
+    const sent: OperatorMessage[] = []
     const waits = new Map<string, DshWait[]>()
     let refused: string | undefined
     const tools = createManagedTools({
-      peerRelay: () => undefined,
+      route: () => ({ via: "main" }),
+      attachments: async () => [],
       refusal: (_botId, _token, agentId) =>
         agentId === "m" ? undefined : "only in the Main session",
       sessions: w.sessions,
@@ -876,9 +988,8 @@ describe("session tools in Workspaces", () => {
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
       authority: () => refused,
-      botName: () => "Ada",
-      async send(sessionId, message) {
-        sent.push({ sessionId, message })
+      async prompt(message) {
+        sent.push(message)
       },
       messages: async () => [],
       activity: () => "idle",
@@ -906,7 +1017,7 @@ describe("session tools in Workspaces", () => {
     }
   }
 
-  it("starts a session in a granted Workspace on its model, the owner answering, with a relay naming the bot", async () => {
+  it("starts a session in a granted Workspace on its model, the owner answering, and sends the instruction as it is", async () => {
     const h = setup()
     await expect(
       h.call("session_start", { target: "workspace:w2", title: "Fix", instruction: "go" }),
@@ -927,13 +1038,7 @@ describe("session tools in Workspaces", () => {
       answerer: "owner",
       origin: "main",
     })
-    expect(h.sent[0]?.message.content).toEqual([
-      {
-        type: "text",
-        text: 'Bot "Ada", which your owner lets manage this session, sent a message:',
-      },
-      { type: "text", text: "Fix it." },
-    ])
+    expect(h.sent[0]).toMatchObject({ sessionId: "ws2", route: { via: "main" }, text: "Fix it." })
   })
 
   it("lists the granted Workspaces with what their sessions run under, and what waits for the owner", async () => {

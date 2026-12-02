@@ -1,6 +1,6 @@
 {
   "name": "dsh_bot_managed_sessions",
-  "version": 2,
+  "version": 3,
   "tables": {
     "sessions": {
       "botId": {
@@ -26,6 +26,10 @@
       "since": {
         "required": true,
         "type": "number"
+      },
+      "archived": {
+        "required": false,
+        "type": "true"
       }
     },
     "workspaces": {
@@ -52,6 +56,20 @@
       "since": {
         "required": true,
         "type": "number"
+      }
+    },
+    "relays": {
+      "botId": {
+        "required": true,
+        "type": "string"
+      },
+      "sessionId": {
+        "required": true,
+        "type": "string"
+      },
+      "peerMessages": {
+        "required": true,
+        "type": "string[]"
       }
     }
   }

@@ -1,3 +1,4 @@
+import { botPrincipalOf } from "./operator/principal"
 import { counted } from "./plural"
 
 export interface TranscriptMessage {
@@ -8,10 +9,15 @@ export interface TranscriptMessage {
     readonly text?: string
     readonly name?: string
   }[]
-  readonly source: { readonly kind: string; readonly form?: string; readonly summary?: string }
+  readonly source: {
+    readonly kind: string
+    readonly form?: string
+    readonly summary?: string
+    readonly principal?: unknown
+  }
 }
 
-export type Speaker = "person" | "bot"
+export type Speaker = "person" | "main" | "bot"
 
 export interface SpokenMessage {
   readonly id: string
@@ -41,7 +47,7 @@ export function spokenMessageOf(message: TranscriptMessage): SpokenMessage | und
   if (message.role !== "user" || message.source.kind !== "user") return undefined
   return {
     id: message.id,
-    speaker: "person",
+    speaker: botPrincipalOf(message.source.principal) === undefined ? "person" : "main",
     text: textsOf(message).join("\n"),
     images: message.content.filter((block) => block.type === "image").length,
     tools: [],

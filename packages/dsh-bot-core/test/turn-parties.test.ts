@@ -42,11 +42,22 @@ describe("where an input comes from", () => {
       expect(inputPartyOf(input(kind))).toBeUndefined()
     }
   })
+
+  it("reads a bot's principal by its route: the Main's own work or a peer's", () => {
+    const bot = (via: string) => ({ principal: { kind: "dsh-bot", botId: "a", via } })
+    expect(inputPartyOf(input("user", "hi", bot("main")))).toBe("system")
+    expect(inputPartyOf(input("user", "hi", bot("peer")))).toBe("peer")
+    expect(inputPartyOf(input("user", "hi", bot("owner")))).toBe("other")
+    expect(inputPartyOf(input("user", "hi", { principal: { kind: "share-viewer" } }))).toBe("other")
+  })
 })
 
 describe("the parties of a turn", () => {
   it("records the inputs and peer messages of the open turn and keeps the last one after it ends", () => {
-    const parties = createTurnParties({ tracked: (sessionId) => sessionId !== "other" })
+    const parties = createTurnParties({
+      tracked: (sessionId) => sessionId !== "other",
+      relayOf: () => undefined,
+    })
     expect(peerDerived(parties.current("m"))).toBe(true)
     parties.sessionEvent("m", event("turn/start", { turn: 1 }))
     parties.sessionEvent("m", event("user/message", input("user", "hi")))
@@ -77,8 +88,34 @@ describe("the parties of a turn", () => {
     expect(parties.latest("other")).toBeUndefined()
   })
 
+  it("takes a peer relay's messages from the relays its request id names", () => {
+    const relays = new Map([["req-1", ["p_1", "p_2"]]])
+    const parties = createTurnParties({
+      tracked: () => true,
+      relayOf: (requestId) => relays.get(requestId),
+    })
+    const bot = (via: string, rpcId: string) => ({
+      rpcId,
+      principal: { kind: "dsh-bot", botId: "a", via },
+    })
+    parties.sessionEvent("c", event("turn/start", { turn: 1 }))
+    parties.sessionEvent("c", event("user/message", input("user", "do it", bot("peer", "req-1"))))
+    parties.sessionEvent("c", event("user/message", input("user", "more", bot("peer", "req-9"))))
+    parties.sessionEvent("c", event("user/message", input("user", "mine", bot("main", "req-1"))))
+    parties.sessionEvent(
+      "c",
+      event("user/message", input("bot-peer-relay", "old", { peerMessages: ["p_0"] })),
+    )
+    expect(parties.current("c")).toEqual({
+      turn: 1,
+      open: true,
+      inputs: ["peer", "peer", "system", "peer"],
+      peerMessages: ["p_1", "p_2", "p_0"],
+    })
+  })
+
   it("keeps the Workspace and bot_settings rules as they were, with peers added", () => {
-    const parties = createTurnParties({ tracked: () => true })
+    const parties = createTurnParties({ tracked: () => true, relayOf: () => undefined })
     const turnOf = (...inputs: TurnInput[]) => {
       parties.sessionEvent("s", event("turn/start", { turn: 1 }))
       for (const each of inputs) parties.sessionEvent("s", event("user/message", each))

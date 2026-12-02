@@ -54,12 +54,12 @@ interface BotPrincipal {
 
 `inputPartyOf` に `dsh-bot` の principal を足す。
 
-| 入力 | 区分 |
-| --- | --- |
-| `user`、principal なし | 今のまま（ヘッダで `owner` / `other`） |
+| 入力                                       | 区分                                     |
+| ------------------------------------------ | ---------------------------------------- |
+| `user`、principal なし                     | 今のまま（ヘッダで `owner` / `other`）   |
 | `user`、principal `dsh-bot`、`via: "main"` | `system`（今の `bot-main-relay` と同じ） |
-| `user`、principal `dsh-bot`、`via: "peer"` | `peer`（今の `bot-peer-relay` と同じ） |
-| `user`、ほかの principal | `other` |
+| `user`、principal `dsh-bot`、`via: "peer"` | `peer`（今の `bot-peer-relay` と同じ）   |
+| `user`、ほかの principal                   | `other`                                  |
 
 - `peerMessagesOf` は `relays` テーブルを requestId で引く。
 - 発言の読み取り（`host/managed/transcript.ts`、`spokenMessageOf`）: principal `dsh-bot` の発言は話者 `main`、principal なしの `user` は `owner`。
@@ -205,27 +205,27 @@ interface BotPrincipal {
 
 ## 11. 元の仕様から変えること
 
-| 元の仕様 | 変えること |
-| --- | --- |
-| §5 Main からのメッセージ（source `bot-main-relay`、先頭の行） | `user` ＋ principal `dsh-bot`。先頭の行なし（§4.1） |
-| §5 `session_release` の `archive` | `session_archive` / `session_unarchive` に分ける（§6.1） |
-| §5 `session_read` はツールの結果を出さない | 出す（§5.2） |
-| §9 子のプロンプトの「先頭の行で分かる」 | 除く（§4.1） |
-| §10.7 ワークスペースへの先頭の行 | 除く（§4.1） |
-| §10.8 オーナー以外の入力が入ったら拒否 | オーナーの承認を求める（§7） |
-| §13 `bot-main-relay` / `bot-peer-relay` の source | 新しく書かない。ログに残っている過去の発言は今のまま読む |
+| 元の仕様                                                      | 変えること                                               |
+| ------------------------------------------------------------- | -------------------------------------------------------- |
+| §5 Main からのメッセージ（source `bot-main-relay`、先頭の行） | `user` ＋ principal `dsh-bot`。先頭の行なし（§4.1）      |
+| §5 `session_release` の `archive`                             | `session_archive` / `session_unarchive` に分ける（§6.1） |
+| §5 `session_read` はツールの結果を出さない                    | 出す（§5.2）                                             |
+| §9 子のプロンプトの「先頭の行で分かる」                       | 除く（§4.1）                                             |
+| §10.7 ワークスペースへの先頭の行                              | 除く（§4.1）                                             |
+| §10.8 オーナー以外の入力が入ったら拒否                        | オーナーの承認を求める（§7）                             |
+| §13 `bot-main-relay` / `bot-peer-relay` の source             | 新しく書かない。ログに残っている過去の発言は今のまま読む |
 
 ## 12. 実装の場所（案）
 
-| 何 | どこ |
-| --- | --- |
-| principal、Peer、アクセスの方針 | `src/host/operator/principal.ts`、`peers.ts`、`access.ts` |
-| Remote の呼び出し（prompt、updateQueue、fork…） | `src/host/operator/session-ops.ts` |
-| 添付の読み込みと受け取り | `src/host/operator/attachments.ts`、`fetch.ts` |
-| 数字と今していること | `src/host/managed/stats.ts`、`activity.ts` |
-| subagent | `src/host/managed/subagents.ts` |
-| 承認 | `src/host/managed/approval.ts`（`createOwnerApprovals` を使う） |
-| ツールの引数と結果の型 | `src/internal.ts` の `SessionToolName` ほか |
+| 何                                              | どこ                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| principal、Peer、アクセスの方針                 | `src/host/operator/principal.ts`、`peers.ts`、`access.ts`       |
+| Remote の呼び出し（prompt、updateQueue、fork…） | `src/host/operator/session-ops.ts`                              |
+| 添付の読み込みと受け取り                        | `src/host/operator/attachments.ts`、`fetch.ts`                  |
+| 数字と今していること                            | `src/host/managed/stats.ts`、`activity.ts`                      |
+| subagent                                        | `src/host/managed/subagents.ts`                                 |
+| 承認                                            | `src/host/managed/approval.ts`（`createOwnerApprovals` を使う） |
+| ツールの引数と結果の型                          | `src/internal.ts` の `SessionToolName` ほか                     |
 
 ## 13. 確かめること（実装の最初に）
 
@@ -239,3 +239,45 @@ interface BotPrincipal {
 1. 子のモデルには、Main の発言とオーナーの発言の区別を見せない（§4.1）。子のプロンプト（delegated セクションと `bot:management` コンテキスト）には「このセッションには Main もオーナーも書く」とだけ書く。
 2. オーナーが Web UI で Main に添付したものも、チャネルの受信と同じ inbox のフォルダに保存し、保存先を Main の発言の後ろに「Attached files, saved in your workspace:」で伝える（§4.2）。
 3. 「このターンは許可」を入れる。`BotApprovalAction` に `allow-turn` を足す（`always` の意味は変えない）。カードの答えに `allow-turn` を出すのは、このカードの `actions` に入れたときだけ（§7.2）。
+
+## 15. 実装で確定したこと（フェーズ 1）
+
+### 15.1 §13 の確かめ（DSH 0.2.2-rc.5 のソースを読んで確かめた。実際に動かしての確認はまだ）
+
+- **Peer と Gateway**: bot-core の Host から使える。`ctx.connection.createPeer({ principal, interactions: "none" })` で作った Peer は、bot-core の Context と一緒に消える。
+  呼び出しは `typertGateway.invoke({ namespace: "session", method: "prompt", args: { request }, peer })`。`args` の名前は記述子の wire 名（`session/prompt` は `request`）と同じでなければならない。
+  owner 以外の Peer の呼び出しは、Gateway が `remoteAccess.decide()` で確かめる。session の resource は `request.sessionId` で決まる。
+- **source**: `session/prompt` で入った発言の source は `{ kind: "user", rpcId: <requestId>, clientTimeZone, principal }`。steer は `agent.steer`、queue は `agent.followup`。
+- **アップロード**: `fileUploads.uploadStream` / `uploadImageStream` は Remote ではなく Host のメソッド。receipt は Peer ごとではなく Session ごとに持たれる。
+  bot-core が直接呼んで作った receipt を、Peer の `prompt` の `{ type: "file", receiptId }` に使える。アップロードのための action はアクセス方針に要らない。subagent の Session には使えない。
+- **チャット**: source の `kind` が `user` なら、principal があっても普通のユーザーの吹き出しになる（`dsh-client-ui-chat` の `conversation-nodes/message.ts`）。
+  吹き出しの上を飾る slot `conversation.chat.user.before`（props は `{ source, kind }`）がある。§9 の「<bot> から」はこの slot で出せる。
+- **goal**: namespace `goals`。method は `get` / `create` / `edit` / `pause` / `resume` / `complete` / `clear`。引数 `agentId` の lookup で resource は `session`。
+- **commands**: namespace `commands`。`execute(agentId, line, submittedAttachments)` と `list(agentId)`。resource は `agentId` の `session`。
+- DSH で source の principal を見るのは LiveShare（`share-viewer` だけ）、subagent の prompt、チャットの読み込みだけ。`dsh-bot` の発言が別のものとして扱われることはない。
+
+### 15.2 実装
+
+- **場所**: `src/host/operator/` に principal（`principal.ts`）、DSH の型（`dsh.ts`）、送るものの型（`contract.ts`）、Peer（`peers.ts`）、アクセス方針（`access.ts`）、prompt の呼び出し（`session-ops.ts`）、添付の読み込み（`attachments.ts`）。
+- **inject**: bot-core の必須の inject に `connection`、`typertGateway`、`remoteAccess`、`fileUploads` を足した。
+- **initiator**: Gateway の呼び出しとアップロードは `agents.withoutInitiator` の中で行う。Main のツール呼び出しの initiator を子のセッションに持ち込まないため（前の `sendMainMessage` と同じ）。
+- **Peer**: ボットと via ごとに、最初に使うときに作る。消えていれば作り直す。ボットを削除したら消す。
+- **アクセス方針**: bindings は、そのボットが管理しているセッション全部（target `bot` も `workspace` も、via `main` も `peer` も同じ）。action は `session/prompt` だけ。拒否の理由は `not-managed-by-this-bot`。
+  subagent の子孫（§2.3）はまだ bindings に入れていない（§5.3 で足す）。管理の記録が変わるたびに `remoteAccess.invalidate()` を呼ぶ。peer の仕事でワークスペースを操作させない守りは、今までどおりツール層（`authority.ts`）にある。
+- **relays**: `host/managed/store.ts` に入れた（設計ルール 53 を `relays` の書き込みにも広げた）。`peer` の route で送るときは、prompt を呼ぶ前に行を書き、DSH が断ったら消す。
+  行を書けるのは管理中のセッションだけ。管理が終わったら、同じ書き込みでそのセッションの行も消す。ボットを削除したときも消す。
+- **requestId**: bot-core が `randomUUID()` で作る（`src/index.ts` から渡す）。
+- **本文**: 本文が空でなければ text の部分にし、そのあとに添付の receipt を並べる。
+- **route**: Main の今のターンが peer から来たもの（今の `peerOriginOfAgent`）なら `peer`、そうでなければ `main`。
+- **添付（§4.2）**: `attachments` の各パスを `readWorkspaceFile`（ワークスペースの外は読めない）で読む。拡張子が png / jpg / jpeg / gif / webp で、DSH が受け付ける種類なら画像、それ以外はファイルとして送る。
+  検査はチャネルの受信と同じ `planAttachments` で、上限は `config.channels.attachments` と DSH の画像の上限。1 つでも読めない・大きすぎるときは、何も送らずにツールのエラーにする。
+  `session_start` は、セッションを作る前に添付を読んで確かめる。
+- **受信した画像の保存（§4.2、§14-2）**: `composePrompt` で画像もファイルと同じ inbox のフォルダに保存し、「Attached files, saved in your workspace:」の一覧に出す。
+  Web UI で Main に添付したものも、bot-core の入力欄（`docs/specs/bot-main-composer.md`）から同じ `composePrompt` を通る。DSH の Session に届いた添付を後から拾う必要はない。
+  添付があってボットの環境が使えないときは、画像だけでも断る（`environment-unavailable`）。
+- **話者**: `spokenMessageOf` の話者に `main` を足した（principal `dsh-bot` の `user` の発言）。`session_read` では `you (Main)`、会話の検索（`conversation_*`）では `your Main session` と出る。
+  `bot-main-relay` / `bot-peer-relay` の過去の発言は、今までどおり先頭の行を除いて `main` として読む。`MessageSourceMap` からこの 2 つの宣言は消した（新しく書かないため）。
+- **子のプロンプト（§14-1）**: delegated セクションと `bot:management` から「先頭の行で分かる」という説明を除き、「Main もオーナーも書く」とだけ書いた。
+  「peer の頼みを伝えるメッセージはそう書いてある」という行も除いた（もう書いていないため）。peer の仕事の制限は、ツール層が principal の `via: "peer"` と `relays` から今までどおりかける。
+- **ノート**: `plugins/notes.ts` の「ユーザーの発言」は source の `kind` が `user` のものなので、Main の発言も含む。Main の発言が名指したノートも子に付く。
+- **Main のタイムライン（残っていること）**: 画像も保存するので、Main のタイムラインでは画像が画像とファイルの両方に出る。重ねて出さないようにするのは後のフェーズで決める。

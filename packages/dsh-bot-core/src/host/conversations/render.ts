@@ -20,7 +20,7 @@ const KINDS: Readonly<Record<ConversationKind, string>> = {
   web: "A session your owner opened in the Web UI",
 }
 
-const SPEAKERS = { person: "user", bot: "you" } as const
+const SPEAKERS = { person: "user", main: "your Main session", bot: "you" } as const
 
 const EARLIER = { one: "earlier message", other: "earlier messages" } as const
 const LATER = { one: "later message", other: "later messages" } as const

@@ -276,7 +276,10 @@ describe("who a Main turn listens to", () => {
   })
 
   it("refuses a turn once someone else's message enters it, until it ends; and a turn it did not see start", () => {
-    const parties = createTurnParties({ tracked: (sessionId) => sessionId === "m" })
+    const parties = createTurnParties({
+      tracked: (sessionId) => sessionId === "m",
+      relayOf: () => undefined,
+    })
     const authority = {
       sessionEvent: parties.sessionEvent,
       refusal: (sessionId: string) => workspaceRefusal(parties.current(sessionId)),

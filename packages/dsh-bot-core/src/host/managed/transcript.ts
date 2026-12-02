@@ -25,7 +25,7 @@ export interface Transcript {
   readonly cursor?: string
 }
 
-const SPOKEN_SPEAKERS = { person: "owner", bot: "assistant" } as const
+const SPOKEN_SPEAKERS = { person: "owner", main: "main", bot: "assistant" } as const
 
 function textOf(message: TranscriptMessage): TranscriptText | undefined {
   const spoken = spokenMessageOf(message)

@@ -333,6 +333,7 @@ function inputPartyOf(input: TurnInput): TurnParty | undefined
 | `peer_send`                                          | 使える（§8 の上限の中で）                                                                                                                                           | `host/peers/`                                                                                                       |
 
 - **洗い流しを防ぐ**: 仲間の依頼で Main が子のセッションを動かすと、その結果は `[session]` notice（システム）で戻ってくる。そのまま次のターンでオーナーのアカウントを使えば、仲間の依頼がオーナー側の入力に化ける。そこで、仲間由来の作業は子の中でも（`bot-peer-relay` が仲間由来）、戻りの notice でも（`bot-peer-session` が仲間由来）仲間由来のまま運ぶ。子のターンでもコネクターの `allow` は `ask` になる。
+- **その後の変更（2026-12）**: Main から子へのメッセージは `bot-peer-relay` と先頭行をやめ、principal `dsh-bot`（`via: "peer"`）の Peer から `session/prompt` で送るようにした。仲間のメッセージ ID は `relays` テーブルに持つ。ログに残っている `bot-peer-relay` は今までどおり仲間由来として読む（docs/specs/bot-managed-operator.md §2・§3）。
 - 同じ理由で、スケジュールを仲間由来のターンでは作れないようにした（スケジュールの notice はシステムなので、作れると後で仲間の依頼がオーナー側として走る）。
 - オーナーがその後に Web UI やチャネルで「Nova の頼みどおりメールを送って」と書けば、そのターンはオーナーのターンで、普段どおり動く。これが「オーナーの同意」の道。
 - `stay_silent`、ノート（ピン留め以外）、ファイル、bash、Web lookup は制限しない（ボット自身の環境の中のことなので。workspace target 以外の `session_*` と同じ考え）。

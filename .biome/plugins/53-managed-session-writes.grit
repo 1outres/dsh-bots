@@ -1,8 +1,8 @@
 JsCallExpression(callee = $callee) as $call where {
   $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
-  $receiver <: or { `managedSessions`, `$_.managedSessions`, `$_?.managedSessions` },
+  $receiver <: or { `managedSessions`, `$_.managedSessions`, `$_?.managedSessions`, `relays`, `$_.relays`, `$_?.relays` },
   register_diagnostic(
     span = $call,
-    message = "Design rule 53: do not write the managed sessions table here; go through the managed sessions store (host/managed/store.ts)."
+    message = "Design rule 53: do not write the managed sessions or relays table here; go through the managed sessions store (host/managed/store.ts)."
   )
 }
