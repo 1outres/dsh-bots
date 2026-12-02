@@ -8,6 +8,7 @@ import {
   type FeedbackOccurrenceRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
+  type FeedbackWorkspaceRecord,
   isClosedReport,
 } from "./domain"
 
@@ -16,6 +17,7 @@ export interface FeedbackStoreDeps {
   readonly feedbackReports: BotTable<FeedbackReportRecord>
   readonly feedbackSettings: BotTable<FeedbackSettingsRecord>
   readonly feedbackFeature: BotTable<FeedbackFeatureRecord>
+  readonly feedbackWorkspaces: BotTable<FeedbackWorkspaceRecord>
 }
 
 export interface FeedbackStore {
@@ -23,6 +25,9 @@ export interface FeedbackStore {
   setFeatureEnabled(enabled: boolean): Promise<void>
   enabled(botId: string): boolean
   setEnabled(botId: string, enabled: boolean): Promise<void>
+  workspaceEnabled(workspaceId: string): boolean
+  setWorkspaceEnabled(workspaceId: string, enabled: boolean): Promise<void>
+  forgetWorkspaces(keep: (workspaceId: string) => boolean): Promise<void>
   reports(): readonly FeedbackReportRecord[]
   get(reportId: string): FeedbackReportRecord | undefined
   add(report: FeedbackReportRecord): Promise<void>
@@ -53,7 +58,7 @@ const closedOldestFirst = (left: ClosedFeedbackReport, right: ClosedFeedbackRepo
   left.statusAt - right.statusAt || (left.id < right.id ? -1 : 1)
 
 export function createFeedbackStore(deps: FeedbackStoreDeps): FeedbackStore {
-  const { queue, feedbackReports, feedbackSettings, feedbackFeature } = deps
+  const { queue, feedbackReports, feedbackSettings, feedbackFeature, feedbackWorkspaces } = deps
   const listeners = new Set<() => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener()
@@ -84,6 +89,23 @@ export function createFeedbackStore(deps: FeedbackStoreDeps): FeedbackStore {
         if (enabled) await feedbackSettings.put(botId, { enabled: true })
         else await feedbackSettings.delete(botId)
         changed()
+      }),
+    workspaceEnabled: (workspaceId) => feedbackWorkspaces.get(workspaceId)?.enabled === true,
+    setWorkspaceEnabled: (workspaceId, enabled) =>
+      queue.run(async () => {
+        if (enabled) await feedbackWorkspaces.put(workspaceId, { enabled: true })
+        else await feedbackWorkspaces.delete(workspaceId)
+        changed()
+      }),
+    forgetWorkspaces: (keep) =>
+      queue.run(async () => {
+        let forgot = false
+        for (const [workspaceId] of [...feedbackWorkspaces.entries()]) {
+          if (keep(workspaceId)) continue
+          await feedbackWorkspaces.delete(workspaceId)
+          forgot = true
+        }
+        if (forgot) changed()
       }),
     reports,
     get: (reportId) => feedbackReports.get(reportId),

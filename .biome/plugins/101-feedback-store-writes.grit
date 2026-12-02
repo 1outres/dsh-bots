@@ -9,7 +9,10 @@ JsCallExpression(callee = $callee) as $call where {
     `$_?.feedbackSettings`,
     `feedbackFeature`,
     `$_.feedbackFeature`,
-    `$_?.feedbackFeature`
+    `$_?.feedbackFeature`,
+    `feedbackWorkspaces`,
+    `$_.feedbackWorkspaces`,
+    `$_?.feedbackWorkspaces`
   },
   register_diagnostic(
     span = $call,

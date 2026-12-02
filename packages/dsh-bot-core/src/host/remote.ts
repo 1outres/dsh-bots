@@ -1765,6 +1765,15 @@ export class BotFeedbackRemoteService extends TypertRemoteService implements Bot
   }
 
   @Remote
+  setWorkspaceEnabled(workspaceId: string, enabled: boolean): Promise<BotFeedbackView> {
+    return this[FEEDBACK].setWorkspaceEnabled(
+      this.ctx.invocation?.peer.principal,
+      workspaceId,
+      enabled,
+    )
+  }
+
+  @Remote
   setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView> {
     return this[FEEDBACK].setStatus(this.ctx.invocation?.peer.principal, reportId, status)
   }

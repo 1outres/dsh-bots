@@ -226,13 +226,18 @@ const feedbackFace = (state: FeedbackState) => {
   return {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
-    setFeatureEnabled: vi.fn(async () => ({ enabled: true, bots: [], reports: [] })),
+    setFeatureEnabled: vi.fn(async () => ({
+      enabled: true,
+      bots: [],
+      workspaces: [],
+      reports: [],
+    })),
   }
 }
 
 const READY_OFF: FeedbackState = {
   status: "ready",
-  view: { enabled: false, bots: [], reports: [] },
+  view: { enabled: false, bots: [], workspaces: [], reports: [] },
 }
 
 describe("DSH settings page", () => {
@@ -261,9 +266,9 @@ describe("DSH settings page", () => {
       renderToStaticMarkup(
         createElement(FeedbackFeatureRow, { t, state, failure, onChange: () => {} }),
       )
-    expect(row({ status: "ready", view: { enabled: true, bots: [], reports: [] } })).toMatch(
-      /aria-checked="true"/,
-    )
+    expect(
+      row({ status: "ready", view: { enabled: true, bots: [], workspaces: [], reports: [] } }),
+    ).toMatch(/aria-checked="true"/)
     expect(row({ status: "loading" })).toMatch(/aria-checked="false"[^>]*disabled=""/)
     const failed = row({ status: "failed", failure: { kind: "refused", message: "no" } })
     expect(failed).toMatch(/disabled=""/)
@@ -273,7 +278,7 @@ describe("DSH settings page", () => {
 
   it("turns the feature on and off through the Remote, and says why it could not", async () => {
     const failures: (string | null)[] = []
-    const ok = vi.fn(async () => ({ enabled: true, bots: [], reports: [] }))
+    const ok = vi.fn(async () => ({ enabled: true, bots: [], workspaces: [], reports: [] }))
     await changeFeedbackFeature(
       { t, feedback: { setFeatureEnabled: ok }, fail: (m) => failures.push(m) },
       true,

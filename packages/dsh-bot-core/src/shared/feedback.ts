@@ -14,6 +14,12 @@ export type ClosedFeedbackStatus = (typeof CLOSED_FEEDBACK_STATUSES)[number]
 
 export type FeedbackStatus = OpenFeedbackStatus | ClosedFeedbackStatus
 
+export const isFeedbackStatus = (value: unknown): value is FeedbackStatus =>
+  (FEEDBACK_STATUSES as readonly unknown[]).includes(value)
+
+export const isFeedbackKind = (value: unknown): value is FeedbackKind =>
+  (FEEDBACK_KINDS as readonly unknown[]).includes(value)
+
 export const isOpenFeedback = (status: FeedbackStatus): status is OpenFeedbackStatus =>
   (OPEN_FEEDBACK_STATUSES as readonly FeedbackStatus[]).includes(status)
 
@@ -104,9 +110,17 @@ export interface FeedbackBotView {
   readonly open: number
 }
 
+export interface FeedbackWorkspaceView {
+  readonly workspaceId: string
+  readonly title: string
+  readonly path: string
+  readonly enabled: boolean
+}
+
 export interface BotFeedbackView {
   readonly enabled: boolean
   readonly bots: readonly FeedbackBotView[]
+  readonly workspaces: readonly FeedbackWorkspaceView[]
   readonly reports: readonly FeedbackSummary[]
 }
 
@@ -115,6 +129,7 @@ export interface BotFeedbackApi {
   report(reportId: string): Promise<FeedbackReportView>
   setFeatureEnabled(enabled: boolean): Promise<BotFeedbackView>
   setEnabled(botId: string, enabled: boolean): Promise<BotFeedbackView>
+  setWorkspaceEnabled(workspaceId: string, enabled: boolean): Promise<BotFeedbackView>
   setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView>
   deleteReport(reportId: string): Promise<BotFeedbackView>
 }

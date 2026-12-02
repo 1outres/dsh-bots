@@ -3,6 +3,7 @@ import type {
   FeedbackFeatureRecord,
   FeedbackReportRecord,
   FeedbackSettingsRecord,
+  FeedbackWorkspaceRecord,
 } from "../src/host/feedback/domain"
 import { createFeedbackPanel } from "../src/host/feedback/panel"
 import { createFeedbackStore } from "../src/host/feedback/store"
@@ -19,12 +20,18 @@ function setup() {
     feedbackReports: memoryTable<FeedbackReportRecord>(),
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
     feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
+    feedbackWorkspaces: memoryTable<FeedbackWorkspaceRecord>(),
   })
   let bots = [
     { id: "a", name: "Mia" },
     { id: "b", name: "Nova" },
   ]
   const botListeners = new Set<() => void>()
+  let workspaces = [
+    { id: "w1", title: "dsh-bots", path: "/src/dsh-bots" },
+    { id: "w2", title: "notes", path: "/src/notes" },
+  ]
+  const workspaceListeners = new Set<() => void>()
   let clock = 500
   const panel = createFeedbackPanel({
     store,
@@ -32,6 +39,11 @@ function setup() {
     onBots(listener) {
       botListeners.add(listener)
       return () => botListeners.delete(listener)
+    },
+    workspaces: () => workspaces,
+    onWorkspaces(listener) {
+      workspaceListeners.add(listener)
+      return () => workspaceListeners.delete(listener)
     },
     now: () => ++clock,
   })
@@ -43,7 +55,11 @@ function setup() {
     bots = next
     for (const listener of [...botListeners]) listener()
   }
-  return { store, panel, setBots, changes: () => changes }
+  const setWorkspaces = (next: typeof workspaces) => {
+    workspaces = next
+    for (const listener of [...workspaceListeners]) listener()
+  }
+  return { store, panel, setBots, setWorkspaces, changes: () => changes }
 }
 
 describe("the botFeedback panel", () => {
@@ -58,7 +74,9 @@ describe("the botFeedback panel", () => {
     await expect(panel.setStatus(GUEST, "fb-1", "done")).rejects.toThrow(refused)
     await expect(panel.deleteReport(GUEST, "fb-1")).rejects.toThrow(refused)
     await expect(panel.setFeatureEnabled(GUEST, true)).rejects.toThrow(refused)
+    await expect(panel.setWorkspaceEnabled(GUEST, "w1", true)).rejects.toThrow(refused)
     expect(store.featureEnabled()).toBe(false)
+    expect(store.workspaceEnabled("w1")).toBe(false)
     expect(store.get("fb-1")?.status).toBe("new")
     expect(store.enabled("a")).toBe(false)
   })
@@ -145,6 +163,31 @@ describe("the botFeedback panel", () => {
     )
   })
 
+  it("lists every DSH Workspace with its switch, in DSH's order", async () => {
+    const { panel, store } = setup()
+    await store.setWorkspaceEnabled("w2", true)
+    expect(panel.view(OWNER).workspaces).toEqual([
+      { workspaceId: "w1", title: "dsh-bots", path: "/src/dsh-bots", enabled: false },
+      { workspaceId: "w2", title: "notes", path: "/src/notes", enabled: true },
+    ])
+  })
+
+  it("turns a Workspace on and off, and refuses a Workspace that does not exist or a value that is not true or false", async () => {
+    const { panel, store } = setup()
+    const view = await panel.setWorkspaceEnabled(OWNER, "w1", true)
+    expect(store.workspaceEnabled("w1")).toBe(true)
+    expect(view.workspaces[0]).toMatchObject({ workspaceId: "w1", enabled: true })
+    await panel.setWorkspaceEnabled(OWNER, "w1", false)
+    expect(store.workspaceEnabled("w1")).toBe(false)
+    await expect(panel.setWorkspaceEnabled(OWNER, "w9", true)).rejects.toThrow(
+      'there is no Workspace "w9"',
+    )
+    await expect(panel.setWorkspaceEnabled(OWNER, "w1", "yes")).rejects.toThrow(
+      "enabled must be true or false",
+    )
+    expect(store.workspaceEnabled("w9")).toBe(false)
+  })
+
   it("changes a report's status with the time, and refuses an unknown status or report", async () => {
     const { panel, store } = setup()
     await store.add(report("fb-1"))
@@ -176,5 +219,14 @@ describe("the botFeedback panel", () => {
     await panel.deleteReport(OWNER, "fb-1")
     setBots([{ id: "a", name: "Mia 2" }])
     expect(changes()).toBe(6)
+    await panel.setWorkspaceEnabled(OWNER, "w1", true)
+    expect(changes()).toBe(7)
+  })
+
+  it("tells its watchers when the DSH Workspaces change", () => {
+    const { panel, setWorkspaces, changes } = setup()
+    setWorkspaces([{ id: "w1", title: "dsh-bots", path: "/src/dsh-bots" }])
+    expect(changes()).toBe(1)
+    expect(panel.view(OWNER).workspaces.map((workspace) => workspace.workspaceId)).toEqual(["w1"])
   })
 })

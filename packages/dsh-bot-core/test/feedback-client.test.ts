@@ -181,6 +181,7 @@ describe("the feedback list", () => {
         { botId: "a", name: "Mia", enabled: true, open: 1 },
         { botId: "c", name: "Kai", enabled: false, open: 0 },
       ],
+      workspaces: [],
       reports,
     }
     expect(filterChoices(t, view).bots.map((choice) => [choice.value, choice.label])).toEqual([
@@ -232,6 +233,10 @@ function fakeFeed(
       calls.push(`enabled ${botId} ${enabled}`)
       return (state as { view: BotFeedbackView }).view
     },
+    setWorkspaceEnabled: async (workspaceId, enabled) => {
+      calls.push(`workspace ${workspaceId} ${enabled}`)
+      return (state as { view: BotFeedbackView }).view
+    },
     setStatus: async (id, status) => {
       calls.push(`status ${id} ${status}`)
       return (state as { view: BotFeedbackView }).view
@@ -267,6 +272,7 @@ describe("FeedbackSection", () => {
       { botId: "a", name: "Mia", enabled: true, open: 1 },
       { botId: "b", name: "Nova", enabled: false, open: 0 },
     ],
+    workspaces: [],
     reports: [
       summary("fb-1", { title: "<b>bold</b>", occurrences: 3 }),
       summary("fb-2", { bot: { botId: "z", name: "Old", deleted: true } }),
@@ -285,9 +291,9 @@ describe("FeedbackSection", () => {
   })
 
   it("says when there is nothing to show, while loading and when it failed", () => {
-    expect(render(fakeFeed(ready({ enabled: true, bots: [], reports: [] })))).toContain(
-      "feedback.empty",
-    )
+    expect(
+      render(fakeFeed(ready({ enabled: true, bots: [], workspaces: [], reports: [] }))),
+    ).toContain("feedback.empty")
     expect(render(fakeFeed({ status: "loading" }))).toContain("feedback.loading")
     expect(
       render(fakeFeed({ status: "failed", failure: { kind: "refused", message: "no" } })),
@@ -338,8 +344,18 @@ describe("createFeedbackFeed", () => {
         calls.push(`enabled ${botId} ${enabled}`)
         return { ok: false, error: { message: "only the owner" } }
       },
-      setStatus: async () => ({ ok: true, value: { enabled: true, bots: [], reports: [] } }),
-      deleteReport: async () => ({ ok: true, value: { enabled: true, bots: [], reports: [] } }),
+      setWorkspaceEnabled: async (workspaceId: string, enabled: boolean) => {
+        calls.push(`workspace ${workspaceId} ${enabled}`)
+        return { ok: true, value: { enabled: true, bots: [], workspaces: [], reports: [] } }
+      },
+      setStatus: async () => ({
+        ok: true,
+        value: { enabled: true, bots: [], workspaces: [], reports: [] },
+      }),
+      deleteReport: async () => ({
+        ok: true,
+        value: { enabled: true, bots: [], workspaces: [], reports: [] },
+      }),
     }
     const mount: Promise<RemoteMount> = Promise.resolve({
       status: "mounted",
@@ -348,16 +364,17 @@ describe("createFeedbackFeed", () => {
     const feed = createFeedbackFeed({ mount, generation: createStore<object | undefined>({}) })
     const off = feed.subscribe(() => {})
     await vi.waitFor(() => expect(handles).toHaveLength(1))
-    handles[0]?.push({ enabled: true, bots: [], reports: [] })
+    handles[0]?.push({ enabled: true, bots: [], workspaces: [], reports: [] })
     await vi.waitFor(() =>
       expect(feed.getSnapshot()).toEqual({
         status: "ready",
-        view: { enabled: true, bots: [], reports: [] },
+        view: { enabled: true, bots: [], workspaces: [], reports: [] },
       }),
     )
     await expect(feed.report("fb-1")).resolves.toEqual(detail())
     await expect(feed.setEnabled("a", true)).rejects.toThrow("only the owner")
-    expect(calls).toEqual(["report fb-1", "enabled a true"])
+    await expect(feed.setWorkspaceEnabled("w1", true)).resolves.toMatchObject({ workspaces: [] })
+    expect(calls).toEqual(["report fb-1", "enabled a true", "workspace w1 true"])
     off()
   })
 })
@@ -428,6 +445,21 @@ describe("FeedbackReport", () => {
   it("shows a failed action", () => {
     expect(draw(detail(), "error.generic(no)")).toContain("error.generic(no)")
   })
+
+  it("shows the report's id with a button that copies it, and keeps the id where the page cannot copy", () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
+    try {
+      const html = draw(detail())
+      expect(html).toMatch(/data-dshb-feedback-id="fb-1"[\s\S]*feedback\.detail\.id[\s\S]*fb-1/)
+      expect(html).toContain('data-dshb-feedback-copy-id="fb-1"')
+      expect(html).toContain("feedback.copyId")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const plain = draw(detail(), null, false)
+    expect(plain).toContain('data-dshb-feedback-id="fb-1"')
+    expect(plain).not.toContain("data-dshb-feedback-copy-id")
+  })
 })
 
 describe("FeedbackList", () => {
@@ -437,17 +469,18 @@ describe("FeedbackList", () => {
       { botId: "a", name: "Mia", enabled: true, open: 1 },
       { botId: "b", name: "Nova", enabled: false, open: 0 },
     ],
+    workspaces: [],
     reports: [summary("fb-1", { lastAt: Date.UTC(2026, 11, 1, 0, 0) })],
   }
-  const draw = () =>
+  const draw = (shown: BotFeedbackView = view) =>
     renderToStaticMarkup(
       createElement(FeedbackList, {
         t,
-        view,
+        view: shown,
         filter: DEFAULT_FEEDBACK_FILTER,
         onFilter: () => {},
         onOpen: () => {},
-        actions: { toggle: vi.fn() },
+        actions: { toggle: vi.fn(), toggleWorkspace: vi.fn() },
         failure: null,
         now: Date.UTC(2026, 11, 1, 3, 0),
       }),
@@ -462,7 +495,7 @@ describe("FeedbackList", () => {
           filter,
           onFilter: () => {},
           onOpen: () => {},
-          actions: { toggle: vi.fn() },
+          actions: { toggle: vi.fn(), toggleWorkspace: vi.fn() },
           failure: null,
           now: 0,
         }),
@@ -485,6 +518,40 @@ describe("FeedbackList", () => {
     expect(html).toMatch(/aria-checked="true"[^>]*aria-label="feedback.bot.toggle\(Mia\)"/)
     expect(html).toMatch(/aria-checked="false"[^>]*aria-label="feedback.bot.toggle\(Nova\)"/)
   })
+
+  it("draws one switch per DSH Workspace with its path, and no group without Workspaces", () => {
+    expect(draw()).not.toContain("feedback.workspaces")
+    const html = draw({
+      ...view,
+      workspaces: [
+        { workspaceId: "w1", title: "dsh-bots", path: "/src/dsh-bots", enabled: true },
+        { workspaceId: "w2", title: "notes", path: "/src/notes", enabled: false },
+      ],
+    })
+    expect(html).toContain("feedback.workspaces")
+    expect(html).toContain('data-dshb-feedback-workspace="w1"')
+    expect(html).toContain("/src/dsh-bots")
+    expect(html).toMatch(
+      /aria-checked="true"[^>]*aria-label="feedback.workspace.toggle\(dsh-bots\)"/,
+    )
+    expect(html).toMatch(/aria-checked="false"[^>]*aria-label="feedback.workspace.toggle\(notes\)"/)
+  })
+
+  it("puts a button that copies only the id beside each report, outside the button that opens it", () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
+    try {
+      const html = draw()
+      expect(html).toContain('data-dshb-feedback-copy-id="fb-1"')
+      expect(html).toContain("feedback.copyId")
+      const opener = /<button[^>]*class="dshb-ui-row-open"[\s\S]*?<\/button>/.exec(html)?.[0]
+      expect(opener).toBeDefined()
+      expect(opener).not.toContain("data-dshb-feedback-copy-id")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(draw()).not.toContain("data-dshb-feedback-copy-id")
+    expect(draw()).toContain("feedback.status.new")
+  })
 })
 
 describe("the feedback actions", () => {
@@ -494,12 +561,14 @@ describe("the feedback actions", () => {
     const result = async (call: string) => {
       calls.push(call)
       if (options.failing === true) throw new Error("only the owner")
-      return { enabled: true, bots: [], reports: [] }
+      return { enabled: true, bots: [], workspaces: [], reports: [] }
     }
     const actions = feedbackActions({
       t,
       feedback: {
         setEnabled: (botId, enabled) => result(`enabled ${botId} ${enabled}`),
+        setWorkspaceEnabled: (workspaceId, enabled) =>
+          result(`workspace ${workspaceId} ${enabled}`),
         setStatus: (reportId, status) => result(`status ${reportId} ${status}`),
         deleteReport: (reportId) => result(`delete ${reportId}`),
       },
@@ -519,6 +588,15 @@ describe("the feedback actions", () => {
     await h.actions.toggle("b", false)
     expect(h.calls).toEqual(["enabled a true", "enabled b false"])
     expect(h.failures).toEqual([null, null])
+  })
+
+  it("turns a Workspace on and off through the Remote, and says why when the Host refuses", async () => {
+    const h = setup()
+    await h.actions.toggleWorkspace("w1", true)
+    expect(h.calls).toEqual(["workspace w1 true"])
+    const refused = setup({ failing: true })
+    await refused.actions.toggleWorkspace("w1", false)
+    expect(refused.failures).toEqual([null, "error.generic(only the owner)"])
   })
 
   it("changes a report's status, and says why when the Host refuses", async () => {
@@ -560,6 +638,7 @@ describe("reading a report again", () => {
     const view: BotFeedbackView = {
       enabled: true,
       bots: [],
+      workspaces: [],
       reports: [summary("fb-1", { lastAt: 4 })],
     }
     expect(reportQueryKey(view, "fb-1")).toBe("fb-1:4:new")
@@ -569,7 +648,9 @@ describe("reading a report again", () => {
         "fb-1",
       ),
     ).toBe("fb-1:4:done")
-    expect(reportQueryKey({ enabled: true, bots: [], reports: [] }, "fb-1")).toBeNull()
+    expect(
+      reportQueryKey({ enabled: true, bots: [], workspaces: [], reports: [] }, "fb-1"),
+    ).toBeNull()
   })
 })
 
@@ -580,7 +661,7 @@ describe("the Feedback section of the dsh-bots settings", () => {
   }
   const ready = (enabled: boolean): FeedbackState => ({
     status: "ready",
-    view: { enabled, bots: [], reports: [] },
+    view: { enabled, bots: [], workspaces: [], reports: [] },
   })
   const section = {
     id: "bot-core.feedback",

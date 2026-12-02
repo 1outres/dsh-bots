@@ -182,6 +182,14 @@ interface FakeAgent {
   guards: Set<(execution: { name: string }) => string | undefined>
 }
 
+interface HostTool {
+  readonly definition: {
+    readonly name: string
+    execute(args: unknown, exec: { agent?: { id: string } }): Promise<{ text: string }>
+  }
+  readonly options: { readonly when?: (context: { agent: { id: string } }) => boolean }
+}
+
 const definitions = new Map<string, { name: string; description: string; execute(): unknown }>()
 const definition = (scope: string, name: string) => {
   const key = `${scope}:${name}`
@@ -348,6 +356,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const live = new Map<string, FakeAgent>()
   const workspaces = new Map<string, string[]>()
   const dshWorkspaces: { id: string; title: string; path: string; sessionIds: string[] }[] = []
+  const hostTools = new Map<string, HostTool>()
   let releaseDelay = 0
   const visibleEntries = (agent: FakeAgent) => {
     const hidden = new Set([...agent.masks].flat())
@@ -661,6 +670,12 @@ function host(rows: Map<string, BotRecord>, root: Context) {
       },
     },
     tools: {
+      register: (definition: HostTool["definition"], options: HostTool["options"] = {}) => {
+        hostTools.set(definition.name, { definition, options })
+        return () => {
+          hostTools.delete(definition.name)
+        }
+      },
       definitions: (scope?: FakeAgent) =>
         scope === undefined
           ? globals.map((name) => definition("global", name))
@@ -712,6 +727,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     live,
     workspaces,
     dshWorkspaces,
+    hostTools,
     memberships,
     otherTables,
     vmDirs,
@@ -2040,6 +2056,61 @@ describe("bot-core apply", () => {
     expect(h.denial("working_directory", live)).toMatch(/Host tool/)
     expect(h.denial("team_task", live)).toMatch(/Host tool/)
     expect(h.visible(live)).toEqual(presetTools)
+  })
+
+  it("registers bot_feedback as a Host tool for the sessions of the Workspaces the owner chose, hidden from bots", async () => {
+    const h = await start(new Map([["a", bot()]]))
+    await flush()
+    const desk = h.hostTools.get("bot_feedback")
+    expect(desk).toBeDefined()
+    const when = (agentId: string) => desk?.options.when?.({ agent: { id: agentId } })
+    h.dshWorkspaces.push({
+      id: "w1",
+      title: "dsh-bots",
+      path: "/src/dsh-bots",
+      sessionIds: ["dev"],
+    })
+    h.dshWorkspaces.push({ id: "w2", title: "notes", path: "/src/notes", sessionIds: ["notes"] })
+    const dev = await h.announce(h.agent("dev", "standard", "standard"))
+    await h.announce(h.agent("notes", "standard", "standard"))
+    await h.announce(
+      h.agent("kid", "standard", "standard", ["read"], {
+        origin: "subagent",
+        parentSession: "dev",
+      }),
+    )
+    const panel = feedbackPanels.at(-1) as FeedbackPanel
+    const owner = { kind: "owner" }
+    await panel.setWorkspaceEnabled(owner, "w1", true)
+    expect(when("dev")).toBe(false)
+    await panel.setFeatureEnabled(owner, true)
+    expect(panel.view(owner).workspaces).toEqual([
+      { workspaceId: "w1", title: "dsh-bots", path: "/src/dsh-bots", enabled: true },
+      { workspaceId: "w2", title: "notes", path: "/src/notes", enabled: false },
+    ])
+    expect(when("dev")).toBe(true)
+    expect(when("kid")).toBe(true)
+    expect(when("notes")).toBe(false)
+    expect(when("nobody")).toBe(false)
+    expect((await desk?.definition.execute({ action: "list" }, { agent: dev }))?.text).toBe(
+      "No bot feedback matches (status: open).",
+    )
+    h.globals.push("bot_feedback")
+    h.ctx.emit("tools/change" as never)
+    const main = await h.announce(h.agent("m", "bot-a", "bot-a"))
+    expect(h.visible(main)).not.toContain("bot_feedback")
+    expect(h.denial("bot_feedback", main)).toMatch(/Host tool/)
+    h.dshWorkspaces.splice(0, 1)
+    h.ctx.emit("domain/changed" as never, { domain: "workspace" } as never)
+    await flush()
+    expect(when("dev")).toBe(false)
+    h.dshWorkspaces.unshift({
+      id: "w1",
+      title: "dsh-bots",
+      path: "/src/dsh-bots",
+      sessionIds: ["dev"],
+    })
+    expect(panel.view(owner).workspaces[0]).toMatchObject({ workspaceId: "w1", enabled: false })
   })
 
   it("isolates an Agent with own-scope tools without failing its mask", async () => {

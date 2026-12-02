@@ -7,6 +7,7 @@ import type {
   FeedbackFeatureRecord,
   FeedbackReportRecord,
   FeedbackSettingsRecord,
+  FeedbackWorkspaceRecord,
 } from "../src/host/feedback/domain"
 import { createFeedbackStore, type FeedbackStore } from "../src/host/feedback/store"
 import { createFeedbackTool, type FeedbackTool } from "../src/host/feedback/tool"
@@ -74,6 +75,7 @@ function feedbackOf(): { readonly store: FeedbackStore; readonly tool: FeedbackT
     feedbackReports: memoryTable<FeedbackReportRecord>(),
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
     feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
+    feedbackWorkspaces: memoryTable<FeedbackWorkspaceRecord>(),
   })
   let ids = 0
   const tool = createFeedbackTool({

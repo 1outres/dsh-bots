@@ -1,26 +1,37 @@
 import {
   type BotFeedbackView,
-  FEEDBACK_STATUSES,
-  type FeedbackBotRef,
   type FeedbackReportView,
   type FeedbackStatus,
-  type FeedbackSummary,
+  isFeedbackStatus,
   isOpenFeedback,
 } from "../../shared/feedback"
 import type { RemoteCaller } from "../connectors/approvals"
 import type { FeedbackReportRecord } from "./domain"
 import type { FeedbackStore } from "./store"
 import { unknownReportText } from "./texts"
+import {
+  botNamesOf,
+  type FeedbackBot,
+  newestFirst,
+  reportViewOf,
+  STATUS_CHOICES,
+  summaryOf,
+} from "./views"
 
-export interface FeedbackPanelBot {
+export type FeedbackPanelBot = FeedbackBot
+
+export interface FeedbackPanelWorkspace {
   readonly id: string
-  readonly name: string
+  readonly title: string
+  readonly path: string
 }
 
 export interface FeedbackPanelDeps {
   store: FeedbackStore
   bots(): readonly FeedbackPanelBot[]
   onBots(listener: () => void): () => void
+  workspaces(): readonly FeedbackPanelWorkspace[]
+  onWorkspaces(listener: () => void): () => void
   now(): number
 }
 
@@ -33,6 +44,11 @@ export interface FeedbackPanel {
     botId: unknown,
     enabled: unknown,
   ): Promise<BotFeedbackView>
+  setWorkspaceEnabled(
+    caller: RemoteCaller | undefined,
+    workspaceId: unknown,
+    enabled: unknown,
+  ): Promise<BotFeedbackView>
   setStatus(
     caller: RemoteCaller | undefined,
     reportId: unknown,
@@ -41,8 +57,6 @@ export interface FeedbackPanel {
   deleteReport(caller: RemoteCaller | undefined, reportId: unknown): Promise<BotFeedbackView>
   subscribe(listener: () => void): () => void
 }
-
-type BotNames = ReadonlyMap<string, string>
 
 function requireOwner(caller: RemoteCaller | undefined): void {
   if (caller?.kind !== "owner") {
@@ -61,46 +75,14 @@ function reportIdOf(value: unknown): string {
 }
 
 function statusOf(value: unknown): FeedbackStatus {
-  if (typeof value !== "string" || !(FEEDBACK_STATUSES as readonly string[]).includes(value)) {
-    throw new Error(`status must be one of ${FEEDBACK_STATUSES.join(", ")}`)
-  }
-  return value as FeedbackStatus
-}
-
-const newestFirst = (left: FeedbackReportRecord, right: FeedbackReportRecord) =>
-  right.lastAt - left.lastAt || (left.id < right.id ? 1 : -1)
-
-function botRefOf(names: BotNames, record: FeedbackReportRecord): FeedbackBotRef {
-  const name = names.get(record.botId)
-  return name === undefined
-    ? { botId: record.botId, name: record.botName, deleted: true }
-    : { botId: record.botId, name, deleted: false }
-}
-
-function summaryOf(names: BotNames, record: FeedbackReportRecord): FeedbackSummary {
-  return {
-    id: record.id,
-    bot: botRefOf(names, record),
-    kind: record.kind,
-    status: record.status,
-    title: record.title,
-    occurrences: record.occurrences,
-    createdAt: record.createdAt,
-    lastAt: record.lastAt,
-    sessionKind: record.origin.sessionKind,
-  }
-}
-
-function reportViewOf(names: BotNames, record: FeedbackReportRecord): FeedbackReportView {
-  const { botId: _botId, botName: _botName, ...rest } = record
-  return { ...rest, bot: botRefOf(names, record) }
+  if (!isFeedbackStatus(value)) throw new Error(STATUS_CHOICES)
+  return value
 }
 
 export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
   const { store } = deps
-  const botNames = (): BotNames => new Map(deps.bots().map((bot) => [bot.id, bot.name]))
   const viewOf = (): BotFeedbackView => {
-    const names = botNames()
+    const names = botNamesOf(deps.bots())
     const reports = [...store.reports()].sort(newestFirst)
     return {
       enabled: store.featureEnabled(),
@@ -110,6 +92,12 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
         enabled: store.enabled(bot.id),
         open: reports.filter((report) => report.botId === bot.id && isOpenFeedback(report.status))
           .length,
+      })),
+      workspaces: deps.workspaces().map((workspace) => ({
+        workspaceId: workspace.id,
+        title: workspace.title,
+        path: workspace.path,
+        enabled: store.workspaceEnabled(workspace.id),
       })),
       reports: reports.map((record) => summaryOf(names, record)),
     }
@@ -126,7 +114,7 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
     },
     report(caller, reportId) {
       requireOwner(caller)
-      return reportViewOf(botNames(), known(reportIdOf(reportId)))
+      return reportViewOf(botNamesOf(deps.bots()), known(reportIdOf(reportId)))
     },
     async setFeatureEnabled(caller, enabled) {
       requireOwner(caller)
@@ -135,10 +123,21 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
     },
     async setEnabled(caller, botId, enabled) {
       requireOwner(caller)
-      if (typeof botId !== "string" || !botNames().has(botId)) {
+      if (typeof botId !== "string" || !deps.bots().some((bot) => bot.id === botId)) {
         throw new Error(`there is no bot "${String(botId)}"`)
       }
       await store.setEnabled(botId, switchOf(enabled))
+      return viewOf()
+    },
+    async setWorkspaceEnabled(caller, workspaceId, enabled) {
+      requireOwner(caller)
+      if (
+        typeof workspaceId !== "string" ||
+        !deps.workspaces().some((workspace) => workspace.id === workspaceId)
+      ) {
+        throw new Error(`there is no Workspace "${String(workspaceId)}"`)
+      }
+      await store.setWorkspaceEnabled(workspaceId, switchOf(enabled))
       return viewOf()
     },
     async setStatus(caller, reportId, status) {
@@ -159,9 +158,11 @@ export function createFeedbackPanel(deps: FeedbackPanelDeps): FeedbackPanel {
     subscribe(listener) {
       const offStore = store.subscribe(listener)
       const offBots = deps.onBots(listener)
+      const offWorkspaces = deps.onWorkspaces(listener)
       return () => {
         offStore()
         offBots()
+        offWorkspaces()
       }
     },
   }

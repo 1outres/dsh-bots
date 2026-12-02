@@ -11,6 +11,10 @@ declare const deps: {
     put(key: string, value: unknown): Promise<void>
     delete(key: string): Promise<unknown>
   }
+  feedbackWorkspaces: {
+    put(key: string, value: unknown): Promise<void>
+    delete(key: string): Promise<unknown>
+  }
 }
 
 export async function store(id: string, value: unknown) {
@@ -20,4 +24,6 @@ export async function store(id: string, value: unknown) {
   await deps.feedbackSettings.delete(id)
   await deps.feedbackFeature.put(id, value)
   await deps.feedbackFeature.delete(id)
+  await deps.feedbackWorkspaces.put(id, value)
+  await deps.feedbackWorkspaces.delete(id)
 }

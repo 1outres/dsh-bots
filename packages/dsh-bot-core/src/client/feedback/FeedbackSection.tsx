@@ -119,7 +119,7 @@ export interface FeedbackListProps {
   readonly filter: FeedbackFilter
   onFilter(filter: FeedbackFilter): void
   onOpen(reportId: string): void
-  readonly actions: Pick<FeedbackActions, "toggle">
+  readonly actions: Pick<FeedbackActions, "toggle" | "toggleWorkspace">
   readonly failure: string | null
   readonly now: number
 }
@@ -144,6 +144,27 @@ export function FeedbackList(props: FeedbackListProps) {
                   checked={bot.enabled}
                   label={t("feedback.bot.toggle", { name: bot.name })}
                   onChange={(enabled) => void actions.toggle(bot.botId, enabled)}
+                />
+              }
+            />
+          ))}
+        </Group>
+      )}
+      {view.workspaces.length > 0 && (
+        <Group title={t("feedback.workspaces")}>
+          {view.workspaces.map((workspace) => (
+            <Row
+              key={workspace.workspaceId}
+              label={workspace.title}
+              meta={workspace.path}
+              marks={{ "data-dshb-feedback-workspace": workspace.workspaceId }}
+              trailing={
+                <Switch
+                  checked={workspace.enabled}
+                  label={t("feedback.workspace.toggle", { name: workspace.title })}
+                  onChange={(enabled) =>
+                    void actions.toggleWorkspace(workspace.workspaceId, enabled)
+                  }
                 />
               }
             />
@@ -189,10 +210,13 @@ export function FeedbackList(props: FeedbackListProps) {
                 format.relative(report.lastAt, now, "elapsed"),
               ].join(" · ")}
               trailing={
-                <StatusPill
-                  tone={statusTone(report.status)}
-                  label={t(`feedback.status.${report.status}`)}
-                />
+                <>
+                  <CopyId t={t} reportId={report.id} />
+                  <StatusPill
+                    tone={statusTone(report.status)}
+                    label={t(`feedback.status.${report.status}`)}
+                  />
+                </>
               }
               onOpen={() => props.onOpen(report.id)}
               marks={{ "data-dshb-feedback-report": report.id }}
@@ -201,6 +225,17 @@ export function FeedbackList(props: FeedbackListProps) {
         </Group>
       )}
     </div>
+  )
+}
+
+function CopyId({ t, reportId }: { readonly t: Translate; readonly reportId: string }) {
+  return (
+    <CopyButton
+      text={reportId}
+      label={t("feedback.copyId")}
+      copiedLabel={t("feedback.copiedId")}
+      marks={{ "data-dshb-feedback-copy-id": reportId }}
+    />
   )
 }
 
@@ -272,6 +307,12 @@ export function FeedbackReport(props: FeedbackReportProps) {
         {report.title}
       </PageTitle>
       <Group>
+        <Row
+          label={t("feedback.detail.id")}
+          meta={report.id}
+          marks={{ "data-dshb-feedback-id": report.id }}
+          trailing={props.copyable ? <CopyId t={t} reportId={report.id} /> : undefined}
+        />
         <Row label={t("feedback.detail.bot")} meta={botLabel(t, report.bot)} />
         <Row
           label={t("feedback.detail.session")}

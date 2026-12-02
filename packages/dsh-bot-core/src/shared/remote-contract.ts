@@ -361,6 +361,7 @@ export const REMOTE_METHODS: {
     report: { parameters: [{ name: "reportId" }] },
     setFeatureEnabled: { parameters: [{ name: "enabled" }] },
     setEnabled: { parameters: [{ name: "botId" }, { name: "enabled" }] },
+    setWorkspaceEnabled: { parameters: [{ name: "workspaceId" }, { name: "enabled" }] },
     setStatus: { parameters: [{ name: "reportId" }, { name: "status" }] },
     deleteReport: { parameters: [{ name: "reportId" }] },
   },

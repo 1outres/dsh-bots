@@ -144,11 +144,14 @@ import { createEventPoller } from "./host/events/poller"
 import { createEventStore } from "./host/events/store"
 import { createConnectorOwnTools } from "./host/events/tools"
 import { visibleEvents } from "./host/events/visibility"
+import { createFeedbackDesk } from "./host/feedback/desk"
+import { type FeedbackDeskTools, registerFeedbackDesk } from "./host/feedback/desk-tool"
 import {
   FEEDBACK_DOMAIN,
   type FeedbackFeatureRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
+  type FeedbackWorkspaceRecord,
 } from "./host/feedback/domain"
 import { createFeedbackPanel } from "./host/feedback/panel"
 import { createFeedbackStore } from "./host/feedback/store"
@@ -804,6 +807,7 @@ interface FeedbackDomain {
   table(name: "reports"): BotTable<FeedbackReportRecord>
   table(name: "settings"): BotTable<FeedbackSettingsRecord>
   table(name: "feature"): BotTable<FeedbackFeatureRecord>
+  table(name: "workspaces"): BotTable<FeedbackWorkspaceRecord>
   close(): Promise<void>
 }
 
@@ -1146,7 +1150,7 @@ function noticeAgentOf(agent: LiveAgent): NoticeAgent {
   }
 }
 
-interface ToolsService {
+interface ToolsService extends FeedbackDeskTools {
   definitions(scope?: object): readonly ToolEntry[]
 }
 
@@ -4345,6 +4349,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     feedbackReports: feedbackDomain.table("reports"),
     feedbackSettings: feedbackDomain.table("settings"),
     feedbackFeature: feedbackDomain.table("feature"),
+    feedbackWorkspaces: feedbackDomain.table("workspaces"),
   })
   const forgetFeedbackSettings = () =>
     feedbackStore
@@ -4358,6 +4363,29 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     "bot-core: feedback settings of bots",
   )
   void forgetFeedbackSettings()
+  const forgetFeedbackWorkspaces = () =>
+    feedbackStore
+      .forgetWorkspaces((workspaceId) =>
+        services.workspaceRegistry.list().some((workspace) => workspace.id === workspaceId),
+      )
+      .catch((error: unknown) => {
+        if (storageClosed(error)) return
+        warn(
+          `bot-core: could not forget the feedback settings of removed Workspaces: ${String(error)}`,
+        )
+      })
+  const feedbackBots = () => registry.list().map((bot) => ({ id: bot.id, name: bot.name }))
+  const onFeedbackWorkspaces = (listener: () => void) => {
+    workspaceChanges.add(listener)
+    return () => {
+      workspaceChanges.delete(listener)
+    }
+  }
+  ctx.effect(
+    () => onFeedbackWorkspaces(() => void forgetFeedbackWorkspaces()),
+    "bot-core: feedback settings of Workspaces",
+  )
+  void forgetFeedbackWorkspaces()
   const feedbackTool = createFeedbackTool({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
     kind(botId, agentId) {
@@ -4378,11 +4406,28 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     ctx,
     createFeedbackPanel({
       store: feedbackStore,
-      bots: () => registry.list().map((bot) => ({ id: bot.id, name: bot.name })),
+      bots: feedbackBots,
       onBots: (listener) => registry.subscribe(listener),
+      workspaces: () => services.workspaceRegistry.list(),
+      onWorkspaces: onFeedbackWorkspaces,
       now: Date.now,
     }),
   )
+  const feedbackDesk = createFeedbackDesk({
+    store: feedbackStore,
+    session(sessionId) {
+      const header = host.agents.get(sessionId)?.session.header
+      if (header === undefined) return undefined
+      return header.origin === "subagent"
+        ? { kind: "subagent", parent: header.parentSession }
+        : { kind: "root" }
+    },
+    workspaceOf: workspaceOfSession,
+    bots: feedbackBots,
+    maxDepth: MAX_DELEGATION_DEPTH,
+    now: Date.now,
+  })
+  ctx.effect(() => registerFeedbackDesk(host.tools, feedbackDesk), "bot-core: bot_feedback tool")
 
   const describePrompt = createPromptFacts<LiveAgent>({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,

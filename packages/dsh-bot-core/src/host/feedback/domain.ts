@@ -59,6 +59,8 @@ export const feedbackSettingsSchema = z.object({ enabled: z.literal(true) })
 
 export const feedbackFeatureSchema = z.object({ enabled: z.literal(true) })
 
+export const feedbackWorkspaceSchema = z.object({ enabled: z.literal(true) })
+
 export const FEEDBACK_FEATURE_KEY = "feedback"
 
 export type FeedbackSourceRecord = z.infer<typeof sourceSchema>
@@ -68,6 +70,7 @@ export type ClosedFeedbackReport = z.infer<typeof closedReportSchema>
 export type FeedbackReportRecord = z.infer<typeof feedbackReportSchema>
 export type FeedbackSettingsRecord = z.infer<typeof feedbackSettingsSchema>
 export type FeedbackFeatureRecord = z.infer<typeof feedbackFeatureSchema>
+export type FeedbackWorkspaceRecord = z.infer<typeof feedbackWorkspaceSchema>
 
 export const isClosedReport = (report: FeedbackReportRecord): report is ClosedFeedbackReport =>
   (CLOSED_FEEDBACK_STATUSES as readonly string[]).includes(report.status)
@@ -81,5 +84,6 @@ export const FEEDBACK_DOMAIN = {
     reports: { valueSchema: feedbackReportSchema },
     settings: { valueSchema: feedbackSettingsSchema },
     feature: { valueSchema: feedbackFeatureSchema },
+    workspaces: { valueSchema: feedbackWorkspaceSchema },
   },
 } as const

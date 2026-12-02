@@ -23,6 +23,12 @@
         "required": true,
         "type": "true"
       }
+    },
+    "workspaces": {
+      "enabled": {
+        "required": true,
+        "type": "true"
+      }
     }
   }
 }

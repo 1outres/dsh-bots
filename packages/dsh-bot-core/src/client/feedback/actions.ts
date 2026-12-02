@@ -6,7 +6,10 @@ import type { FeedbackOperations } from "./model"
 
 export interface FeedbackActionDeps {
   readonly t: Translate
-  readonly feedback: Pick<FeedbackOperations, "setEnabled" | "setStatus" | "deleteReport">
+  readonly feedback: Pick<
+    FeedbackOperations,
+    "setEnabled" | "setWorkspaceEnabled" | "setStatus" | "deleteReport"
+  >
   confirm(request: FrameConfirmation): Promise<boolean>
   back(): void
   fail(message: string | null): void
@@ -14,6 +17,7 @@ export interface FeedbackActionDeps {
 
 export interface FeedbackActions {
   toggle(botId: string, enabled: boolean): Promise<void>
+  toggleWorkspace(workspaceId: string, enabled: boolean): Promise<void>
   changeStatus(reportId: string, status: FeedbackStatus): Promise<void>
   remove(reportId: string): Promise<void>
 }
@@ -33,6 +37,9 @@ export function feedbackActions(deps: FeedbackActionDeps): FeedbackActions {
   return {
     async toggle(botId, enabled) {
       await attempt(() => feedback.setEnabled(botId, enabled))
+    },
+    async toggleWorkspace(workspaceId, enabled) {
+      await attempt(() => feedback.setWorkspaceEnabled(workspaceId, enabled))
     },
     async changeStatus(reportId, status) {
       await attempt(() => feedback.setStatus(reportId, status))

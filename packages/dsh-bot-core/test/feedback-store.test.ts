@@ -4,6 +4,7 @@ import {
   type FeedbackFeatureRecord,
   type FeedbackReportRecord,
   type FeedbackSettingsRecord,
+  type FeedbackWorkspaceRecord,
 } from "../src/host/feedback/domain"
 import { createFeedbackStore } from "../src/host/feedback/store"
 import type { BotTable } from "../src/host/registry"
@@ -17,17 +18,26 @@ function setup() {
   const feedbackReports = memoryTable<FeedbackReportRecord>()
   const feedbackSettings = memoryTable<FeedbackSettingsRecord>()
   const feedbackFeature = memoryTable<FeedbackFeatureRecord>()
+  const feedbackWorkspaces = memoryTable<FeedbackWorkspaceRecord>()
   const store = createFeedbackStore({
     queue: writeQueue(),
     feedbackReports,
     feedbackSettings,
     feedbackFeature,
+    feedbackWorkspaces,
   })
   let changes = 0
   store.subscribe(() => {
     changes += 1
   })
-  return { store, feedbackReports, feedbackSettings, feedbackFeature, changes: () => changes }
+  return {
+    store,
+    feedbackReports,
+    feedbackSettings,
+    feedbackFeature,
+    feedbackWorkspaces,
+    changes: () => changes,
+  }
 }
 
 describe("the feedback store", () => {
@@ -57,6 +67,32 @@ describe("the feedback store", () => {
     expect(store.enabled("a")).toBe(true)
     expect(store.get("fb-1")).toBeDefined()
     expect(changes()).toBe(4)
+  })
+
+  it("keeps a Workspace off until the owner turns it on, and forgets the setting when turned off", async () => {
+    const { store, feedbackWorkspaces, changes } = setup()
+    expect(store.workspaceEnabled("w1")).toBe(false)
+    await store.setWorkspaceEnabled("w1", true)
+    await store.setWorkspaceEnabled("w2", true)
+    expect(store.workspaceEnabled("w1")).toBe(true)
+    expect(feedbackWorkspaces.rows.get("w1")).toEqual({ enabled: true })
+    await store.setWorkspaceEnabled("w1", false)
+    expect(store.workspaceEnabled("w1")).toBe(false)
+    expect(store.workspaceEnabled("w2")).toBe(true)
+    expect(feedbackWorkspaces.rows.has("w1")).toBe(false)
+    expect(changes()).toBe(3)
+  })
+
+  it("forgets only the Workspaces that are gone, and tells nobody when none is", async () => {
+    const { store, changes } = setup()
+    await store.setWorkspaceEnabled("w1", true)
+    await store.setWorkspaceEnabled("w2", true)
+    await store.forgetWorkspaces((workspaceId) => workspaceId === "w2")
+    expect(store.workspaceEnabled("w1")).toBe(false)
+    expect(store.workspaceEnabled("w2")).toBe(true)
+    expect(changes()).toBe(3)
+    await store.forgetWorkspaces(() => true)
+    expect(changes()).toBe(3)
   })
 
   it("stores a report and reads it back", async () => {
@@ -154,6 +190,7 @@ interface FeedbackDomain {
   table(name: "reports"): BotTable<FeedbackReportRecord>
   table(name: "settings"): BotTable<FeedbackSettingsRecord>
   table(name: "feature"): BotTable<FeedbackFeatureRecord>
+  table(name: "workspaces"): BotTable<FeedbackWorkspaceRecord>
   close(): Promise<void>
 }
 
@@ -162,6 +199,15 @@ const BEFORE_THE_SWITCH = {
   tables: {
     reports: FEEDBACK_DOMAIN.tables.reports,
     settings: FEEDBACK_DOMAIN.tables.settings,
+  },
+}
+
+const BEFORE_THE_WORKSPACES = {
+  ...FEEDBACK_DOMAIN,
+  tables: {
+    reports: FEEDBACK_DOMAIN.tables.reports,
+    settings: FEEDBACK_DOMAIN.tables.settings,
+    feature: FEEDBACK_DOMAIN.tables.feature,
   },
 }
 
@@ -174,6 +220,7 @@ describe("the feedback store on DSH's storage domain", () => {
       feedbackReports: domain.table("reports"),
       feedbackSettings: domain.table("settings"),
       feedbackFeature: domain.table("feature"),
+      feedbackWorkspaces: domain.table("workspaces"),
     })
     return { store, lifetime }
   }
@@ -192,6 +239,24 @@ describe("the feedback store on DSH's storage domain", () => {
     expect(store.reports().map((entry) => entry.id)).toEqual(["fb-1"])
     await store.setFeatureEnabled(true)
     expect(memory.records("dsh_bot_feedback", "feature")).toEqual({ feedback: { enabled: true } })
+  })
+
+  it("opens what the version before the Workspace switches stored, with every Workspace off and the rest kept", async () => {
+    const memory = memoryFacility()
+    const lifetime = createStorageLifetime()
+    const domain = await lifetime.open(() => memory.open<FeedbackDomain>(BEFORE_THE_WORKSPACES))
+    await domain.table("reports").put("fb-1", report("fb-1"))
+    await domain.table("settings").put("a", { enabled: true })
+    await domain.table("feature").put("feedback", { enabled: true })
+    await lifetime.close()
+    expect(memory.records("dsh_bot_feedback", "workspaces")).toEqual({})
+    const { store } = await openStore(memory)
+    expect(store.workspaceEnabled("w1")).toBe(false)
+    expect(store.featureEnabled()).toBe(true)
+    expect(store.enabled("a")).toBe(true)
+    expect(store.reports().map((entry) => entry.id)).toEqual(["fb-1"])
+    await store.setWorkspaceEnabled("w1", true)
+    expect(memory.records("dsh_bot_feedback", "workspaces")).toEqual({ w1: { enabled: true } })
   })
 
   it("skips a stored report that does not fit the schema, such as a closed one without its time", async () => {
@@ -215,6 +280,7 @@ describe("the feedback store on DSH's storage domain", () => {
     await lifetime.close()
     await expect(store.add(report("fb-1"))).rejects.toBeInstanceOf(StorageClosedError)
     await expect(store.setEnabled("a", true)).rejects.toBeInstanceOf(StorageClosedError)
+    await expect(store.setWorkspaceEnabled("w1", true)).rejects.toBeInstanceOf(StorageClosedError)
     expect(memory.records("dsh_bot_feedback", "reports")).toEqual({})
   })
 })

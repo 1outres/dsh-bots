@@ -27,6 +27,7 @@ export interface FeedbackOperations {
   report(reportId: string): Promise<FeedbackReportView>
   setFeatureEnabled(enabled: boolean): Promise<BotFeedbackView>
   setEnabled(botId: string, enabled: boolean): Promise<BotFeedbackView>
+  setWorkspaceEnabled(workspaceId: string, enabled: boolean): Promise<BotFeedbackView>
   setStatus(reportId: string, status: FeedbackStatus): Promise<BotFeedbackView>
   deleteReport(reportId: string): Promise<BotFeedbackView>
 }
@@ -121,6 +122,8 @@ export function createFeedbackFeed(deps: FeedbackDeps): FeedbackFeed {
         call(deps.mount, (feedback) => feedback.setFeatureEnabled(enabled)),
       setEnabled: (botId, enabled) =>
         call(deps.mount, (feedback) => feedback.setEnabled(botId, enabled)),
+      setWorkspaceEnabled: (workspaceId, enabled) =>
+        call(deps.mount, (feedback) => feedback.setWorkspaceEnabled(workspaceId, enabled)),
       setStatus: (reportId, status) =>
         call(deps.mount, (feedback) => feedback.setStatus(reportId, status)),
       deleteReport: (reportId) => call(deps.mount, (feedback) => feedback.deleteReport(reportId)),

@@ -3,6 +3,7 @@ import type {
   FeedbackFeatureRecord,
   FeedbackReportRecord,
   FeedbackSettingsRecord,
+  FeedbackWorkspaceRecord,
 } from "../src/host/feedback/domain"
 import { createFeedbackStore } from "../src/host/feedback/store"
 import { createFeedbackTool, FeedbackToolError } from "../src/host/feedback/tool"
@@ -45,6 +46,7 @@ function setup(options: { enabled?: readonly string[] } = {}) {
     feedbackReports,
     feedbackSettings: memoryTable<FeedbackSettingsRecord>(),
     feedbackFeature: memoryTable<FeedbackFeatureRecord>(),
+    feedbackWorkspaces: memoryTable<FeedbackWorkspaceRecord>(),
   })
   let clock = 1000
   let ids = 0
