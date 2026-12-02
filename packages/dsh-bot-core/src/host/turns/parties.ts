@@ -1,8 +1,9 @@
 import type { SessionEventLike } from "../channels/feed"
-import { authorshipOf } from "../channels/header"
+import { authorshipOf, channelHeaderOf } from "../channels/header"
 import { turnBoundaryOf } from "../channels/silence"
 import { MAIN_MESSAGE_SOURCE, PEER_RELAY_SOURCE } from "../managed/messages"
 import { NOTICE_SOURCES } from "../notices/delivery"
+import { oneLine } from "../one-line"
 import { type BotPrincipalVia, botPrincipalOf } from "../operator/principal"
 
 export type TurnParty = "owner" | "other" | "peer" | "system"
@@ -16,8 +17,17 @@ export interface TurnInput {
     readonly principal?: unknown
     readonly peerMessages?: unknown
     readonly rpcId?: unknown
+    readonly summary?: unknown
   }
 }
+
+export type OutsiderNotice = "event" | "heartbeat" | "space" | "peer"
+
+export type TurnOutsider =
+  | { readonly kind: "channel"; readonly from: string }
+  | { readonly kind: "notice"; readonly notice: OutsiderNotice; readonly summary?: string }
+  | { readonly kind: "peer-relay" }
+  | { readonly kind: "person"; readonly principal: string }
 
 export type RelayLookup = (requestId: string) => readonly string[] | undefined
 
@@ -47,6 +57,47 @@ const RETRY_SOURCE = "retry"
 const principalPartyOf = (principal: unknown): TurnParty => {
   const bot = botPrincipalOf(principal)
   return bot === undefined ? "other" : BOT_PARTIES[bot.via]
+}
+
+const OUTSIDER_NOTICES: ReadonlyMap<string, OutsiderNotice> = new Map<string, OutsiderNotice>([
+  [NOTICE_SOURCES.event, "event"],
+  [NOTICE_SOURCES.heartbeat, "heartbeat"],
+  [NOTICE_SOURCES.space, "space"],
+  [NOTICE_SOURCES.peer, "peer"],
+  [NOTICE_SOURCES["peer-session"], "peer"],
+])
+
+const UNKNOWN_PRINCIPAL = "unknown"
+
+function principalKindOf(principal: unknown): string {
+  if (typeof principal !== "object" || principal === null) return UNKNOWN_PRINCIPAL
+  const { kind } = principal as { readonly kind?: unknown }
+  const named = typeof kind === "string" ? oneLine(kind) : ""
+  return named === "" ? UNKNOWN_PRINCIPAL : named
+}
+
+function noticeOutsider(notice: OutsiderNotice, summary: unknown): TurnOutsider {
+  const text = typeof summary === "string" ? oneLine(summary) : ""
+  return text === "" ? { kind: "notice", notice } : { kind: "notice", notice, summary: text }
+}
+
+export function outsiderOf(input: TurnInput): TurnOutsider | undefined {
+  const party = inputPartyOf(input)
+  if (party !== "other" && party !== "peer") return undefined
+  const { source } = input
+  if (source.principal !== undefined) {
+    return botPrincipalOf(source.principal) === undefined
+      ? { kind: "person", principal: principalKindOf(source.principal) }
+      : { kind: "peer-relay" }
+  }
+  if (source.kind === PEER_RELAY_SOURCE) return { kind: "peer-relay" }
+  const notice = OUTSIDER_NOTICES.get(source.kind)
+  if (notice !== undefined) return noticeOutsider(notice, source.summary)
+  const first = input.content.find(
+    (block) => block.type === "text" && typeof block.text === "string",
+  )
+  const from = first?.text === undefined ? undefined : channelHeaderOf(first.text)
+  return from === undefined ? undefined : { kind: "channel", from }
 }
 
 export function inputPartyOf(input: TurnInput): TurnParty | undefined {
@@ -79,6 +130,7 @@ export interface PartyTurn {
   readonly open: boolean
   readonly inputs: readonly TurnParty[]
   readonly peerMessages: readonly string[]
+  readonly outsiders: readonly TurnOutsider[]
 }
 
 export function startedByOf(turn: PartyTurn): TurnParty | undefined {
@@ -105,6 +157,7 @@ interface TurnDraft {
   open: boolean
   readonly inputs: TurnParty[]
   readonly peerMessages: string[]
+  readonly outsiders: TurnOutsider[]
 }
 
 const frozen = (draft: TurnDraft): PartyTurn => ({
@@ -112,6 +165,7 @@ const frozen = (draft: TurnDraft): PartyTurn => ({
   open: draft.open,
   inputs: [...draft.inputs],
   peerMessages: [...draft.peerMessages],
+  outsiders: [...draft.outsiders],
 })
 
 export interface TurnPartiesDeps {
@@ -132,6 +186,7 @@ export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
               open: true,
               inputs: [],
               peerMessages: [],
+              outsiders: [],
             })
           } else {
             turns.delete(sessionId)
@@ -149,6 +204,8 @@ export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
       const party = inputPartyOf(input)
       if (party === undefined) return
       turn.inputs.push(party)
+      const outsider = outsiderOf(input)
+      if (outsider !== undefined) turn.outsiders.push(outsider)
       if (party === "peer") {
         for (const id of peerMessagesOf(input, deps.relayOf)) {
           if (!turn.peerMessages.includes(id)) turn.peerMessages.push(id)

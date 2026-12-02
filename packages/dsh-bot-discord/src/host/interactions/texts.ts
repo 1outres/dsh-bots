@@ -82,6 +82,7 @@ export function countdownText(deadline: number, locale: DiscordLocale): string {
 
 const APPROVAL_TEXTS: Readonly<Record<BotApprovalAction, Texts>> = {
   "allow-once": { en: "Allow once", ja: "1 回だけ許可" },
+  "allow-turn": { en: "Allow for this turn", ja: "このターンは許可" },
   reject: { en: "Reject", ja: "拒否" },
   always: { en: "Always allow", ja: "常に許可" },
 }

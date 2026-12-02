@@ -27,6 +27,7 @@ export function createSettingsApprovals(deps: {
       subject: SETTINGS_APPROVAL_SUBJECT,
       allowLabel: CHANGE_LABEL,
       ownerOnly: "A change of the bot's settings is approved by its owner only.",
+      allowTurn: false,
     },
   })
 }

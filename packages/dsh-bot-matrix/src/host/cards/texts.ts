@@ -23,6 +23,7 @@ const TEXTS = {
     ja: "✅ で承認します。❌ か、直してほしい点の返信で差し戻します。",
   },
   allowOnce: { en: "allow once", ja: "1 回だけ許可" },
+  allowTurn: { en: "allow for this turn", ja: "このターンは許可" },
   always: { en: "always allow", ja: "常に許可" },
   reject: { en: "reject", ja: "拒否" },
   approve: { en: "approve", ja: "承認" },

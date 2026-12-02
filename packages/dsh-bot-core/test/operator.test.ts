@@ -112,18 +112,25 @@ describe("the bots' Peers", () => {
 })
 
 describe("the access policy of bots", () => {
-  it("binds the bot's managed sessions to the operator role, whichever route", () => {
+  it("binds the bot's managed sessions to the operator role, and a peer's route its Workspace sessions only while the owner's approval holds", () => {
     const sessions = [managed("s1"), managed("ws1", "a", "w1"), managed("t1", "b")]
+    let approved = false
     const policy = createBotAccessPolicy({
       managed: (botId) => sessions.filter((session) => session.botId === botId),
-      descendants: () => [],
+      descendants: (rootId) => (rootId === "ws1" ? ["wc1"] : []),
+      approved: (botId) => botId === "a" && approved,
     })
-    for (const via of ["main", "peer"] as const) {
-      expect(policy.bindings(botPrincipal("a", via))).toEqual([
-        { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "s1" } },
-        { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "ws1" } },
-      ])
-    }
+    const all = [
+      { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "s1" } },
+      { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "ws1" } },
+      { role: OPERATOR_SUBAGENT_ROLE, resource: { kind: "session", id: "wc1" } },
+    ]
+    expect(policy.bindings(botPrincipal("a", "main"))).toEqual(all)
+    expect(policy.bindings(botPrincipal("a", "peer"))).toEqual([
+      { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "s1" } },
+    ])
+    approved = true
+    expect(policy.bindings(botPrincipal("a", "peer"))).toEqual(all)
     expect(OPERATOR_SESSION_ROLE.actions).toEqual([
       "session/prompt",
       "session/updateQueue",
@@ -163,6 +170,7 @@ describe("the subagents bot-core found under managed sessions", () => {
     const policy = createBotAccessPolicy({
       managed: (botId) => sessions.filter((session) => session.botId === botId),
       descendants: (rootId) => known.of(rootId),
+      approved: () => false,
     })
     expect(policy.bindings(botPrincipal("a", "main"))).toEqual([
       { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "s1" } },

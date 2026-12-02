@@ -25,8 +25,18 @@ export interface RenderedCard {
   readonly seeds: readonly string[]
 }
 
-const APPROVAL_ORDER: readonly BotApprovalAction[] = ["allow-once", "always", "reject"]
-const APPROVAL_WORD = { "allow-once": "allowOnce", always: "always", reject: "reject" } as const
+const APPROVAL_ORDER: readonly BotApprovalAction[] = [
+  "allow-once",
+  "allow-turn",
+  "always",
+  "reject",
+]
+const APPROVAL_WORD = {
+  "allow-once": "allowOnce",
+  "allow-turn": "allowTurn",
+  always: "always",
+  reject: "reject",
+} as const satisfies Record<BotApprovalAction, string>
 
 function waitLine(interaction: BotQuestionInteraction, locale: MatrixLocale): string | undefined {
   switch (interaction.wait?.state) {

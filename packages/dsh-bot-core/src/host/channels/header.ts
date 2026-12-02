@@ -30,6 +30,12 @@ function placeOf(place: BotMessagePlace): string {
 
 const HEADER = /^\[[^[\]]* · [^[\]]* · [^[\]()]*\(([^()[\]]*)\)\]$/u
 
+export function channelHeaderOf(text: string): string | undefined {
+  const newline = text.indexOf("\n")
+  const first = newline === -1 ? text : text.slice(0, newline)
+  return HEADER.test(first) ? first.slice(1, -1) : undefined
+}
+
 export function authorshipOf(text: string): { readonly owner: boolean; readonly body: string } {
   const newline = text.indexOf("\n")
   const first = newline === -1 ? text : text.slice(0, newline)

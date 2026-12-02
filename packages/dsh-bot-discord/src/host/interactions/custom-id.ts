@@ -16,6 +16,7 @@ export type InteractionAction =
 const PREFIX = "dshb"
 const APPROVAL_CODES: Readonly<Record<BotApprovalAction, string>> = {
   "allow-once": "o",
+  "allow-turn": "t",
   reject: "r",
   always: "a",
 }

@@ -109,6 +109,22 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     reliedOnBy: "shell/BotSessionShell.tsx, sidebar/sweep-run.ts, sidebar/navigation-params.ts",
   },
   {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/MessageItem.tsx",
+    sha256: "b337fd86608b7c22406f794024af8bdc011bd0c51bfd16c575c3b1e7f8aa3d4e",
+    reason:
+      "a user row renders the conversation.chat.user.before chain with { source, kind } above its bubble (not for pending or echo rows)",
+    reliedOnBy: "message-origin.tsx, wiring/message-origin.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/contract/slots.ts",
+    sha256: "4f8e6e1b62b5aeda24c5750ded979eeed0a7ef9a2a00e9a4acd6df4d08da8597",
+    reason:
+      "conversation.chat.user.before: a session-scoped chain whose select gets UserBeforeOwnerProps { source, kind } and whose match reaches the entry as matched",
+    reliedOnBy: "message-origin.tsx, wiring/message-origin.ts",
+  },
+  {
     package: "@deepseek-ai/dsh-client-ui-subagent",
     path: "src/client/sidebar-chat/index.tsx",
     sha256: "3fd8c634e5cc7b3d87062b88571a9f67b8fb57ea32837d99fecebd260901a3f3",

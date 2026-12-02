@@ -175,6 +175,7 @@ export type CallSessionTool = (
   botId: string,
   token: string,
   request: SessionToolRequest,
+  signal: AbortSignal,
 ) => Promise<SessionToolResponse>
 
 export const PEER_TOOL_AVAILABLE: unique symbol = Symbol.for(

@@ -1,6 +1,7 @@
 import { ACTIONS_CSS } from "./styles-actions"
 import { APPROVALS_CSS } from "./styles-approvals"
 import { CHANNELS_CSS } from "./styles-channels"
+import { CHAT_CSS } from "./styles-chat"
 import { CONNECTIONS_CSS } from "./styles-connections"
 import { CONNECTOR_PANELS_CSS } from "./styles-connector-panels"
 import { CONNECTORS_CSS } from "./styles-connectors"
@@ -39,6 +40,7 @@ export const BOTS_CSS =
   CONNECTORS_CSS +
   CONNECTIONS_CSS +
   INTERACTIONS_CSS +
+  CHAT_CSS +
   APPROVALS_CSS +
   OVERLAY_CSS +
   SETTINGS_CSS +

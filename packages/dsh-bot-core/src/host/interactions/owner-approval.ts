@@ -1,7 +1,9 @@
 import type { BotChannelText } from "../../shared/channels"
-import type { BotAnswerOrigin } from "../../shared/interactions"
+import type { BotAnswerOrigin, BotApprovalAction } from "../../shared/interactions"
 import type { BotSettingApprover } from "../../shared/settings"
 import type { InteractionBoard, InteractionPlace } from "./board"
+
+export type OwnerApprovalScope = "once" | "turn"
 
 export interface OwnerApprovalRequest {
   readonly place: InteractionPlace
@@ -11,7 +13,11 @@ export interface OwnerApprovalRequest {
 }
 
 export type OwnerApprovalOutcome =
-  | { readonly kind: "approved"; readonly by: BotSettingApprover }
+  | {
+      readonly kind: "approved"
+      readonly by: BotSettingApprover
+      readonly scope: OwnerApprovalScope
+    }
   | { readonly kind: "rejected" }
   | { readonly kind: "withdrawn" }
 
@@ -23,6 +29,23 @@ export interface OwnerApprovalKind {
   readonly subject: string
   readonly allowLabel: BotChannelText
   readonly ownerOnly: string
+  readonly allowTurn: boolean
+}
+
+function outcomeOf(
+  action: BotApprovalAction,
+  by: BotSettingApprover,
+): OwnerApprovalOutcome | undefined {
+  switch (action) {
+    case "allow-once":
+      return { kind: "approved", by, scope: "once" }
+    case "allow-turn":
+      return { kind: "approved", by, scope: "turn" }
+    case "reject":
+      return { kind: "rejected" }
+    case "always":
+      return undefined
+  }
 }
 
 export function createOwnerApprovals(deps: {
@@ -64,7 +87,9 @@ export function createOwnerApprovals(deps: {
             subject: deps.kind.subject,
             question,
             detail,
-            actions: ["allow-once", "reject"],
+            actions: deps.kind.allowTurn
+              ? ["allow-once", "allow-turn", "reject"]
+              : ["allow-once", "reject"],
             allowLabel: deps.kind.allowLabel,
             delegated: false,
           }),
@@ -77,8 +102,14 @@ export function createOwnerApprovals(deps: {
               if (by === undefined) {
                 return { accepted: false, reason: "invalid", message: deps.kind.ownerOnly }
               }
-              const outcome: OwnerApprovalOutcome =
-                answer.action === "allow-once" ? { kind: "approved", by } : { kind: "rejected" }
+              const outcome = outcomeOf(answer.action, by)
+              if (outcome === undefined) {
+                return {
+                  accepted: false,
+                  reason: "invalid",
+                  message: `This approval does not offer "${answer.action}".`,
+                }
+              }
               return settle(outcome)
                 ? { accepted: true }
                 : {

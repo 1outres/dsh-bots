@@ -5,9 +5,11 @@ export const HOLD = "⏸️"
 export const APPROVE = "✅"
 export const REJECT = "❌"
 export const ALWAYS = "🔁"
+export const TURN = "🔂"
 
 export const APPROVAL_KEYS: Readonly<Record<BotApprovalAction, string>> = {
   "allow-once": APPROVE,
+  "allow-turn": TURN,
   always: ALWAYS,
   reject: REJECT,
 }

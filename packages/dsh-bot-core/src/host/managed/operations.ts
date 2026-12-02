@@ -11,6 +11,8 @@ import type {
 } from "../operator/contract"
 import { dshRefusalOf } from "../operator/refusal"
 import type { SessionOps } from "../operator/session-ops"
+import type { SessionAction } from "./actions"
+import type { ManagedCall } from "./call"
 import { messageSeqIn } from "./deliverables"
 import type { ManagedFollow } from "./follow"
 import type { MainForks } from "./forks"
@@ -36,7 +38,6 @@ export type OperationToolName = (typeof OPERATION_TOOL_NAMES)[number]
 export const SESSION_COMMANDS: readonly string[] = ["compact"]
 
 export interface SessionOperationsDeps {
-  managed(botId: string, mainSessionId: string, sessionId: string): BotManagedSession
   route(mainSessionId: string): OperatorRoute
   readonly sessions: Pick<ManagedSessions, "start" | "relabel" | "archiveByMain" | "unarchived">
   readonly operator: Pick<
@@ -58,12 +59,7 @@ export interface SessionOperationsDeps {
 }
 
 export interface SessionOperations {
-  run(
-    tool: OperationToolName,
-    botId: string,
-    mainSessionId: string,
-    args: unknown,
-  ): Promise<SessionToolResponse>
+  run(tool: OperationToolName, call: ManagedCall, args: unknown): Promise<SessionToolResponse>
 }
 
 const sessionId = z.string().min(1)
@@ -170,6 +166,24 @@ function goalChangeOf(args: GoalArgs): OperatorGoalChange {
   return { kind: args.action, ref: goalRef }
 }
 
+function goalActionOf(args: GoalArgs): SessionAction {
+  switch (args.action) {
+    case "create":
+    case "edit":
+      return {
+        kind: "goal",
+        change: args.action,
+        ...(args.objective === undefined ? {} : { objective: args.objective }),
+        ...(args.max_rounds === undefined ? {} : { maxRounds: args.max_rounds }),
+      }
+    case "pause":
+    case "resume":
+    case "complete":
+    case "clear":
+      return { kind: "goal", change: args.action }
+  }
+}
+
 function goalOutcomeText(sessionId: string, outcome: OperatorGoalOutcome): string {
   switch (outcome.kind) {
     case "created":
@@ -186,15 +200,6 @@ function commandText(name: string, outcome: Exclude<OperatorCommandOutcome, { ki
   return outcome.text === undefined ? `/${name} succeeded.` : `/${name} succeeded: ${outcome.text}`
 }
 
-export function usable(session: BotManagedSession): BotManagedSession {
-  if (session.archived === true) {
-    throw new SessionToolError(
-      `session "${session.sessionId}" is archived; bring it back with session_unarchive first`,
-    )
-  }
-  return session
-}
-
 export function createSessionOperations(deps: SessionOperationsDeps): SessionOperations {
   const targetOf = (session: BotManagedSession, mainSessionId: string): OperatorTarget => ({
     botId: session.botId,
@@ -202,8 +207,12 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
     route: deps.route(mainSessionId),
   })
 
-  const queue = async (target: OperatorTarget, botId: string, args: QueueArgs) => {
-    const action = queueActionOf(args)
+  const queue = async (
+    target: OperatorTarget,
+    botId: string,
+    args: QueueArgs,
+    action: OperatorQueueAction,
+  ) => {
     const { inbox } = await deps.sources.observe(target.sessionId)
     if (inbox === undefined) throw new SessionToolError("this session has no queue in DSH")
     const item = queueOf(inbox, botId).find((queued) => queued.id === args.item_id)
@@ -241,10 +250,19 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
     }
   }
 
-  const archive = async (session: BotManagedSession, target: OperatorTarget) => {
+  const archivable = (session: BotManagedSession) => {
     if (session.archived === true) {
       throw new SessionToolError(`session "${session.sessionId}" is already archived`)
     }
+  }
+
+  const unarchivable = (session: BotManagedSession) => {
+    if (session.archived !== true) {
+      throw new SessionToolError(`session "${session.sessionId}" is not one you archived`)
+    }
+  }
+
+  const archive = async (session: BotManagedSession, target: OperatorTarget) => {
     if (deps.running(session.sessionId)) deps.follow.stopping(session.sessionId)
     await deps.sessions.archiveByMain(session.botId, session.sessionId, () =>
       deps.operator.archive(target),
@@ -256,9 +274,6 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
   }
 
   const unarchive = async (session: BotManagedSession, target: OperatorTarget) => {
-    if (session.archived !== true) {
-      throw new SessionToolError(`session "${session.sessionId}" is not one you archived`)
-    }
     await deps.operator.unarchive(target)
     await deps.sessions.unarchived(session.sessionId)
     return {
@@ -325,20 +340,24 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
     }
   }
 
-  const goal = async (target: OperatorTarget, args: GoalArgs) => {
+  const goalChangeFor = (mainSessionId: string, args: GoalArgs): OperatorGoalChange => {
     const change = goalChangeOf(args)
-    if (target.route.via === "peer" && DRIVING_GOAL_CHANGES.includes(change.kind)) {
+    if (deps.route(mainSessionId).via === "peer" && DRIVING_GOAL_CHANGES.includes(change.kind)) {
       throw new SessionToolError(
         "a goal keeps the session working on its own, so you set one only for your owner, not for a peer's request",
       )
     }
+    return change
+  }
+
+  const goal = async (target: OperatorTarget, change: OperatorGoalChange) => {
     const outcome = await deps.follow.ownGoalChange(target.sessionId, () =>
       deps.operator.goal({ ...target, change }),
     )
     return { text: goalOutcomeText(target.sessionId, outcome), data: { goal: outcome } }
   }
 
-  const command = async (target: OperatorTarget, line: string) => {
+  const commandName = (line: string): string => {
     const name = COMMAND_LINE.exec(line)?.[1]
     const allowed = deps.commands.map((each) => `/${each}`).join(", ")
     if (name === undefined) {
@@ -349,6 +368,10 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
         `line: /${name} is not a command you may run; you may run ${allowed}`,
       )
     }
+    return name
+  }
+
+  const command = async (target: OperatorTarget, line: string, name: string) => {
     const outcome = await deps.operator.command({ ...target, line })
     if (outcome.kind === "unknown") {
       throw new SessionToolError(`line: /${name} is not a command of this session`)
@@ -357,43 +380,66 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
   }
 
   return {
-    async run(tool, botId, mainSessionId, args) {
-      const find = (id: string) => deps.managed(botId, mainSessionId, id)
+    async run(tool, call, args) {
+      const { botId, mainSessionId } = call
       switch (tool) {
         case "session_queue": {
           const input = parse(schemas.session_queue, args)
-          const session = usable(find(input.session_id))
-          return queue(targetOf(session, mainSessionId), botId, input)
+          const action = queueActionOf(input)
+          const session = await call.session(input.session_id, {
+            kind: "queue",
+            itemId: input.item_id,
+            change: input.action,
+            ...(input.message === undefined ? {} : { message: input.message }),
+          })
+          return queue(targetOf(session, mainSessionId), botId, input, action)
         }
         case "session_continue": {
           const input = parse(schemas.session_continue, args)
-          return continueTurn(targetOf(usable(find(input.session_id)), mainSessionId))
+          const session = await call.session(input.session_id, { kind: "continue" })
+          return continueTurn(targetOf(session, mainSessionId))
         }
         case "session_archive": {
-          const session = find(parse(schemas.session_archive, args).session_id)
+          const { session_id } = parse(schemas.session_archive, args)
+          const session = await call.session(session_id, { kind: "archive" }, archivable)
           return archive(session, targetOf(session, mainSessionId))
         }
         case "session_unarchive": {
-          const session = find(parse(schemas.session_unarchive, args).session_id)
+          const { session_id } = parse(schemas.session_unarchive, args)
+          const session = await call.session(session_id, { kind: "unarchive" }, unarchivable)
           return unarchive(session, targetOf(session, mainSessionId))
         }
         case "session_fork": {
           const input = parse(schemas.session_fork, args)
-          const session = find(input.session_id)
+          const session = await call.session(input.session_id, {
+            kind: "fork",
+            title: input.title,
+            ...(input.at_message === undefined ? {} : { atMessage: input.at_message }),
+          })
           return fork(session, targetOf(session, mainSessionId), input)
         }
         case "session_rename": {
           const input = parse(schemas.session_rename, args)
-          const session = find(input.session_id)
+          const session = await call.session(input.session_id, {
+            kind: "rename",
+            title: input.title,
+          })
           return rename(session, targetOf(session, mainSessionId), input.title)
         }
         case "session_goal": {
           const input = parse(schemas.session_goal, args)
-          return goal(targetOf(usable(find(input.session_id)), mainSessionId), input)
+          const change = goalChangeFor(mainSessionId, input)
+          const session = await call.session(input.session_id, goalActionOf(input))
+          return goal(targetOf(session, mainSessionId), change)
         }
         case "session_command": {
           const input = parse(schemas.session_command, args)
-          return command(targetOf(usable(find(input.session_id)), mainSessionId), input.line)
+          const name = commandName(input.line)
+          const session = await call.session(input.session_id, {
+            kind: "command",
+            line: input.line,
+          })
+          return command(targetOf(session, mainSessionId), input.line, name)
         }
       }
     },

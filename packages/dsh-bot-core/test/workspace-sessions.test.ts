@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { workspaceSessionMenuActions } from "../src/client/workspace-sessions"
 import { messageHeader } from "../src/host/channels/header"
-import { workspaceRefusal } from "../src/host/managed/authority"
+import { UNSEEN_TURN, workspaceAuthorityOf } from "../src/host/managed/authority"
 import { grantKey, type WorkspaceGrantRecord } from "../src/host/managed/domain"
 import { createWorkspaceGrants } from "../src/host/managed/grants"
 import { createGrantStore } from "../src/host/managed/grants-store"
@@ -275,27 +275,29 @@ describe("who a Main turn listens to", () => {
     expect(ownerSide(text(`${header(false, true)}\nfix the site`))).toBe(false)
   })
 
-  it("refuses a turn once someone else's message enters it, until it ends; and a turn it did not see start", () => {
+  it("needs the owner's approval in a turn once someone else's message enters it, until it ends; and refuses a turn it did not see start", () => {
     const parties = createTurnParties({
       tracked: (sessionId) => sessionId === "m",
       relayOf: () => undefined,
     })
-    const authority = {
-      sessionEvent: parties.sessionEvent,
-      refusal: (sessionId: string) => workspaceRefusal(parties.current(sessionId)),
-    }
+    const authority = (sessionId: string) => workspaceAuthorityOf(parties.current(sessionId))
     const event = (type: string, data: unknown) => ({ type, data })
-    expect(authority.refusal("m")).toMatch("saw start")
-    authority.sessionEvent("m", event("turn/start", { turn: 1 }))
-    authority.sessionEvent("m", event("user/message", text("hi")))
-    expect(authority.refusal("m")).toBeUndefined()
-    authority.sessionEvent("m", event("user/message", text("[Discord · DM · Bob (@bob)]\nx")))
-    expect(authority.refusal("m")).toMatch("someone other than your owner")
-    authority.sessionEvent("m", event("turn/end", { turn: 1 }))
-    authority.sessionEvent("m", event("turn/start", { turn: 2 }))
-    expect(authority.refusal("m")).toBeUndefined()
-    authority.sessionEvent("s", event("turn/start", { turn: 1 }))
-    expect(authority.refusal("s")).toMatch("saw start")
+    expect(authority("m")).toEqual({ kind: "unseen" })
+    expect(UNSEEN_TURN).toMatch("saw start")
+    parties.sessionEvent("m", event("turn/start", { turn: 1 }))
+    parties.sessionEvent("m", event("user/message", text("hi")))
+    expect(authority("m")).toEqual({ kind: "owner" })
+    parties.sessionEvent("m", event("user/message", text("[Discord · DM · Bob (@bob)]\nx")))
+    expect(authority("m")).toEqual({
+      kind: "outsiders",
+      turn: 1,
+      outsiders: [{ kind: "channel", from: "Discord · DM · Bob (@bob)" }],
+    })
+    parties.sessionEvent("m", event("turn/end", { turn: 1 }))
+    parties.sessionEvent("m", event("turn/start", { turn: 2 }))
+    expect(authority("m")).toEqual({ kind: "owner" })
+    parties.sessionEvent("s", event("turn/start", { turn: 1 }))
+    expect(authority("s")).toEqual({ kind: "unseen" })
   })
 })
 

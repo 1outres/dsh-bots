@@ -217,5 +217,7 @@ export function approvalOutcomeOf(answer: BotInteractionAnswer): DshApprovalOutc
       return "rejected"
     case "always":
       throw new Error("a tool approval keeps no grant")
+    case "allow-turn":
+      throw new Error("a tool approval keeps no approval for a turn")
   }
 }

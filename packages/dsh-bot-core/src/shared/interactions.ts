@@ -27,7 +27,7 @@ export type BotQuestionWait =
   | { readonly state: "held" }
   | { readonly state: "continued" }
 
-export type BotApprovalAction = "allow-once" | "reject" | "always"
+export type BotApprovalAction = "allow-once" | "allow-turn" | "reject" | "always"
 
 export interface BotQuestionInteraction {
   readonly id: string

@@ -302,11 +302,12 @@ export default class BotSessionTools {
                 if (exec.agent === undefined) {
                   throw new ToolContextUnavailableError(`${name} requires the calling Agent`)
                 }
-                const response = await call(config.botId, config.token, {
-                  agentId: exec.agent.id,
-                  tool: name,
-                  args,
-                })
+                const response = await call(
+                  config.botId,
+                  config.token,
+                  { agentId: exec.agent.id, tool: name, args },
+                  exec.signal,
+                )
                 return { text: response.text, data: response.data as never }
               },
             }),

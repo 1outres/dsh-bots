@@ -74,6 +74,7 @@ describe("Discord custom ids", () => {
       { kind: "submit" },
       { kind: "hold" },
       { kind: "approval", action: "always" },
+      { kind: "approval", action: "allow-turn" },
       { kind: "approve-plan" },
       { kind: "decline-plan" },
     ] as const
@@ -164,6 +165,39 @@ describe("Discord interaction cards", () => {
     )
     expect(closed.content).toBe("✅ Answered in the Web UI\n• Always allow")
     expect(buttons(closed).every((button) => button.disabled)).toBe(true)
+  })
+
+  it("offers allowing the rest of the turn only when the approval lists it", () => {
+    const turn: BotInteraction = {
+      id: "ap2",
+      kind: "approval",
+      subject: "workspace_session",
+      question: { en: "Aria wants to use a session" },
+      actions: ["allow-once", "allow-turn", "reject"],
+      allowLabel: { en: "Allow once", ja: "今回だけ許可" },
+      delegated: false,
+    }
+    const open = renderCard(turn, undefined, { kind: "open" }, "ja")
+    expect(buttons(open).map((button) => [button.label, button.style])).toEqual([
+      ["拒否", "danger"],
+      ["今回だけ許可", "success"],
+      ["このターンは許可", "primary"],
+    ])
+    const closed = renderCard(
+      turn,
+      undefined,
+      {
+        kind: "closed",
+        resolution: {
+          kind: "answered",
+          by: { via: "web" },
+          answer: { kind: "approval", action: "allow-turn" },
+        },
+        self: "discord",
+      },
+      "en",
+    )
+    expect(closed.content).toBe("✅ Answered in the Web UI\n• Allow for this turn")
   })
 })
 

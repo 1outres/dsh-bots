@@ -1,0 +1,46 @@
+import type { BotInteraction } from "@1outres/dsh-bot-core"
+import { describe, expect, it } from "vitest"
+import { newDraft } from "../src/host/cards/draft"
+import { approvalOfKey } from "../src/host/cards/keys"
+import { renderCard } from "../src/host/cards/render"
+
+const TURN: BotInteraction = {
+  id: "ap2",
+  kind: "approval",
+  subject: "workspace_session",
+  question: { en: "Aria wants to use a session" },
+  actions: ["allow-once", "allow-turn", "reject"],
+  allowLabel: { en: "Allow once", ja: "今回だけ許可" },
+  delegated: false,
+}
+
+describe("Matrix approval cards", () => {
+  it("offers allowing the rest of the turn with its own reaction when the approval lists it", () => {
+    const open = renderCard(TURN, newDraft([]), { kind: "open" }, "ja")
+    expect(open.seeds).toEqual(["✅", "🔂", "❌"])
+    expect(open.markdown).toContain("✅ 今回だけ許可 · 🔂 このターンは許可 · ❌ 拒否")
+    expect(approvalOfKey("🔂")).toBe("allow-turn")
+    const plain = renderCard(
+      { ...TURN, actions: ["allow-once", "reject"] },
+      newDraft([]),
+      { kind: "open" },
+      "en",
+    )
+    expect(plain.seeds).toEqual(["✅", "❌"])
+    const closed = renderCard(
+      TURN,
+      newDraft([]),
+      {
+        kind: "closed",
+        resolution: {
+          kind: "answered",
+          by: { via: "web" },
+          answer: { kind: "approval", action: "allow-turn" },
+        },
+        self: "matrix",
+      },
+      "en",
+    )
+    expect(closed.markdown).toContain("- allow for this turn")
+  })
+})

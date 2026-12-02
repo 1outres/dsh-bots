@@ -12,6 +12,7 @@ import type { EnvironmentHostPanel } from "../src/host/environment-host/panel"
 import type { EnvironmentPanel } from "../src/host/environment-spec/panel"
 import type { FeedbackPanel } from "../src/host/feedback/panel"
 import { DEFAULT_FILES_LIMITS } from "../src/host/files"
+import type { InteractionPanel } from "../src/host/interactions/panel"
 import type { MainPanel } from "../src/host/mains/panel"
 import type { NotesPanel } from "../src/host/notes/panel"
 import type { OnboardingPanel } from "../src/host/onboarding/panel"
@@ -57,6 +58,7 @@ const notesPanels = vi.hoisted(() => [] as NotesPanel[])
 const feedbackPanels = vi.hoisted(() => [] as FeedbackPanel[])
 const channelRemotes = vi.hoisted(() => [] as unknown[])
 const starters = vi.hoisted(() => [] as ((botId: string) => Promise<{ sessionId: string }>)[])
+const interactionPanels = vi.hoisted(() => [] as InteractionPanel[])
 const followups = vi.hoisted(() => [] as { sessionId: string; text: string; summary: string }[])
 vi.mock("../src/host/remote", () => ({
   BotsRemoteService: class {
@@ -70,7 +72,11 @@ vi.mock("../src/host/remote", () => ({
       fileRemotes.push(files)
     }
   },
-  BotInteractionsRemoteService: class {},
+  BotInteractionsRemoteService: class {
+    constructor(_ctx: unknown, panel: InteractionPanel) {
+      interactionPanels.push(panel)
+    }
+  },
   BotConnectorsRemoteService: class {},
   BotConnectorActionsRemoteService: class {},
   BotConnectionsRemoteService: class {},
@@ -693,6 +699,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     invocations,
     gatewayFork,
     access,
+    accessPolicies,
     storage,
     seed: (domain: string, table: string, key: string, value: unknown) => {
       otherTable(domain, table).set(key, value)
@@ -1344,7 +1351,9 @@ describe("bot-core apply", () => {
     )
     const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
     const available = (service[SESSION_TOOLS_AVAILABLE] as SessionToolsAvailable).bind(service)
-    const call = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const callTool = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const call = (botId: string, token: string, request: Parameters<CallSessionTool>[2]) =>
+      callTool(botId, token, request, new AbortController().signal)
     expect(available("a", token ?? "", "m")).toBe(true)
     expect(available("a", "0".repeat(64), "m")).toBe(false)
     const invalidated = h.access.invalidated
@@ -1479,7 +1488,9 @@ describe("bot-core apply", () => {
       { type: "turn/start", data: { turn: 1 } } as never,
     )
     const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
-    const call = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const callTool = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const call = (botId: string, token: string, request: Parameters<CallSessionTool>[2]) =>
+      callTool(botId, token, request, new AbortController().signal)
     const started = await call("a", token ?? "", {
       agentId: "m",
       tool: "session_start",
@@ -1533,7 +1544,9 @@ describe("bot-core apply", () => {
     const token = group.config.find((entry) => entry.id === "env-bot-core-sessions")?.config?.token
     await h.announce(h.agent("m", "bot-a", "bot-a"))
     const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
-    const call = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const callTool = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const call = (botId: string, token: string, request: Parameters<CallSessionTool>[2]) =>
+      callTool(botId, token, request, new AbortController().signal)
     const startInWorkspace = () =>
       call("a", token ?? "", {
         agentId: "m",
@@ -1573,13 +1586,105 @@ describe("bot-core apply", () => {
         },
       } as never,
     )
-    await expect(
-      call("a", token ?? "", {
+    const stop = new AbortController()
+    const asking = callTool(
+      "a",
+      token ?? "",
+      { agentId: "m", tool: "session_read", args: { session_id: "ws-1" } },
+      stop.signal,
+    )
+    await flush()
+    stop.abort()
+    await expect(asking).rejects.toThrow("withdrawn before an answer")
+  })
+
+  it("lets a turn a peer bot wrote in use a Workspace session only once the owner approves, at the Gateway too", async () => {
+    const rows = new Map([["a", bot()]])
+    const h = await start(rows, [], {
+      before: (harness) => {
+        harness.dshWorkspaces.push({ id: "w1", title: "Site", path: "/tmp/site", sessionIds: [] })
+        harness.otherTables.set(
+          "dsh_bot_managed_sessions:workspaces",
+          new Map([
+            [
+              "a/w1",
+              {
+                botId: "a",
+                workspaceId: "w1",
+                agentPreset: "standard",
+                permission: { sandbox: "workspace-write", approval: "ask" },
+                model: { kind: "fixed", provider: "p", model: "light" },
+                since: 1,
+              },
+            ],
+          ]),
+        )
+      },
+    })
+    await flush()
+    const group = h.presets.get("bot-a")?.plugins[0] as unknown as { config: PluginRowLike[] }
+    const token = group.config.find((entry) => entry.id === "env-bot-core-sessions")?.config?.token
+    await h.announce(h.agent("m", "bot-a", "bot-a"))
+    const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
+    const callTool = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const emit = (type: string, data: unknown) =>
+      h.ctx.emit("session/event" as never, { id: "m" } as never, { type, data } as never)
+    emit("turn/start", { turn: 1 })
+    emit("user/message", {
+      content: [{ type: "text", text: "[peer] …" }],
+      source: { kind: "bot-peer", form: "notice", summary: "Message from Bee" },
+    })
+    const panel = interactionPanels.at(-1) as InteractionPanel
+    const starting = callTool(
+      "a",
+      token ?? "",
+      {
         agentId: "m",
-        tool: "session_read",
-        args: { session_id: "ws-1" },
-      }),
-    ).rejects.toThrow("someone other than your owner")
+        tool: "session_start",
+        args: { target: "workspace:w1", title: "Fix", instruction: "Fix the site." },
+      },
+      new AbortController().signal,
+    )
+    await flush()
+    const card = panel.snapshot("m").open[0]?.interaction
+    expect(card).toMatchObject({
+      kind: "approval",
+      subject: "workspace_session",
+      actions: ["allow-once", "allow-turn", "reject"],
+    })
+    expect(
+      await panel.answer("m", card?.id ?? "", { kind: "approval", action: "allow-once" }),
+    ).toEqual({ accepted: true })
+    const started = await starting
+    const { session } = started.data as { session: { sessionId: string } }
+    expect(h.invocations.at(-1)).toMatchObject({
+      action: "session/prompt",
+      principal: { kind: "dsh-bot", botId: "a", via: "peer" },
+      request: { sessionId: session.sessionId },
+    })
+    const peerReach = () =>
+      h.accessPolicies
+        .get("dsh-bot")
+        ?.bindings({ kind: "dsh-bot", botId: "a", via: "peer" })
+        .map((binding) => binding.resource.id)
+    expect(peerReach()).not.toContain(session.sessionId)
+    const reading = callTool(
+      "a",
+      token ?? "",
+      {
+        agentId: "m",
+        tool: "session_send",
+        args: { session_id: session.sessionId, message: "go" },
+      },
+      new AbortController().signal,
+    )
+    await flush()
+    const second = panel.snapshot("m").open[0]?.interaction
+    await panel.answer("m", second?.id ?? "", { kind: "approval", action: "allow-turn" })
+    await reading
+    expect(peerReach()).toContain(session.sessionId)
+    emit("turn/start", { turn: 2 })
+    expect(peerReach()).not.toContain(session.sessionId)
   })
 
   it("serves the settings row: the Main changes a free setting its owner asked for, and the history keeps it", async () => {

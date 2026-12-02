@@ -1,4 +1,8 @@
 import type { LoggedEvent } from "../../src/host/conversations/history"
+import { createInteractionBoard } from "../../src/host/interactions/board"
+import { createOwnerApprovals } from "../../src/host/interactions/owner-approval"
+import { createWorkspaceGate, WORKSPACE_APPROVAL_SUBJECT } from "../../src/host/managed/approval"
+import { createApprovedTurns } from "../../src/host/managed/approved-turns"
 import type { ManagedSessionRecord, RelayRecord } from "../../src/host/managed/domain"
 import type { ObservedPressure } from "../../src/host/managed/observed"
 import { createSessionSources } from "../../src/host/managed/reading"
@@ -13,6 +17,8 @@ import type {
 } from "../../src/host/operator/contract"
 import type { SessionOps } from "../../src/host/operator/session-ops"
 import type { TranscriptMessage } from "../../src/host/spoken-messages"
+import type { PartyTurn } from "../../src/host/turns/parties"
+import type { BotApprovalAction, BotApprovalInteraction } from "../../src/shared/interactions"
 import { writeQueue } from "./storage"
 
 export function memoryTable<V>() {
@@ -140,4 +146,74 @@ export function fakeOperator(options: FakeOperatorOptions = {}) {
     },
   }
   return { operator, calls, sent, subagentMessages, interrupted, options }
+}
+
+const OWNER_TURN: PartyTurn = {
+  turn: 1,
+  open: true,
+  inputs: ["owner"],
+  peerMessages: [],
+  outsiders: [],
+}
+
+const OUTSIDER_TURN: PartyTurn = {
+  turn: 1,
+  open: true,
+  inputs: ["owner", "other"],
+  peerMessages: [],
+  outsiders: [{ kind: "channel", from: "Discord · DM · Bob (@bob)" }],
+}
+
+export function workspaceGate() {
+  const opened: BotApprovalInteraction[] = []
+  let next = 0
+  const board = createInteractionBoard({
+    newId: () => `g${++next}`,
+    publish: () => {},
+    opened: (_place, interaction) => {
+      if (interaction.kind === "approval") opened.push(interaction)
+    },
+  })
+  const approved = createApprovedTurns()
+  let turn: PartyTurn | undefined = OWNER_TURN
+  const gate = createWorkspaceGate({
+    turn: () => turn,
+    approvals: createOwnerApprovals({
+      board,
+      channelName: () => undefined,
+      kind: {
+        subject: WORKSPACE_APPROVAL_SUBJECT,
+        allowLabel: { en: "Allow once" },
+        ownerOnly: "owner only",
+        allowTurn: true,
+      },
+    }),
+    approved,
+    botName: () => "Aria",
+    workspaceTitle: () => "Site",
+  })
+  return {
+    gate,
+    opened,
+    approved,
+    outsiders: () => {
+      turn = OUTSIDER_TURN
+    },
+    unseen: () => {
+      turn = undefined
+    },
+    async answer(action: BotApprovalAction) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const card = opened.at(-1)
+      if (card === undefined) throw new Error("no approval was asked")
+      return board.answer(
+        { kind: "main", botId: "a" },
+        card.id,
+        { kind: "approval", action },
+        {
+          via: "web",
+        },
+      )
+    },
+  }
 }

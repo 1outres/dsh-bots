@@ -400,3 +400,36 @@ interface BotPrincipal {
 - 見せる範囲は、limit で外れた最後の発言の直後から。そこからあとのツールの結果のうち新しいものを `tools` 件（既定 5、最大 50、0 なら出さない）まで結果つきで出す。
   ほかの結果は、あった場所に `(3 tool results left out: bash ×2, read; ask for more with tools)` の 1 行でまとめる。data は `toolsLeftOut`（`before` は次に出る発言の ID で、末尾なら無い。件数と、ツール名ごとの件数）。
 - `(N earlier messages left out)` は発言だけを数える。`tools` は after・limit と同じく message_id・interaction_id と一緒に使えない。
+
+## 18. 実装で確定したこと（フェーズ 4）
+
+### 18.1 承認（§7）
+
+- **場所**: ターンからの判定は `host/managed/authority.ts`（`workspaceAuthorityOf`。結果は `owner` / `unseen` / `outsiders`）、ゲートは `host/managed/approval.ts`（`createWorkspaceGate`）、カードの文は `approval-texts.ts`、操作の型は `actions.ts`（`SessionAction`）、「このターンは許可」と呼び出し中の承認の記録は `approved-turns.ts`（メモリだけ）、ツールの呼び出しごとの確かめは `call.ts`（`openManagedCall`）。
+- **ツール層**: 呼び出しごとに `ManagedCall` を開き、セッションを使う所はすべて `call.session(id, 操作)`、`session_start` は `call.start(target, 操作)` を通る（新しい 8 ツール、subagent への送信・停止、session_fetch も同じ）。target `bot` はゲートが素通しにする。
+  同じ呼び出しの中で同じセッションを 2 度確かめても、聞くのは 1 回（session_fork の start と rename は承認の中で動く）。
+  どうせ失敗する呼び出しにはカードを出さない。承認を聞く前に、アーカイブ済み・アーカイブ済みでないこと、引数の組み合わせ、許可されていない Workspace とモデル、回答者がオーナーのセッションへの session_answer、allow-list に無いコマンド、peer の route での goal の create・edit・resume を断る。
+- **ターンの出どころ**: `turns/parties.ts` の `PartyTurn` に `outsiders` を足した。オーナー以外の入力（区分 `other` / `peer`）ごとに、チャネルの発言は見出しの中身（`Discord · DM · Bob (@bob)`）、notice は種類（コネクタのイベント・heartbeat・Space・peer）と source の `summary`、principal のある発言は peer の中継かほかの利用者（principal の kind）を記録する。カードでは同じものを 1 行にまとめる。
+- **カード**: subject `workspace_session`、場所は Main セッション（`main: true`。Web UI とチャネルのホーム）。問いは「<bot> が Workspace「<名前>」のセッションを操作しようとしています」。Workspace の名前は許可の一覧から引き、見つからなければ ID を出す。
+  詳細は「操作」「セッション」（label と ID。start には無い）、操作の要点（送る文・指示・目的は 1 行にして 300 文字まで、fork の範囲、周回の上限）、「このターンに入った、オーナー以外の入力」。archive と stop は「走っている作業は止まる」と書く。goal の create と resume は「周回して作業を続ける」と書く。
+  詳細の Markdown は、ほかの人やモデルが書いた文字（チャネルの名前、イベントの要約、送る文、題、ID）の記号（バックスラッシュ、バッククォート、`*` `_` `[` `]` `<` `>` `~` `|` `#`）をバックスラッシュで打ち消して入れる。カードの見た目を書き換えられないようにするため。
+- **ボタン**: 「今回だけ許可」（allow-once。このカードは `allowLabel` で ja を「今回だけ許可」にした）/「このターンは許可」（allow-turn）/ 拒否。`OwnerApprovalKind` に `allowTurn` を足し、`true` のときだけ `actions` に `allow-turn` が入る。設定と Spaces は `false` で、今までと同じ。承認の答えに `scope`（`once` / `turn`）を足した。Main の答え（via main）は受けない。
+- **順番**: 同じ Main セッションで承認を待つ呼び出しは 1 つずつ聞く（`host/serial.ts`）。並べて呼んだツールでも、先の答えが「このターンは許可」なら後のものは聞かない。
+- **答えのあと**: 答えが来たときにターンが変わっていたら（番号が違う、または終わった）、「答えの前に取り下げられた」で失敗にする。取り下げ（呼び出しが止まった）も同じ文。拒否は「オーナーが断った。別の方法で同じことをしない」。
+- **このターンは許可**: Main セッションと `turn` の番号で覚え、Main セッションのターンの境目（始まりと終わり）、Agent が idle になったとき、Agent が消えたとき（`agent/disposed`）に消す。
+- **session_list**: 承認を聞かない。`outsiders` のターンで承認済みでなければ、ワークスペースの行と許可された Workspace の代わりに 1 行（`Workspace sessions are not listed: this turn took in a message from someone other than your owner, so each use of a Workspace session in it waits for your owner's approval.`）を出す。`unseen` は今までどおり拒否の理由を出す。
+- **中断**: `CallSessionTool` に `signal`（DSH の `exec.signal`）を足した。ターンが止まると承認のカードは取り下げられる。
+- **プロンプト**: `## Sessions you manage` に「オーナー以外の入力が入ったターンでは、Workspace のセッションの操作はオーナーの承認を待つ。断られたら別の方法でしない」の 1 文を足した。
+
+### 18.2 Gateway の二重の守り
+
+- `createBotAccessPolicy` に `approved(botId)` を足した。via `peer` の Principal の bindings には、ワークスペースのセッション（とその子孫）を、そのボットが承認中のときだけ入れる。承認中とは、allow-once で許した呼び出しが走っているあいだ、または allow-turn のターンのあいだ。target `bot` のセッションはいつも入れる。
+- via `main` の bindings は承認の前後で変えない。via `peer` の Peer は peer から来た仕事にだけ使われ、そのターンでは必ず承認が要るので、Gateway でも形として守れる。via `main` のターンはオーナーだけのターンなら承認が要らない。承認の要不要はターンの入力で決まるので、bindings に写すとツール層の判定を二重に持つことになる。そのため via main はツール層だけが守る。
+- 承認の記録が変わるたびに（呼び出し中の承認の始まりと終わり、ターンの承認、その取り消し）`remoteAccess.invalidate()` を呼ぶ。
+
+### 18.3 吹き出しの飾り（§9）
+
+- `conversation.chat.user.before` の chain に登録した（`client/wiring/message-origin.ts`）。select は row の kind が `user` で、source が `user` かつ principal が `dsh-bot` のとき、その botId を返す（steering の row と `retry` は出さない）。principal の読み取りは `shared/bot-principal.ts` に移し、Host とブラウザで同じものを使う。
+- 出すのは「<ボット名> から」（en: `From <bot>`）。名前は bot-core のブラウザのボットの一覧から引き、一覧に無ければ（消えた、まだ読めていない）何も出さない。見た目は LiveShare の行と同じ控えめな 1 行（右寄せ、tertiary の色、二次の文字の大きさ、はみ出したら省略）。
+- 頼っている DSH のファイル（`MessageItem.tsx`、chat の `contract/slots.ts`）を `client/upstream.ts` に足した。
+- **チャネルのカード**: Discord と Matrix の承認カードにも `allow-turn` を足した。Discord はボタン（primary）、Matrix はリアクション 🔂。Web UI のカードでは「今回だけ許可」が primary のまま。

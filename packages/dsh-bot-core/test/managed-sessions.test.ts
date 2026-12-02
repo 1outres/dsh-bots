@@ -28,7 +28,7 @@ import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotModelChoice } from "../src/shared/models"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
 import { expectLosslessJson } from "./support/lossless"
-import { fakeOperator, fakeSources, world } from "./support/managed"
+import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 import { toolPipeline } from "./support/tool-pipeline"
 
 const sessionBot = (tools: ManagedTools) =>
@@ -39,8 +39,13 @@ const sessionBot = (tools: ManagedTools) =>
     [SESSION_TOOLS_AVAILABLE](botId: string, token: string, agentId: string) {
       return tools.available(botId, token, agentId)
     }
-    [CALL_SESSION_TOOL](botId: string, token: string, request: SessionToolRequest) {
-      return tools.call(botId, token, request)
+    [CALL_SESSION_TOOL](
+      botId: string,
+      token: string,
+      request: SessionToolRequest,
+      signal: AbortSignal,
+    ) {
+      return tools.call(botId, token, request, signal)
     }
   }
 
@@ -597,7 +602,7 @@ describe("session tools", () => {
     const w = world()
     const created: { title: string; model: BotSessionModelRequest }[] = []
     const inWorkspace: { workspaceId: string; title: string; model: BotModelChoice }[] = []
-    let refused: string | undefined
+    const gate = workspaceGate()
     const waits = new Map<string, DshWait[]>()
     const op = fakeOperator()
     const reads: { botId: string; paths: readonly string[] }[] = []
@@ -635,7 +640,7 @@ describe("session tools", () => {
         botId === "a"
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
-      authority: () => refused,
+      workspace: gate.gate,
       waits: (sessionId) => waits.get(sessionId) ?? [],
       operator: op.operator,
       forks: { during: (_botId, fork) => fork() },
@@ -659,12 +664,14 @@ describe("session tools", () => {
       },
     })
     const call = async (tool: SessionToolRequest["tool"], args: unknown, agentId = "m") => {
-      const response = await tools.call("a", "t", { agentId, tool, args })
+      const response = await tools.call(
+        "a",
+        "t",
+        { agentId, tool, args },
+        new AbortController().signal,
+      )
       expectLosslessJson(response.data)
       return response
-    }
-    const refuse = (reason: string | undefined) => {
-      refused = reason
     }
     return {
       ...w,
@@ -683,7 +690,7 @@ describe("session tools", () => {
       open,
       transcripts,
       waits,
-      refuse,
+      gate,
       ...fake,
       subagentMessages: op.subagentMessages,
       interrupted: op.interrupted,
@@ -1408,7 +1415,7 @@ describe("session tools in Workspaces", () => {
     const created: { workspaceId: string; title: string; model: BotModelChoice }[] = []
     const sent: OperatorMessage[] = []
     const waits = new Map<string, DshWait[]>()
-    let refused: string | undefined
+    const gate = workspaceGate()
     const fake = fakeSources(new Map())
     for (const id of ["ws1", "ws2", "ws3"]) fake.projections.set(id, {})
     const tools = createManagedTools({
@@ -1430,7 +1437,7 @@ describe("session tools in Workspaces", () => {
         botId === "a"
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
-      authority: () => refused,
+      workspace: gate.gate,
       operator: { ...fakeOperator().operator, prompt: async (message) => void sent.push(message) },
       forks: { during: (_botId, fork) => fork() },
       commands: ["compact"],
@@ -1444,21 +1451,16 @@ describe("session tools in Workspaces", () => {
       stop: () => {},
       follow: { stopping: () => {}, ownGoalChange: (_sessionId, change) => change() },
     })
-    const call = async (tool: SessionToolRequest["tool"], args: unknown) => {
-      const response = await tools.call("a", "t", { agentId: "m", tool, args })
+    const call = async (
+      tool: SessionToolRequest["tool"],
+      args: unknown,
+      signal = new AbortController().signal,
+    ) => {
+      const response = await tools.call("a", "t", { agentId: "m", tool, args }, signal)
       expectLosslessJson(response.data)
       return response
     }
-    return {
-      ...w,
-      call,
-      created,
-      sent,
-      waits,
-      refuse: (reason: string | undefined) => {
-        refused = reason
-      },
-    }
+    return { ...w, call, created, sent, waits, gate }
   }
 
   it("starts a session in a granted Workspace on its model, the owner answering, and sends the instruction as it is", async () => {
@@ -1500,28 +1502,82 @@ describe("session tools in Workspaces", () => {
     expect(read.text).toContain("Waiting for your owner in the Web UI:\n- approval: bash: rm")
   })
 
-  it("refuses every Workspace operation in a turn that took in someone else's message, bot sessions still work", async () => {
+  it("asks the owner for every Workspace operation in a turn that took in someone else's message, bot sessions still work", async () => {
     const h = setup()
     await h.sessions.entrust("a", "ws1")
     await h.sessions.entrust("a", "s2")
-    h.refuse("someone else wrote")
-    await expect(
-      h.call("session_start", { target: "workspace:w1", title: "Fix", instruction: "go" }),
-    ).rejects.toThrow("someone else wrote")
+    h.gate.outsiders()
+    const start = h.call("session_start", {
+      target: "workspace:w1",
+      title: "Fix",
+      instruction: "go",
+    })
+    await h.gate.answer("reject")
+    await expect(start).rejects.toThrow("your owner declined")
     for (const [tool, args] of [
       ["session_send", { session_id: "ws1", message: "hi" }],
       ["session_read", { session_id: "ws1" }],
       ["session_read", { session_id: "ws1", message_id: "a1", offset: 0 }],
       ["session_read", { session_id: "ws1", interaction_id: "i1", offset: 0 }],
       ["session_stop", { session_id: "ws1" }],
+      ["session_fetch", { session_id: "ws1", attachment_id: "x" }],
       ["session_release", { session_id: "ws1" }],
     ] as const) {
-      await expect(h.call(tool, args)).rejects.toThrow("someone else wrote")
+      const pending = h.call(tool, args)
+      await h.gate.answer("reject")
+      await expect(pending).rejects.toThrow("Do not do it another way")
     }
+    expect(h.gate.opened).toHaveLength(8)
+    expect(h.sent).toEqual([])
+    await expect(
+      h.call("session_answer", { session_id: "ws1", interaction_id: "i1", approved: true }),
+    ).rejects.toThrow("your owner answers")
+    await expect(
+      h.call("session_start", { target: "workspace:w2", title: "Fix", instruction: "go" }),
+    ).rejects.toThrow("not one granted to you")
+    await expect(
+      h.call("session_start", {
+        target: "workspace:w1",
+        title: "Fix",
+        instruction: "go",
+        model: "x",
+      }),
+    ).rejects.toThrow("delegate")
     await h.call("session_send", { session_id: "s2", message: "hi" })
+    expect(h.gate.opened).toHaveLength(8)
     const listed = await h.call("session_list", {})
-    expect(listed.text).toContain("Workspace sessions are not listed: someone else wrote.")
+    expect(listed.text).toContain(
+      "Workspace sessions are not listed: this turn took in a message from someone other than your owner, so each use of a Workspace session in it waits for your owner's approval.",
+    )
     expect(listed.text).not.toContain("ws1")
     expect(listed.text).toContain("- s2")
+  })
+
+  it("goes on once the owner allows it, for the call or for the rest of the turn", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "ws1")
+    h.gate.outsiders()
+    const once = h.call("session_send", { session_id: "ws1", message: "hi" })
+    await h.gate.answer("allow-once")
+    await once
+    expect(h.sent).toHaveLength(1)
+    expect(h.gate.approved.approved("a")).toBe(false)
+    const controller = new AbortController()
+    const stopped = h.call(
+      "session_send",
+      { session_id: "ws1", message: "again" },
+      controller.signal,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    controller.abort()
+    await expect(stopped).rejects.toThrow("withdrawn before an answer")
+    const turn = h.call("session_read", { session_id: "ws1" })
+    await h.gate.answer("allow-turn")
+    await turn
+    await h.call("session_send", { session_id: "ws1", message: "more" })
+    expect(h.gate.opened).toHaveLength(3)
+    expect((await h.call("session_list", {})).text).toContain("- ws1")
+    h.gate.unseen()
+    await expect(h.call("session_read", { session_id: "ws1" })).rejects.toThrow("saw start")
   })
 })

@@ -55,6 +55,7 @@ import { createProgressView, wireLifecycle } from "./wiring/lifecycle"
 import { wireMainComposer } from "./wiring/main-composer"
 import { wireMainView } from "./wiring/main-view"
 import { wireMains } from "./wiring/mains"
+import { wireMessageOrigin } from "./wiring/message-origin"
 import { wireNotes } from "./wiring/notes"
 import { wireNotifyMute } from "./wiring/notify"
 import { wireOnboarding } from "./wiring/onboarding"
@@ -157,6 +158,7 @@ export function apply(ctx: ClientContext): void {
   })
   wireRightbar(ctx, { classification, viewer: files.viewer, lockdown })
   wireInteractions(ctx, { remote, classification, managed })
+  wireMessageOrigin(ctx, bots)
   const rightbar = derive([lockdown], (status) => status.registration)
   const surfaces = wirePanels(ctx, {
     bots,

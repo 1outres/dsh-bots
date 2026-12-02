@@ -9,7 +9,7 @@ import type { OperatorRoute } from "../src/host/operator/contract"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { FakeOperatorOptions } from "./support/managed"
-import { fakeOperator, fakeSources, world } from "./support/managed"
+import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 
 const message = (
   id: string,
@@ -227,7 +227,7 @@ describe("operating managed sessions", () => {
     const own: string[] = []
     const forks = createMainForks()
     const forkingSeen: boolean[] = []
-    let refused: string | undefined
+    const gate = workspaceGate()
     let running = new Set<string>()
     let route: OperatorRoute = { via: "main" }
     op.options.during = (method) => {
@@ -240,7 +240,7 @@ describe("operating managed sessions", () => {
       create: async () => "s1",
       createInWorkspace: async () => "ws2",
       workspaces: () => [],
-      authority: () => refused,
+      workspace: gate.gate,
       route: () => route,
       attachments: async () => [],
       operator: op.operator,
@@ -264,7 +264,7 @@ describe("operating managed sessions", () => {
     })
     for (const id of ["s1", "s2", "ws1"]) fake.projections.set(id, {})
     const run = (tool: Parameters<typeof tools.call>[2]["tool"], args: unknown) =>
-      tools.call("a", "t", { agentId: "m", tool, args })
+      tools.call("a", "t", { agentId: "m", tool, args }, new AbortController().signal)
     return {
       ...w,
       ...fake,
@@ -274,9 +274,7 @@ describe("operating managed sessions", () => {
       own,
       forkingSeen,
       transcripts,
-      refuse: (reason: string | undefined) => {
-        refused = reason
-      },
+      gate,
       runs: (ids: readonly string[]) => {
         running = new Set(ids)
       },
@@ -557,23 +555,73 @@ describe("operating managed sessions", () => {
     )
   })
 
-  it("needs the owner's turn for every operation on a Workspace session", async () => {
+  it("asks the owner for every operation on a Workspace session in a turn someone else wrote in", async () => {
     const h = setup({ forked: "ws2" })
     await h.sessions.entrust("a", "ws1")
-    h.refuse("someone else wrote")
+    h.gate.outsiders()
     for (const [tool, args] of [
       ["session_queue", { session_id: "ws1", item_id: "q1", action: "remove" }],
       ["session_continue", { session_id: "ws1" }],
       ["session_archive", { session_id: "ws1" }],
-      ["session_unarchive", { session_id: "ws1" }],
       ["session_fork", { session_id: "ws1", title: "B" }],
       ["session_rename", { session_id: "ws1", title: "B" }],
       ["session_goal", { session_id: "ws1", action: "create", objective: "x" }],
       ["session_command", { session_id: "ws1", line: "/compact" }],
     ] as const) {
-      await expect(h.run(tool, args)).rejects.toThrow("someone else wrote")
+      const pending = h.run(tool, args)
+      await h.gate.answer("reject")
+      await expect(pending).rejects.toThrow("your owner declined")
     }
+    expect(h.gate.opened.map((card) => card.detail?.en.split("\n")[0])).toEqual([
+      "- **Operation**: Remove queued message q1",
+      "- **Operation**: Continue its failed turn",
+      "- **Operation**: Archive it (what it runs stops)",
+      '- **Operation**: Fork it into a new session "B"',
+      '- **Operation**: Rename it to "B"',
+      "- **Operation**: Set a goal (it keeps working round after round)",
+      "- **Operation**: Run /compact",
+    ])
     expect(h.calls).toEqual([])
+  })
+
+  it("asks once for a fork and holds the approval while the fork runs", async () => {
+    const h = setup({ forked: "ws2" })
+    await h.sessions.entrust("a", "ws1")
+    h.gate.outsiders()
+    const held: boolean[] = []
+    h.options.during = () => held.push(h.gate.approved.approved("a"))
+    const forked = h.run("session_fork", { session_id: "ws1", title: "B" })
+    await h.gate.answer("allow-once")
+    await forked
+    expect(h.gate.opened).toHaveLength(1)
+    expect(held).toEqual([true, true])
+    expect(h.gate.approved.approved("a")).toBe(false)
+    expect(h.sessions.get("ws2")?.target).toEqual({ kind: "workspace", workspaceId: "w1" })
+  })
+
+  it("refuses what would fail anyway before it asks", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "ws1")
+    h.gate.outsiders()
+    await expect(h.run("session_unarchive", { session_id: "ws1" })).rejects.toThrow(
+      "not one you archived",
+    )
+    await expect(
+      h.run("session_queue", { session_id: "ws1", item_id: "q1", action: "edit" }),
+    ).rejects.toThrow("message: needed with edit")
+    await expect(h.run("session_command", { session_id: "ws1", line: "/review" })).rejects.toThrow(
+      "not a command you may run",
+    )
+    h.routeAs({ via: "peer", peerMessages: [] })
+    await expect(
+      h.run("session_goal", { session_id: "ws1", action: "create", objective: "x" }),
+    ).rejects.toThrow("not for a peer's request")
+    await h.sessions.archiveByMain("a", "ws1", async () => {})
+    await expect(h.run("session_continue", { session_id: "ws1" })).rejects.toThrow("archived")
+    await expect(h.run("session_archive", { session_id: "ws1" })).rejects.toThrow(
+      "already archived",
+    )
+    expect(h.gate.opened).toEqual([])
   })
 
   it("reads as many tool results as tools asks for", async () => {

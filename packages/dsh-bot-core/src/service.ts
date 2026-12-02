@@ -490,8 +490,9 @@ export class BotService extends Service implements Bot {
     botId: string,
     token: string,
     request: SessionToolRequest,
+    signal: AbortSignal,
   ): Promise<SessionToolResponse> {
-    return this[BACKEND].managedSessions.call(botId, token, request)
+    return this[BACKEND].managedSessions.call(botId, token, request, signal)
   }
 
   [PEER_TOOL_AVAILABLE](botId: string, token: string, agentId: string): boolean {

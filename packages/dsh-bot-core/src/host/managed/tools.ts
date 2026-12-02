@@ -21,17 +21,14 @@ import type { FetchedFile, FetchRequest } from "../operator/fetch"
 import type { SessionOps } from "../operator/session-ops"
 import { PAGE_CHARS, pageAt, type TextPage } from "../paging/pages"
 import { pastEnd } from "../paging/texts"
+import type { WorkspaceGate } from "./approval"
+import { type ManagedCall, openManagedCall } from "./call"
 import { fetchSourceIn } from "./deliverables"
 import type { ManagedFollow } from "./follow"
 import type { MainForks } from "./forks"
 import { headText, type SessionHead } from "./head"
 import type { ObservedPressure } from "./observed"
-import {
-  createSessionOperations,
-  OPERATION_TOOL_NAMES,
-  type OperationToolName,
-  usable,
-} from "./operations"
+import { createSessionOperations, OPERATION_TOOL_NAMES, type OperationToolName } from "./operations"
 import {
   renderMessagePage,
   renderPlanPage,
@@ -72,7 +69,7 @@ export interface ManagedToolsDeps {
   workspaces(
     botId: string,
   ): readonly { readonly grant: BotWorkspaceGrant; readonly workspace: DshWorkspace }[]
-  authority(mainSessionId: string): string | undefined
+  readonly workspace: WorkspaceGate
   route(mainSessionId: string): OperatorRoute
   attachments(botId: string, paths: readonly string[]): Promise<readonly OperatorAttachment[]>
   operator: SessionOps
@@ -95,7 +92,12 @@ export interface ManagedToolsDeps {
 
 export interface ManagedTools {
   available(botId: string, token: string, agentId: string): boolean
-  call(botId: string, token: string, request: SessionToolRequest): Promise<SessionToolResponse>
+  call(
+    botId: string,
+    token: string,
+    request: SessionToolRequest,
+    signal: AbortSignal,
+  ): Promise<SessionToolResponse>
 }
 
 const sessionId = z.string().min(1)
@@ -165,6 +167,14 @@ function targetOf(value: string): BotManagedTarget {
     ? { kind: "bot" }
     : { kind: "workspace", workspaceId: workspace[1] as string }
 }
+
+type SessionCreation =
+  | { readonly kind: "bot"; readonly model: BotSessionModelRequest }
+  | {
+      readonly kind: "workspace"
+      readonly grant: BotWorkspaceGrant
+      readonly model: BotModelChoice
+    }
 
 const ORIGIN_TEXT = { main: "started by you", owner: "handed over by your owner" } as const
 const ANSWERER_TEXT = { main: "you", owner: "your owner" } as const
@@ -275,12 +285,6 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
   }) =>
     `- workspace:${workspace.workspaceId} "${workspace.title}" at ${workspace.path}: Agent preset ${grant.agentPreset}, ${PERMISSION_TEXT(grant)}, model ${modelIdOf(grant.model)}`
 
-  const authorize = (mainSessionId: string, target: BotManagedTarget) => {
-    if (target.kind !== "workspace") return
-    const refused = deps.authority(mainSessionId)
-    if (refused !== undefined) throw new SessionToolError(refused)
-  }
-
   const delegate = (botId: string, id: string): BotModelChoice => {
     const { delegates } = deps.models(botId)
     const choice = delegateNamed(delegates, id)
@@ -288,17 +292,19 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     throw new SessionToolError(missingDelegateMessage(delegates, id))
   }
 
-  const create = async (
+  const creationOf = (
     botId: string,
     target: BotManagedTarget,
-    input: { readonly title: string; readonly model?: string },
-  ): Promise<string> => {
+    model: string | undefined,
+  ): SessionCreation => {
     if (target.kind === "bot") {
-      const model: BotSessionModelRequest =
-        input.model === undefined
-          ? { role: "main" }
-          : { role: "delegate", choice: delegate(botId, input.model) }
-      return deps.create(botId, input.title, model)
+      return {
+        kind: "bot",
+        model:
+          model === undefined
+            ? { role: "main" }
+            : { role: "delegate", choice: delegate(botId, model) },
+      }
     }
     const granted = deps
       .workspaces(botId)
@@ -308,10 +314,31 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         `target: Workspace "${target.workspaceId}" is not one granted to you (see session_list)`,
       )
     }
-    return deps.createInWorkspace(granted.grant, {
-      title: input.title,
-      model: input.model === undefined ? granted.grant.model : delegate(botId, input.model),
-    })
+    return {
+      kind: "workspace",
+      grant: granted.grant,
+      model: model === undefined ? granted.grant.model : delegate(botId, model),
+    }
+  }
+
+  const create = (botId: string, creation: SessionCreation, title: string): Promise<string> =>
+    creation.kind === "bot"
+      ? deps.create(botId, title, creation.model)
+      : deps.createInWorkspace(creation.grant, { title, model: creation.model })
+
+  const waitingIn = (session: BotManagedSession, interactionId: string): BotInteraction => {
+    if (session.answerer !== "main") {
+      throw new SessionToolError("your owner answers the questions of this session in the Web UI")
+    }
+    const interaction = deps
+      .interactions(session.sessionId)
+      .find((open) => open.id === interactionId)
+    if (interaction === undefined) {
+      throw new SessionToolError(
+        `interaction "${interactionId}" is not waiting in this session (see session_read)`,
+      )
+    }
+    return interaction
   }
 
   const send = (
@@ -329,12 +356,6 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       route: deps.route(mainSessionId),
       ...message,
     })
-
-  const managed = (botId: string, mainSessionId: string, sessionId: string) => {
-    const session = deps.sessions.require(botId, sessionId)
-    authorize(mainSessionId, session.target)
-    return session
-  }
 
   const subagentsOfSession = async (session: BotManagedSession) =>
     deps.sources.subagents(session.sessionId, await deps.sources.observe(session.sessionId))
@@ -482,11 +503,15 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
   }
 
   const read = async (
-    botId: string,
-    mainSessionId: string,
+    call: ManagedCall,
     request: SessionReadRequest,
   ): Promise<SessionReadResponse> => {
-    const session = managed(botId, mainSessionId, request.sessionId)
+    const session = await call.session(request.sessionId, {
+      kind: "read",
+      ...(request.kind === "plan" || request.subagent === undefined
+        ? {}
+        : { subagent: request.subagent }),
+    })
     switch (request.kind) {
       case "messages":
         return readMessages(await readTarget(session, request.subagent), request)
@@ -598,7 +623,6 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
   }
 
   const operations = createSessionOperations({
-    managed,
     route: (mainSessionId) => deps.route(mainSessionId),
     sessions: deps.sessions,
     operator: deps.operator,
@@ -610,19 +634,24 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
   })
 
   const run = async (
-    botId: string,
-    mainSessionId: string,
+    call: ManagedCall,
     tool: SessionToolName,
     args: unknown,
   ): Promise<SessionToolResponse> => {
-    if (isOperation(tool)) return operations.run(tool, botId, mainSessionId, args)
+    if (isOperation(tool)) return operations.run(tool, call, args)
+    const { botId, mainSessionId } = call
     switch (tool) {
       case "session_start": {
         const input = parse(schemas.session_start, args)
         const target = targetOf(input.target)
-        authorize(mainSessionId, target)
+        const creation = creationOf(botId, target, input.model)
         const files = await deps.attachments(botId, pathsOf(input.attachments))
-        const created = await create(botId, target, input)
+        await call.start(target, {
+          kind: "start",
+          title: input.title,
+          instruction: input.instruction,
+        })
+        const created = await create(botId, creation, input.title)
         const session = await deps.sessions.start(botId, created, {
           target,
           answerer: input.answerer ?? DEFAULT_ANSWERER[target.kind],
@@ -640,7 +669,12 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       }
       case "session_send": {
         const input = parse(schemas.session_send, args)
-        const session = usable(managed(botId, mainSessionId, input.session_id))
+        const session = await call.session(input.session_id, {
+          kind: "send",
+          message: input.message,
+          mode: input.mode ?? "queue",
+          ...(input.subagent === undefined ? {} : { subagent: input.subagent }),
+        })
         if (input.subagent !== undefined) {
           return sendToSubagent(mainSessionId, session, input.subagent, input)
         }
@@ -652,23 +686,17 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         return { text: `Sent to session ${session.sessionId}.`, data: { sent: session.sessionId } }
       }
       case "session_read":
-        return read(botId, mainSessionId, parse(schemas.session_read, args))
+        return read(call, parse(schemas.session_read, args))
       case "session_answer": {
         const input = parse(schemas.session_answer, args)
-        const session = managed(botId, mainSessionId, input.session_id)
-        if (session.answerer !== "main") {
-          throw new SessionToolError(
-            "your owner answers the questions of this session in the Web UI",
-          )
-        }
-        const interaction = deps
-          .interactions(session.sessionId)
-          .find((open) => open.id === input.interaction_id)
-        if (interaction === undefined) {
-          throw new SessionToolError(
-            `interaction "${input.interaction_id}" is not waiting in this session (see session_read)`,
-          )
-        }
+        const session = await call.session(
+          input.session_id,
+          { kind: "answer", interactionId: input.interaction_id },
+          (found) => {
+            answerOf(waitingIn(found, input.interaction_id), input)
+          },
+        )
+        const interaction = waitingIn(session, input.interaction_id)
         const result = await deps.answer(
           session.sessionId,
           interaction.id,
@@ -679,7 +707,10 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       }
       case "session_stop": {
         const input = parse(schemas.session_stop, args)
-        const session = managed(botId, mainSessionId, input.session_id)
+        const session = await call.session(input.session_id, {
+          kind: "stop",
+          ...(input.subagent === undefined ? {} : { subagent: input.subagent }),
+        })
         if (input.subagent !== undefined) {
           return stopSubagent(mainSessionId, session, input.subagent)
         }
@@ -692,16 +723,22 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       }
       case "session_fetch": {
         const input = parse(schemas.session_fetch, args)
-        return fetchFile(managed(botId, mainSessionId, input.session_id), input)
+        const session = await call.session(input.session_id, {
+          kind: "fetch",
+          attachmentId: input.attachment_id,
+          ...(input.subagent === undefined ? {} : { subagent: input.subagent }),
+        })
+        return fetchFile(session, input)
       }
       case "session_list": {
         parse(schemas.session_list, args)
-        const refused = deps.authority(mainSessionId)
+        const listing = deps.workspace.listing(mainSessionId)
+        const shown = listing.kind === "shown"
         const sessions = deps.sessions
           .list(botId)
-          .filter((session) => refused === undefined || session.target.kind === "bot")
+          .filter((session) => shown || session.target.kind === "bot")
         const contexts = await Promise.all(sessions.map(contextOf))
-        const workspaces = refused === undefined ? deps.workspaces(botId) : []
+        const workspaces = shown ? deps.workspaces(botId) : []
         const { main, delegates } = deps.models(botId)
         return {
           text: [
@@ -709,8 +746,8 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
             ...sessions.map((session, index) =>
               describe(session, contexts[index] as ListedContext),
             ),
-            ...(refused !== undefined
-              ? [`Workspace sessions are not listed: ${refused}.`]
+            ...(listing.kind === "hidden"
+              ? [listing.reason]
               : workspaces.length === 0
                 ? []
                 : [
@@ -737,7 +774,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       }
       case "session_release": {
         const input = parse(schemas.session_release, args)
-        const session = managed(botId, mainSessionId, input.session_id)
+        const session = await call.session(input.session_id, { kind: "release" })
         await deps.sessions.release(botId, session.sessionId, "main")
         return { text: "Released.", data: { released: session.sessionId } }
       }
@@ -746,10 +783,18 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
 
   return {
     available: (botId, token, agentId) => deps.refusal(botId, token, agentId) === undefined,
-    async call(botId, token, request) {
+    async call(botId, token, request, signal) {
       const refused = deps.refusal(botId, token, request.agentId)
       if (refused !== undefined) throw new SessionToolError(refused)
-      return run(botId, request.agentId, request.tool, request.args)
+      const call = openManagedCall(
+        { sessions: deps.sessions, gate: deps.workspace },
+        { botId, mainSessionId: request.agentId, signal },
+      )
+      try {
+        return await run(call, request.tool, request.args)
+      } finally {
+        call.close()
+      }
     },
   }
 }

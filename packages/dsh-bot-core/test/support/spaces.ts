@@ -133,7 +133,7 @@ export function scriptedApprovals(): ScriptedApprovals {
     async ask(request) {
       approvals.asked.push(request)
       return approvals.answer === "approved"
-        ? { kind: "approved", by: { kind: "web" } }
+        ? { kind: "approved", by: { kind: "web" }, scope: "once" }
         : { kind: approvals.answer }
     },
   }

@@ -15,6 +15,7 @@ import { IconCheck, IconChevronDown, IconChevronUp } from "../icons"
 import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, Code, Tag } from "../ui"
+import { approvalButtonsOf } from "./approval-buttons"
 import type { InteractionCarrier } from "./carrier"
 import { initialDraft, isAnswered, reduceDraft, submissionOf } from "./question-draft"
 import type { SessionInteractions } from "./session"
@@ -363,8 +364,6 @@ function QuestionCard(
   )
 }
 
-const ACTION_ORDER: readonly BotApprovalAction[] = ["reject", "allow-once", "always"]
-
 function ApprovalCard(props: CardProps & { readonly interaction: BotApprovalInteraction }) {
   const { t, model, interaction, text, minimized } = props
   const { busy, error, submit } = useSubmit(model, interaction.id)
@@ -372,9 +371,7 @@ function ApprovalCard(props: CardProps & { readonly interaction: BotApprovalInte
     action === "allow-once" && interaction.allowLabel !== undefined
       ? text(interaction.allowLabel)
       : t(`ask.approval.${action}`)
-  const primary: BotApprovalAction = interaction.actions.includes("always")
-    ? "always"
-    : "allow-once"
+  const buttons = approvalButtonsOf(interaction.actions)
   return (
     <>
       <CardHead
@@ -398,10 +395,10 @@ function ApprovalCard(props: CardProps & { readonly interaction: BotApprovalInte
             </div>
           )}
           <Footer t={t} error={error}>
-            {ACTION_ORDER.filter((action) => interaction.actions.includes(action)).map((action) => (
+            {buttons.actions.map((action) => (
               <Button
                 key={action}
-                variant={action === primary ? "primary" : "secondary"}
+                variant={action === buttons.primary ? "primary" : "secondary"}
                 disabled={busy}
                 marks={{ "data-action": action }}
                 onClick={() => void submit({ kind: "approval", action })}

@@ -16,7 +16,7 @@ import { createHeartbeatStore } from "../src/host/heartbeat/store"
 import { hasHeartbeatTasks } from "../src/host/heartbeat/tasks"
 import { heartbeatNotice } from "../src/host/heartbeat/texts"
 import { nextBeatAt, withinActiveHours } from "../src/host/heartbeat/timing"
-import { workspaceRefusal } from "../src/host/managed/authority"
+import { workspaceAuthorityOf } from "../src/host/managed/authority"
 import { createHeartbeatArea } from "../src/host/settings/areas/heartbeat"
 import { settingsTurnOf } from "../src/host/settings/authority"
 import { inputPartyOf } from "../src/host/turns/parties"
@@ -525,9 +525,15 @@ describe("the outside inputs", () => {
   it("count the heartbeat as an input from someone other than the owner", () => {
     const input = { content: [], source: { kind: "bot-heartbeat" } }
     expect(inputPartyOf(input)).toBe("other")
-    const turn = { turn: 1, open: true, inputs: ["other" as const], peerMessages: [] }
+    const turn = {
+      turn: 1,
+      open: true,
+      inputs: ["other" as const],
+      peerMessages: [],
+      outsiders: [{ kind: "notice" as const, notice: "heartbeat" as const }],
+    }
     expect(settingsTurnOf(turn)?.startedBy).toBe("other")
-    expect(workspaceRefusal(turn)).toMatch("someone other than your owner")
+    expect(workspaceAuthorityOf(turn).kind).toBe("outsiders")
   })
 })
 

@@ -197,7 +197,9 @@ import { createMainPanel } from "./host/mains/panel"
 import { createMainPreparations } from "./host/mains/preparations"
 import { openMainStore } from "./host/mains/store"
 import { createMaintenanceTurns } from "./host/mains/turns"
-import { workspaceRefusal } from "./host/managed/authority"
+import { createWorkspaceGate, WORKSPACE_APPROVAL_SUBJECT } from "./host/managed/approval"
+import { WORKSPACE_ALLOW_ONCE, WORKSPACE_OWNER_ONLY } from "./host/managed/approval-texts"
+import { createApprovedTurns } from "./host/managed/approved-turns"
 import {
   MANAGED_SESSIONS_DOMAIN,
   type ManagedSessionRecord,
@@ -3703,6 +3705,38 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     }, "bot-core: presented files of Workspace sessions")
   })
   const knownDescendants = createKnownDescendants()
+  const approvedTurns = createApprovedTurns()
+  events.on("session/event", (session: { id: string }, event: SessionEventLike) => {
+    if (turnBoundaryOf(event) !== undefined) approvedTurns.ended(session.id)
+  })
+  events.on("agent/status", ({ agent, status }: { agent: { id: string }; status: string }) => {
+    if (status === "idle") approvedTurns.ended(agent.id)
+  })
+  events.on("agent/disposed", ({ agent }: { agent: { id: string } }) =>
+    approvedTurns.ended(agent.id),
+  )
+  ctx.effect(
+    () => approvedTurns.subscribe(() => services.remoteAccess.invalidate()),
+    "bot-core: access of bots' Peers follows the owner's approvals",
+  )
+  const workspaceGate = createWorkspaceGate({
+    turn: (mainSessionId) => turnParties.current(mainSessionId),
+    approvals: createOwnerApprovals({
+      board: interactions,
+      channelName: (channelId) => channelCatalog.get(channelId)?.name,
+      kind: {
+        subject: WORKSPACE_APPROVAL_SUBJECT,
+        allowLabel: WORKSPACE_ALLOW_ONCE,
+        ownerOnly: WORKSPACE_OWNER_ONLY,
+        allowTurn: true,
+      },
+    }),
+    approved: approvedTurns,
+    botName: listedBotName,
+    workspaceTitle: (botId, workspaceId) =>
+      grants.granted(botId).find(({ workspace }) => workspace.workspaceId === workspaceId)
+        ?.workspace.title,
+  })
   const botPeers = createBotPeers({
     create: (principal) => services.connection.createPeer({ principal, interactions: "none" }),
     warn,
@@ -3714,6 +3748,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         createBotAccessPolicy({
           managed: (botId) => managed.list(botId),
           descendants: (rootId) => knownDescendants.of(rootId),
+          approved: (botId) => approvedTurns.approved(botId),
         }),
       ),
     "bot-core: access of bots' Peers",
@@ -3833,7 +3868,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       (await sessions.create(botId, { title, model }, { startedBy: "main" })).sessionId,
     createInWorkspace: (grant, options) => workspaceSessions.create(grant, options),
     workspaces: (botId) => grants.granted(botId),
-    authority: (mainSessionId) => workspaceRefusal(turnParties.current(mainSessionId)),
+    workspace: workspaceGate,
     route(mainSessionId) {
       const origin = peerOriginOfAgent(mainSessionId)
       return origin === undefined
@@ -4465,6 +4500,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         subject,
         allowLabel,
         ownerOnly: "A Space's access is approved by the bot's owner only.",
+        allowTurn: false,
       },
     })
   const sha256Hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -4673,7 +4709,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     managedSessions: {
       available: (botId, token, agentId) => managedTools.available(botId, token, shownAs(agentId)),
-      call: (botId, token, request) => managedTools.call(botId, token, request),
+      call: (botId, token, request, signal) => managedTools.call(botId, token, request, signal),
     },
     peers: {
       available: (botId, token, agentId) => peerSend.available(botId, token, shownAs(agentId)),

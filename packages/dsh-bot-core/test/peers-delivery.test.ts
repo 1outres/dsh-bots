@@ -30,6 +30,7 @@ const turn = (inputs: PartyTurn["inputs"], peerMessages: string[] = []): PartyTu
   open: true,
   inputs,
   peerMessages,
+  outsiders: [],
 })
 
 async function setup() {

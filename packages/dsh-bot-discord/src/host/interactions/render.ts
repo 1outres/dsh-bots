@@ -224,10 +224,16 @@ function questionRows(
   return rows
 }
 
-const APPROVAL_ORDER: readonly BotApprovalAction[] = ["reject", "allow-once", "always"]
+const APPROVAL_ORDER: readonly BotApprovalAction[] = [
+  "reject",
+  "allow-once",
+  "allow-turn",
+  "always",
+]
 const APPROVAL_STYLES: Readonly<Record<BotApprovalAction, DiscordButtonStyle>> = {
   reject: "danger",
   "allow-once": "success",
+  "allow-turn": "primary",
   always: "primary",
 }
 

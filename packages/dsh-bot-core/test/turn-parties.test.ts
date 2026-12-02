@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { workspaceRefusal } from "../src/host/managed/authority"
+import { workspaceAuthorityOf } from "../src/host/managed/authority"
 import { settingsTurnOf } from "../src/host/settings/authority"
 import {
   createTurnParties,
   inputPartyOf,
+  outsiderOf,
   peerDerived,
   type TurnInput,
 } from "../src/host/turns/parties"
@@ -61,6 +62,52 @@ describe("where an input comes from", () => {
   })
 })
 
+describe("where an input from someone other than the owner comes from", () => {
+  it("names the chat member, the notice and the DSH caller", () => {
+    expect(outsiderOf(input("user", "[Discord · DM · Bob (@bob)]\nhi"))).toEqual({
+      kind: "channel",
+      from: "Discord · DM · Bob (@bob)",
+    })
+    expect(
+      outsiderOf(input("bot-connector-event", "[event] …", { summary: "Mail from x\ny" })),
+    ).toEqual({ kind: "notice", notice: "event", summary: "Mail from x y" })
+    expect(outsiderOf(input("bot-heartbeat", "x", { summary: "Heartbeat" }))).toEqual({
+      kind: "notice",
+      notice: "heartbeat",
+      summary: "Heartbeat",
+    })
+    expect(outsiderOf(input("bot-space", "x", { summary: "Visitor wrote" }))).toEqual({
+      kind: "notice",
+      notice: "space",
+      summary: "Visitor wrote",
+    })
+    expect(outsiderOf(input("bot-peer", "x", { summary: "Message from Bee" }))).toEqual({
+      kind: "notice",
+      notice: "peer",
+      summary: "Message from Bee",
+    })
+    expect(outsiderOf(input("bot-peer-session", "x"))).toEqual({ kind: "notice", notice: "peer" })
+    expect(outsiderOf(input("bot-peer-relay", "x"))).toEqual({ kind: "peer-relay" })
+    expect(
+      outsiderOf(input("user", "hi", { principal: { kind: "dsh-bot", botId: "a", via: "peer" } })),
+    ).toEqual({ kind: "peer-relay" })
+    expect(outsiderOf(input("user", "hi", { principal: { kind: "share-viewer" } }))).toEqual({
+      kind: "person",
+      principal: "share-viewer",
+    })
+    expect(outsiderOf(input("user", "hi", { principal: "x" }))).toEqual({
+      kind: "person",
+      principal: "unknown",
+    })
+    expect(outsiderOf(input("user", "hi"))).toBeUndefined()
+    expect(outsiderOf(input("user", "[Discord · DM · Ann (@ann, owner)]\nhi"))).toBeUndefined()
+    expect(outsiderOf(input("bot-session"))).toBeUndefined()
+    expect(
+      outsiderOf(input("user", "hi", { principal: { kind: "dsh-bot", botId: "a", via: "main" } })),
+    ).toBeUndefined()
+  })
+})
+
 describe("the parties of a turn", () => {
   it("records the inputs and peer messages of the open turn and keeps the last one after it ends", () => {
     const parties = createTurnParties({
@@ -89,6 +136,10 @@ describe("the parties of a turn", () => {
       open: true,
       inputs: ["owner", "peer", "peer"],
       peerMessages: ["p_1", "p_2"],
+      outsiders: [
+        { kind: "notice", notice: "peer" },
+        { kind: "notice", notice: "peer" },
+      ],
     })
     parties.sessionEvent("m", event("turn/end", { turn: 1 }))
     expect(parties.current("m")).toBeUndefined()
@@ -120,6 +171,7 @@ describe("the parties of a turn", () => {
       open: true,
       inputs: ["peer", "peer", "system", "peer"],
       peerMessages: ["p_1", "p_2", "p_0"],
+      outsiders: [{ kind: "peer-relay" }, { kind: "peer-relay" }, { kind: "peer-relay" }],
     })
   })
 
@@ -130,10 +182,22 @@ describe("the parties of a turn", () => {
       for (const each of inputs) parties.sessionEvent("s", event("user/message", each))
       return parties.current("s")
     }
-    expect(workspaceRefusal(undefined)).toMatch("saw start")
-    expect(workspaceRefusal(turnOf(input("user", "hi"), input("bot-session")))).toBeUndefined()
-    expect(workspaceRefusal(turnOf(input("bot-connector-event")))).toMatch("someone other")
-    expect(workspaceRefusal(turnOf(input("user", "hi"), input("bot-peer")))).toMatch("peer bot")
+    expect(workspaceAuthorityOf(undefined)).toEqual({ kind: "unseen" })
+    expect(workspaceAuthorityOf(turnOf(input("user", "hi"), input("bot-session")))).toEqual({
+      kind: "owner",
+    })
+    expect(
+      workspaceAuthorityOf(turnOf(input("bot-connector-event", "x", { summary: "Mail" }))),
+    ).toEqual({
+      kind: "outsiders",
+      turn: 1,
+      outsiders: [{ kind: "notice", notice: "event", summary: "Mail" }],
+    })
+    expect(workspaceAuthorityOf(turnOf(input("user", "hi"), input("bot-peer")))).toEqual({
+      kind: "outsiders",
+      turn: 1,
+      outsiders: [{ kind: "notice", notice: "peer" }],
+    })
     expect(settingsTurnOf(turnOf(input("user", "hi")))).toEqual({
       startedBy: "owner",
       mixed: false,

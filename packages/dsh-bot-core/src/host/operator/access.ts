@@ -1,5 +1,6 @@
 import type { BotManagedSession } from "../../shared/managed-sessions"
 import type { DshAccessBinding, DshAccessPolicy, DshAccessRole } from "./dsh"
+import type { BotPrincipal } from "./principal"
 
 export const OPERATOR_SESSION_ACTIONS: readonly string[] = [
   "session/prompt",
@@ -39,6 +40,7 @@ export const NOT_MANAGED = "not-managed-by-this-bot"
 export interface BotAccessDeps {
   managed(botId: string): readonly BotManagedSession[]
   descendants(rootId: string): readonly string[]
+  approved(botId: string): boolean
 }
 
 const binding = (role: DshAccessRole, id: string): DshAccessBinding => ({
@@ -47,10 +49,13 @@ const binding = (role: DshAccessRole, id: string): DshAccessBinding => ({
 })
 
 export function createBotAccessPolicy(deps: BotAccessDeps): DshAccessPolicy {
+  const reaches = (principal: BotPrincipal, session: BotManagedSession) =>
+    session.target.kind === "bot" || principal.via === "main" || deps.approved(principal.botId)
   return {
     bindings: (principal) =>
       deps
         .managed(principal.botId)
+        .filter((session) => reaches(principal, session))
         .flatMap((session) => [
           binding(OPERATOR_SESSION_ROLE, session.sessionId),
           ...deps.descendants(session.sessionId).map((id) => binding(OPERATOR_SUBAGENT_ROLE, id)),
