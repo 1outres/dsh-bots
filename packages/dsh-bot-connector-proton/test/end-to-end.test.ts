@@ -292,6 +292,60 @@ describe("the Proton connector against a fake Bridge", () => {
     }
   }, 30_000)
 
+  it("replies from the address the message was sent to", async () => {
+    await admin(
+      "deliverExternal",
+      "bot@proton.me",
+      [
+        "From: Ann <ann@example.com>",
+        "To: bot.alias@pm.me",
+        "Subject: Alias mail",
+        "Message-ID: <alias@example.com>",
+        "",
+        "Hello alias",
+        "",
+      ].join("\r\n"),
+      { dmarc: "pass" },
+    )
+    const found = (await eventually(() => call("search", { subject: "Alias mail" }))) as {
+      data?: { result?: { messages?: { id: string }[] } }
+    }
+    const id = found.data?.result?.messages?.[0]?.id
+    if (id === undefined) throw new Error("the delivered mail is not found")
+    const before = setup.ledger.list("b1").length
+    const pending = call("reply", {
+      message_id: id,
+      body: "Yes.",
+      reply_all: false,
+      quote: false,
+    })
+    pending.catch(() => {})
+    await until(() => setup.ledger.list("b1").length > before, 500)
+    await setup.clock.advance(11 * 60_000)
+    await pending
+    const action = setup.ledger.list("b1").at(-1)
+    if (action === undefined) throw new Error("the reply made no action")
+    expect(action.preview.fields).toContainEqual({ label: "From", value: "bot.alias@pm.me" })
+    await setup.broker.recordDecision({
+      botId: "b1",
+      actionId: action.id,
+      decision: "approve",
+      origin: { kind: "web" },
+    })
+    await until(() => setup.ledger.get(action.id)?.status.state === "succeeded", 500)
+    expect((await fakeState()).submissions.at(-1)).toEqual({
+      from: "bot.alias@pm.me",
+      recipients: ["ann@example.com"],
+    })
+    const sentCopy = (await eventually(() =>
+      call("search", { folder: "Sent", subject: "Re: Alias mail" }),
+    )) as { data?: { result?: { messages?: { id: string }[] } } }
+    const sentId = sentCopy.data?.result?.messages?.[0]?.id
+    if (sentId === undefined) throw new Error("the sent mail is not in Sent")
+    const sentMail = (await call("get_message", { message_id: sentId })) as { text?: string }
+    expect(sentMail.text).toContain("From: bot.alias@pm.me")
+  }, 30_000)
+
   it("marks the connection for a new sign-in when Proton signs the account out", async () => {
     await admin("signOut", "proton-user-1")
     await until(() => setup.connectionStore.list()[0]?.status === "needs-reauth", 500)

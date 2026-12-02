@@ -2,7 +2,7 @@ import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession } from "../imap/contract"
 import { bounded, json, oneLine, untrusted } from "../kit/text"
-import { accountEmail, toolsFor } from "../kit/tools"
+import { toolsFor } from "../kit/tools"
 import { buildMime, mimeMessageOf } from "../mime/build"
 import { decodeHeaderWords, parseDraft } from "../mime/parse"
 import { loadApproved } from "../model/attachments"
@@ -14,13 +14,7 @@ import {
   draftOutgoing,
 } from "../model/draft"
 import { type AttachmentFact, composeDraft, type DraftArguments } from "../model/outgoing"
-import {
-  accountOf,
-  type MailRun,
-  type MailToolsOptions,
-  requireVisible,
-  withMailbox,
-} from "./context"
+import { type MailRun, type MailToolsOptions, requireVisible, withMailbox } from "./context"
 import { clientStamp, deliveryData, deliveryText, submitOutgoing } from "./deliver"
 import { formatMessageId, type MessageRef, openRef, parseMessageId } from "./ids"
 import { newestUids } from "./order"
@@ -35,6 +29,7 @@ import {
   summaryOf,
 } from "./reading"
 import { draftSendingTool } from "./send-draft-tool"
+import { chosenSender, type OutgoingSender, senderAddresses } from "./sender"
 
 interface ReadDraft {
   readonly snapshot: DraftSnapshot
@@ -49,15 +44,17 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 const DRAFT_FLAGS = ["\\Draft", "\\Seen"] as const
 
-const DRAFT_PARAMETERS = draftParametersOf(
-  "Make it a reply to this message (recipients default to its sender).",
-)
-
 export function draftTools<H extends MailAccount>(
   options: MailToolsOptions,
+  sender: OutgoingSender<undefined, H>,
 ): BotConnectorToolDefinition<undefined, H>[] {
   const { tool } = toolsFor<undefined, H>()
   const { service, folders } = options
+  const parameters = draftParametersOf(
+    sender,
+    service.id,
+    "Make it a reply to this message (recipients default to its sender).",
+  )
 
   const draftRef = (id: string): MessageRef => {
     const ref = parseMessageId(id)
@@ -73,9 +70,9 @@ export function draftTools<H extends MailAccount>(
   }
 
   const save = async (imap: ImapSession, run: MailRun<H>, args: DraftArguments) => {
-    const from = accountEmail(run)
     const original = await originalFor(imap, run, args)
-    const message = composeDraft(args, from, original)
+    const chosen = chosenSender(sender, run, args.from, original)
+    const message = composeDraft(args, chosen.from, chosen.addresses.own, original)
     const raw = buildMime(mimeMessageOf(message, []), {
       bcc: "header",
       stamp: clientStamp(options, message.from.address),
@@ -92,7 +89,7 @@ export function draftTools<H extends MailAccount>(
   }
 
   const rulesOf = (run: MailRun<H>): DraftRules => ({
-    own: accountOf(run).addresses,
+    own: senderAddresses(sender, run).own,
     decodeWords: decodeHeaderWords,
     selfReference:
       folders.selfReference.kind === "none"
@@ -252,7 +249,7 @@ export function draftTools<H extends MailAccount>(
     tool({
       name: "create_draft",
       description: `Save a draft (plain text). It is not sent: the user sends it from ${service.name}, or you send it with ${service.id}_send_draft (asks first; the draft is removed after sending).`,
-      parameters: DRAFT_PARAMETERS,
+      parameters,
       permission: "allow",
       preview: (args) => ({
         title: "Save this draft?",
@@ -269,7 +266,7 @@ export function draftTools<H extends MailAccount>(
       name: "update_draft",
       description:
         "Replace a draft's content (plain text). It is not sent. The draft gets a new id.",
-      parameters: { draft_id: { type: "string", required: true }, ...DRAFT_PARAMETERS },
+      parameters: { draft_id: { type: "string", required: true }, ...parameters },
       permission: "allow",
       preview: (args) => ({
         title: "Replace this draft?",

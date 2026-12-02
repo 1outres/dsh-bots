@@ -4,6 +4,7 @@ import type { AttachmentFact, OriginalFacts } from "./outgoing"
 
 export interface MailSnapshot {
   readonly from: string
+  readonly own: readonly string[]
   readonly original?: OriginalFacts
   readonly attachments: readonly AttachmentFact[]
 }
@@ -11,7 +12,12 @@ export interface MailSnapshot {
 export function snapshotOf(snapshot: ConnectorJson | undefined): MailSnapshot {
   const value: unknown = snapshot === undefined ? undefined : JSON.parse(JSON.stringify(snapshot))
   const facts = value as Partial<MailSnapshot> | undefined
-  if (typeof facts?.from !== "string" || !Array.isArray(facts.attachments)) {
+  if (
+    typeof facts?.from !== "string" ||
+    !Array.isArray(facts.own) ||
+    facts.own.some((address) => typeof address !== "string") ||
+    !Array.isArray(facts.attachments)
+  ) {
     throw new Error("the action has no snapshot of its message")
   }
   return facts as MailSnapshot

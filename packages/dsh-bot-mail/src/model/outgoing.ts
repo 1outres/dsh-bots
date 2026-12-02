@@ -55,7 +55,11 @@ export function requireRecipients(message: Outgoing): Outgoing {
   return message
 }
 
-export interface SendArguments {
+export interface SenderArguments {
+  readonly from?: string
+}
+
+export interface SendArguments extends SenderArguments {
   readonly to: readonly string[]
   readonly cc?: readonly string[]
   readonly bcc?: readonly string[]
@@ -100,10 +104,12 @@ const prefixed = (prefix: string, subject: string) =>
     ? subject
     : `${prefix[0]?.toUpperCase()}${prefix.slice(1)}: ${subject}`
 
-function unique(list: readonly Mailbox[], except: readonly Mailbox[]): Mailbox[] {
+function unique(list: readonly Mailbox[], except: readonly string[]): Mailbox[] {
+  const excluded = [...except]
   const seen: Mailbox[] = []
   for (const mailbox of list) {
-    if ([...except, ...seen].some((other) => sameAddress(other.address, mailbox.address))) continue
+    if (excluded.some((address) => sameAddress(address, mailbox.address))) continue
+    excluded.push(mailbox.address)
     seen.push(mailbox)
   }
   return seen
@@ -123,7 +129,7 @@ function quoteOf(original: OriginalFacts): string {
   return `On ${original.date}, ${original.from} wrote:\n${quoted}`
 }
 
-export interface ReplyArguments {
+export interface ReplyArguments extends SenderArguments {
   readonly body: string
   readonly reply_all: boolean
   readonly quote: boolean
@@ -133,18 +139,21 @@ export interface ReplyArguments {
 export function composeReply(
   args: ReplyArguments,
   from: string,
+  own: readonly string[],
   original: OriginalFacts,
   attachments: readonly AttachmentFact[],
 ): Outgoing {
   const self = parseMailbox(from)
   const author = readMailboxes(original.replyTo ?? original.from)
   const theirTo = readMailboxes(original.to)
-  const fromSelf = author.every((mailbox) => sameAddress(mailbox.address, self.address))
+  const fromSelf = author.every((mailbox) =>
+    own.some((address) => sameAddress(address, mailbox.address)),
+  )
   const primary = fromSelf ? theirTo : author
-  const to = unique(args.reply_all ? [...primary, ...theirTo] : primary, [self])
+  const to = unique(args.reply_all ? [...primary, ...theirTo] : primary, own)
   const cc = unique(
     [...(args.reply_all ? readMailboxes(original.cc) : []), ...parseMailboxes(args.cc, "cc")],
-    [self, ...to],
+    [...own, ...to.map((mailbox) => mailbox.address)],
   )
   const ids = references(original)
   return requireRecipients({
@@ -161,7 +170,7 @@ export function composeReply(
   })
 }
 
-export interface ForwardArguments {
+export interface ForwardArguments extends SenderArguments {
   readonly to: readonly string[]
   readonly cc?: readonly string[]
   readonly bcc?: readonly string[]
@@ -204,13 +213,14 @@ export function originalChanges(shown: OriginalFacts, now: OriginalFacts): strin
   return CHECKED_FACTS.filter((key) => now[key] !== shown[key])
 }
 
-export interface DraftArguments extends MessageArguments {
+export interface DraftArguments extends MessageArguments, SenderArguments {
   readonly reply_to_message_id?: string
 }
 
 export function composeDraft(
   args: DraftArguments,
   from: string,
+  own: readonly string[],
   original: OriginalFacts | undefined,
 ): Outgoing {
   const written = composeMessage(args, from, [])
@@ -218,6 +228,7 @@ export function composeDraft(
   const reply = composeReply(
     { body: args.body, reply_all: false, quote: false },
     from,
+    own,
     original,
     [],
   )

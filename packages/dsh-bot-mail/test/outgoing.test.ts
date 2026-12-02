@@ -46,6 +46,7 @@ describe("outgoing mail", () => {
     const reply = composeReply(
       { body: "Yes.", reply_all: true, quote: true },
       "ann@example.com",
+      ["ann@example.com"],
       { ...original, threadId: "t-9" },
       [],
     )
@@ -64,10 +65,37 @@ describe("outgoing mail", () => {
     const plain = composeReply(
       { body: "x", reply_all: false, quote: false },
       "ann@example.com",
+      ["ann@example.com"],
       original,
       [],
     )
     expect(plain.threadId).toBeUndefined()
+  })
+
+  it("leaves out every address of the account from the recipients of a reply to all", () => {
+    const own = ["ann@example.com", "ann.alias@example.net"]
+    const reply = composeReply(
+      { body: "Yes.", reply_all: true, quote: false },
+      "ann.alias@example.net",
+      own,
+      {
+        ...original,
+        from: "ann@example.com",
+        to: "ann.alias@example.net, dave@example.net",
+        cc: "ann@example.com, erin@example.net",
+      },
+      [],
+    )
+    expect(reply.to.map((mailbox) => mailbox.address)).toEqual(["dave@example.net"])
+    expect(reply.cc.map((mailbox) => mailbox.address)).toEqual(["erin@example.net"])
+    const fromAlias = composeReply(
+      { body: "Yes.", reply_all: true, quote: false },
+      "ann.alias@example.net",
+      own,
+      { ...original, from: "Ann Alias <ann.alias@example.net>", to: "dave@example.net" },
+      [],
+    )
+    expect(fromAlias.to.map((mailbox) => mailbox.address)).toEqual(["dave@example.net"])
   })
 
   it("forwards the original below a comment", () => {
@@ -82,10 +110,14 @@ describe("outgoing mail", () => {
   })
 
   it("makes a draft, or a reply draft whose recipients default to the sender", () => {
-    expect(composeDraft({ subject: "s", body: "b" }, "ann@example.com", undefined).to).toEqual([])
+    expect(
+      composeDraft({ subject: "s", body: "b" }, "ann@example.com", ["ann@example.com"], undefined)
+        .to,
+    ).toEqual([])
     const reply = composeDraft(
       { subject: "Re: x", body: "b", bcc: ["a@example.com"] },
       "ann@example.com",
+      ["ann@example.com"],
       { ...original, threadId: "t" },
     )
     expect(reply).toMatchObject({
@@ -96,8 +128,12 @@ describe("outgoing mail", () => {
       threadId: "t",
     })
     expect(
-      composeDraft({ to: ["z@example.com"], subject: "s", body: "b" }, "ann@example.com", original)
-        .to,
+      composeDraft(
+        { to: ["z@example.com"], subject: "s", body: "b" },
+        "ann@example.com",
+        ["ann@example.com"],
+        original,
+      ).to,
     ).toEqual([{ address: "z@example.com" }])
   })
 

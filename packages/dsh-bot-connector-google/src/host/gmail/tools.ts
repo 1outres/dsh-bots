@@ -562,6 +562,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
     }),
     ...outgoingTools<undefined, OAuthAccess>({
       serviceId: "gmail",
+      sender: GMAIL_SENDER,
       replyDescription:
         "Reply to a message, in its thread: to its sender (or everyone with reply_all), subject 'Re: …', optionally quoting it. The preview shows the exact recipients and text.",
       original: (run, id, withText) =>
@@ -761,7 +762,11 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
   ]
 }
 
+const GMAIL_SENDER = { kind: "account-only" } as const
+
 const draftParameters = draftParametersOf(
+  GMAIL_SENDER,
+  "gmail",
   "Make it a reply in this message's thread (recipients default to its sender).",
 )
 
@@ -771,7 +776,8 @@ async function draftOf(
   from: string,
   check: MessageCheck,
 ): Promise<Outgoing> {
-  if (args.reply_to_message_id === undefined) return composeDraft(args, from, undefined)
+  const own = [from]
+  if (args.reply_to_message_id === undefined) return composeDraft(args, from, own, undefined)
   await check(args.reply_to_message_id)
-  return composeDraft(args, from, await readOriginal(gmail, args.reply_to_message_id, false))
+  return composeDraft(args, from, own, await readOriginal(gmail, args.reply_to_message_id, false))
 }

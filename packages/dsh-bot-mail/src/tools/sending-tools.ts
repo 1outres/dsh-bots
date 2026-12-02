@@ -1,5 +1,6 @@
 import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
+import { json } from "../kit/text"
 import { toolsFor } from "../kit/tools"
 import { messageFactFields } from "../model/snapshot"
 import { type MailRun, type MailToolsOptions, requireVisible, withMailbox } from "./context"
@@ -7,9 +8,11 @@ import { deliver } from "./deliver"
 import { openRef, parseMessageId } from "./ids"
 import { outgoingTools } from "./outgoing-tools"
 import { forwardedOf, originalOfItem, readContent, readItem } from "./reading"
+import { type OutgoingSender, senderAddresses } from "./sender"
 
 export function sendingTools<H extends MailAccount>(
   options: MailToolsOptions,
+  sender: OutgoingSender<undefined, H>,
 ): BotConnectorToolDefinition<undefined, H>[] {
   const { tool } = toolsFor<undefined, H>()
   const { folders } = options
@@ -44,8 +47,25 @@ export function sendingTools<H extends MailAccount>(
     })
 
   return [
+    tool({
+      name: "list_addresses",
+      description: "List the addresses this bot can send from. The main address is marked.",
+      parameters: {},
+      permission: "allow",
+      preview: () => ({ title: "List the sender addresses?", fields: [] }),
+      execute: async (_args, run) => {
+        const { main, own } = senderAddresses(sender, run)
+        return {
+          text: own
+            .map((address) => (address === main ? `- ${address} (main)` : `- ${address}`))
+            .join("\n"),
+          data: json({ addresses: [...own], main }),
+        }
+      },
+    }),
     ...outgoingTools<undefined, H>({
       serviceId: options.service.id,
+      sender,
       replyDescription:
         "Reply to a message: to its sender (or everyone with reply_all), subject 'Re: …', optionally quoting it. The preview shows the exact recipients and text.",
       original: (run, id, withText) => visibleOriginal(run, id, withText),

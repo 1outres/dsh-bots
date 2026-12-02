@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import type { FakeMail } from "../../../dev/fake-mail/index.js"
-import {
-  ask,
-  decide,
-  FOLDERS,
-  type MailSetup,
-  mailSetup,
-  resultOf,
-  run,
-  signIn,
-} from "./support/connector"
+import { ask, FOLDERS, type MailSetup, mailSetup, resultOf, run, signIn } from "./support/connector"
 import { BOT, mail, startFakeMail } from "./support/fake-mail"
 
 const closers: (() => Promise<void>)[] = []
@@ -136,16 +127,16 @@ describe("search", () => {
 })
 
 describe("sending as the account", () => {
-  it("refuses to send from an address the account does not have", async () => {
+  it("refuses a main address that is not an address of the account", async () => {
     const started = await startFakeMail()
     closers.push(() => started.fake.close())
     const setup = mailSetup(started.access, FOLDERS, ["bot.alias@pm.me"])
     await signIn(setup)
-    const { done } = await decide(setup, "send", { to: ["a@example.com"], subject: "s", body: "b" })
-    expect(done?.status).toMatchObject({
-      state: "failed",
-      reason: expect.stringContaining("bot@proton.me is not an address of this account"),
-    })
+    await expect(
+      ask(setup, "send", { to: ["a@example.com"], subject: "s", body: "b" }),
+    ).rejects.toThrow(
+      "the main address bot@proton.me is not an address of this account; use one of: bot.alias@pm.me",
+    )
     expect(started.fake.submissions).toHaveLength(0)
   })
 })

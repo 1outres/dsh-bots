@@ -101,6 +101,19 @@ describe("the Google connectors", () => {
     }
   })
 
+  it("give Gmail no From parameter, because Gmail does not use send-as", () => {
+    const { catalog } = brokerSetup()
+    catalog.register(gmailConnector(google))
+    for (const name of ["send", "reply", "forward", "create_draft", "update_draft"]) {
+      const schema = catalog.tool("gmail", name)?.schema
+      expect(schema).toBeDefined()
+      const properties = (schema ?? {}) as {
+        readonly properties?: Readonly<Record<string, unknown>>
+      }
+      expect(Object.keys(properties.properties ?? {})).not.toContain("from")
+    }
+  })
+
   it("ask for Gmail (modify and filters) and Calendar (events, the calendar list, free/busy) only", () => {
     expect(gmailConnector(google).connections).toEqual({
       kind: "oauth",

@@ -34,6 +34,8 @@ describe("the mail tools", () => {
       rename_folder: "allow",
       rename_label: "allow",
       list_drafts: "allow",
+      list_addresses: "allow",
+
       get_draft: "allow",
       create_draft: "allow",
       update_draft: "allow",
@@ -64,6 +66,30 @@ describe("the mail tools", () => {
     expect(tools.filter((tool) => tool.exclusive !== undefined).map((tool) => tool.name)).toEqual([
       "send_draft",
     ])
+  })
+
+  it("tell the model the default sender address in the from parameter", () => {
+    const descriptionOf = (name: string) => {
+      const tool = tools.find((each) => each.name === name)
+      if (tool === undefined || !("parameters" in tool) || tool.parameters === undefined) {
+        throw new Error(`there is no tool ${name} with parameters`)
+      }
+      const from = (tool.parameters as { readonly from?: { readonly description?: string } }).from
+      if (from?.description === undefined) throw new Error(`there is no from in ${name}`)
+      return from.description
+    }
+    expect(descriptionOf("send")).toContain("Default: the main address")
+    for (const name of ["reply", "forward"]) {
+      expect(descriptionOf(name)).toContain("To or Cc")
+      expect(descriptionOf(name)).toContain("main address")
+    }
+    for (const name of ["create_draft", "update_draft"]) {
+      expect(descriptionOf(name)).toContain("main address")
+      expect(descriptionOf(name)).toContain("To or Cc")
+    }
+    for (const name of ["send", "reply", "forward", "create_draft", "update_draft"]) {
+      expect(descriptionOf(name)).toContain("protonmail_list_addresses")
+    }
   })
 
   it("name the service's own tools in their descriptions", () => {

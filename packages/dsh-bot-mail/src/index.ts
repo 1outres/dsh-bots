@@ -83,6 +83,11 @@ export { previewOf, sizeLabel } from "./model/preview"
 export { type HeadlineFacts, headline, htmlText } from "./model/reading"
 export { countRecipients, type RecipientHeaders } from "./model/recipients"
 export {
+  chooseSenderAddress,
+  type SenderAddressRequest,
+  type SenderKind,
+} from "./model/sender"
+export {
   type MailSnapshot,
   type MessageFacts,
   messageFactFields,
@@ -102,3 +107,4 @@ export {
   draftSendingTool,
   SEND_DRAFT_DESCRIPTION,
 } from "./tools/send-draft-tool"
+export type { OutgoingSender, SenderAddresses } from "./tools/sender"

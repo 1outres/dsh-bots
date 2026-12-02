@@ -5,10 +5,11 @@ import { messageFactFields, originalOf, snapshotOf } from "../src/model/snapshot
 
 describe("action snapshots", () => {
   it("read a message snapshot and refuse one without it", () => {
-    const snapshot = { from: "a@example.com", attachments: [] }
+    const snapshot = { from: "a@example.com", own: ["a@example.com"], attachments: [] }
     expect(snapshotOf(snapshot)).toEqual(snapshot)
     expect(() => snapshotOf(undefined)).toThrow("the action has no snapshot of its message")
     expect(() => snapshotOf({ from: 1 })).toThrow("no snapshot")
+    expect(() => snapshotOf({ from: "a@example.com", attachments: [] })).toThrow("no snapshot")
     expect(() => originalOf(snapshotOf(snapshot))).toThrow("the snapshot has no original message")
   })
 
