@@ -37,6 +37,9 @@ export interface SpaceRevision {
   readonly files: Readonly<Record<string, SpaceFileEntry>>
 }
 
+export const revisionBytes = (revision: SpaceRevision) =>
+  Object.values(revision.files).reduce((sum, file) => sum + file.bytes, 0)
+
 export type SpaceAccessKind = "frame" | "link" | "public"
 
 export type SpaceIssuer = "owner" | "bot"
@@ -64,7 +67,7 @@ export interface SpaceSettingsRecord {
   readonly publicBaseUrl: string | null
 }
 
-const MIB = 1024 * 1024
+export const MIB = 1024 * 1024
 const KIB = 1024
 
 export const SPACE_LIMITS = {

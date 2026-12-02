@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { spaceIdOf } from "../src/shared/spaces"
+import { SPACE_LIMITS, spaceIdOf } from "../src/shared/spaces"
 import { call, spacesHarness } from "./support/spaces"
 
 const ID = spaceIdOf("b1", "demo")
@@ -16,11 +16,14 @@ describe("the space tools", () => {
     expect(new TextDecoder().decode(h.fs.files.get("/home/bot/spaces/demo/index.html"))).toContain(
       "<h1>Demo</h1>",
     )
+    const before = JSON.parse((await call(h, "space_list", {})).text)
+    expect(before.spaces[0]).toEqual(expect.objectContaining({ revision: null, bytes: 0 }))
+    expect(before.storage).toEqual({ usedBytes: 0, limitBytes: SPACE_LIMITS.blobBytesPerBot })
     expect((await call(h, "space_publish", { space: "demo" })).text).toContain(
       "Published revision 1",
     )
     const listed = JSON.parse((await call(h, "space_list", {})).text)
-    expect(listed).toEqual([
+    expect(listed.spaces).toEqual([
       expect.objectContaining({
         space: "demo",
         revision: 1,
@@ -35,6 +38,29 @@ describe("the space tools", () => {
     await expect(call(h, "space_create", { space: "Bad Slug", title: "x" })).rejects.toThrow(
       "space must be",
     )
+  })
+
+  it("report the size of the latest revision and every byte the bot keeps", async () => {
+    const h = await ready()
+    h.fs.write("spaces/demo/index.html", "hello")
+    await call(h, "space_publish", { space: "demo" })
+    for (let index = 0; index < 2; index += 1) {
+      h.fs.write("spaces/demo/data.txt", "x".repeat(100))
+      await call(h, "space_publish", { space: "demo" })
+    }
+    const listed = JSON.parse((await call(h, "space_list", {})).text)
+    expect(listed.spaces).toEqual([
+      expect.objectContaining({ space: "demo", revision: 3, bytes: 105 }),
+    ])
+    expect(listed.storage).toEqual({ usedBytes: 105, limitBytes: SPACE_LIMITS.blobBytesPerBot })
+  })
+
+  it("list nothing before the bot made a Space", async () => {
+    const h = await spacesHarness()
+    expect(JSON.parse((await call(h, "space_list", {})).text)).toEqual({
+      spaces: [],
+      storage: { usedBytes: 0, limitBytes: SPACE_LIMITS.blobBytesPerBot },
+    })
   })
 
   it("lists violations instead of publishing, and keeps 5 revisions", async () => {

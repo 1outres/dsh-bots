@@ -3,6 +3,7 @@ import {
   isSpaceJson,
   linkIdOf,
   publicUrlOf,
+  revisionBytes,
   SPACE_LIMITS,
   type SpaceJson,
   type SpaceKvEntry,
@@ -57,7 +58,7 @@ export interface SpaceToolsDeps {
   publicBaseUrl(): string | null
   readonly approvals: SpaceToolApprovals
   readonly manager: SpaceManager
-  readonly store: Pick<SpaceStore, "list" | "kvStats">
+  readonly store: Pick<SpaceStore, "botBlobs" | "kvStats" | "list" | "revision">
   readonly access: Pick<SpaceAccess, "links">
   readonly kv: Pick<SpaceKv, "get" | "list" | "fromBot">
   readonly live: Pick<SpaceLive, "publish" | "count">
@@ -162,6 +163,16 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
     }
   }
 
+  const currentRevisionBytes = (space: SpaceRecord) => {
+    const number = space.source.revision
+    if (number === null) return 0
+    const revision = deps.store.revision(idOf(space), number)
+    if (revision === undefined) {
+      throw new Error(`bot-core: the Space "${idOf(space)}" has no revision ${number}`)
+    }
+    return revisionBytes(revision)
+  }
+
   const listLine = (space: SpaceRecord) => {
     const spaceId = idOf(space)
     const kv = deps.store.kvStats(spaceId)
@@ -169,6 +180,7 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
       space: space.slug,
       title: space.title,
       revision: space.source.revision,
+      bytes: currentRevisionBytes(space),
       visibility: space.visibility,
       visitorWrites: space.visitorWrites,
       pinned: space.pinned,
@@ -230,8 +242,14 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
       }
       case "space_list": {
         const spaces = deps.store.list(botId)
-        if (spaces.length === 0) return "You have no Spaces."
-        return JSON.stringify(spaces.map(listLine))
+        const storage = {
+          usedBytes: [...deps.store.botBlobs(botId).values()].reduce(
+            (sum, bytes) => sum + bytes,
+            0,
+          ),
+          limitBytes: SPACE_LIMITS.blobBytesPerBot,
+        }
+        return JSON.stringify({ spaces: spaces.map(listLine), storage })
       }
       case "space_delete": {
         const space = spaceOf(botId, args)

@@ -14,6 +14,7 @@ import {
   parsePublicBaseUrl,
   parseSpaceId,
   publicUrlOf,
+  revisionBytes,
   SPACE_LIMITS,
   type SpaceRecord,
   spaceIdOf,
@@ -125,7 +126,7 @@ export function createSpacesPanel(deps: SpacesPanelDeps): SpacesPanel {
               number: revision.number,
               publishedAt: revision.publishedAt,
               files: Object.keys(revision.files).length,
-              bytes: Object.values(revision.files).reduce((sum, file) => sum + file.bytes, 0),
+              bytes: revisionBytes(revision),
             },
       links: deps.access.links(spaceId).map(([hash, record]) => ({
         id: linkIdOf(hash),

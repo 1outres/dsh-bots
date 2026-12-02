@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest"
+import {
+  SPACE_LIMITS_TEXT,
+  SPACE_TOOL_DESCRIPTIONS,
+  SPACES_SECTION,
+} from "../src/host/spaces/texts"
+import { SPACE_LIMITS } from "../src/shared/spaces"
+
+const MIB = 1024 * 1024
+
+describe("the Space texts", () => {
+  it("state every limit from SPACE_LIMITS", () => {
+    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.fileBytes / MIB} MiB`)
+    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.revisionBytes / MIB} MiB`)
+    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.filesPerRevision} files`)
+    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.blobBytesPerBot / MIB} MiB`)
+    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.spacesPerBot} Spaces`)
+    expect(SPACE_LIMITS_TEXT).toContain("more files")
+  })
+
+  it("put the limits in the prompt and in the create and publish tools", () => {
+    for (const text of [
+      SPACES_SECTION,
+      SPACE_TOOL_DESCRIPTIONS.space_create,
+      SPACE_TOOL_DESCRIPTIONS.space_publish,
+    ]) {
+      expect(text).toContain(SPACE_LIMITS_TEXT)
+    }
+  })
+
+  it("says that space_list reports sizes and the storage the bot keeps", () => {
+    expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain("bytes")
+    expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain(
+      `${SPACE_LIMITS.blobBytesPerBot / MIB} MiB`,
+    )
+    expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain(`${SPACE_LIMITS.revisionsKept} revisions`)
+  })
+})

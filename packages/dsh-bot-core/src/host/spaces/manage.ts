@@ -1,5 +1,6 @@
 import {
   isSpaceSlug,
+  MIB,
   SPACE_LIMITS,
   type SpaceIssuer,
   type SpaceRecord,
@@ -96,8 +97,6 @@ export interface SpaceManager {
   forget(keep: (botId: string) => boolean): Promise<void>
   collect(): Promise<void>
 }
-
-const MIB = 1024 * 1024
 
 export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
   const { store, blobs, access, live } = deps
