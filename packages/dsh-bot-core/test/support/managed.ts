@@ -36,13 +36,18 @@ export function memoryTable<V>() {
 
 export function fakeSources(transcripts: ReadonlyMap<string, readonly TranscriptMessage[]>) {
   const logs = new Map<string, LoggedEvent[]>()
+  const inherited = new Map<string, number>()
   const projections = new Map<string, unknown>()
   const pressures = new Map<string, ObservedPressure>()
   const found: string[] = []
   const unreadable = new Set<string>()
+  const clock = { now: 0, running: new Set<string>() }
   const sources = createSessionSources({
     messages: async (sessionId) => transcripts.get(sessionId) ?? [],
-    log: async (sessionId) => ({ inheritedEventCount: 0, events: logs.get(sessionId) ?? [] }),
+    log: async (sessionId) => ({
+      inheritedEventCount: inherited.get(sessionId) ?? 0,
+      events: logs.get(sessionId) ?? [],
+    }),
     async projections(sessionId) {
       const values = projections.get(sessionId)
       if (values === undefined) throw new Error(`no session "${sessionId}"`)
@@ -53,8 +58,10 @@ export function fakeSources(transcripts: ReadonlyMap<string, readonly Transcript
       return pressures.get(sessionId)
     },
     found: (rootId, sessionIds) => found.push(`${rootId}: ${sessionIds.join(",")}`),
+    now: () => clock.now,
+    running: (sessionId) => clock.running.has(sessionId),
   })
-  return { sources, logs, projections, pressures, found, unreadable }
+  return { sources, logs, inherited, projections, pressures, found, unreadable, clock }
 }
 
 export function world() {
@@ -151,6 +158,7 @@ export function fakeOperator(options: FakeOperatorOptions = {}) {
 const OWNER_TURN: PartyTurn = {
   turn: 1,
   open: true,
+  carried: false,
   inputs: ["owner"],
   peerMessages: [],
   outsiders: [],
@@ -159,12 +167,27 @@ const OWNER_TURN: PartyTurn = {
 const OUTSIDER_TURN: PartyTurn = {
   turn: 1,
   open: true,
+  carried: false,
   inputs: ["owner", "other"],
   peerMessages: [],
   outsiders: [{ kind: "channel", from: "Discord · DM · Bob (@bob)" }],
 }
 
 export function workspaceGate() {
+  let turn: PartyTurn | undefined = OWNER_TURN
+  const over = workspaceGateOver(() => turn)
+  return {
+    ...over,
+    outsiders: () => {
+      turn = OUTSIDER_TURN
+    },
+    unseen: () => {
+      turn = undefined
+    },
+  }
+}
+
+export function workspaceGateOver(turnOf: (mainSessionId: string) => PartyTurn | undefined) {
   const opened: BotApprovalInteraction[] = []
   let next = 0
   const board = createInteractionBoard({
@@ -175,9 +198,8 @@ export function workspaceGate() {
     },
   })
   const approved = createApprovedTurns()
-  let turn: PartyTurn | undefined = OWNER_TURN
   const gate = createWorkspaceGate({
-    turn: () => turn,
+    turn: turnOf,
     approvals: createOwnerApprovals({
       board,
       channelName: () => undefined,
@@ -196,12 +218,6 @@ export function workspaceGate() {
     gate,
     opened,
     approved,
-    outsiders: () => {
-      turn = OUTSIDER_TURN
-    },
-    unseen: () => {
-      turn = undefined
-    },
     async answer(action: BotApprovalAction) {
       await new Promise((resolve) => setTimeout(resolve, 0))
       const card = opened.at(-1)

@@ -528,6 +528,7 @@ describe("the outside inputs", () => {
     const turn = {
       turn: 1,
       open: true,
+      carried: false,
       inputs: ["other" as const],
       peerMessages: [],
       outsiders: [{ kind: "notice" as const, notice: "heartbeat" as const }],

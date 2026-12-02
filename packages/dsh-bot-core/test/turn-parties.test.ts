@@ -113,6 +113,7 @@ describe("the parties of a turn", () => {
     const parties = createTurnParties({
       tracked: (sessionId) => sessionId !== "other",
       relayOf: () => undefined,
+      parentOf: () => undefined,
     })
     expect(peerDerived(parties.current("m"))).toBe(true)
     parties.sessionEvent("m", event("turn/start", { turn: 1 }))
@@ -134,6 +135,7 @@ describe("the parties of a turn", () => {
     expect(parties.current("m")).toEqual({
       turn: 1,
       open: true,
+      carried: false,
       inputs: ["owner", "peer", "peer"],
       peerMessages: ["p_1", "p_2"],
       outsiders: [
@@ -153,6 +155,7 @@ describe("the parties of a turn", () => {
     const parties = createTurnParties({
       tracked: () => true,
       relayOf: (requestId) => relays.get(requestId),
+      parentOf: () => undefined,
     })
     const bot = (via: string, rpcId: string) => ({
       rpcId,
@@ -169,6 +172,7 @@ describe("the parties of a turn", () => {
     expect(parties.current("c")).toEqual({
       turn: 1,
       open: true,
+      carried: false,
       inputs: ["peer", "peer", "system", "peer"],
       peerMessages: ["p_1", "p_2", "p_0"],
       outsiders: [{ kind: "peer-relay" }, { kind: "peer-relay" }, { kind: "peer-relay" }],
@@ -176,11 +180,18 @@ describe("the parties of a turn", () => {
   })
 
   it("keeps the Workspace and bot_settings rules as they were, with peers added", () => {
-    const parties = createTurnParties({ tracked: () => true, relayOf: () => undefined })
+    const parties = createTurnParties({
+      tracked: () => true,
+      relayOf: () => undefined,
+      parentOf: () => undefined,
+    })
+    let sessions = 0
     const turnOf = (...inputs: TurnInput[]) => {
-      parties.sessionEvent("s", event("turn/start", { turn: 1 }))
-      for (const each of inputs) parties.sessionEvent("s", event("user/message", each))
-      return parties.current("s")
+      sessions += 1
+      const sessionId = `s${sessions}`
+      parties.sessionEvent(sessionId, event("turn/start", { turn: 1 }))
+      for (const each of inputs) parties.sessionEvent(sessionId, event("user/message", each))
+      return parties.current(sessionId)
     }
     expect(workspaceAuthorityOf(undefined)).toEqual({ kind: "unseen" })
     expect(workspaceAuthorityOf(turnOf(input("user", "hi"), input("bot-session")))).toEqual({
@@ -208,5 +219,70 @@ describe("the parties of a turn", () => {
     })
     expect(settingsTurnOf(turnOf(input("bot-peer")))?.startedBy).toBe("other")
     expect(settingsTurnOf(turnOf(input("runtime-context")))).toBeUndefined()
+  })
+  it("carries the last turn's parties into a turn that took in no one's input, such as a goal round or the owner's continuation", () => {
+    const parties = createTurnParties({
+      tracked: () => true,
+      relayOf: () => undefined,
+      parentOf: () => undefined,
+    })
+    parties.sessionEvent("s", event("turn/start", { turn: 1 }))
+    parties.sessionEvent(
+      "s",
+      event("user/message", input("bot-peer", "x", { peerMessages: ["p_1"] })),
+    )
+    parties.sessionEvent("s", event("turn/end", { turn: 1 }))
+    parties.sessionEvent("s", event("turn/start", { turn: 2 }))
+    parties.sessionEvent("s", event("user/message", input("goal")))
+    parties.sessionEvent("s", event("turn/end", { turn: 2 }))
+    parties.sessionEvent("s", event("turn/start", { turn: 3 }))
+    parties.sessionEvent("s", event("user/message", input("retry")))
+    expect(parties.current("s")).toEqual({
+      turn: 3,
+      open: true,
+      carried: true,
+      inputs: ["peer"],
+      peerMessages: ["p_1"],
+      outsiders: [{ kind: "notice", notice: "peer" }],
+    })
+    expect(settingsTurnOf(parties.current("s"))).toBeUndefined()
+    parties.sessionEvent("s", event("user/message", input("user", "hi")))
+    expect(parties.current("s")).toMatchObject({ inputs: ["owner"], carried: false })
+  })
+
+  it("passes a parent's turn to its subagent's task, and a subagent's turn back with what it sends", () => {
+    const parties = createTurnParties({
+      tracked: () => true,
+      relayOf: () => undefined,
+      parentOf: (sessionId) => (sessionId.startsWith("child") ? "root" : undefined),
+    })
+    parties.sessionEvent("child-0", event("turn/start", { turn: 1 }))
+    parties.sessionEvent("child-0", event("user/message", input("user", "task")))
+    expect(parties.current("child-0")?.inputs).toEqual([])
+    parties.sessionEvent("root", event("turn/start", { turn: 1 }))
+    parties.sessionEvent(
+      "root",
+      event("user/message", input("user", "[Discord · DM · Bob (@bob)]\nx")),
+    )
+    parties.sessionEvent("child-1", event("turn/start", { turn: 1 }))
+    parties.sessionEvent("child-1", event("user/message", input("user", "task")))
+    expect(parties.current("child-1")?.inputs).toEqual(["other"])
+    parties.sessionEvent("child-1", event("user/message", input("user", "more", { rpcId: "r" })))
+    expect(parties.current("child-1")?.inputs).toEqual(["other", "owner"])
+    parties.sessionEvent("root", event("turn/end", { turn: 1 }))
+    parties.sessionEvent("root", event("turn/start", { turn: 2 }))
+    parties.sessionEvent("root", event("user/message", input("user", "hi")))
+    parties.sessionEvent(
+      "root",
+      event("user/message", input("agent-message", "x", { senderSessionId: "child-1" })),
+    )
+    parties.sessionEvent(
+      "root",
+      event("user/message", input("subagent-settled", "x", { senderSessionId: "gone" })),
+    )
+    expect(parties.current("root")).toMatchObject({
+      inputs: ["owner", "other", "owner"],
+      outsiders: [{ kind: "channel", from: "Discord · DM · Bob (@bob)" }],
+    })
   })
 })

@@ -28,6 +28,7 @@ interface Enqueued {
 const turn = (inputs: PartyTurn["inputs"], peerMessages: string[] = []): PartyTurn => ({
   turn: 1,
   open: true,
+  carried: false,
   inputs,
   peerMessages,
   outsiders: [],

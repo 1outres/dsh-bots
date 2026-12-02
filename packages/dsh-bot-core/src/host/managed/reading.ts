@@ -19,6 +19,8 @@ export interface SessionSourcesDeps {
   projections(sessionId: string): Promise<unknown>
   pressure(sessionId: string): Promise<ObservedPressure | undefined>
   found(rootId: string, sessionIds: readonly string[]): void
+  now(): number
+  running(sessionId: string): boolean
 }
 
 export interface SessionSources {
@@ -57,7 +59,10 @@ export function createSessionSources(deps: SessionSourcesDeps): SessionSources {
     observe,
     async subagents(rootId, root) {
       if (root.catalog === undefined) return undefined
-      const rows = await subagentsOf(observe, rootId, root.catalog)
+      const rows = await subagentsOf(observe, rootId, root.catalog, {
+        now: deps.now(),
+        running: (sessionId) => deps.running(sessionId),
+      })
       deps.found(
         rootId,
         rows.filter(hasSession).map((row) => row.sessionId),

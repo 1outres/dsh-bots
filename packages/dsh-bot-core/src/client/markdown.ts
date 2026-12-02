@@ -31,7 +31,7 @@ const NOTE_LINK = /\[\[([^[\]|\n]+)(?:\|([^[\]\n]+))?\]\]/y
 
 const SAFE_URL = /^(https?:|mailto:)/i
 
-const AUTOLINK = /https?:\/\/[^\s<>]*[^\s<>.,:;"'!?)\]]/y
+const AUTOLINK = /https?:\/\/[^\s<>]*[^\s<>.,:;"'!?)\]\\]/y
 
 export function safeHref(url: string): string | undefined {
   const trimmed = url.trim()
@@ -40,12 +40,40 @@ export function safeHref(url: string): string | undefined {
 
 const MAX_DEPTH = 4
 
-function forwardSearch(text: string) {
+const ASCII_PUNCTUATION = /^[!-/:-@[-`{-~]$/
+
+const isEscape = (text: string, at: number): boolean =>
+  text[at] === "\\" && ASCII_PUNCTUATION.test(text[at + 1] ?? "")
+
+function escapedPositions(text: string): ReadonlySet<number> {
+  const escaped = new Set<number>()
+  let i = 0
+  while (i < text.length) {
+    if (isEscape(text, i)) {
+      escaped.add(i + 1)
+      i += 2
+    } else {
+      i += 1
+    }
+  }
+  return escaped
+}
+
+function withoutEscapes(text: string): string {
+  const escaped = escapedPositions(text)
+  return text
+    .split("")
+    .filter((_, at) => !escaped.has(at + 1))
+    .join("")
+}
+
+function forwardSearch(text: string, escaped: ReadonlySet<number>) {
   const last = new Map<string, number>()
   return (token: string, from: number): number => {
     const known = last.get(token)
     if (known !== undefined && (known === -1 || known >= from)) return known
-    const found = text.indexOf(token, from)
+    let found = text.indexOf(token, from)
+    while (found !== -1 && escaped.has(found)) found = text.indexOf(token, found + 1)
     last.set(token, found)
     return found
   }
@@ -58,7 +86,8 @@ export function parseInline(
   inLink = false,
 ): Inline[] {
   const out: Inline[] = []
-  const find = forwardSearch(text)
+  const find = forwardSearch(text, escapedPositions(text))
+  const findInCode = forwardSearch(text, new Set())
   let buffer = ""
   let plain = 0
   const flush = (to: number) => {
@@ -69,11 +98,17 @@ export function parseInline(
   let i = 0
   while (i < text.length) {
     const char = text[i]
+    if (isEscape(text, i)) {
+      buffer += text.slice(plain, i)
+      plain = i + 1
+      i += 2
+      continue
+    }
     if (char === "`") {
       let run = 1
       while (text[i + run] === "`") run += 1
       const fence = "`".repeat(run)
-      const close = find(fence, i + run)
+      const close = findInCode(fence, i + run)
       if (close === -1) {
         i += run
         continue
@@ -122,11 +157,12 @@ export function parseInline(
     }
     if (char === "h" && !inLink && !/[\w/]/.test(text[i - 1] ?? "")) {
       AUTOLINK.lastIndex = i
-      const url = AUTOLINK.exec(text)?.[0]
-      if (url !== undefined) {
+      const written = AUTOLINK.exec(text)?.[0]
+      if (written !== undefined) {
         flush(i)
+        const url = withoutEscapes(written)
         out.push({ kind: "link", href: url, children: [{ kind: "text", text: url }] })
-        i += url.length
+        i += written.length
         plain = i
         continue
       }
@@ -136,11 +172,12 @@ export function parseInline(
       if (closeLabel !== -1 && text[closeLabel + 1] === "(") {
         const closeUrl = find(")", closeLabel + 2)
         if (closeUrl !== -1) {
-          const target =
+          const target = withoutEscapes(
             text
               .slice(closeLabel + 2, closeUrl)
               .trim()
-              .split(/\s+/)[0] ?? ""
+              .split(/\s+/)[0] ?? "",
+          )
           flush(i)
           const href = safeHref(target)
           out.push({

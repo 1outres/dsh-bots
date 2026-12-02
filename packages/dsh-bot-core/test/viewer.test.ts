@@ -20,6 +20,7 @@ import { searchMatches } from "../src/client/files/search-model"
 import { ancestorsOf } from "../src/client/files/tree-model"
 import { MARKDOWN_RENDER_LIMIT, parseInline, parseMarkdown, safeHref } from "../src/client/markdown"
 import { createViewer } from "../src/client/viewer"
+import { workspaceCard } from "../src/host/managed/approval-texts"
 import type { BotFileText } from "../src/shared/files"
 
 function client(overrides: Partial<BotFilesClient>): BotFilesClient {
@@ -297,6 +298,10 @@ describe("markdown", () => {
       `# ${" ".repeat(size)}x`,
       "- ".repeat(size / 2),
       `${"> ".repeat(size / 2)}x`,
+      "\\*".repeat(size / 2),
+      "\\".repeat(size),
+      `*a${"\\*".repeat(size / 2)}`,
+      `[a${"\\]".repeat(size / 2)}`,
     ]
     for (const input of inputs) {
       const started = performance.now()
@@ -330,5 +335,129 @@ describe("markdown", () => {
       { kind: "heading", level: 2, content: [{ kind: "text", text: "Title" }] },
     ])
     expect(parseMarkdown("#hashtag")[0]?.kind).toBe("paragraph")
+  })
+
+  it("reads a backslash before ASCII punctuation as that character, as CommonMark does", () => {
+    expect(parseInline("ask\\_user\\_question")).toEqual([
+      { kind: "text", text: "ask_user_question" },
+    ])
+    expect(parseInline("\\*not em\\* \\[x\\](y) \\`c\\` \\<b\\> \\~ \\| \\# \\\\")).toEqual([
+      { kind: "text", text: "*not em* [x](y) `c` <b> ~ | # \\" },
+    ])
+    expect(parseInline("\\\\*em*")).toEqual([
+      { kind: "text", text: "\\" },
+      { kind: "em", children: [{ kind: "text", text: "em" }] },
+    ])
+    expect(parseInline("*a \\* b* **c\\*\\***")).toEqual([
+      { kind: "em", children: [{ kind: "text", text: "a * b" }] },
+      { kind: "text", text: " " },
+      { kind: "strong", children: [{ kind: "text", text: "c**" }] },
+    ])
+    expect(parseInline("[a\\]b](https://x.y/\\_z)")).toEqual([
+      { kind: "link", href: "https://x.y/_z", children: [{ kind: "text", text: "a]b" }] },
+    ])
+    expect(parseInline("see https://x.y/a\\_b")).toEqual([
+      { kind: "text", text: "see " },
+      {
+        kind: "link",
+        href: "https://x.y/a_b",
+        children: [{ kind: "text", text: "https://x.y/a_b" }],
+      },
+    ])
+    expect(parseInline("\\<https://x.y\\>")).toEqual([
+      { kind: "text", text: "<" },
+      { kind: "link", href: "https://x.y", children: [{ kind: "text", text: "https://x.y" }] },
+      { kind: "text", text: ">" },
+    ])
+    expect(parseInline("https://x.y/?q=\\[a\\]")).toEqual([
+      {
+        kind: "link",
+        href: "https://x.y/?q=[a",
+        children: [{ kind: "text", text: "https://x.y/?q=[a" }],
+      },
+      { kind: "text", text: "]" },
+    ])
+  })
+
+  it("keeps a backslash that does not stand before ASCII punctuation, and inside code", () => {
+    expect(parseInline("C:\\Users\\me \\é a\\ b")).toEqual([
+      { kind: "text", text: "C:\\Users\\me \\é a\\ b" },
+    ])
+    expect(parseInline("`a\\_b` \\`x`")).toEqual([
+      { kind: "code", text: "a\\_b" },
+      { kind: "text", text: " `x`" },
+    ])
+    expect(parseMarkdown("\\- not a list\n\\# not a heading")).toEqual([
+      { kind: "paragraph", content: [{ kind: "text", text: "- not a list # not a heading" }] },
+    ])
+  })
+
+  it("shows what others wrote on a Workspace approval card as written", () => {
+    const card = workspaceCard({
+      bot: "Aria",
+      workspace: "Lab",
+      session: { sessionId: "s_1", label: "fix [ui]" },
+      action: {
+        kind: "send",
+        message: "use ask_user_question, *not* `code` or C:\\dir\\",
+        mode: "steer",
+      },
+      outsiders: [{ kind: "notice", notice: "event", summary: "**Urgent** [click](x)" }],
+    })
+    expect(parseMarkdown(card.detail.en)).toEqual([
+      {
+        kind: "list",
+        ordered: false,
+        items: [
+          [
+            { kind: "strong", children: [{ kind: "text", text: "Operation" }] },
+            { kind: "text", text: ": Send a message into its running turn" },
+          ],
+          [
+            { kind: "strong", children: [{ kind: "text", text: "Session" }] },
+            { kind: "text", text: ': "fix [ui]" (s_1)' },
+          ],
+          [
+            { kind: "strong", children: [{ kind: "text", text: "Message" }] },
+            { kind: "text", text: ": use ask_user_question, *not* `code` or C:\\dir\\" },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        content: [
+          {
+            kind: "strong",
+            children: [{ kind: "text", text: "This turn took in messages not from you:" }],
+          },
+        ],
+      },
+      {
+        kind: "list",
+        ordered: false,
+        items: [[{ kind: "text", text: "Connector event: **Urgent** [click](x)" }]],
+      },
+    ])
+  })
+
+  it("draws other cards' details as before", () => {
+    expect(
+      parseMarkdown("- **Model**: deepseek-chat → deepseek_v3_chat\n\nReason: the owner asked"),
+    ).toEqual([
+      {
+        kind: "list",
+        ordered: false,
+        items: [
+          [
+            { kind: "strong", children: [{ kind: "text", text: "Model" }] },
+            { kind: "text", text: ": deepseek-chat → deepseek_v3_chat" },
+          ],
+        ],
+      },
+      { kind: "paragraph", content: [{ kind: "text", text: "Reason: the owner asked" }] },
+    ])
+    expect(parseMarkdown("理由: snake_case を直す\n版: 3")).toEqual([
+      { kind: "paragraph", content: [{ kind: "text", text: "理由: snake_case を直す 版: 3" }] },
+    ])
   })
 })

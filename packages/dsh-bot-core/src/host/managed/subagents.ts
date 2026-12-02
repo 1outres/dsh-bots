@@ -15,6 +15,11 @@ export interface SessionSubagent {
 
 export type ObserveSession = (sessionId: string) => Promise<ObservedSession>
 
+export interface SubagentClock {
+  readonly now: number
+  running(sessionId: string): boolean
+}
+
 interface Position {
   readonly entry: ObservedCatalogEntry
   readonly parentId: string
@@ -31,20 +36,25 @@ const joinPath = (parent: string | undefined, name: string | undefined) =>
       ? name
       : `${parent}/${name}`
 
-function timingOf(observed: ObservedSession): Pick<SessionSubagent, "running" | "elapsedMs"> {
+function timingOf(
+  sessionId: string,
+  observed: ObservedSession,
+  clock: SubagentClock,
+): Pick<SessionSubagent, "running" | "elapsedMs"> {
   const { timing } = observed
   if (timing === undefined) return {}
-  const active = timing.active
-  return {
-    running: active !== undefined,
-    elapsedMs: timing.settledMs + (active === undefined ? 0 : active.through - active.since),
-  }
+  const running = clock.running(sessionId)
+  const { active } = timing
+  if (active === undefined) return { running, elapsedMs: timing.settledMs }
+  const end = running ? clock.now : active.through
+  return { running, elapsedMs: timing.settledMs + Math.max(0, end - active.since) }
 }
 
 export async function subagentsOf(
   observe: ObserveSession,
   rootId: string,
   rootCatalog: readonly ObservedCatalogEntry[],
+  clock: SubagentClock,
 ): Promise<readonly SessionSubagent[]> {
   const toVisit = (
     catalog: readonly ObservedCatalogEntry[],
@@ -81,10 +91,14 @@ export async function subagentsOf(
       continue
     }
     if (observed.catalog === undefined) {
-      rows.push({ ...base, ...timingOf(observed), unreadable: "it has no subagent catalog" })
+      rows.push({
+        ...base,
+        ...timingOf(entry.id, observed, clock),
+        unreadable: "it has no subagent catalog",
+      })
       continue
     }
-    rows.push({ ...base, ...timingOf(observed) })
+    rows.push({ ...base, ...timingOf(entry.id, observed, clock) })
     stack.push(...toVisit(observed.catalog, entry.id, depth + 1, path))
   }
   return rows

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { PEER_REQUEST_LABEL } from "../src/host/connectors/broker"
 import { createManagedFollow } from "../src/host/managed/follow"
-import { transcriptOf } from "../src/host/managed/transcript"
+import { SESSION_VOICES, transcriptOf } from "../src/host/managed/transcript"
 import { createNotebook } from "../src/host/notes/notebook"
 import { createNotesState, createNoteTools, PINNED_LOCKED } from "../src/host/notes/tools"
 import {
@@ -121,6 +121,7 @@ describe("a turn that took in a peer's message", () => {
       transcriptOf(
         [{ id: "m1", role: "user", content: [{ type: "text", text: "Summarize it." }], source }],
         { limit: 10, tools: 10 },
+        SESSION_VOICES,
       ).entries,
     ).toStrictEqual([
       {
@@ -141,7 +142,14 @@ describe("a turn that took in a peer's message", () => {
     const told: unknown[] = []
     const follow = createManagedFollow({
       managed: (sessionId) => (sessionId === "c1" ? session : undefined),
-      peerOrigin: () => ({ peerMessages: ["p_1"] }),
+      turn: () => ({
+        turn: 1,
+        open: false,
+        carried: false,
+        inputs: ["peer"],
+        peerMessages: ["p_1"],
+        outsiders: [{ kind: "peer-relay" }],
+      }),
       tell: (_session, event, origin) => told.push({ kind: event.kind, origin }),
     })
     follow.sessionEvent("c1", {

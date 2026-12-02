@@ -218,6 +218,7 @@ import { createSessionSources } from "./host/managed/reading"
 import { createManagedSessions } from "./host/managed/sessions"
 import { createManagedStore } from "./host/managed/store"
 import { createManagedTools } from "./host/managed/tools"
+import { turnsTracked } from "./host/managed/turn-origin"
 import { createManagedWaits } from "./host/managed/waits"
 import { createWorkspaceSessions } from "./host/managed/workspace-session"
 import { createWorkspacesPanel } from "./host/managed/workspaces-panel"
@@ -1939,13 +1940,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     relays: managedDomain.table("relays"),
     queue: storage.queue(),
   })
-  const turnParties = createTurnParties({
-    tracked: (sessionId) => registry.botOfSession(sessionId) !== undefined,
-    relayOf: (requestId) => managedStore.relay(requestId)?.peerMessages,
-  })
-  events.on("session/event", (session: { id: string }, event: SessionEventLike) =>
-    turnParties.sessionEvent(session.id, event),
-  )
   const rootSessionOf = (agentId: string): string => {
     let root = host.agents.get(agentId)
     if (root === undefined) return agentId
@@ -1956,6 +1950,21 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     }
     return root.id
   }
+  const turnParties = createTurnParties({
+    tracked: turnsTracked({
+      botOfSession: (sessionId) => registry.botOfSession(sessionId),
+      managed: (sessionId) => managedStore.get(sessionId),
+      rootOf: rootSessionOf,
+    }),
+    relayOf: (requestId) => managedStore.relay(requestId)?.peerMessages,
+    parentOf(sessionId) {
+      const header = host.agents.get(sessionId)?.session.header
+      return header?.origin === "subagent" ? header.parentSession : undefined
+    },
+  })
+  events.on("session/event", (session: { id: string }, event: SessionEventLike) =>
+    turnParties.sessionEvent(session.id, event),
+  )
   const turnOfAgent = (agentId: string) => turnParties.current(rootSessionOf(agentId))
   const peerTurnOf = (agentId: string) => peerDerived(turnOfAgent(agentId))
   const peerOriginOfAgent = (agentId: string) =>
@@ -3579,10 +3588,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const managedFollow = createManagedFollow({
     managed: (sessionId) => managed.get(sessionId),
-    peerOrigin(sessionId) {
-      const turn = turnParties.latest(sessionId)
-      return peerDerived(turn) ? { peerMessages: turn?.peerMessages ?? [] } : undefined
-    },
+    turn: (sessionId) => turnParties.latest(sessionId),
     tell: tellManagedLater,
   })
   interactionOpened = (sessionId, interaction) => managedFollow.opened(sessionId, interaction)
@@ -3605,12 +3611,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }
       return workspaceManaged(root.id)
     },
-    opened: (session, wait) =>
-      tellManagedLater(
-        session,
-        { kind: "waiting", interaction: wait.kind, answerer: "owner" },
-        undefined,
-      ),
+    opened: (session, wait, agent) => managedFollow.waited(session.sessionId, agent.id, wait.kind),
     newId: () => randomUUID().replaceAll("-", "").slice(0, 10),
   })
   dshWaits = managedWaits
@@ -3838,6 +3839,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     found(rootId, sessionIds) {
       if (knownDescendants.remember(rootId, sessionIds)) services.remoteAccess.invalidate()
     },
+    now: Date.now,
+    running: (sessionId) => host.agents.get(sessionId)?.status === "running",
   })
   const sessionFetch = createSessionFetch({
     readImage: async (ref, signal) =>

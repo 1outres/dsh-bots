@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { newDraft } from "../src/host/cards/draft"
 import { approvalOfKey } from "../src/host/cards/keys"
 import { renderCard } from "../src/host/cards/render"
+import { matrixText } from "../src/host/format/markdown"
 
 const TURN: BotInteraction = {
   id: "ap2",
@@ -42,5 +43,22 @@ describe("Matrix approval cards", () => {
       "en",
     )
     expect(closed.markdown).toContain("- allow for this turn")
+  })
+
+  it("turns the backslash escapes of a detail into the characters they stand for", () => {
+    const card = renderCard(
+      {
+        ...TURN,
+        detail: {
+          en: "- **Message**: ask\\_user\\_question \\*all\\* \\[x\\](y) \\<b\\> C:\\\\dir",
+        },
+      },
+      newDraft([]),
+      { kind: "open" },
+      "en",
+    )
+    expect(matrixText(card.markdown).formatted_body).toContain(
+      "<li><strong>Message</strong>: ask_user_question *all* [x](y) &lt;b&gt; C:\\dir</li>",
+    )
   })
 })

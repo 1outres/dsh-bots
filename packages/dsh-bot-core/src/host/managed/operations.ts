@@ -20,7 +20,7 @@ import { queueOf } from "./queue"
 import type { SessionSources } from "./reading"
 import type { ManagedSessions } from "./sessions"
 import { MAX_TITLE_LENGTH, parse, SessionToolError } from "./tool-args"
-import { transcriptTextOf } from "./transcript"
+import { SESSION_VOICES, transcriptTextOf } from "./transcript"
 
 export const OPERATION_TOOL_NAMES = [
   "session_queue",
@@ -284,7 +284,11 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
 
   const forkPoint = async (sessionIdOfSource: string, messageId: string | undefined) => {
     if (messageId === undefined) return {}
-    const shown = transcriptTextOf(await deps.sources.messages(sessionIdOfSource), messageId)
+    const shown = transcriptTextOf(
+      await deps.sources.messages(sessionIdOfSource),
+      messageId,
+      SESSION_VOICES,
+    )
     const seq =
       shown === undefined
         ? undefined
@@ -348,6 +352,14 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
       )
     }
     return change
+  }
+
+  const goalAllowedIn = (change: OperatorGoalChange) => (session: BotManagedSession) => {
+    if (session.target.kind === "bot" && DRIVING_GOAL_CHANGES.includes(change.kind)) {
+      throw new SessionToolError(
+        'a session of your own (target "bot") cannot mark its goal done by itself, so you set, edit or resume a goal only in a Workspace session; give a session of your own its work with session_send',
+      )
+    }
   }
 
   const goal = async (target: OperatorTarget, change: OperatorGoalChange) => {
@@ -429,7 +441,11 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
         case "session_goal": {
           const input = parse(schemas.session_goal, args)
           const change = goalChangeFor(mainSessionId, input)
-          const session = await call.session(input.session_id, goalActionOf(input))
+          const session = await call.session(
+            input.session_id,
+            goalActionOf(input),
+            goalAllowedIn(change),
+          )
           return goal(targetOf(session, mainSessionId), change)
         }
         case "session_command": {

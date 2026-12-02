@@ -153,6 +153,9 @@ interface BotPrincipal {
 - 引数: `session_id`, `action`（`create` / `edit` / `pause` / `resume` / `complete` / `clear`）、`objective?`、`max_rounds?`。DSH の goal の Remote を呼ぶ。
   `create` 以外は `session_read` に出た goal の ID と revision を使う（古い revision は DSH が拒否する）。
 - goal が終わった・止まった（`complete` / `blocked`）ときは、ターンの終わりの通知にその旨を足す。
+- **案 B に決めた（2026-12-02）**: target `bot` のセッションの子には DSH の goal の道具（`update_goal`）が無く、goal を自分で完了にできない（§19.4）。そこで `create`・`edit`・`resume` はワークスペースのセッションでだけ使える。target `bot` のセッションでは断り、普通に `session_send` で仕事を頼むように書く。
+  `pause`・`complete`・`clear` は target `bot` でも使える（fork で写った goal やオーナーが作った goal を止める・終わらせるため）。
+- 将来の案（案 A）: ボットのセッションにだけ `update_goal` の `complete` / `blocked` を持つ道具を入れて、target `bot` でも goal を使えるようにする（§19.4）。
 
 ### 6.4 コマンド（`session_command`）
 
@@ -389,6 +392,7 @@ interface BotPrincipal {
 - **session_rename**: DSH の題と、記録の label（通知と session_list に使う）の両方を変える。オーナーが Web UI で変えた題は、今までどおり label に入れない。
 - **session_goal**: edit には objective と max_rounds の少なくとも一方が要る。create には goal_id と revision を付けられない。Main 自身の変更は `follow.ownGoalChange` で包み、その間の `goal/change` は通知しない。
   goal の周回の発言は source `goal` で、発言者の分類に入らない。そこで peer の route（peer の仕事のターン）では、周回を動かす create・edit・resume を断る。pause・complete・clear はできる。
+  target `bot` のセッションでも create・edit・resume を断る（§6.3 の案 B）。断るのは `call.session` の確かめの中で、承認を聞く前。session_goal は subagent を受け付けないので、見るのはいつも管理中のセッション（子の親）の target。pause・complete・clear はできる。
 - **goal の通知**: `goal/change` のうち operation `complete`（phase `complete`）と `block`（phase `blocked`）を拾う。ターンの途中なら、ターンの終わりの通知に `; goal complete` または `; goal blocked: <理由>` を足す。
   ターンの外で起きたときは単独で `goal complete. Read it with session_read.` のように通知する。round-limit の block はターンの終わりのあとに書かれるので、こちらになる。
 - **session_command**: allow-list は `SESSION_COMMANDS`（`compact` だけ）。名前は DSH と同じ正規表現で取り出す。結果（success / error と文）は data で返し、error でもツールのエラーにはせず、文に `/compact failed: …` と書く。DSH が名前を解けなかったときはツールのエラーにする。
@@ -408,7 +412,7 @@ interface BotPrincipal {
 - **場所**: ターンからの判定は `host/managed/authority.ts`（`workspaceAuthorityOf`。結果は `owner` / `unseen` / `outsiders`）、ゲートは `host/managed/approval.ts`（`createWorkspaceGate`）、カードの文は `approval-texts.ts`、操作の型は `actions.ts`（`SessionAction`）、「このターンは許可」と呼び出し中の承認の記録は `approved-turns.ts`（メモリだけ）、ツールの呼び出しごとの確かめは `call.ts`（`openManagedCall`）。
 - **ツール層**: 呼び出しごとに `ManagedCall` を開き、セッションを使う所はすべて `call.session(id, 操作)`、`session_start` は `call.start(target, 操作)` を通る（新しい 8 ツール、subagent への送信・停止、session_fetch も同じ）。target `bot` はゲートが素通しにする。
   同じ呼び出しの中で同じセッションを 2 度確かめても、聞くのは 1 回（session_fork の start と rename は承認の中で動く）。
-  どうせ失敗する呼び出しにはカードを出さない。承認を聞く前に、アーカイブ済み・アーカイブ済みでないこと、引数の組み合わせ、許可されていない Workspace とモデル、回答者がオーナーのセッションへの session_answer、allow-list に無いコマンド、peer の route での goal の create・edit・resume を断る。
+  どうせ失敗する呼び出しにはカードを出さない。承認を聞く前に、アーカイブ済み・アーカイブ済みでないこと、引数の組み合わせ、許可されていない Workspace とモデル、回答者がオーナーのセッションへの session_answer、allow-list に無いコマンド、peer の route での goal の create・edit・resume、target `bot` のセッションでの goal の create・edit・resume を断る。
 - **ターンの出どころ**: `turns/parties.ts` の `PartyTurn` に `outsiders` を足した。オーナー以外の入力（区分 `other` / `peer`）ごとに、チャネルの発言は見出しの中身（`Discord · DM · Bob (@bob)`）、notice は種類（コネクタのイベント・heartbeat・Space・peer）と source の `summary`、principal のある発言は peer の中継かほかの利用者（principal の kind）を記録する。カードでは同じものを 1 行にまとめる。
 - **カード**: subject `workspace_session`、場所は Main セッション（`main: true`。Web UI とチャネルのホーム）。問いは「<bot> が Workspace「<名前>」のセッションを操作しようとしています」。Workspace の名前は許可の一覧から引き、見つからなければ ID を出す。
   詳細は「操作」「セッション」（label と ID。start には無い）、操作の要点（送る文・指示・目的は 1 行にして 300 文字まで、fork の範囲、周回の上限）、「このターンに入った、オーナー以外の入力」。archive と stop は「走っている作業は止まる」と書く。goal の create と resume は「周回して作業を続ける」と書く。
@@ -433,3 +437,58 @@ interface BotPrincipal {
 - 出すのは「<ボット名> から」（en: `From <bot>`）。名前は bot-core のブラウザのボットの一覧から引き、一覧に無ければ（消えた、まだ読めていない）何も出さない。見た目は LiveShare の行と同じ控えめな 1 行（右寄せ、tertiary の色、二次の文字の大きさ、はみ出したら省略）。
 - 頼っている DSH のファイル（`MessageItem.tsx`、chat の `contract/slots.ts`）を `client/upstream.ts` に足した。
 - **チャネルのカード**: Discord と Matrix の承認カードにも `allow-turn` を足した。Discord はボタン（primary）、Matrix はリアクション 🔂。Web UI のカードでは「今回だけ許可」が primary のまま。
+
+## 19. 実装で確定したこと（確認のあとの直し）
+
+### 19.1 管理中のセッションの通知の出どころ
+
+- 確認で見つかったこと: peer の頼みをオーナーが承認して Main がワークスペースのセッションへ送ると、そのターンの終わりの通知が `bot-session`（system）で届いた。そのため Main は通知のターンで承認なしに session_read し、中身を peer_send で返せた。ターンの入力を追っていたのがボットのセッションだけだったため。
+- ターンの入力を追うセッションに、管理中のセッション（target `workspace` も）とその subagent の子孫を足した（`host/managed/turn-origin.ts` の `turnsTracked`）。入力の区分はボットのセッションと同じ（§3）。
+- 通知の出どころは、target によらず、そのセッションの最後のターンで決める（`noticeOriginOf`）。peer の入力が入ったターンなら `bot-peer-session` と peerMessages（`relays` から）で届く。
+  ターンの終わり（present の数と goal の終わりを含む）、ターンの外の goal の終わり、Main が答える質問、DSH の UI でオーナーを待つ質問と承認（今までは出どころなし）が、すべてこの規則を通る。DSH で待つものは、待っている Agent（subagent ならその子）のターンで決める。
+- 入力が 1 つも区分されないターン（goal の周回、principal の無い `retry`、子の結果だけで始まったターンなど）は、同じセッションの前のターンの区分を引き継ぐ。peer の仕事の続きが、次のターンで出どころを失わないようにするため。Main のセッションも同じ。
+  引き継いだターンは `PartyTurn.carried` が `true`。bot_settings は今までどおり、そのターン自身の入力が無ければ変えられない（`settingsTurnOf` は `undefined`）。
+- subagent の子（`header.origin` が `subagent`）で、principal も `rpcId` も無い `user` の発言（親の委任文）は、親のターンの区分を引き継ぐ。親に届く `subagent-settled` と `agent-message` は、`senderSessionId` の子の最後のターンの区分を引き継ぐ。bot-core がそのターンを見ていなければ何も足さない。
+- 承認（§7）は今までどおり Main のターンの入力で決まる。通知が `bot-peer-session` で届くので、通知のターンでワークスペースのセッションを使うにはオーナーの承認が要る。
+- bot-core がターンの始まりを見ていないセッション（ターンの途中で任された、DSH を立て直した）の通知は、今までのボットのセッションと同じく peer の出どころ（peerMessages は空）で届く。
+- 残ること:
+  - オーナーだけのターンで読んだワークスペースの中身は Main の文脈に残り、あとの peer のターンで使えてしまう（§7.3 と同じく規則の外）。
+  - 通知の文そのものに、ワークスペースのセッションの `turn failed: <理由>` と `goal blocked: <理由>` が入る。出どころが peer なら Main のそのターンは承認が要るが、文は承認の前に Main に見える。
+
+### 19.2 subagent の時間
+
+- 確認で見つかったこと: 走っている子の時間（「running, 5.9 s」）が、Now のツールの時間（36 s）より短かった。`subagentTiming` の `active.through` は「今」ではなく、投影が最後に畳み込んだイベントの時刻だったため。
+- DSH の Web UI（`SubagentHeaderLineage.tsx` の `activityDuration`）と同じにした。走っているかは Agent の status（`running`）で決め、走っている子は `settledMs` に「今 − `active.since`」を足す。走っていない子で `active` が残っているもの（閉じていないターン）は `through` までを足す。
+- 「今」と status は `SessionSourcesDeps` の `now` と `running` で注入する（`src/index.ts` から渡す）。
+
+### 19.3 subagent への委任文の話者
+
+- 確認で見つかったこと: subagent の最初の委任文が session_read で `owner` と出た。DSH はこの発言を principal も `rpcId` も無い `user`（`{ kind: "user" }`）で入れるため（`dsh-subagent` の `manager.ts`）。
+- DSH のソースで確かめた印: 委任文は子の Session（`header.origin` が `subagent`）の、自分のログ（`inheritedEventCount` より後）で最初の、principal も `rpcId` も無い `user` の `user/message`。オーナーが Web UI で子に送る発言（`subagents/prompt`）には `rpcId` があり、Main の発言には principal がある。fork の子は親のログの先頭を写すので、写した部分は数えない。
+- session_read で subagent を読むときだけ、ログからこの発言の ID を探し（`host/managed/delegation.ts`）、話者 `parent`（表示は `parent session`）にする。写した部分の発言とオーナーの発言は今までどおり。管理中のセッションそのものを読むときは変えない。
+- ターンの区分（§19.1）でも、子の委任文は同じ形（principal も `rpcId` も無い `user`）で見分ける。
+- 親や兄弟の `send_message`（source `agent-message`）は今も session_read に出ない。
+
+### 19.4 ボットのセッションの goal の道具（入れていない。案 B に決めた: 2026-12-02）
+
+- 確認で見つかったこと: Main が session_goal で goal を作っても、ボットのセッションの子には `update_goal` が無く、goal は周回の上限でしか終わらない。
+- 理由: DSH の goal の道具（`@deepseek-ai/dsh-tool-goal`）は Host の行ではなく、プリセットの行（Web UI の standard などの preset に入っている）。ボットのプリセットの雛形（`host/preset/default-template.ts`）には入れていない。
+- 入れない理由: ボットのプリセットはボットに 1 つなので、行を足すと Main、スケジュールの実行、オーナーが使うセッションのすべてに道具と `tool:goal` の system prompt の節が入る。DSH の `create_goal` は、ターンに source `user` の発言があれば人の指示とみなすので、チャネルの他人の発言や peer の中継（principal 付きの `user`）でも goal を作れてしまい、§17.2 の「peer の route では create・edit・resume を断る」を回り込む。プリセットの digest も変わり、すべてのボットが登録し直しになる。
+- 決めたこと（案 B、2026-12-02）: 道具は入れない。session_goal の create・edit・resume を target `bot` のセッションでは承認の前に断り、goal はワークスペースのセッションでだけ使う（§6.3、§17.2）。pause・complete・clear は target `bot` でも使える。ツールの説明と Main のプロンプト（`## Sessions you manage`）にも、goal はワークスペースのセッションだけと書いた。
+- 将来の案（案 A）: bot-core の行（`plugins/sessions.ts` と同じ形）に `update_goal` の `complete` / `blocked` だけを持つ道具を置き、Main が管理中のボットのセッション（delegated）の Agent にだけ見せる。周回のターンでだけ DSH の `goals` の complete / block を呼ぶ。
+
+### 19.5 承認カードが出ている間の停止（調べただけ）
+
+- 確認で見つかったこと: 承認カードが出ている間、ボットのページに Stop が無く、Web UI から Main のターンを止められない。
+- 調べた結果: 今回の `workspace_session` だけではなく、bot-core のすべてのカード（設定と Spaces の承認、質問、plan review、`workspace_session`）で 0.3.0 から同じ。bot-core のカードは DSH の `conversation.composer` の slot に、待っている interaction（`pendingInteraction`）があるときだけ入り、入力欄（停止ボタンのある `MainComposer`）の代わりに出る（`client/wiring/interactions.ts`）。このブランチで変えたのはカードのボタン（`allow-turn`）だけ。
+- DSH の側: Esc の停止は、待っている interaction があると効かない（`dsh-client-ui-conversation` の `stop-shortcut.ts`。ソースで確かめた）。DSH 自身の承認と質問のカードでも Stop が隠れるかは、実際の画面ではまだ確かめていない。
+- 今止める道として考えられるもの（まだ確かめていない）: カードで拒否する（ツールが失敗し、ターンは続く）、チャネルの `/stop`、セッションを止めてアーカイブする。
+
+### 19.6 カードの詳細のバックスラッシュ
+
+- 確認で見つかったこと: `workspace_session` のカードの詳細で、送る文の `ask_user_question` が Web UI で `ask\` と出て、続きが斜体になった。§18.1 のとおり Host は記号を `\_` の形で打ち消すが、Web UI の Markdown の読み取り（`client/markdown.ts`）がこの打ち消しを読んでいなかったため。
+- カードの文（`BotChannelText`）の Markdown は、CommonMark のバックスラッシュの打ち消し（ASCII の記号の前の `\`）を使う。チャネルごとの描き方をこれにそろえた。
+  - Web UI: `client/markdown.ts` が、ASCII の記号の前の `\` を消し、その記号をただの文字として読むようにした。打ち消した記号は、強調・コード・リンクの始まりにも終わりにもならない。コードの中の `\` はそのまま残す。リンクの URL と、文の中に書いた URL でも打ち消しを外す。文の中の URL は `\` で終わらない（`\<https://…\>` の `\>` は URL に入れない）。英数字・空白・日本語の前の `\` は残す。
+  - Matrix: markdown-it で HTML にするので、もとから CommonMark どおり（テストで確かめた）。
+  - Discord: 詳細をそのまま embed に入れる。`\` の打ち消しは Discord が読む。
+- ほかのカード: 設定と Spaces の承認、質問、plan review の詳細も同じ `MarkdownView` で描く。これらの文は Host が `\` で打ち消していないので、見た目は変わらない。変わるのは、`\` のすぐ後に記号を書いた文だけで、その文も CommonMark と同じ見た目になる。ファイルのプレビュー、メモ、Main のタイムライン、グループのメッセージ、リリースノートも同じ部品を使うので、同じ扱いになる。

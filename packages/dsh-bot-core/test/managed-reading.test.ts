@@ -195,10 +195,13 @@ describe("a session's subagents", () => {
       timing: { settledMs: 5000, active: { since: 10_000, through: 12_000 } },
     },
     c2: { catalog: [], timing: { settledMs: 3000, lastTurnCompleted: true } },
-    c4: { catalog: [{ id: "c1", mode: "continuable" as const, label: "Loop", name: "loop" }] },
+    c4: {
+      catalog: [{ id: "c1", mode: "continuable" as const, label: "Loop", name: "loop" }],
+      timing: { settledMs: 0, active: { since: 1000, through: 4000 } },
+    },
   }
 
-  it("walks the catalogs in order, with paths, modes, running and time, reading each once", async () => {
+  it("walks the catalogs in order, with paths, modes, running and time until now or the last event, reading each once", async () => {
     const reads: string[] = []
     const rows = await subagentsOf(
       async (sessionId) => {
@@ -208,6 +211,7 @@ describe("a session's subagents", () => {
       },
       "root",
       observed.root.catalog,
+      { now: 20_000, running: (sessionId) => sessionId === "c1" },
     )
     expect(reads).toEqual(["c1", "c4", "c2"])
     expect(rows).toEqual([
@@ -220,7 +224,7 @@ describe("a session's subagents", () => {
         label: "Look",
         mode: "continuable",
         running: true,
-        elapsedMs: 7000,
+        elapsedMs: 15_000,
       },
       {
         sessionId: "c4",
@@ -230,6 +234,8 @@ describe("a session's subagents", () => {
         name: "deep",
         label: "Deep",
         mode: "continuable",
+        running: false,
+        elapsedMs: 3000,
       },
       {
         sessionId: "c2",
@@ -257,6 +263,7 @@ describe("a session's subagents", () => {
         { id: "c1", mode: "one-shot", label: "Once" },
         { id: "c2", mode: "unknown" },
       ],
+      { now: 0, running: () => false },
     )
     expect(rows).toEqual([
       {

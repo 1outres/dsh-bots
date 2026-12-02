@@ -167,6 +167,25 @@ describe("Discord interaction cards", () => {
     expect(buttons(closed).every((button) => button.disabled)).toBe(true)
   })
 
+  it("keeps the backslash escapes of an approval's detail, which Discord reads as CommonMark does", () => {
+    const detail = "- **Message**: ask\\_user\\_question \\*all\\* \\[x\\](y) C:\\\\dir"
+    const card = renderCard(
+      {
+        id: "ap3",
+        kind: "approval",
+        subject: "workspace_session",
+        question: { en: "Aria wants to use a session" },
+        detail: { en: detail },
+        actions: ["allow-once", "reject"],
+        delegated: false,
+      },
+      undefined,
+      { kind: "open" },
+      "en",
+    )
+    expect(card.embeds?.[0]?.description).toBe(`**Aria wants to use a session**\n\n${detail}`)
+  })
+
   it("offers allowing the rest of the turn only when the approval lists it", () => {
     const turn: BotInteraction = {
       id: "ap2",

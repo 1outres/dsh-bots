@@ -14,7 +14,7 @@ export interface DshWait {
 
 export interface ManagedWaitsDeps<A> {
   managedOf(agent: A): BotManagedSession | undefined
-  opened(session: BotManagedSession, wait: DshWait): void
+  opened(session: BotManagedSession, wait: DshWait, agent: A): void
   newId(): string
 }
 
@@ -45,11 +45,12 @@ export function createManagedWaits<A>(deps: ManagedWaitsDeps<A>): ManagedWaits<A
     wait: Omit<DshWait, "id">,
     next: () => Promise<T>,
   ): Promise<T> => {
-    const session = agent === undefined ? undefined : deps.managedOf(agent)
+    if (agent === undefined) return next()
+    const session = deps.managedOf(agent)
     if (session === undefined) return next()
     const entry = { ...wait, id: deps.newId() }
     open.set(entry.id, { sessionId: session.sessionId, wait: entry })
-    deps.opened(session, entry)
+    deps.opened(session, entry, agent)
     try {
       return await next()
     } finally {

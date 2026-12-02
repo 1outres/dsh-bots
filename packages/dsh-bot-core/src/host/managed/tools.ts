@@ -23,6 +23,7 @@ import { PAGE_CHARS, pageAt, type TextPage } from "../paging/pages"
 import { pastEnd } from "../paging/texts"
 import type { WorkspaceGate } from "./approval"
 import { type ManagedCall, openManagedCall } from "./call"
+import { delegationIn } from "./delegation"
 import { fetchSourceIn } from "./deliverables"
 import type { ManagedFollow } from "./follow"
 import type { MainForks } from "./forks"
@@ -46,7 +47,10 @@ import {
   describeInteraction,
   type ReadPlace,
   renderTranscript,
+  SESSION_VOICES,
+  subagentVoices,
   type TranscriptEntry,
+  type TranscriptVoices,
   transcriptOf,
   transcriptTextOf,
 } from "./transcript"
@@ -407,17 +411,30 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     return `Subagent ${subagentName(subagent)} (${subagent.mode}, session ${subagent.sessionId}) of session ${session.sessionId}${placeText(session)}: ${state}.`
   }
 
+  const voicesOf = async (target: ReadTarget): Promise<TranscriptVoices> =>
+    target.subagent === undefined
+      ? SESSION_VOICES
+      : subagentVoices(delegationIn(await deps.sources.log(target.subagent.sessionId)))
+
   const readMessages = async (
     target: ReadTarget,
     request: Extract<SessionReadRequest, { kind: "messages" }>,
   ): Promise<SessionReadResponse> => {
     const sessionId = sessionIdOf(target)
-    const [messages, head] = await Promise.all([deps.sources.messages(sessionId), headOf(target)])
-    const transcript = transcriptOf(messages, {
-      ...(request.after === undefined ? {} : { after: request.after }),
-      limit: request.limit,
-      tools: request.tools,
-    })
+    const [messages, head, voices] = await Promise.all([
+      deps.sources.messages(sessionId),
+      headOf(target),
+      voicesOf(target),
+    ])
+    const transcript = transcriptOf(
+      messages,
+      {
+        ...(request.after === undefined ? {} : { after: request.after }),
+        limit: request.limit,
+        tools: request.tools,
+      },
+      voices,
+    )
     const root = target.subagent === undefined
     const waiting = root ? deps.interactions(sessionId) : []
     const inDsh = root ? deps.waits(sessionId) : []
@@ -461,7 +478,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     request: Extract<SessionReadRequest, { kind: "message" }>,
   ): Promise<SessionReadResponse> => {
     const sessionId = sessionIdOf(target)
-    const found = transcriptTextOf(await deps.sources.messages(sessionId), request.messageId)
+    const [messages, voices] = await Promise.all([
+      deps.sources.messages(sessionId),
+      voicesOf(target),
+    ])
+    const found = transcriptTextOf(messages, request.messageId, voices)
     if (found === undefined) {
       throw new SessionToolError(
         `message_id: "${request.messageId}" is not a message session_read shows in this session`,

@@ -134,6 +134,7 @@ describe("the gate of Workspace sessions", () => {
   const outsiderTurn = (turn = 1): PartyTurn => ({
     turn,
     open: true,
+    carried: false,
     inputs: ["owner", "other", "peer"],
     peerMessages: [],
     outsiders: [
@@ -189,7 +190,14 @@ describe("the gate of Workspace sessions", () => {
 
   it("lets the owner's turn through and refuses a turn it did not see start", async () => {
     const h = setup()
-    h.turnIs({ turn: 1, open: true, inputs: ["owner"], peerMessages: [], outsiders: [] })
+    h.turnIs({
+      turn: 1,
+      open: true,
+      carried: false,
+      inputs: ["owner"],
+      peerMessages: [],
+      outsiders: [],
+    })
     const pass = await h.gate.enter(h.send, new AbortController().signal)
     pass.release()
     expect(h.opened).toEqual([])

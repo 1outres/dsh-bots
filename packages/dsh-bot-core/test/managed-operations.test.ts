@@ -4,10 +4,11 @@ import { createManagedFollow } from "../src/host/managed/follow"
 import { createMainForks } from "../src/host/managed/forks"
 import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/notice"
 import { createManagedTools } from "../src/host/managed/tools"
-import { renderTranscript, transcriptOf } from "../src/host/managed/transcript"
+import { renderTranscript, SESSION_VOICES, transcriptOf } from "../src/host/managed/transcript"
 import type { OperatorRoute } from "../src/host/operator/contract"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
+import { expectLosslessJson } from "./support/lossless"
 import type { FakeOperatorOptions } from "./support/managed"
 import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 
@@ -49,17 +50,17 @@ describe("the window session_read shows", () => {
     message("a3", "assistant", text("Done.")),
   ]
   const ids = (options: Parameters<typeof transcriptOf>[1]) =>
-    transcriptOf(messages, options).entries.map((entry) => entry.id)
+    transcriptOf(messages, options, SESSION_VOICES).entries.map((entry) => entry.id)
 
   it("counts only what people and the model wrote against limit", () => {
     expect(ids({ limit: 2, tools: 10 })).toEqual(["t1", "t2", "t3", "a2", "t4", "a3"])
-    expect(transcriptOf(messages, { limit: 2, tools: 10 }).omitted).toBe(2)
+    expect(transcriptOf(messages, { limit: 2, tools: 10 }, SESSION_VOICES).omitted).toBe(2)
     expect(ids({ limit: 1, tools: 10 })).toEqual(["t4", "a3"])
     expect(ids({ limit: 10, tools: 10 })).toEqual(["u1", "a1", "t1", "t2", "t3", "a2", "t4", "a3"])
   })
 
   it("shows the newest tool results up to tools and counts the others where they were", () => {
-    const transcript = transcriptOf(messages, { limit: 10, tools: 1 })
+    const transcript = transcriptOf(messages, { limit: 10, tools: 1 }, SESSION_VOICES)
     expect(transcript.entries.map((entry) => entry.id)).toEqual(["u1", "a1", "a2", "t4", "a3"])
     expect(transcript.toolsLeftOut).toEqual([
       {
@@ -74,12 +75,16 @@ describe("the window session_read shows", () => {
     expect(renderTranscript({ sessionId: "s2" }, transcript)).toContain(
       "--- session [a1]\nLooking.\n(3 tool results left out: bash ×2, read; ask for more with tools)\n--- session [a2]",
     )
-    const none = transcriptOf(messages, { limit: 1, tools: 0 })
+    const none = transcriptOf(messages, { limit: 1, tools: 0 }, SESSION_VOICES)
     expect(none.entries.map((entry) => entry.id)).toEqual(["a3"])
     expect(renderTranscript({ sessionId: "s2" }, none)).toBe(
       "(3 earlier messages left out)\n(1 tool result left out: bash; ask for more with tools)\n--- session [a3]\nDone.",
     )
-    const trailing = transcriptOf(messages.slice(0, 7), { after: "a2", limit: 5, tools: 0 })
+    const trailing = transcriptOf(
+      messages.slice(0, 7),
+      { after: "a2", limit: 5, tools: 0 },
+      SESSION_VOICES,
+    )
     expect(trailing.toolsLeftOut).toEqual([{ count: 1, tools: [{ name: "bash", count: 1 }] }])
   })
 })
@@ -177,7 +182,14 @@ describe("goal ends in notices", () => {
     const told: string[] = []
     const follow = createManagedFollow({
       managed: (sessionId) => (sessionId === "s1" ? managed() : undefined),
-      peerOrigin: () => undefined,
+      turn: () => ({
+        turn: 1,
+        open: false,
+        carried: false,
+        inputs: ["owner"],
+        peerMessages: [],
+        outsiders: [],
+      }),
       tell: (session, event) => told.push(`${session.sessionId} ${JSON.stringify(event)}`),
     })
     const event = (type: string, data: unknown) => follow.sessionEvent("s1", { type, data })
@@ -263,8 +275,16 @@ describe("operating managed sessions", () => {
       },
     })
     for (const id of ["s1", "s2", "ws1"]) fake.projections.set(id, {})
-    const run = (tool: Parameters<typeof tools.call>[2]["tool"], args: unknown) =>
-      tools.call("a", "t", { agentId: "m", tool, args }, new AbortController().signal)
+    const run = async (tool: Parameters<typeof tools.call>[2]["tool"], args: unknown) => {
+      const response = await tools.call(
+        "a",
+        "t",
+        { agentId: "m", tool, args },
+        new AbortController().signal,
+      )
+      expectLosslessJson(response.data)
+      return response
+    }
     return {
       ...w,
       ...fake,
@@ -460,22 +480,22 @@ describe("operating managed sessions", () => {
 
   it("sets a goal and changes it by the id and revision session_read shows", async () => {
     const h = setup({ goal: { kind: "created", ref: { id: "g1", revision: 1 } } })
-    await h.sessions.entrust("a", "s2")
+    await h.sessions.entrust("a", "ws1")
     const created = await h.run("session_goal", {
-      session_id: "s2",
+      session_id: "ws1",
       action: "create",
       objective: "Ship",
       max_rounds: 4,
     })
-    expect(created.text).toBe("Set goal g1 (revision 1) in session s2.")
+    expect(created.text).toBe("Set goal g1 (revision 1) in session ws1.")
     await expect(
-      h.run("session_goal", { session_id: "s2", action: "pause", goal_id: "g1" }),
+      h.run("session_goal", { session_id: "ws1", action: "pause", goal_id: "g1" }),
     ).rejects.toThrow("revision")
     await expect(
-      h.run("session_goal", { session_id: "s2", action: "edit", goal_id: "g1", revision: 1 }),
+      h.run("session_goal", { session_id: "ws1", action: "edit", goal_id: "g1", revision: 1 }),
     ).rejects.toThrow("give objective or max_rounds")
     await expect(
-      h.run("session_goal", { session_id: "s2", action: "create", objective: "x", goal_id: "g1" }),
+      h.run("session_goal", { session_id: "ws1", action: "create", objective: "x", goal_id: "g1" }),
     ).rejects.toThrow("Unrecognized key")
     h.options.goal = {
       kind: "changed",
@@ -489,26 +509,52 @@ describe("operating managed sessions", () => {
       },
     }
     const paused = await h.run("session_goal", {
-      session_id: "s2",
+      session_id: "ws1",
       action: "pause",
       goal_id: "g1",
       revision: 1,
     })
-    expect(paused.text).toBe("Goal g1 (revision 2) of session s2 is now paused.")
+    expect(paused.text).toBe("Goal g1 (revision 2) of session ws1 is now paused.")
     h.options.goal = { kind: "cleared", ref: { id: "g1", revision: 3 } }
     const cleared = await h.run("session_goal", {
-      session_id: "s2",
+      session_id: "ws1",
       action: "clear",
       goal_id: "g1",
       revision: 2,
     })
-    expect(cleared.text).toBe("Cleared goal g1 of session s2.")
+    expect(cleared.text).toBe("Cleared goal g1 of session ws1.")
     expect(h.calls.map((entry) => entry.request)).toEqual([
-      { ...target("s2"), change: { kind: "create", objective: "Ship", maxRounds: 4 } },
-      { ...target("s2"), change: { kind: "pause", ref: { id: "g1", revision: 1 } } },
-      { ...target("s2"), change: { kind: "clear", ref: { id: "g1", revision: 2 } } },
+      { ...target("ws1"), change: { kind: "create", objective: "Ship", maxRounds: 4 } },
+      { ...target("ws1"), change: { kind: "pause", ref: { id: "g1", revision: 1 } } },
+      { ...target("ws1"), change: { kind: "clear", ref: { id: "g1", revision: 2 } } },
     ])
-    expect(h.own).toEqual(["s2", "s2", "s2"])
+    expect(h.own).toEqual(["ws1", "ws1", "ws1"])
+  })
+
+  it("sets, edits or resumes a goal only in a Workspace session, but may pause, complete or clear one in its own", async () => {
+    const h = setup({ goal: { kind: "cleared", ref: { id: "g1", revision: 3 } } })
+    await h.sessions.entrust("a", "s2")
+    h.gate.outsiders()
+    for (const args of [
+      { action: "create", objective: "Ship" },
+      { action: "edit", goal_id: "g1", revision: 1, objective: "Ship" },
+      { action: "resume", goal_id: "g1", revision: 1 },
+    ]) {
+      await expect(h.run("session_goal", { session_id: "s2", ...args })).rejects.toThrow(
+        'a session of your own (target "bot") cannot mark its goal done by itself, so you set, edit or resume a goal only in a Workspace session; give a session of your own its work with session_send',
+      )
+    }
+    expect(h.calls).toEqual([])
+    for (const action of ["pause", "complete", "clear"]) {
+      await h.run("session_goal", { session_id: "s2", action, goal_id: "g1", revision: 1 })
+    }
+    expect(h.calls.map((entry) => entry.request)).toEqual(
+      ["pause", "complete", "clear"].map((kind) => ({
+        ...target("s2"),
+        change: { kind, ref: { id: "g1", revision: 1 } },
+      })),
+    )
+    expect(h.gate.opened).toEqual([])
   })
 
   it("sets, edits or resumes no goal for a peer's request, but may pause or clear one", async () => {

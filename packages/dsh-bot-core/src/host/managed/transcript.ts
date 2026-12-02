@@ -7,7 +7,17 @@ import { spokenMessageOf, type TranscriptMessage, textsOf } from "../spoken-mess
 import { attachmentOf } from "./deliverables"
 import { MAIN_MESSAGE_SOURCES } from "./messages"
 
-export type TranscriptSpeaker = "owner" | "main" | "notice" | "assistant" | "tool"
+export type TranscriptSpeaker = "owner" | "main" | "parent" | "notice" | "assistant" | "tool"
+
+export interface TranscriptVoices {
+  readonly parent: ReadonlySet<string>
+}
+
+export const SESSION_VOICES: TranscriptVoices = { parent: new Set() }
+
+export const subagentVoices = (delegation: string | undefined): TranscriptVoices => ({
+  parent: new Set(delegation === undefined ? [] : [delegation]),
+})
 
 export interface TranscriptTool {
   readonly name: string
@@ -135,7 +145,19 @@ function toolTextOf(message: TranscriptMessage, calls: CallIndex): TranscriptTex
   }
 }
 
-function textOf(message: TranscriptMessage, calls: CallIndex): TranscriptText | undefined {
+function textOf(
+  message: TranscriptMessage,
+  calls: CallIndex,
+  voices: TranscriptVoices,
+): TranscriptText | undefined {
+  if (message.role === "user" && voices.parent.has(message.id)) {
+    return {
+      id: message.id,
+      speaker: "parent",
+      ...attachmentsOf(message),
+      text: textsOf(message).join("\n"),
+    }
+  }
   switch (message.role) {
     case "assistant": {
       const text = textsOf(message).join("\n")
@@ -200,6 +222,7 @@ function windowStart(texts: readonly TranscriptText[], limit: number): number {
 export function transcriptOf(
   messages: readonly TranscriptMessage[],
   options: TranscriptWindow,
+  voices: TranscriptVoices,
 ): Transcript {
   let start = 0
   if (options.after !== undefined) {
@@ -209,7 +232,7 @@ export function transcriptOf(
   }
   const calls = callsOf(messages)
   const last = messages.at(-1)
-  const texts = messages.slice(start).flatMap((message) => textOf(message, calls) ?? [])
+  const texts = messages.slice(start).flatMap((message) => textOf(message, calls, voices) ?? [])
   const from = windowStart(texts, options.limit)
   const shown = texts.slice(from)
   const toolTexts = shown.filter(isToolText)
@@ -240,9 +263,10 @@ export function transcriptOf(
 export function transcriptTextOf(
   messages: readonly TranscriptMessage[],
   messageId: string,
+  voices: TranscriptVoices,
 ): TranscriptText | undefined {
   const message = messages.find((candidate) => candidate.id === messageId)
-  return message === undefined ? undefined : textOf(message, callsOf(messages))
+  return message === undefined ? undefined : textOf(message, callsOf(messages), voices)
 }
 
 export interface ReadPlace {
@@ -287,6 +311,7 @@ export function describeInteraction(sessionId: string, interaction: BotInteracti
 const SPEAKERS: { readonly [Speaker in TranscriptSpeaker]: string } = {
   owner: "owner",
   main: "you (Main)",
+  parent: "parent session",
   notice: "notice",
   assistant: "session",
   tool: "tool",

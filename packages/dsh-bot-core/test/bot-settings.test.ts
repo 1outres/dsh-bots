@@ -118,7 +118,11 @@ describe("setting values and rules", () => {
 
 const event = (type: string, data: unknown) => ({ type, data })
 const settingsTurns = (tracked: (sessionId: string) => boolean) => {
-  const parties = createTurnParties({ tracked, relayOf: () => undefined })
+  const parties = createTurnParties({
+    tracked,
+    relayOf: () => undefined,
+    parentOf: () => undefined,
+  })
   return {
     sessionEvent: parties.sessionEvent,
     of: (sessionId: string) => settingsTurnOf(parties.current(sessionId)),

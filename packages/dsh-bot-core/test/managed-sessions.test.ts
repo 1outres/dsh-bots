@@ -6,7 +6,12 @@ import { createManagedFollow } from "../src/host/managed/follow"
 import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/notice"
 import { createManagedPanel } from "../src/host/managed/panel"
 import { createManagedTools, type ManagedTools } from "../src/host/managed/tools"
-import { renderTranscript, transcriptOf, transcriptTextOf } from "../src/host/managed/transcript"
+import {
+  renderTranscript,
+  SESSION_VOICES,
+  transcriptOf,
+  transcriptTextOf,
+} from "../src/host/managed/transcript"
 import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
 import type {
@@ -265,7 +270,14 @@ describe("following managed sessions", () => {
     const told: string[] = []
     const follow = createManagedFollow({
       managed: (sessionId) => (sessionId === "s1" ? session() : undefined),
-      peerOrigin: () => undefined,
+      turn: () => ({
+        turn: 1,
+        open: false,
+        carried: false,
+        inputs: ["owner"],
+        peerMessages: [],
+        outsiders: [],
+      }),
       tell: (managed, event) => told.push(`${managed.sessionId} ${JSON.stringify(event)}`),
     })
     const end = (sessionId: string, reason: unknown) =>
@@ -387,6 +399,7 @@ describe("transcripts", () => {
         ]),
       ],
       { limit: 10, tools: 10 },
+      SESSION_VOICES,
     ).entries
     expect(said.map((entry) => [entry.speaker, entry.page.text])).toEqual([
       ["owner", "hello"],
@@ -397,7 +410,7 @@ describe("transcripts", () => {
   })
 
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
-    expect(transcriptOf(messages, { limit: 4, tools: 10 })).toStrictEqual({
+    expect(transcriptOf(messages, { limit: 4, tools: 10 }, SESSION_VOICES)).toStrictEqual({
       entries: [
         { id: "r1", speaker: "main", page: whole("Add 1 and 2.") },
         { id: "a1", speaker: "assistant", page: whole("Adding.") },
@@ -414,24 +427,33 @@ describe("transcripts", () => {
       omitted: 1,
       cursor: "a2",
     })
-    expect(transcriptOf(messages, { after: "u1", limit: 1, tools: 10 }).entries).toStrictEqual([
-      { id: "a2", speaker: "assistant", page: whole("3") },
-    ])
-    expect(transcriptOf(messages, { after: "a2", limit: 5, tools: 10 })).toStrictEqual({
+    expect(
+      transcriptOf(messages, { after: "u1", limit: 1, tools: 10 }, SESSION_VOICES).entries,
+    ).toStrictEqual([{ id: "a2", speaker: "assistant", page: whole("3") }])
+    expect(
+      transcriptOf(messages, { after: "a2", limit: 5, tools: 10 }, SESSION_VOICES),
+    ).toStrictEqual({
       entries: [],
       toolsLeftOut: [],
       omitted: 0,
       cursor: "a2",
     })
+    expect(transcriptOf([], { limit: 5, tools: 10 }, SESSION_VOICES)).toStrictEqual({
+      entries: [],
+      toolsLeftOut: [],
+      omitted: 0,
+    })
     expect(
-      transcriptOf(messages.slice(0, 3), { limit: 5, tools: 10 }).entries.map((e) => e.speaker),
+      transcriptOf(messages.slice(0, 3), { limit: 5, tools: 10 }, SESSION_VOICES).entries.map(
+        (e) => e.speaker,
+      ),
     ).toStrictEqual(["owner", "main"])
   })
 
   it("refuses a cursor that is not a message of the session", () => {
-    expect(() => transcriptOf(messages, { after: "x", limit: 5, tools: 10 })).toThrow(
-      "not a message",
-    )
+    expect(() =>
+      transcriptOf(messages, { after: "x", limit: 5, tools: 10 }, SESSION_VOICES),
+    ).toThrow("not a message")
   })
 
   it("counts what the limit left out in the singular and the plural", () => {
@@ -454,8 +476,8 @@ describe("transcripts", () => {
     const long = message("a3", "assistant", { kind: "model" }, [
       { type: "text", text: "😀".repeat(2500) },
     ])
-    const transcript = transcriptOf([long], { limit: 5, tools: 10 })
-    expect(transcript.entries).toEqual([
+    const transcript = transcriptOf([long], { limit: 5, tools: 10 }, SESSION_VOICES)
+    expect(transcript.entries).toStrictEqual([
       {
         id: "a3",
         speaker: "assistant",
@@ -468,18 +490,18 @@ describe("transcripts", () => {
   })
 
   it("finds one message by its id, as the transcript shows it", () => {
-    expect(transcriptTextOf(messages, "r1")).toEqual({
+    expect(transcriptTextOf(messages, "r1", SESSION_VOICES)).toEqual({
       id: "r1",
       speaker: "main",
       text: "Add 1 and 2.",
     })
-    expect(transcriptTextOf(messages, "t1")).toEqual({
+    expect(transcriptTextOf(messages, "t1", SESSION_VOICES)).toEqual({
       id: "t1",
       speaker: "tool",
       tool: { name: "bash", input: 'command="echo $((1+2))"' },
       text: "3",
     })
-    expect(transcriptTextOf(messages, "x")).toBeUndefined()
+    expect(transcriptTextOf(messages, "x", SESSION_VOICES)).toBeUndefined()
   })
 
   it("puts each tool call's result after it, with its name, a short input and whether it failed", () => {
@@ -507,6 +529,7 @@ describe("transcripts", () => {
         message("t3", "tool", { kind: "tool" }, [{ type: "text", text: "lost" }]),
       ],
       { limit: 10, tools: 10 },
+      SESSION_VOICES,
     )
     expect(transcript.entries.map((entry) => [entry.id, entry.tool, entry.failed])).toEqual([
       [
@@ -551,6 +574,7 @@ describe("transcripts", () => {
         ]),
       ],
       { limit: 10, tools: 10 },
+      SESSION_VOICES,
     )
     expect(transcript.entries[0]?.attachments).toEqual([
       { kind: "image", id: "img1", name: "shot.png", bytes: 2048 },
@@ -613,6 +637,8 @@ describe("session tools", () => {
     const open = new Map<string, BotInteraction[]>()
     const transcripts = new Map<string, TranscriptMessage[]>()
     const fake = fakeSources(transcripts)
+    fake.clock.now = 20_000
+    for (const id of ["s1", "c1"]) fake.clock.running.add(id)
     for (const id of ["s1", "s2"]) fake.projections.set(id, {})
     const fetched: FetchRequest[] = []
     const tools = createManagedTools({
@@ -865,6 +891,75 @@ describe("session tools", () => {
     })
   })
 
+  it("leaves out what a session has not shown yet instead of giving it no value", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s1")
+    h.projections.set("s1", {
+      sessionStats: {
+        turns: 0,
+        steps: 0,
+        llmMs: 0,
+        toolMs: 0,
+        ttftMs: 0,
+        ttftSteps: 0,
+        decodeMs: 0,
+        decodeTokens: 0,
+      },
+      modelSelection: { lastUsed: null, next: null },
+      goal: null,
+      inbox: {
+        "next-turn": [{ id: "q3", content: [], source: { kind: "user" } }],
+        "next-step": [],
+      },
+    })
+    h.pressures.set("s1", { pressureTokens: 10, contextWindow: 0 })
+    const read = await h.call("session_read", { session_id: "s1" })
+    expect(read.data).toStrictEqual({
+      kind: "messages",
+      sessionId: "s1",
+      state: "running",
+      waiting: [],
+      waitingForOwner: [],
+      head: {
+        queue: [{ id: "q3", mode: "queue", sender: "owner" }],
+        figures: { context: { tokens: 10 }, turns: 0, steps: 0, modelMs: 0, toolMs: 0 },
+        presented: [],
+      },
+      entries: [],
+      toolsLeftOut: [],
+      omitted: 0,
+    })
+    const listed = await h.call("session_list", {})
+    expect(listed.data).toMatchObject({ sessions: [{ sessionId: "s1", state: "running" }] })
+    expect((listed.data as { sessions: object[] }).sessions[0]).not.toHaveProperty("contextPercent")
+    h.options.command = { kind: "success" }
+    const ran = await h.call("session_command", { session_id: "s1", line: "/compact" })
+    expect(ran.data).toStrictEqual({ command: "compact", result: { kind: "success" } })
+    h.options.goal = {
+      kind: "changed",
+      goal: { id: "g1", revision: 2, objective: "Ship", phase: "paused", rounds: 0, maxRounds: 5 },
+    }
+    const paused = await h.call("session_goal", {
+      session_id: "s1",
+      action: "pause",
+      goal_id: "g1",
+      revision: 1,
+    })
+    expect(paused.data).toStrictEqual({
+      goal: {
+        kind: "changed",
+        goal: {
+          id: "g1",
+          revision: 2,
+          objective: "Ship",
+          phase: "paused",
+          rounds: 0,
+          maxRounds: 5,
+        },
+      },
+    })
+  })
+
   it("pages through a long message from the offset its cut mark gives", async () => {
     const h = setup()
     await h.sessions.entrust("a", "s2")
@@ -1087,7 +1182,7 @@ describe("session tools", () => {
         "Figures: model p/m; context 2500 of 10000 tokens (25%); 50.0 tok/s; first token after 0.5 s on average; 2 turns, 6 steps; model time 4.0 s, tool time 2.0 s.",
         'Goal g1 (revision 2): active, round 1 of 5: "Ship it"',
         "Subagents (read one with subagent=<path or session id>):",
-        '- look "Look" (continuable, c1): running, 3.0 s',
+        '- look "Look" (continuable, c1): running, 20 s',
         '- c2 "Once" (one-shot): idle, 0.5 s',
         "Presented files (fetch one with session_fetch):",
         "- presented-4-1 report.pdf at /w/out/report.pdf",
@@ -1184,6 +1279,49 @@ describe("session tools", () => {
     })
   })
 
+  it("reads a subagent's task from its parent as the parent session's, and what it inherited or the owner sent as before", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    tree(h)
+    const user = (id: string, text: string): TranscriptMessage => ({
+      id,
+      role: "user",
+      source: { kind: "user" },
+      content: [{ type: "text", text }],
+    })
+    h.transcripts.set("c1", [
+      user("i1", "inherited task"),
+      user("d1", "Look into the build."),
+      user("w1", "Also the tests."),
+    ])
+    const logged = (seq: number, id: string, source: object) => ({
+      type: "user/message",
+      seq,
+      time: seq,
+      data: { id, role: "user", content: [], source },
+    })
+    h.logs.set("c1", [
+      logged(0, "i1", { kind: "user" }),
+      { type: "subagent/descriptor", seq: 1, time: 1, data: {} },
+      logged(2, "d1", { kind: "user" }),
+      logged(3, "w1", { kind: "user", rpcId: "r1" }),
+    ])
+    h.inherited.set("c1", 1)
+    const read = await h.call("session_read", { session_id: "s2", subagent: "look" })
+    expect(read.text).toContain(
+      "--- owner [i1]\ninherited task\n--- parent session [d1]\nLook into the build.\n--- owner [w1]\nAlso the tests.",
+    )
+    const one = await h.call("session_read", {
+      session_id: "s2",
+      subagent: "look",
+      message_id: "d1",
+      offset: 0,
+    })
+    expect(one.text).toContain("--- parent session [d1]")
+    const root = await h.call("session_read", { session_id: "s2" })
+    expect(root.text).not.toContain("parent session")
+  })
+
   it("fetches an attachment or a presented file of a managed session by the id session_read shows", async () => {
     const h = setup()
     await h.sessions.entrust("a", "s2")
@@ -1248,6 +1386,7 @@ describe("session tools", () => {
     await root.plugin(sessionBot(h.tools))
     await root.plugin(BotSessionTools, { botId: "a", token: "t" })
     await h.sessions.entrust("a", "s2")
+    await h.sessions.entrust("a", "ws1")
     tree(h)
     h.projections.set("s2", {
       ...(h.projections.get("s2") as object),
@@ -1335,14 +1474,14 @@ describe("session tools", () => {
       ["session_rename", { session_id: "s2", title: "Next" }],
       [
         "session_goal",
-        { session_id: "s2", action: "create", objective: "Ship" },
+        { session_id: "ws1", action: "create", objective: "Ship" },
         () => {
           h.options.goal = { kind: "created", ref: { id: "g1", revision: 1 } }
         },
       ],
       [
         "session_goal",
-        { session_id: "s2", action: "pause", goal_id: "g1", revision: 1 },
+        { session_id: "ws1", action: "pause", goal_id: "g1", revision: 1 },
         () => {
           h.options.goal = {
             kind: "changed",
@@ -1359,7 +1498,7 @@ describe("session tools", () => {
       ],
       [
         "session_goal",
-        { session_id: "s2", action: "clear", goal_id: "g1", revision: 2 },
+        { session_id: "ws1", action: "clear", goal_id: "g1", revision: 2 },
         () => {
           h.options.goal = { kind: "cleared", ref: { id: "g1", revision: 3 } }
         },

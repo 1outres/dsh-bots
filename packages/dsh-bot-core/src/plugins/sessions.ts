@@ -221,7 +221,8 @@ export const SESSION_TOOLS: {
   },
   session_goal: {
     description:
-      "Set or change the goal of a session you manage: with a goal, the session keeps working round after round until the goal is met, blocked or out of rounds. create sets one (objective, and max_rounds if you want a limit); edit, pause, resume, complete and clear change the current one by the goal_id and revision session_read shows. When a goal ends, the [session] notice says so.",
+      "Set or change the goal of a Workspace session you manage: with a goal, the session keeps working round after round until the goal is met, blocked or out of rounds. create sets one (objective, and max_rounds if you want a limit); edit, pause, resume, complete and clear change the current one by the goal_id and revision session_read shows. When a goal ends, the [session] notice says so. " +
+      'A session of your own (target "bot") cannot mark its goal done by itself, so create, edit and resume work only in a Workspace session; give a session of your own its work with session_send. pause, complete and clear work in every session you manage.',
     parameters: {
       session_id: SESSION_ID,
       action: {

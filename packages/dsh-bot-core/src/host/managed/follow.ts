@@ -1,15 +1,17 @@
-import type { BotInteraction } from "../../shared/interactions"
+import type { BotInteraction, BotInteractionKind } from "../../shared/interactions"
 import type { BotManagedSession } from "../../shared/managed-sessions"
 import { endedTurnOf, type SessionEventLike, type TurnEndReason } from "../channels/feed"
 import { presentationOf } from "../channels/presented"
 import type { PeerNoticeOrigin } from "../notices/outbox"
+import type { PartyTurn } from "../turns/parties"
 import { GOAL_CHANGE_EVENT, goalEndOf } from "./goal-ends"
 import { createInFlight } from "./in-flight"
 import type { GoalEnd, SessionNoticeEvent } from "./notice"
+import { noticeOriginOf } from "./turn-origin"
 
 export interface ManagedFollowDeps {
   managed(sessionId: string): BotManagedSession | undefined
-  peerOrigin(sessionId: string): PeerNoticeOrigin | undefined
+  turn(sessionId: string): PartyTurn | undefined
   tell(
     session: BotManagedSession,
     event: SessionNoticeEvent,
@@ -20,6 +22,7 @@ export interface ManagedFollowDeps {
 export interface ManagedFollow {
   sessionEvent(sessionId: string, event: SessionEventLike): void
   opened(sessionId: string, interaction: BotInteraction): void
+  waited(sessionId: string, waitingIn: string, kind: BotInteractionKind): void
   stopping(sessionId: string): void
   ownGoalChange<T>(sessionId: string, change: () => Promise<T>): Promise<T>
 }
@@ -35,8 +38,7 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
   const openTurns = new Set<string>()
   const goalEnds = new Map<string, GoalEnd>()
   const ownGoalChanges = createInFlight()
-  const originOf = (session: BotManagedSession) =>
-    session.target.kind === "bot" ? deps.peerOrigin(session.sessionId) : undefined
+  const originOf = (sessionId: string) => noticeOriginOf(deps.turn(sessionId))
 
   const record = (sessionId: string, event: SessionEventLike) => {
     const presentation = presentationOf(event)
@@ -64,7 +66,7 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
       goalEnds.set(sessionId, goal)
       return
     }
-    deps.tell(session, { kind: "goal", goal }, originOf(session))
+    deps.tell(session, { kind: "goal", goal }, originOf(sessionId))
   }
 
   const turnEnded = (sessionId: string, event: SessionEventLike) => {
@@ -87,7 +89,7 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
         ...(goal === undefined ? {} : { goal }),
         ...(files === undefined ? {} : { presented: files }),
       },
-      originOf(session),
+      originOf(sessionId),
     )
   }
 
@@ -117,7 +119,16 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
           interaction: interaction.kind,
           answerer: session.answerer,
         },
-        originOf(session),
+        originOf(sessionId),
+      )
+    },
+    waited(sessionId, waitingIn, kind) {
+      const session = deps.managed(sessionId)
+      if (session === undefined) return
+      deps.tell(
+        session,
+        { kind: "waiting", interaction: kind, answerer: "owner" },
+        originOf(waitingIn),
       )
     },
     stopping(sessionId) {

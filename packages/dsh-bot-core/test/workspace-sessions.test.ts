@@ -279,6 +279,7 @@ describe("who a Main turn listens to", () => {
     const parties = createTurnParties({
       tracked: (sessionId) => sessionId === "m",
       relayOf: () => undefined,
+      parentOf: () => undefined,
     })
     const authority = (sessionId: string) => workspaceAuthorityOf(parties.current(sessionId))
     const event = (type: string, data: unknown) => ({ type, data })
@@ -295,6 +296,7 @@ describe("who a Main turn listens to", () => {
     })
     parties.sessionEvent("m", event("turn/end", { turn: 1 }))
     parties.sessionEvent("m", event("turn/start", { turn: 2 }))
+    parties.sessionEvent("m", event("user/message", text("hi")))
     expect(authority("m")).toEqual({ kind: "owner" })
     parties.sessionEvent("s", event("turn/start", { turn: 1 }))
     expect(authority("s")).toEqual({ kind: "unseen" })
@@ -315,7 +317,8 @@ describe("what waits in DSH's own UI", () => {
     const opened: string[] = []
     const waits = createManagedWaits<{ id: string }>({
       managedOf: (agent) => (agent.id === "ws1" ? managed : undefined),
-      opened: (session, wait) => opened.push(`${session.sessionId} ${wait.kind} ${wait.summary}`),
+      opened: (session, wait, agent) =>
+        opened.push(`${session.sessionId} ${wait.kind} ${wait.summary} in ${agent.id}`),
       newId: () => "d1",
     })
     let settle: (value: { answers: [] }) => void = () => {}
@@ -337,7 +340,7 @@ describe("what waits in DSH's own UI", () => {
       ),
     ).resolves.toBe("rejected")
     await waits.approval({ agent: { id: "other" }, toolName: "bash" }, async () => "allowed-once")
-    expect(opened).toEqual(["ws1 question Which?", "ws1 approval bash: rm"])
+    expect(opened).toEqual(["ws1 question Which? in ws1", "ws1 approval bash: rm in ws1"])
   })
 })
 

@@ -12,7 +12,7 @@ export interface SettingsTurns {
 }
 
 export function settingsTurnOf(turn: PartyTurn | undefined): SettingsTurn | undefined {
-  if (turn === undefined) return undefined
+  if (turn === undefined || turn.carried) return undefined
   const startedBy = startedByOf(turn)
   if (startedBy === undefined) return undefined
   return {

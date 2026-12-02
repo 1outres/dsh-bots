@@ -18,6 +18,7 @@ export interface TurnInput {
     readonly peerMessages?: unknown
     readonly rpcId?: unknown
     readonly summary?: unknown
+    readonly senderSessionId?: unknown
   }
 }
 
@@ -128,6 +129,7 @@ export function peerMessagesOf(input: TurnInput, relayOf: RelayLookup): readonly
 export interface PartyTurn {
   readonly turn: number
   readonly open: boolean
+  readonly carried: boolean
   readonly inputs: readonly TurnParty[]
   readonly peerMessages: readonly string[]
   readonly outsiders: readonly TurnOutsider[]
@@ -145,11 +147,27 @@ export function peerDerived(turn: PartyTurn | undefined): boolean {
   return turn === undefined || tookIn(turn, "peer")
 }
 
+const AGENT_SOURCES: ReadonlySet<string> = new Set(["subagent-settled", "agent-message"])
+
+export const isDelegation = (source: Pick<TurnInput["source"], "kind" | "principal" | "rpcId">) =>
+  source.kind === "user" && source.principal === undefined && source.rpcId === undefined
+
+const senderOf = (source: TurnInput["source"]): string | undefined =>
+  AGENT_SOURCES.has(source.kind) && typeof source.senderSessionId === "string"
+    ? source.senderSessionId
+    : undefined
+
 export interface TurnParties {
   sessionEvent(sessionId: string, event: SessionEventLike): void
   current(sessionId: string): PartyTurn | undefined
   latest(sessionId: string): PartyTurn | undefined
   forget(sessionId: string): void
+}
+
+interface TurnTrace {
+  readonly inputs: readonly TurnParty[]
+  readonly peerMessages: readonly string[]
+  readonly outsiders: readonly TurnOutsider[]
 }
 
 interface TurnDraft {
@@ -158,23 +176,57 @@ interface TurnDraft {
   readonly inputs: TurnParty[]
   readonly peerMessages: string[]
   readonly outsiders: TurnOutsider[]
+  readonly carried: TurnTrace | undefined
 }
 
-const frozen = (draft: TurnDraft): PartyTurn => ({
-  turn: draft.turn,
-  open: draft.open,
-  inputs: [...draft.inputs],
-  peerMessages: [...draft.peerMessages],
-  outsiders: [...draft.outsiders],
-})
+const carries = (draft: TurnDraft): boolean =>
+  draft.inputs.length === 0 && draft.carried !== undefined
+
+const traceOf = (draft: TurnDraft): TurnTrace =>
+  carries(draft) && draft.carried !== undefined ? draft.carried : draft
+
+const frozen = (draft: TurnDraft): PartyTurn => {
+  const trace = traceOf(draft)
+  return {
+    turn: draft.turn,
+    open: draft.open,
+    carried: carries(draft),
+    inputs: [...trace.inputs],
+    peerMessages: [...trace.peerMessages],
+    outsiders: [...trace.outsiders],
+  }
+}
+
+const addPeerMessages = (draft: TurnDraft, ids: readonly string[]) => {
+  for (const id of ids) {
+    if (!draft.peerMessages.includes(id)) draft.peerMessages.push(id)
+  }
+}
+
+const takeIn = (draft: TurnDraft, trace: TurnTrace) => {
+  draft.inputs.push(...trace.inputs)
+  addPeerMessages(draft, trace.peerMessages)
+  draft.outsiders.push(...trace.outsiders)
+}
 
 export interface TurnPartiesDeps {
   tracked(sessionId: string): boolean
   relayOf: RelayLookup
+  parentOf(sessionId: string): string | undefined
 }
 
 export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
   const turns = new Map<string, TurnDraft>()
+  const traceIn = (sessionId: string): TurnTrace | undefined => {
+    const draft = turns.get(sessionId)
+    return draft === undefined ? undefined : traceOf(draft)
+  }
+  const passedFrom = (sessionId: string, source: TurnInput["source"]): string | undefined => {
+    const sender = senderOf(source)
+    if (sender !== undefined) return sender
+    const parent = deps.parentOf(sessionId)
+    return parent !== undefined && isDelegation(source) ? parent : undefined
+  }
   return {
     sessionEvent(sessionId, event) {
       const boundary = turnBoundaryOf(event)
@@ -187,6 +239,7 @@ export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
               inputs: [],
               peerMessages: [],
               outsiders: [],
+              carried: traceIn(sessionId),
             })
           } else {
             turns.delete(sessionId)
@@ -201,16 +254,18 @@ export function createTurnParties(deps: TurnPartiesDeps): TurnParties {
       const turn = turns.get(sessionId)
       if (turn === undefined || !turn.open) return
       const input = event.data as TurnInput
+      const from = passedFrom(sessionId, input.source)
+      if (from !== undefined) {
+        const trace = traceIn(from)
+        if (trace !== undefined) takeIn(turn, trace)
+        return
+      }
       const party = inputPartyOf(input)
       if (party === undefined) return
       turn.inputs.push(party)
       const outsider = outsiderOf(input)
       if (outsider !== undefined) turn.outsiders.push(outsider)
-      if (party === "peer") {
-        for (const id of peerMessagesOf(input, deps.relayOf)) {
-          if (!turn.peerMessages.includes(id)) turn.peerMessages.push(id)
-        }
-      }
+      if (party === "peer") addPeerMessages(turn, peerMessagesOf(input, deps.relayOf))
     },
     current(sessionId) {
       const turn = turns.get(sessionId)

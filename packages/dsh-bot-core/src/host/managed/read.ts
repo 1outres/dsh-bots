@@ -24,15 +24,15 @@ export type SessionReadRequest =
   | {
       readonly kind: "messages"
       readonly sessionId: string
-      readonly subagent: string | undefined
-      readonly after: string | undefined
+      readonly subagent?: string
+      readonly after?: string
       readonly limit: number
       readonly tools: number
     }
   | {
       readonly kind: "message"
       readonly sessionId: string
-      readonly subagent: string | undefined
+      readonly subagent?: string
       readonly messageId: string
       readonly offset: number
     }
@@ -126,9 +126,15 @@ function checkArgs(args: ReadArgs, ctx: z.RefinementCtx<ReadArgs>) {
 
 function requestOf(args: ReadArgs): SessionReadRequest {
   const sessionId = args.session_id
-  const subagent = args.subagent
+  const subagent = args.subagent === undefined ? {} : { subagent: args.subagent }
   if (args.message_id !== undefined && args.offset !== undefined) {
-    return { kind: "message", sessionId, subagent, messageId: args.message_id, offset: args.offset }
+    return {
+      kind: "message",
+      sessionId,
+      ...subagent,
+      messageId: args.message_id,
+      offset: args.offset,
+    }
   }
   if (args.interaction_id !== undefined && args.offset !== undefined) {
     return { kind: "plan", sessionId, interactionId: args.interaction_id, offset: args.offset }
@@ -136,8 +142,8 @@ function requestOf(args: ReadArgs): SessionReadRequest {
   return {
     kind: "messages",
     sessionId,
-    subagent,
-    after: args.after,
+    ...subagent,
+    ...(args.after === undefined ? {} : { after: args.after }),
     limit: args.limit ?? DEFAULT_READ_LIMIT,
     tools: args.tools ?? DEFAULT_READ_TOOLS,
   }
