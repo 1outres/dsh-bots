@@ -201,7 +201,7 @@ describe("Main input from the Web UI", () => {
       { type: "image", mediaType: "image/png", data: "b64:2", name: "p.png" },
       {
         type: "text",
-        text: "Attached files, saved in your workspace:\n- /w/.inbox/20261126T140000Z-web/p.png (2 B)",
+        text: "Attached files, saved in your workspace:\n- /w/.inbox/20261126T140000Z-web/p.png (2 B, image)",
       },
     ])
   })

@@ -1,14 +1,21 @@
 import { botPrincipalOf } from "./operator/principal"
 import { counted } from "./plural"
 
+export interface TranscriptBlock {
+  readonly type: string
+  readonly text?: string
+  readonly name?: string
+  readonly id?: string
+  readonly arguments?: string
+  readonly attachment?: unknown
+}
+
 export interface TranscriptMessage {
   readonly id: string
   readonly role: string
-  readonly content: readonly {
-    readonly type: string
-    readonly text?: string
-    readonly name?: string
-  }[]
+  readonly content: readonly TranscriptBlock[]
+  readonly toolCallId?: string
+  readonly isError?: boolean
   readonly source: {
     readonly kind: string
     readonly form?: string

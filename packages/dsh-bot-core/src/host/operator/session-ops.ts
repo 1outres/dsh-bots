@@ -1,6 +1,18 @@
 import type { RelayRecord } from "../managed/domain"
-import type { OperatorAttachment, OperatorMessage } from "./contract"
-import type { DshInvokeRequest, DshPeer, DshPromptPart, DshPromptRequest } from "./dsh"
+import type {
+  OperatorAttachment,
+  OperatorInterrupt,
+  OperatorMessage,
+  OperatorSubagentMessage,
+} from "./contract"
+import type {
+  DshInvokeRequest,
+  DshPeer,
+  DshPromptPart,
+  DshPromptRequest,
+  DshSubagentPart,
+  DshSubagentPromptRequest,
+} from "./dsh"
 import type { BotPrincipalVia } from "./principal"
 
 export interface SessionOpsDeps {
@@ -12,12 +24,17 @@ export interface SessionOpsDeps {
     dropRelay(requestId: string): Promise<void>
   }
   timeZone(botId: string): string
+  encodeBase64(data: Uint8Array): string
   newRequestId(): string
 }
 
 export interface SessionOps {
   prompt(message: OperatorMessage): Promise<void>
+  promptSubagent(message: OperatorSubagentMessage): Promise<void>
+  interruptSubagent(request: OperatorInterrupt): Promise<void>
 }
+
+const textPart = (text: string) => (text === "" ? [] : [{ type: "text", text } as const])
 
 export function createSessionOps(deps: SessionOpsDeps): SessionOps {
   const contentOf = async (message: OperatorMessage): Promise<DshPromptPart[]> => {
@@ -25,11 +42,20 @@ export function createSessionOps(deps: SessionOpsDeps): SessionOps {
     for (const attachment of message.attachments) {
       receipts.push({ type: "file", receiptId: await deps.upload(message.sessionId, attachment) })
     }
-    return [
-      ...(message.text === "" ? [] : [{ type: "text", text: message.text } as const]),
-      ...receipts,
-    ]
+    return [...textPart(message.text), ...receipts]
   }
+
+  const subagentContentOf = (message: OperatorSubagentMessage): DshSubagentPart[] => [
+    ...textPart(message.text),
+    ...message.images.map(
+      (image): DshSubagentPart => ({
+        type: "image",
+        mediaType: image.mediaType,
+        data: deps.encodeBase64(image.data),
+        name: image.name,
+      }),
+    ),
+  ]
 
   return {
     async prompt(message) {
@@ -60,6 +86,29 @@ export function createSessionOps(deps: SessionOpsDeps): SessionOps {
         if (route.via === "peer") await deps.relays.dropRelay(request.requestId)
         throw error
       }
+    },
+    async promptSubagent(message) {
+      const request: DshSubagentPromptRequest = {
+        requestId: deps.newRequestId(),
+        childSessionId: message.sessionId,
+        delivery: message.mode,
+        content: subagentContentOf(message),
+        clientTimeZone: deps.timeZone(message.botId),
+      }
+      await deps.invoke({
+        namespace: "subagents",
+        method: "prompt",
+        args: { request },
+        peer: deps.peerOf(message.botId, message.route.via),
+      })
+    },
+    async interruptSubagent(request) {
+      await deps.invoke({
+        namespace: "subagents",
+        method: "interruptByUser",
+        args: { childSessionId: request.sessionId },
+        peer: deps.peerOf(request.botId, request.route.via),
+      })
     },
   }
 }

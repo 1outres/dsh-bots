@@ -1,11 +1,16 @@
 import type { BotTurnState } from "../../channel-contract"
 import type { BotInteractionKind } from "../../shared/interactions"
 import type { BotManagedAnswerer, BotManagedSession } from "../../shared/managed-sessions"
+import { counted } from "../plural"
 
 export type ManagedEnding = "owner" | "archive" | "revoked" | "workspace-removed"
 
 export type SessionNoticeEvent =
-  | { readonly kind: "turn"; readonly turn: Exclude<BotTurnState, { readonly phase: "started" }> }
+  | {
+      readonly kind: "turn"
+      readonly turn: Exclude<BotTurnState, { readonly phase: "started" }>
+      readonly presented?: number
+    }
   | {
       readonly kind: "waiting"
       readonly interaction: BotInteractionKind
@@ -36,15 +41,26 @@ const WAITING_FOR: { readonly [Kind in BotInteractionKind]: string } = {
   approval: "an approval",
 }
 
-function ended(turn: Extract<SessionNoticeEvent, { readonly kind: "turn" }>["turn"]): string {
+type TurnEvent = Extract<SessionNoticeEvent, { readonly kind: "turn" }>
+
+function endedHow(turn: TurnEvent["turn"]): string {
   switch (turn.phase) {
     case "completed":
-      return "turn completed. Read it with session_read."
+      return "turn completed"
     case "failed":
-      return `turn failed: ${oneLine(turn.message)}. Read it with session_read.`
+      return `turn failed: ${oneLine(turn.message)}`
     case "cancelled":
-      return "turn cancelled."
+      return "turn cancelled"
   }
+}
+
+const presentedText = (count: number) =>
+  `; presented ${counted(count, { one: "file", other: "files" })}; fetch ${count === 1 ? "it" : "them"} with session_fetch`
+
+function ended(event: TurnEvent): string {
+  const files = event.presented === undefined ? "" : presentedText(event.presented)
+  const readOn = event.turn.phase === "cancelled" ? "." : ". Read it with session_read."
+  return `${endedHow(event.turn)}${files}${readOn}`
 }
 
 const RELEASED: { readonly [By in ManagedEnding]: string } = {
@@ -57,7 +73,7 @@ const RELEASED: { readonly [By in ManagedEnding]: string } = {
 function what(event: SessionNoticeEvent): string {
   switch (event.kind) {
     case "turn":
-      return ended(event.turn)
+      return ended(event)
     case "waiting":
       return event.answerer === "main" && event.interaction !== "approval"
         ? `waiting for ${WAITING_FOR[event.interaction]}; you answer it with session_answer (see session_read).`

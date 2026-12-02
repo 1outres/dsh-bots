@@ -1,10 +1,13 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { BOT_SERVICE, type BotSessionModelRequest } from "../src/contract"
+import type { LoggedEvent } from "../src/host/conversations/history"
 import type { ManagedSessionRecord, RelayRecord } from "../src/host/managed/domain"
 import { createManagedFollow } from "../src/host/managed/follow"
 import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/notice"
+import type { ObservedPressure } from "../src/host/managed/observed"
 import { createManagedPanel } from "../src/host/managed/panel"
+import { createSessionSources } from "../src/host/managed/reading"
 import { createManagedSessions } from "../src/host/managed/sessions"
 import { createManagedStore } from "../src/host/managed/store"
 import { createManagedTools, type ManagedTools } from "../src/host/managed/tools"
@@ -13,9 +16,12 @@ import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
 import type {
   OperatorAttachment,
+  OperatorInterrupt,
   OperatorMessage,
   OperatorRoute,
+  OperatorSubagentMessage,
 } from "../src/host/operator/contract"
+import type { FetchRequest } from "../src/host/operator/fetch"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import {
   CALL_SESSION_TOOL,
@@ -57,6 +63,29 @@ const sessionBot = (tools: ManagedTools) =>
       return tools.call(botId, token, request)
     }
   }
+
+function fakeSources(transcripts: ReadonlyMap<string, readonly TranscriptMessage[]>) {
+  const logs = new Map<string, LoggedEvent[]>()
+  const projections = new Map<string, unknown>()
+  const pressures = new Map<string, ObservedPressure>()
+  const found: string[] = []
+  const unreadable = new Set<string>()
+  const sources = createSessionSources({
+    messages: async (sessionId) => transcripts.get(sessionId) ?? [],
+    log: async (sessionId) => ({ inheritedEventCount: 0, events: logs.get(sessionId) ?? [] }),
+    async projections(sessionId) {
+      const values = projections.get(sessionId)
+      if (values === undefined) throw new Error(`no session "${sessionId}"`)
+      return values
+    },
+    async pressure(sessionId) {
+      if (unreadable.has(sessionId)) throw new Error(`no session "${sessionId}"`)
+      return pressures.get(sessionId)
+    },
+    found: (rootId, sessionIds) => found.push(`${rootId}: ${sessionIds.join(",")}`),
+  })
+  return { sources, logs, projections, pressures, found, unreadable }
+}
 
 function world() {
   const table = memoryTable<ManagedSessionRecord>()
@@ -242,6 +271,18 @@ describe("session notices", () => {
     ],
     [{ kind: "turn", turn: { phase: "cancelled", by: "user" } }, "turn cancelled."],
     [
+      { kind: "turn", turn: { phase: "completed" }, presented: 2 },
+      "turn completed; presented 2 files; fetch them with session_fetch. Read it with session_read.",
+    ],
+    [
+      { kind: "turn", turn: { phase: "failed", message: "boom" }, presented: 1 },
+      "turn failed: boom; presented 1 file; fetch it with session_fetch. Read it with session_read.",
+    ],
+    [
+      { kind: "turn", turn: { phase: "cancelled", by: "user" }, presented: 1 },
+      "turn cancelled; presented 1 file; fetch it with session_fetch.",
+    ],
+    [
       { kind: "waiting", interaction: "question", answerer: "main" },
       "waiting for an answer to a question; you answer it with session_answer (see session_read).",
     ],
@@ -316,6 +357,29 @@ describe("following managed sessions", () => {
     ])
   })
 
+  it("adds to a turn's end how many files the session presented in that turn", () => {
+    const { told, end, follow } = setup()
+    const presented = (sessionId: string, turn: number, count: number) =>
+      follow.sessionEvent(sessionId, {
+        type: "deliverables/presented",
+        data: {
+          turn,
+          callId: "c",
+          files: Array.from({ length: count }, (_, i) => ({ path: `/f${i}` })),
+        },
+      })
+    presented("s1", 0, 5)
+    presented("s1", 1, 2)
+    presented("s1", 1, 1)
+    presented("s2", 1, 1)
+    end("s1", { kind: "completed" })
+    end("s1", { kind: "completed" })
+    expect(told).toEqual([
+      's1 {"kind":"turn","turn":{"phase":"completed"},"presented":3}',
+      's1 {"kind":"turn","turn":{"phase":"completed"}}',
+    ])
+  })
+
   it("leaves out the cancellation the Main session asked for, once", () => {
     const { told, end, follow } = setup()
     follow.stopping("s1")
@@ -363,9 +427,9 @@ describe("transcripts", () => {
     ]),
     message("a1", "assistant", { kind: "model" }, [
       { type: "text", text: "Adding." },
-      { type: "tool-call", name: "bash" },
+      { type: "tool-call", id: "c1", name: "bash", arguments: '{"command":"echo $((1+2))"}' },
     ]),
-    message("t1", "tool", { kind: "tool" }, [{ type: "text", text: "3" }]),
+    { ...message("t1", "tool", { kind: "tool" }, [{ type: "text", text: "3" }]), toolCallId: "c1" },
     message("n1", "user", { kind: "bot-schedule", form: "notice", summary: "a notice" }, [
       { type: "text", text: "long notice" },
     ]),
@@ -404,9 +468,15 @@ describe("transcripts", () => {
   })
 
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
-    expect(transcriptOf(messages, { limit: 3 })).toStrictEqual({
+    expect(transcriptOf(messages, { limit: 4 })).toStrictEqual({
       entries: [
-        { id: "a1", speaker: "assistant", page: whole("Adding.\n[called: bash]") },
+        { id: "a1", speaker: "assistant", page: whole("Adding.") },
+        {
+          id: "t1",
+          speaker: "tool",
+          tool: { name: "bash", input: 'command="echo $((1+2))"' },
+          page: whole("3"),
+        },
         { id: "n1", speaker: "notice", page: whole("a notice") },
         { id: "a2", speaker: "assistant", page: whole("3") },
       ],
@@ -434,10 +504,10 @@ describe("transcripts", () => {
 
   it("counts what the limit left out in the singular and the plural", () => {
     const entries = [{ id: "a2", speaker: "assistant", page: whole("3") }] as const
-    expect(renderTranscript("s2", { entries, omitted: 1, cursor: "a2" })).toBe(
+    expect(renderTranscript({ sessionId: "s2" }, { entries, omitted: 1, cursor: "a2" })).toBe(
       "(1 earlier message left out)\n--- session [a2]\n3",
     )
-    expect(renderTranscript("s2", { entries, omitted: 2, cursor: "a2" })).toMatch(
+    expect(renderTranscript({ sessionId: "s2" }, { entries, omitted: 2, cursor: "a2" })).toMatch(
       /^\(2 earlier messages left out\)/,
     )
   })
@@ -454,7 +524,7 @@ describe("transcripts", () => {
         page: { text: "😀".repeat(2000), offset: 0, end: 2000, total: 2500, next: 2000 },
       },
     ])
-    expect(renderTranscript("s2", transcript)).toBe(
+    expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
       `--- session [a3]\n${"😀".repeat(2000)}… [cut: 500 more characters; read on with session_read session_id="s2" message_id="a3" offset=2000]`,
     )
   })
@@ -465,8 +535,99 @@ describe("transcripts", () => {
       speaker: "main",
       text: "Add 1 and 2.",
     })
-    expect(transcriptTextOf(messages, "t1")).toBeUndefined()
+    expect(transcriptTextOf(messages, "t1")).toEqual({
+      id: "t1",
+      speaker: "tool",
+      tool: { name: "bash", input: 'command="echo $((1+2))"' },
+      text: "3",
+    })
     expect(transcriptTextOf(messages, "x")).toBeUndefined()
+  })
+
+  it("puts each tool call's result after it, with its name, a short input and whether it failed", () => {
+    const transcript = transcriptOf(
+      [
+        message("a1", "assistant", { kind: "model" }, [
+          {
+            type: "tool-call",
+            id: "c1",
+            name: "write",
+            arguments: JSON.stringify({ path: "a.txt", content: "x".repeat(300), mode: 7 }),
+          },
+          { type: "tool-call", id: "c2", name: "bash", arguments: "not json" },
+          { type: "tool-call", id: "c3", name: "read", arguments: "{}" },
+        ]),
+        {
+          ...message("t1", "tool", { kind: "tool" }, [{ type: "text", text: "😀".repeat(2100) }]),
+          toolCallId: "c1",
+        },
+        {
+          ...message("t2", "tool", { kind: "tool" }, [{ type: "text", text: "no such file" }]),
+          toolCallId: "c2",
+          isError: true,
+        },
+        message("t3", "tool", { kind: "tool" }, [{ type: "text", text: "lost" }]),
+      ],
+      { limit: 10 },
+    )
+    expect(transcript.entries.map((entry) => [entry.id, entry.tool, entry.failed])).toEqual([
+      [
+        "t1",
+        { name: "write", input: `path="a.txt", content="${"x".repeat(58)}…, mode=7` },
+        undefined,
+      ],
+      ["t2", { name: "bash", input: "not json" }, true],
+      ["t3", undefined, undefined],
+    ])
+    expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
+      [
+        `--- tool write [t1]: path="a.txt", content="${"x".repeat(58)}…, mode=7`,
+        `${"😀".repeat(2000)}… [cut: 100 more characters; read on with session_read session_id="s2" message_id="t1" offset=2000]`,
+        "--- tool bash [t2] (failed): not json",
+        "no such file",
+        "--- tool [t3]",
+        "lost",
+      ].join("\n"),
+    )
+  })
+
+  it("lists each message's images and files with their attachment ids", () => {
+    const transcript = transcriptOf(
+      [
+        message("u1", "user", { kind: "user" }, [
+          { type: "text", text: "see" },
+          {
+            type: "image",
+            attachment: {
+              attachmentId: "img1",
+              mediaType: "image/png",
+              bytes: 2048,
+              name: "shot.png",
+            },
+          },
+          {
+            type: "image",
+            attachment: { attachmentId: "img2", mediaType: "image/png", bytes: 10 },
+          },
+          { type: "file", attachment: { attachmentId: "f1", name: "r.pdf", bytes: 30 } },
+        ]),
+      ],
+      { limit: 10 },
+    )
+    expect(transcript.entries[0]?.attachments).toEqual([
+      { kind: "image", id: "img1", name: "shot.png", bytes: 2048 },
+      { kind: "image", id: "img2", bytes: 10 },
+      { kind: "file", id: "f1", name: "r.pdf", bytes: 30 },
+    ])
+    expect(renderTranscript({ sessionId: "s2" }, transcript)).toBe(
+      [
+        "--- owner [u1]",
+        "see",
+        "[image shot.png, 2.0 KiB, attachment img1]",
+        "[image, 10 B, attachment img2]",
+        "[file r.pdf, 30 B, attachment f1]",
+      ].join("\n"),
+    )
   })
 })
 
@@ -514,6 +675,11 @@ describe("session tools", () => {
     const stopping: string[] = []
     const open = new Map<string, BotInteraction[]>()
     const transcripts = new Map<string, TranscriptMessage[]>()
+    const fake = fakeSources(transcripts)
+    for (const id of ["s1", "s2"]) fake.projections.set(id, {})
+    const subagentMessages: OperatorSubagentMessage[] = []
+    const interrupted: OperatorInterrupt[] = []
+    const fetched: FetchRequest[] = []
     const tools = createManagedTools({
       route: () => route,
       async attachments(botId, paths) {
@@ -544,8 +710,19 @@ describe("session tools", () => {
       async prompt(message) {
         sent.push(message)
       },
-      messages: async (sessionId) => transcripts.get(sessionId) ?? [],
-      activity: (sessionId) => (sessionId === "s1" ? "running" : "idle"),
+      promptSubagent: async (message) => {
+        subagentMessages.push(message)
+      },
+      interruptSubagent: async (request) => {
+        interrupted.push(request)
+      },
+      sources: fake.sources,
+      async fetch(request) {
+        fetched.push(request)
+        return { path: "/w/.inbox/sessions/s2/report.pdf", name: "report.pdf", bytes: 3 }
+      },
+      now: () => 20_000,
+      activity: (sessionId) => (sessionId === "s1" || sessionId === "c1" ? "running" : "idle"),
       interactions: (sessionId) => open.get(sessionId) ?? [],
       async answer(sessionId, _id, answer) {
         answered.push({ sessionId, answer })
@@ -584,6 +761,10 @@ describe("session tools", () => {
       transcripts,
       waits,
       refuse,
+      ...fake,
+      subagentMessages,
+      interrupted,
+      fetched,
     }
   }
   const said = (id: string, text: string): TranscriptMessage => ({
@@ -742,7 +923,9 @@ describe("session tools", () => {
     expect(read.text).toContain("(no new messages)")
     expect(read.data).toStrictEqual({
       kind: "messages",
+      sessionId: "s2",
       state: "waiting",
+      head: { figures: {}, presented: [] },
       waiting: [question],
       waitingForOwner: [],
       entries: [],
@@ -761,7 +944,10 @@ describe("session tools", () => {
     )
     expect(overview.data).toMatchObject({
       kind: "messages",
-      entries: [{ id: "a1", page: { offset: 0, end: 2000, total: 10500, next: 2000 } }],
+      entries: [
+        { id: "a1", page: { offset: 0, end: 2000, total: 10500, next: 2000 } },
+        { id: "t1", speaker: "tool", page: { text: "3" } },
+      ],
     })
     const second = await h.call("session_read", {
       session_id: "s2",
@@ -869,7 +1055,6 @@ describe("session tools", () => {
       [{ message_id: "a1", offset: -1 }, "offset"],
       [{ message_id: "a1", offset: 1.5 }, "offset"],
       [{ message_id: "x", offset: 0 }, 'message_id: "x" is not a message session_read shows'],
-      [{ message_id: "t1", offset: 0 }, 'message_id: "t1" is not a message session_read shows'],
       [{ message_id: "a1", offset: 5 }, "offset 5 is past the end: the text has 5 characters"],
       [
         { interaction_id: "q1", offset: 0 },
@@ -885,6 +1070,225 @@ describe("session tools", () => {
     }
     await expect(
       h.call("session_read", { session_id: "s9", message_id: "a1", offset: 0 }),
+    ).rejects.toThrow("not managed")
+  })
+
+  const tree = (h: ReturnType<typeof setup>) => {
+    h.projections.set("s2", {
+      sessionStats: {
+        turns: 2,
+        steps: 6,
+        llmMs: 4000,
+        toolMs: 2000,
+        ttftMs: 1000,
+        ttftSteps: 2,
+        decodeMs: 1000,
+        decodeTokens: 50,
+      },
+      modelSelection: { lastUsed: { provider: "p", model: "m" }, next: null },
+      goal: {
+        goal: {
+          id: "g1",
+          revision: 2,
+          objective: "Ship it",
+          phase: "active",
+          maxGoalRounds: 5,
+        },
+        roundsStarted: 1,
+      },
+      inbox: {
+        "next-turn": [
+          { id: "q1", content: [{ type: "text", text: "Also lint" }], source: { kind: "user" } },
+        ],
+        "next-step": [],
+      },
+      subagentCatalog: [
+        { id: "c1", createdAt: 1, mode: "continuable", label: "Look", name: "look" },
+        { id: "c2", createdAt: 2, mode: "one-shot", label: "Once" },
+      ],
+    })
+    h.projections.set("c1", {
+      subagentCatalog: [],
+      subagentTiming: { settledMs: 1000, active: { since: 1000, through: 3000 } },
+    })
+    h.projections.set("c2", { subagentCatalog: [], subagentTiming: { settledMs: 500 } })
+    h.pressures.set("s2", { pressureTokens: 2500, contextWindow: 10_000 })
+    h.logs.set("s2", [
+      { type: "turn/start", seq: 1, time: 1000, data: { turn: 3 } },
+      { type: "step/start", seq: 2, time: 2000, data: { turn: 3, step: 2 } },
+      {
+        type: "tool/call",
+        seq: 3,
+        time: 5000,
+        data: { turn: 3, step: 2, callId: "k1", name: "bash", arguments: "{}" },
+      },
+      {
+        type: "deliverables/presented",
+        seq: 4,
+        time: 6000,
+        data: { turn: 3, callId: "k0", files: [{ path: "/w/out/report.pdf" }] },
+      },
+      {
+        type: "user/message",
+        seq: 5,
+        time: 7000,
+        data: {
+          id: "u1",
+          content: [{ type: "file", attachment: { attachmentId: "f1", name: "r.pdf", bytes: 3 } }],
+        },
+      },
+    ])
+    h.transcripts.set("c1", [said("x1", "child says"), said("x2", "y".repeat(2100))])
+  }
+
+  it("reads what a session does now, its queue, figures, goal, subagents and presented files", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    tree(h)
+    const read = await h.call("session_read", { session_id: "s2" })
+    expect(read.text).toContain(
+      [
+        "Session s2: idle; questions answered by you.",
+        "Now: turn 3, step 2; tools without a result yet: bash (15 s).",
+        "Queue:",
+        "- q1 queue, from your owner: Also lint",
+        "Figures: model p/m; context 2500 of 10000 tokens (25%); 50.0 tok/s; first token after 0.5 s on average; 2 turns, 6 steps; model time 4.0 s, tool time 2.0 s.",
+        'Goal g1 (revision 2): active, round 1 of 5: "Ship it"',
+        "Subagents (read one with subagent=<path or session id>):",
+        '- look "Look" (continuable, c1): running, 3.0 s',
+        '- c2 "Once" (one-shot): idle, 0.5 s',
+        "Presented files (fetch one with session_fetch):",
+        "- presented-4-1 report.pdf at /w/out/report.pdf",
+      ].join("\n"),
+    )
+    expect(read.data).toMatchObject({
+      kind: "messages",
+      head: { goal: { id: "g1", revision: 2 }, figures: { context: { percent: 25 } } },
+    })
+    expect(h.found).toEqual(["s2: c1,c2"])
+    const listed = await h.call("session_list", {})
+    expect(listed.text).toContain(
+      "- s2: handed over by your owner; questions answered by you; idle; context 25%",
+    )
+    await h.sessions.entrust("a", "s1")
+    h.unreadable.add("s1")
+    const broken = await h.call("session_list", {})
+    expect(broken.text).toContain(
+      '- s1: handed over by your owner; questions answered by you; running; context could not be read: no session "s1"',
+    )
+    expect(broken.data).toMatchObject({
+      sessions: [
+        { sessionId: "s2", contextPercent: 25 },
+        { sessionId: "s1", contextUnreadable: 'no session "s1"' },
+      ],
+    })
+  })
+
+  it("reads, sends to and stops a subagent of a managed session, and nothing outside it", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    tree(h)
+    const read = await h.call("session_read", { session_id: "s2", subagent: "look" })
+    expect(read.text).toMatch(
+      /^Subagent look \(continuable, session c1\) of session s2: running\.\n--- session \[x1\]\nchild says\n--- session \[x2\]\n/,
+    )
+    expect(read.text).toContain(
+      'read on with session_read session_id="s2" subagent="look" message_id="x2" offset=2000]',
+    )
+    const page = await h.call("session_read", {
+      session_id: "s2",
+      subagent: "c1",
+      message_id: "x2",
+      offset: 2000,
+    })
+    expect(page.text).toBe(
+      "Subagent look of session s2: one message, characters 2000–2099 of 2100.\n--- session [x2]\n" +
+        "y".repeat(100),
+    )
+    await expect(
+      h.call("session_read", { session_id: "s2", subagent: "elsewhere" }),
+    ).rejects.toThrow('subagent: "elsewhere" is not a subagent of this session')
+    await expect(
+      h.call("session_read", {
+        session_id: "s2",
+        subagent: "look",
+        interaction_id: "i",
+        offset: 0,
+      }),
+    ).rejects.toThrow("subagent: does not go with interaction_id")
+    await h.call("session_send", {
+      session_id: "s2",
+      subagent: "look",
+      message: "More",
+      mode: "steer",
+    })
+    expect(h.subagentMessages).toEqual([
+      {
+        botId: "a",
+        sessionId: "c1",
+        route: { via: "main" },
+        text: "More",
+        images: [],
+        mode: "steer",
+      },
+    ])
+    await expect(
+      h.call("session_send", { session_id: "s2", subagent: "c2", message: "More" }),
+    ).rejects.toThrow(
+      'subagent: "c2" is a one-shot subagent; only a continuable one takes messages',
+    )
+    await expect(
+      h.call("session_send", {
+        session_id: "s2",
+        subagent: "look",
+        message: "More",
+        attachments: [{ path: "a.txt" }],
+      }),
+    ).rejects.toThrow('attachments: a subagent takes only images, and "a.txt" is not one')
+    await h.call("session_stop", { session_id: "s2", subagent: "look" })
+    expect(h.interrupted).toEqual([{ botId: "a", sessionId: "c1", route: { via: "main" } }])
+    expect(await h.call("session_stop", { session_id: "s2", subagent: "c2" })).toMatchObject({
+      data: { stopped: false },
+    })
+  })
+
+  it("fetches an attachment or a presented file of a managed session by the id session_read shows", async () => {
+    const h = setup()
+    await h.sessions.entrust("a", "s2")
+    tree(h)
+    const saved = await h.call("session_fetch", {
+      session_id: "s2",
+      attachment_id: "presented-4-1",
+    })
+    expect(saved.text).toBe('Saved "report.pdf" (3 B) at /w/.inbox/sessions/s2/report.pdf.')
+    await h.call("session_fetch", { session_id: "s2", attachment_id: "f1" })
+    expect(h.fetched).toEqual([
+      {
+        botId: "a",
+        sessionId: "s2",
+        place: { kind: "bot", botId: "a" },
+        source: {
+          kind: "presented",
+          file: { id: "presented-4-1", path: "/w/out/report.pdf", name: "report.pdf", turn: 3 },
+        },
+      },
+      {
+        botId: "a",
+        sessionId: "s2",
+        place: { kind: "bot", botId: "a" },
+        source: {
+          kind: "file",
+          ref: { attachmentId: "f1", name: "r.pdf", bytes: 3 },
+          name: "r.pdf",
+          bytes: 3,
+        },
+      },
+    ])
+    await expect(
+      h.call("session_fetch", { session_id: "s2", attachment_id: "/etc/passwd" }),
+    ).rejects.toThrow('attachment_id: "/etc/passwd" is not an attachment or a presented file')
+    await expect(
+      h.call("session_fetch", { session_id: "s9", attachment_id: "f1" }),
     ).rejects.toThrow("not managed")
   })
 
@@ -910,6 +1314,7 @@ describe("session tools", () => {
     await root.plugin(sessionBot(h.tools))
     await root.plugin(BotSessionTools, { botId: "a", token: "t" })
     await h.sessions.entrust("a", "s2")
+    tree(h)
     h.transcripts.set("s2", [said("a1", "short"), said("a2", "x".repeat(2010)), toolResult("t1")])
     h.open.set("s2", [
       question,
@@ -941,6 +1346,7 @@ describe("session tools", () => {
       ["session_stop", { session_id: "s1" }],
       ["session_stop", { session_id: "s2" }],
       ["session_list", {}],
+      ["session_fetch", { session_id: "s2", attachment_id: "f1" }],
       ["session_release", { session_id: "s1", archive: true }],
     ]
     for (const [tool, args] of calls) {
@@ -968,6 +1374,8 @@ describe("session tools in Workspaces", () => {
     const sent: OperatorMessage[] = []
     const waits = new Map<string, DshWait[]>()
     let refused: string | undefined
+    const fake = fakeSources(new Map())
+    for (const id of ["ws1", "ws2", "ws3"]) fake.projections.set(id, {})
     const tools = createManagedTools({
       route: () => ({ via: "main" }),
       attachments: async () => [],
@@ -991,7 +1399,11 @@ describe("session tools in Workspaces", () => {
       async prompt(message) {
         sent.push(message)
       },
-      messages: async () => [],
+      promptSubagent: async () => {},
+      interruptSubagent: async () => {},
+      sources: fake.sources,
+      fetch: async () => ({ path: "/x", name: "x", bytes: 0 }),
+      now: () => 0,
       activity: () => "idle",
       interactions: () => [],
       waits: (sessionId) => waits.get(sessionId) ?? [],

@@ -3,7 +3,7 @@ import type { MainMessageAuthor, MainTimelineFile } from "../../shared/main-view
 const HEADER = /^\[([^[\]]*) · ([^[\]]*) · ([^[\]()]*) \(([^()[\]]*)\)\]$/u
 
 const SAVED = "Attached files, saved in your workspace:"
-const SAVED_FILE = /^- (.+) \(([^()]+)\)$/u
+const SAVED_FILE = /^- (.+) \(([^(),]+)(, image)?\)$/u
 
 export interface PersonText {
   readonly author: MainMessageAuthor
@@ -41,6 +41,7 @@ function savedFiles(body: string): { readonly text: string; readonly saved: Main
   for (const line of lines) {
     const file = SAVED_FILE.exec(line)
     if (file === null) return { text: body, saved: [] }
+    if (file[3] !== undefined) continue
     const path = file[1] as string
     saved.push({ name: baseName(path), size: file[2] as string, path })
   }

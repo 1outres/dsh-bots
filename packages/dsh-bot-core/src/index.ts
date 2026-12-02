@@ -39,6 +39,7 @@ import {
 } from "./host/channels/inbound"
 import { INBOX_DIRECTORY } from "./host/channels/inbox"
 import {
+  createShellFileSaver,
   createShellInboxWriter,
   type EnvironmentWriteSubprocess,
 } from "./host/channels/inbox-shell"
@@ -208,6 +209,7 @@ import { createGrantStore } from "./host/managed/grants-store"
 import { type SessionNoticeEvent, sessionNotice } from "./host/managed/notice"
 import { type PermissionCatalog, workspaceOptions } from "./host/managed/options"
 import { createManagedPanel } from "./host/managed/panel"
+import { createSessionSources } from "./host/managed/reading"
 import { createManagedSessions } from "./host/managed/sessions"
 import { createManagedStore } from "./host/managed/store"
 import { createManagedTools } from "./host/managed/tools"
@@ -243,12 +245,14 @@ import { acknowledging } from "./host/onboarding/welcome"
 import { createBotAccessPolicy } from "./host/operator/access"
 import { createAttachmentReader } from "./host/operator/attachments"
 import type { OperatorAttachment } from "./host/operator/contract"
+import { createKnownDescendants } from "./host/operator/descendants"
 import type {
   DshAccessPolicy,
   DshFileUploads,
   DshInvokeRequest,
   DshPeer,
 } from "./host/operator/dsh"
+import { createSessionFetch } from "./host/operator/fetch"
 import { createBotPeers } from "./host/operator/peers"
 import type { BotPrincipal } from "./host/operator/principal"
 import { createSessionOps } from "./host/operator/session-ops"
@@ -963,6 +967,11 @@ interface SessionQueryServices {
       sessionId: string,
       options: { readonly signal: AbortSignal; readonly projectionMode: "none" },
     ): Promise<SessionLog & Disposable>
+    observeSession(
+      sessionId: string,
+      options: { readonly signal: AbortSignal; readonly projectionMode: "all" },
+    ): Promise<{ readonly projections?: { readonly values: unknown } } & Disposable>
+    inspectSession<T>(sessionId: string, read: (session: LiveAgent["session"]) => T): Promise<T>
   }
 }
 
@@ -971,6 +980,7 @@ const SESSION_NOT_FOUND = "SESSION_QUERY_SESSION_NOT_FOUND"
 interface AttachmentReads {
   readonly attachments: {
     readImage(ref: MainImageRef, signal?: AbortSignal): Promise<{ readonly data: Uint8Array }>
+    readFileStream(ref: unknown, signal?: AbortSignal): AsyncIterable<Uint8Array>
   }
 }
 
@@ -2539,7 +2549,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       return () => {
         imageReads = undefined
       }
-    }, "bot-core: images of the Main view")
+    }, "bot-core: attachments of the Main view and of managed sessions")
   })
   ctx.inject(["attachments", "llm"], (imagesCtx) => {
     const dsh = imagesCtx as unknown as ImageServices
@@ -3638,13 +3648,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       warn(`bot-core: could not end the management of "${request.sessionId}": ${String(error)}`)
     })
   })
-  const liveAgent = async (sessionId: string): Promise<LiveAgent> => {
-    const resolved = await services.sessionController.resolveAgent(sessionId)
-    if ("error" in resolved) throw resolved.error
-    const agent = host.agents.get(sessionId)
-    if (agent === undefined) throw new Error(`the session "${sessionId}" has no live Agent`)
-    return agent
-  }
   let imageLimits: () => ImageLimits | undefined = () => undefined
   ctx.inject(["attachments"], (attachmentsCtx) => {
     const service = (attachmentsCtx as unknown as AttachmentServices).attachments
@@ -3656,6 +3659,35 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     }, "bot-core: image limits")
   })
 
+  let operatorQuery: SessionQueryServices["sessionQuery"] | undefined
+  ctx.inject(["sessionQuery"], (queryCtx) => {
+    const query = (queryCtx as unknown as SessionQueryServices).sessionQuery
+    queryCtx.effect(() => {
+      operatorQuery = query
+      return () => {
+        operatorQuery = undefined
+      }
+    }, "bot-core: reads of managed sessions")
+  })
+  const requireQuery = () => {
+    if (operatorQuery === undefined) throw new Error("DSH's session history is not available")
+    return operatorQuery
+  }
+  const requireAttachmentStore = () => {
+    if (imageReads === undefined) throw new Error("DSH's attachment store is not available")
+    return imageReads
+  }
+  let hostFs: EnvironmentFileSystem | undefined
+  ctx.inject(["fs"], (fsCtx) => {
+    const { fs } = fsCtx as unknown as { fs: EnvironmentFileSystem }
+    fsCtx.effect(() => {
+      hostFs = fs
+      return () => {
+        hostFs = undefined
+      }
+    }, "bot-core: presented files of Workspace sessions")
+  })
+  const knownDescendants = createKnownDescendants()
   const botPeers = createBotPeers({
     create: (principal) => services.connection.createPeer({ principal, interactions: "none" }),
     warn,
@@ -3664,12 +3696,19 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     () =>
       services.remoteAccess.registerPolicy(
         "dsh-bot",
-        createBotAccessPolicy({ managed: (botId) => managed.list(botId) }),
+        createBotAccessPolicy({
+          managed: (botId) => managed.list(botId),
+          descendants: (rootId) => knownDescendants.of(rootId),
+        }),
       ),
     "bot-core: access of bots' Peers",
   )
   ctx.effect(
-    () => managed.subscribe(() => services.remoteAccess.invalidate()),
+    () =>
+      managed.subscribe(() => {
+        knownDescendants.keep(new Set(managed.list().map((session) => session.sessionId)))
+        services.remoteAccess.invalidate()
+      }),
     "bot-core: access of bots' Peers follows the managed sessions",
   )
   const operatorReads = new AbortController()
@@ -3706,7 +3745,67 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     upload: uploadAttachment,
     relays: managed,
     timeZone: (botId) => registry.timezoneOf(botId),
+    encodeBase64: (data) =>
+      Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("base64"),
     newRequestId: () => randomUUID(),
+  })
+  const sessionSources = createSessionSources({
+    messages: (sessionId) =>
+      requireQuery().inspectSession(sessionId, (session) => session.deriveMessages()),
+    async log(sessionId) {
+      const observation = await requireQuery().observeSession(sessionId, {
+        signal: AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+        projectionMode: "none",
+      })
+      try {
+        return {
+          inheritedEventCount: observation.inheritedEventCount,
+          events: [...observation.events],
+        }
+      } finally {
+        observation[Symbol.dispose]()
+      }
+    },
+    async projections(sessionId) {
+      const observation = await requireQuery().observeSession(sessionId, {
+        signal: AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+        projectionMode: "all",
+      })
+      try {
+        if (observation.projections === undefined) {
+          throw new Error("DSH's session projections are not available")
+        }
+        return observation.projections.values
+      } finally {
+        observation[Symbol.dispose]()
+      }
+    },
+    async pressure(sessionId) {
+      const meter = tokenMeter
+      if (meter === undefined) return undefined
+      return requireQuery().inspectSession(sessionId, (session) => meter.contextPressure(session))
+    },
+    found(rootId, sessionIds) {
+      if (knownDescendants.remember(rootId, sessionIds)) services.remoteAccess.invalidate()
+    },
+  })
+  const sessionFetch = createSessionFetch({
+    readImage: async (ref, signal) =>
+      (await requireAttachmentStore().readImage(ref as unknown as MainImageRef, signal)).data,
+    readFile: (ref, signal) => requireAttachmentStore().readFileStream(ref, signal),
+    fsOf: (place) =>
+      place.kind === "host"
+        ? hostFs
+        : (environmentOf(place.botId)?.fs as EnvironmentFileSystem | undefined),
+    inboxOf(botId) {
+      const subprocess = environmentOf(botId)?.subprocess
+      const workspace = environments.current()?.workspace
+      if (subprocess === undefined || workspace === undefined) return undefined
+      const saver = createShellFileSaver(subprocess as EnvironmentWriteSubprocess, workspace)
+      return { root: `${workspace}/${INBOX_DIRECTORY}`, save: saver.save }
+    },
+    maxBytes: config.channels.attachments.maxFileBytes,
+    signal: () => AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
   })
   const managedTools = createManagedTools({
     refusal: mainSessionRefusal("this tool"),
@@ -3728,7 +3827,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     attachments: (botId, paths) => operatorAttachments.read(botId, paths),
     prompt: (message) => sessionOps.prompt(message),
-    messages: async (sessionId) => (await liveAgent(sessionId)).session.deriveMessages(),
+    promptSubagent: (message) => sessionOps.promptSubagent(message),
+    interruptSubagent: (request) => sessionOps.interruptSubagent(request),
+    sources: sessionSources,
+    fetch: (request) => sessionFetch.fetch(request),
+    now: Date.now,
     activity: (sessionId) => host.agents.get(sessionId)?.status ?? "idle",
     interactions: (sessionId) => interactions.openIn(sessionId),
     waits: (sessionId) => managedWaits.openIn(sessionId),

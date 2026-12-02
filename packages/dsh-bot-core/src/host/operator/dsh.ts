@@ -24,6 +24,23 @@ export interface DshPromptRequest {
   readonly clientTimeZone: string
 }
 
+export type DshSubagentPart =
+  | { readonly type: "text"; readonly text: string }
+  | {
+      readonly type: "image"
+      readonly mediaType: string
+      readonly data: string
+      readonly name: string
+    }
+
+export interface DshSubagentPromptRequest {
+  readonly requestId: string
+  readonly childSessionId: string
+  readonly delivery: "queue" | "steer"
+  readonly content: readonly DshSubagentPart[]
+  readonly clientTimeZone: string
+}
+
 export interface DshSessionResource {
   readonly kind: "session"
   readonly id: string

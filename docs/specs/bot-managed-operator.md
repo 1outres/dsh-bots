@@ -280,4 +280,72 @@ interface BotPrincipal {
 - **子のプロンプト（§14-1）**: delegated セクションと `bot:management` から「先頭の行で分かる」という説明を除き、「Main もオーナーも書く」とだけ書いた。
   「peer の頼みを伝えるメッセージはそう書いてある」という行も除いた（もう書いていないため）。peer の仕事の制限は、ツール層が principal の `via: "peer"` と `relays` から今までどおりかける。
 - **ノート**: `plugins/notes.ts` の「ユーザーの発言」は source の `kind` が `user` のものなので、Main の発言も含む。Main の発言が名指したノートも子に付く。
-- **Main のタイムライン（残っていること）**: 画像も保存するので、Main のタイムラインでは画像が画像とファイルの両方に出る。重ねて出さないようにするのは後のフェーズで決める。
+- **Main のタイムライン（残っていること）**: 画像も保存するので、Main のタイムラインでは画像が画像とファイルの両方に出る。重ねて出さないようにするのは後のフェーズで決める（§16.7 で直した）。
+
+## 16. 実装で確定したこと（フェーズ 2）
+
+### 16.1 DSH から読むもの（DSH 0.2.2-rc.5 のソースで確かめた）
+
+- 読むのはすべて `src/index.ts` の `sessionQuery` から（設計ルール 55）。Agent を起こさずに読めるので、走っていないセッションもそのまま読める。
+  - 発言: `inspectSession(id, (session) => session.deriveMessages())`。前は Agent を resume してから読んでいたが、やめた。
+  - ログ: `observeSession(id, { projectionMode: "none" })` の events（今していること、present したファイル、session_fetch の対象）。
+  - 投影: `observeSession(id, { projectionMode: "all" })` の `projections.values`。使うのは `sessionStats`、`modelSelection`、`goal`、`inbox`、`subagentCatalog`、`subagentTiming` だけ。
+    形は `host/managed/observed.ts` の zod で確かめ、合わなければ失敗にする。DSH に無い投影は出さない。
+  - コンテキスト: `inspectSession(id, (session) => tokenMeter.contextPressure(session))`。`tokenMeter` が無いときは出さない。
+- モデルは `modelSelection.lastUsed`（最後のリクエストのモデル）。まだ一度も走っていなければ出さない。
+- キューは `inbox` の投影（`next-step` を steer、`next-turn` を queue とし、steer を先に並べる）。item ID は DSH のメッセージ ID で、`session/updateQueue` の `itemId` と同じもの。
+  誰が送ったか: source `user` で principal なしは owner、このボットの `dsh-bot` principal は you、それ以外（ほかの principal、notice など）は other。
+- 今していること: ログの最後の `turn/start` からあとを読み、最後の `step/start` の step と、`tool/result` がまだ無い `tool/call`（名前と始まった時刻）を出す。ターンが閉じていれば出さない。
+- goal: ID、revision、phase、blocked なら理由の文、`roundsStarted` と `maxGoalRounds`（「round 2 of 10」）。
+
+### 16.2 session_read の形
+
+- 頭の行の順: 状態 → Now → Queue → Figures → Goal → Subagents → Presented files → 待っている質問 → 発言。値の無い行は出さない。
+- data（`kind: "messages"`）に `head`（`progress`、`queue`、`figures`、`goal`、`subagents`、`presented`）と `sessionId` を足した。値の無いものはキーごと無い。
+- Figures の数字: tok/s は `decodeTokens / decodeMs`、最初のトークンは `ttftMs / ttftSteps`（どちらも分母が 0 なら出さない）。コンテキストは `pressureTokens` があれば出し、上限（`contextWindow`）があれば上限と % も出す。% は Main の表示と同じ計算で、文では整数に丸める。
+- `session_list` の各行の末尾に `; context 25%`、data の各行に `contextPercent`（無ければ出さない）。1 つのセッションのコンテキストが読めなくても一覧は失敗させず、その行に `; context could not be read: <理由>`（data は `contextUnreadable`）を出す。
+
+### 16.3 ツールの結果と添付（§5.2）
+
+- ツールの結果は、tool ロールのメッセージごとに 1 件の発言（話者 `tool`）にした。ID は結果のメッセージ ID で、`message_id` と `offset` でほかの発言と同じく続きを読める。呼び出しごとに別の ID は作らない。
+- 見出しは `--- tool <名前> [<ID>] (failed): <引数の要約>`。引数は JSON の各キーを `key=値` にし、値を 60 文字、全体を 200 文字で切る。JSON でなければ文字列のまま 200 文字で切る。呼び出しが見つからない結果は名前を出さない。
+- 結果がまだ無い呼び出しは発言に出さず、頭の Now に出す。モデルの発言から `[called: …]` の行を除いた（ツールの発言に出るため）。文の無い、呼び出しだけのモデルの発言は出さない。
+- 添付: 発言ごとに `[image <名前>, <大きさ>, attachment <ID>]`、`[file …]` の行を出す。ID は DSH の `attachmentId`。名前の無い画像は名前を出さない。
+
+### 16.4 subagent（§5.3）
+
+- 子孫は DSH の `listDescendants` と同じ順（catalog の順の前順）でたどる。`external` はたどらない（ローカルの Session が無い）。読めない子は「could not be read」として出し、その下はたどらない。
+  走っているかとかかった時間は子の `subagentTiming`（`active` があれば running、時間は `settledMs` と開いているターンの長さの和）。
+- `subagent` に渡せるのは、管理中のセッションから数えたパス（`look/deep`）か子の Session ID。名前だけの指定はパスの 1 段目と同じ。ほかのセッションの子は探せない。
+- `session_read` の `subagent` は `interaction_id` と一緒に使えない（質問は管理中のセッションのものだけ）。子を読むときは待っている質問を出さず、状態は Agent の status。
+- 送る: DSH の namespace は `subagents`（`subagent` ではない）。`subagents/prompt` の args は `{ request: { requestId, childSessionId, delivery, content, clientTimeZone } }`、`subagents/interruptByUser` は `{ childSessionId }`。送れるのは `continuable` の子だけ。
+- `subagents/prompt` の content は文と画像（base64 のまま）だけを受け付ける。アップロードの receipt は使えない（DSH が receipt を解かない）ので、子にファイルは送れない。画像以外の添付はツールのエラーにする。
+- 子に送るときは `relays` を書かない（`relays` は管理中のセッションの行だけ）。peer の仕事なら Peer は今までどおり `via: "peer"`。
+- アクセス方針: `bindings()` は同期で呼ばれ、catalog は非同期でしか読めない。そこで `session_read` などで子孫をたどったときに、見つけた子を管理中のセッションごとにメモリに覚え（`host/operator/descendants.ts`）、変わったら `remoteAccess.invalidate()` を呼ぶ。
+  bindings は管理中のセッション（role `dsh-bot:managed-session`、action `session/prompt`）と、そのセッションの覚えた子孫（role `dsh-bot:managed-subagent`、action `subagents/prompt` と `subagents/interruptByUser`）。管理が終わったセッションの子孫は忘れる。
+- ワークスペースのセッションの子への操作も、管理中のセッションと同じくツール層で確かめる（元の仕様 §10.8）。
+
+### 16.5 session_fetch（§5.4）
+
+- 引数は `session_id`、`attachment_id` に加え、`subagent?`（子孫のログのものを取るため。ID はそのセッションのログの中だけで決まる）。
+- 取れるもの: そのセッション（または子）のログの `user/message`、`assistant/message`、`tool/result` にある画像とファイル、と `deliverables/presented` のファイル。ほかの ID は「attachment か present したファイルではない」で失敗する。
+- present したファイルの ID は `presented-<イベントの seq>-<何番目か（1 から）>`。`session_read` の Presented files に出す。
+- 読み方: 画像は DSH の `attachments.readImage`、ファイルは `attachments.readFileStream`。present したファイルは記録された絶対パスだけを読む。DSH は present のときにシンボリックリンクを解いたパスを記録するので、そのパスが今は通常のファイルでなければ（リンクに差し替えられたなど）読まずに失敗する。target `bot`（とその子）はボットの環境の fs、target `workspace`（とその子）は Host の `fs`（bot-core が `fs` を inject する）。
+- 大きさの上限は `channels.attachments.maxFileBytes`（チャネルの受信と同じ、既定 25 MiB）。わかっている大きさで先に確かめ、読みながらも確かめる。超えたら何も書かずに失敗する。
+- 書き先は `<workspace>/.inbox/sessions/<管理中のセッションの ID>/`（仕様の `inbox/` は実際には `.inbox/`）。名前はチャネルの受信と同じく整え、同じ名前があれば `名前 (2).拡張子` のように空いている名前にする。
+  名前の無い画像は `<attachmentId>.<拡張子>`。返すのは保存したパス、名前、バイト数。
+
+### 16.6 通知（§8）
+
+- ターンの終わりの通知に、そのターンで present したファイルの数を足す: `turn completed; presented 2 files; fetch them with session_fetch. Read it with session_read.`（1 件なら `1 file; fetch it`）。
+- 数えるのは管理中のセッション自身の `deliverables/presented` だけ（子の present は数えない）。
+
+### 16.7 Main のタイムラインの画像（フェーズ 1 の残り）
+
+- 画像は「画像」（サムネイル）にだけ出し、ファイルの一覧からは除く。サムネイルの方が中身がわかり、チャネルの画像の見え方とも同じため。
+- そのために、保存したファイルの一覧で画像の行に印を付けた: `- <パス> (<大きさ>, image)`。タイムラインはこの印の行をファイルに出さない。名前で照らし合わせないので、同じ名前の画像が並んでも重ならない。モデルにはこの行がそのまま見え、画像の保存先もわかる。
+
+### 16.8 場所
+
+- `host/managed/`: `observed.ts`（DSH の投影の形）、`activity.ts`（今していること）、`stats.ts`（数字）、`queue.ts`、`subagents.ts`、`deliverables.ts`（添付と present の ID）、`head.ts`（頭の部分の文）、`reading.ts`（読む元をまとめる）。
+- `host/operator/`: `descendants.ts`（覚えた子孫）、`fetch.ts`（session_fetch）。`host/channels/inbox-shell.ts` に空いている名前で保存する `createShellFileSaver` を足した。

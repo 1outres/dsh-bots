@@ -137,6 +137,7 @@ export const SESSION_TOOL_NAMES = [
   "session_stop",
   "session_list",
   "session_release",
+  "session_fetch",
 ] as const
 
 export type SessionToolName = (typeof SESSION_TOOL_NAMES)[number]

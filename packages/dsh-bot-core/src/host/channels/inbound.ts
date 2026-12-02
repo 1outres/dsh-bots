@@ -139,10 +139,18 @@ export function planAttachments<A extends AttachmentFacts>(
   return { ok: true, planned }
 }
 
-function savedText(saved: readonly { readonly path: string; readonly bytes: number }[]): string {
+interface SavedFile {
+  readonly path: string
+  readonly bytes: number
+  readonly image: boolean
+}
+
+function savedText(saved: readonly SavedFile[]): string {
   return [
     "Attached files, saved in your workspace:",
-    ...saved.map((file) => `- ${file.path} (${formatBytes(file.bytes)})`),
+    ...saved.map(
+      (file) => `- ${file.path} (${formatBytes(file.bytes)}${file.image ? ", image" : ""})`,
+    ),
   ].join("\n")
 }
 
@@ -195,7 +203,7 @@ export async function composePrompt(
   )
   if (!actual.ok) return actual
 
-  const saved: { path: string; bytes: number }[] = []
+  const saved: SavedFile[] = []
   if (inbox !== undefined) {
     const names = distinctNames(planned.map((entry) => sanitizeFileName(entry.attachment.name)))
     try {
@@ -207,7 +215,7 @@ export async function composePrompt(
       for (const [index, entry] of planned.entries()) {
         const data = read.get(entry) as Uint8Array
         const path = await inbox.writer.writeFile(folder, names[index] as string, data, signal)
-        saved.push({ path, bytes: data.byteLength })
+        saved.push({ path, bytes: data.byteLength, image: entry.image !== undefined })
       }
     } catch (error) {
       signal.throwIfAborted()

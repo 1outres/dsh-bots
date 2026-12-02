@@ -105,7 +105,7 @@ describe("composePrompt", () => {
             "look",
             "",
             "Attached files, saved in your workspace:",
-            "- /w/.inbox/20261123T044509Z-chat/shot.png (100 B)",
+            "- /w/.inbox/20261123T044509Z-chat/shot.png (100 B, image)",
             "- /w/.inbox/20261123T044509Z-chat/report.pdf (200 B)",
             "- /w/.inbox/20261123T044509Z-chat/report (2).pdf (10 B)",
           ].join("\n"),
@@ -154,7 +154,7 @@ describe("composePrompt", () => {
           text: [
             HEADER,
             "Attached files, saved in your workspace:",
-            "- /w/.inbox/20261123T044509Z-chat/a.jpg (10 B)",
+            "- /w/.inbox/20261123T044509Z-chat/a.jpg (10 B, image)",
           ].join("\n"),
         },
       ],

@@ -10,6 +10,7 @@ import {
   sanitizeFileName,
 } from "../src/host/channels/inbox"
 import {
+  createShellFileSaver,
   createShellInboxWriter,
   type EnvironmentWriteSubprocess,
 } from "../src/host/channels/inbox-shell"
@@ -98,6 +99,26 @@ describe("shell inbox writer", () => {
     )
     await symlink("/etc/passwd", join(first, "link"))
     await expect(writer.writeFile(first, "link", bytes, signal)).rejects.toThrow("already exists")
+  })
+
+  it("saves into one folder it makes when needed, under a free name each time", async () => {
+    root = await mkdtemp(join(tmpdir(), "inbox-"))
+    const saver = createShellFileSaver(localSubprocess, root)
+    const signal = new AbortController().signal
+    const folder = join(root, ".inbox", "sessions", "s1")
+    const bytes = new Uint8Array([0, 255, 10])
+    const first = await saver.save(folder, "a b.png", bytes, signal)
+    const second = await saver.save(folder, "a b.png", bytes, signal)
+    await symlink("/etc/passwd", join(folder, "c"))
+    const third = await saver.save(folder, "c", bytes, signal)
+    const plain = await saver.save(folder, "d", bytes, signal)
+    expect([first, second, third, plain]).toEqual([
+      join(folder, "a b.png"),
+      join(folder, "a b (2).png"),
+      join(folder, "c (2)"),
+      join(folder, "d"),
+    ])
+    expect(new Uint8Array(await readFile(second))).toEqual(bytes)
   })
 
   it("reports a folder it cannot create", async () => {

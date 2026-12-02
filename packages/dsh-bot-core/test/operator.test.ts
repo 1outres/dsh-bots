@@ -5,10 +5,13 @@ import {
   createBotAccessPolicy,
   NOT_MANAGED,
   OPERATOR_SESSION_ROLE,
+  OPERATOR_SUBAGENT_ROLE,
 } from "../src/host/operator/access"
 import { createAttachmentReader } from "../src/host/operator/attachments"
 import type { OperatorAttachment, OperatorMessage } from "../src/host/operator/contract"
+import { createKnownDescendants } from "../src/host/operator/descendants"
 import type { DshInvokeRequest, DshPeer } from "../src/host/operator/dsh"
+import { createSessionFetch, type FetchPlace } from "../src/host/operator/fetch"
 import { createBotPeers } from "../src/host/operator/peers"
 import { botPrincipal, botPrincipalOf } from "../src/host/operator/principal"
 import { createSessionOps } from "../src/host/operator/session-ops"
@@ -113,6 +116,7 @@ describe("the access policy of bots", () => {
     const sessions = [managed("s1"), managed("ws1", "a", "w1"), managed("t1", "b")]
     const policy = createBotAccessPolicy({
       managed: (botId) => sessions.filter((session) => session.botId === botId),
+      descendants: () => [],
     })
     for (const via of ["main", "peer"] as const) {
       expect(policy.bindings(botPrincipal("a", via))).toEqual([
@@ -121,6 +125,10 @@ describe("the access policy of bots", () => {
       ])
     }
     expect(OPERATOR_SESSION_ROLE.actions).toEqual(["session/prompt"])
+    expect(OPERATOR_SUBAGENT_ROLE.actions).toEqual([
+      "subagents/prompt",
+      "subagents/interruptByUser",
+    ])
     expect(
       policy.explain({
         principal: botPrincipal("a", "main"),
@@ -128,6 +136,30 @@ describe("the access policy of bots", () => {
         resources: [{ kind: "session", id: "t1" }],
       }),
     ).toBe(NOT_MANAGED)
+  })
+})
+
+describe("the subagents bot-core found under managed sessions", () => {
+  it("binds the found descendants of a session the bot still manages, to the subagent role only", () => {
+    const known = createKnownDescendants()
+    expect(known.remember("s1", ["c1", "c2"])).toBe(true)
+    expect(known.remember("s1", ["c2"])).toBe(false)
+    expect(known.remember("t1", ["d1"])).toBe(true)
+    let sessions = [managed("s1"), managed("t1", "b")]
+    const policy = createBotAccessPolicy({
+      managed: (botId) => sessions.filter((session) => session.botId === botId),
+      descendants: (rootId) => known.of(rootId),
+    })
+    expect(policy.bindings(botPrincipal("a", "main"))).toEqual([
+      { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "s1" } },
+      { role: OPERATOR_SUBAGENT_ROLE, resource: { kind: "session", id: "c1" } },
+      { role: OPERATOR_SUBAGENT_ROLE, resource: { kind: "session", id: "c2" } },
+    ])
+    sessions = [managed("t1", "b")]
+    expect(policy.bindings(botPrincipal("a", "main"))).toEqual([])
+    known.keep(new Set(["t1"]))
+    expect(known.of("s1")).toEqual([])
+    expect(known.of("t1")).toEqual(["d1"])
   })
 })
 
@@ -167,6 +199,7 @@ describe("prompting a managed session", () => {
         },
       },
       timeZone: (botId) => (botId === "a" ? "Asia/Tokyo" : "UTC"),
+      encodeBase64: (data) => `b64:${data.join(",")}`,
       newRequestId: () => {
         next += 1
         return `req-${next}`
@@ -228,6 +261,54 @@ describe("prompting a managed session", () => {
     expect(h.log).toEqual(["relay req-1", "invoke session/prompt"])
     expect(h.relays.get("req-1")).toEqual({ botId: "a", sessionId: "s1", peerMessages: ["p_1"] })
     expect(h.invoked[0]?.peer).toBe(h.peers.get("peer-a"))
+  })
+
+  it("prompts a subagent through subagents/prompt, with its images inline and no relay", async () => {
+    const h = setup()
+    await h.ops.promptSubagent({
+      botId: "a",
+      sessionId: "c1",
+      route: { via: "peer", peerMessages: ["p_1"] },
+      text: "Look again.",
+      images: [
+        { kind: "image", name: "a.png", mediaType: "image/png", data: new Uint8Array([1, 2]) },
+      ],
+      mode: "steer",
+    })
+    expect(h.invoked).toEqual([
+      {
+        namespace: "subagents",
+        method: "prompt",
+        peer: h.peers.get("peer-a"),
+        args: {
+          request: {
+            requestId: "req-1",
+            childSessionId: "c1",
+            delivery: "steer",
+            content: [
+              { type: "text", text: "Look again." },
+              { type: "image", mediaType: "image/png", data: "b64:1,2", name: "a.png" },
+            ],
+            clientTimeZone: "Asia/Tokyo",
+          },
+        },
+      },
+    ])
+    expect(h.uploads).toEqual([])
+    expect(h.relays.size).toBe(0)
+  })
+
+  it("stops a subagent's turn through subagents/interruptByUser", async () => {
+    const h = setup()
+    await h.ops.interruptSubagent({ botId: "a", sessionId: "c1", route: { via: "main" } })
+    expect(h.invoked).toEqual([
+      {
+        namespace: "subagents",
+        method: "interruptByUser",
+        peer: h.peers.get("main-a"),
+        args: { childSessionId: "c1" },
+      },
+    ])
   })
 
   it("drops the relay when DSH refuses the prompt, and fails with DSH's reason", async () => {
@@ -303,5 +384,150 @@ describe("reading attachments from the bot's workspace", () => {
       "the bot's environment is not available",
     )
     await expect(reader(false).read("a", [])).resolves.toEqual([])
+  })
+})
+
+describe("fetching a session's file into the bot's inbox", () => {
+  const hostFiles: Record<string, Uint8Array> = {
+    "/host/out/report.pdf": new Uint8Array([1, 2, 3]),
+    "/host/out/big.bin": new Uint8Array(200),
+    "/host/out/link.pdf": new Uint8Array([1]),
+  }
+  const hostFs = {
+    resolve: async (path: string) => path,
+    processPath: (target: string) => target,
+    lstat: async (path: string) =>
+      hostFiles[path] === undefined
+        ? undefined
+        : { version: "1", type: path.endsWith("link.pdf") ? "symlink" : "file" },
+    stat: async (target: string) =>
+      hostFiles[target] === undefined
+        ? undefined
+        : { version: "1", type: "file", size: hostFiles[target].byteLength },
+    readBytes: async (target: string) => hostFiles[target] as Uint8Array,
+  } as unknown as EnvironmentFileSystem
+  const setup = (options: { readonly inbox?: boolean } = {}) => {
+    const saved: string[] = []
+    const reads: string[] = []
+    const fetch = createSessionFetch({
+      async readImage(ref) {
+        reads.push(`image ${String(ref.attachmentId)}`)
+        return new Uint8Array([9, 9])
+      },
+      async *readFile(ref) {
+        reads.push(`file ${String(ref.attachmentId)}`)
+        yield new Uint8Array(60)
+        yield new Uint8Array(60)
+      },
+      fsOf: (place: FetchPlace) => (place.kind === "host" ? hostFs : undefined),
+      inboxOf: () =>
+        options.inbox === false
+          ? undefined
+          : {
+              root: "/w/.inbox",
+              async save(folder, name, data) {
+                saved.push(`${folder} ${name} ${data.byteLength}`)
+                return `${folder}/${name}`
+              },
+            },
+      maxBytes: 100,
+      signal: () => new AbortController().signal,
+    })
+    return { fetch, saved, reads }
+  }
+
+  it("saves an image or a file of the log under the session's folder", async () => {
+    const h = setup()
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "image", ref: { attachmentId: "img1" }, name: "../shot.png", bytes: 2 },
+      }),
+    ).resolves.toEqual({ path: "/w/.inbox/sessions/s1/shot.png", name: "shot.png", bytes: 2 })
+    expect(h.saved).toEqual(["/w/.inbox/sessions/s1 shot.png 2"])
+  })
+
+  it("reads a presented file only at its recorded path, on the Host for a Workspace", async () => {
+    const h = setup()
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: {
+          kind: "presented",
+          file: { id: "presented-4-1", path: "/host/out/report.pdf", name: "report.pdf", turn: 1 },
+        },
+      }),
+    ).resolves.toEqual({ path: "/w/.inbox/sessions/ws1/report.pdf", name: "report.pdf", bytes: 3 })
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: {
+          kind: "presented",
+          file: { id: "presented-4-1", path: "/host/out/report.pdf", name: "report.pdf", turn: 1 },
+        },
+      }),
+    ).rejects.toThrow("the files of this session cannot be read now")
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: {
+          kind: "presented",
+          file: { id: "presented-4-2", path: "/host/out/link.pdf", name: "link.pdf", turn: 1 },
+        },
+      }),
+    ).rejects.toThrow('session_fetch: no regular file at "/host/out/link.pdf"')
+  })
+
+  it("fails on a file larger than the limit, before or while reading it", async () => {
+    const h = setup()
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 101 },
+      }),
+    ).rejects.toThrow('session_fetch: "r.bin" has 101 B, more than the 100 B limit')
+    expect(h.reads).toEqual([])
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 10 },
+      }),
+    ).rejects.toThrow('session_fetch: "r.bin" has more than the 100 B limit')
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: {
+          kind: "presented",
+          file: { id: "presented-4-2", path: "/host/out/big.bin", name: "big.bin", turn: 1 },
+        },
+      }),
+    ).rejects.toThrow('session_fetch: "big.bin" has 200 B, more than the 100 B limit')
+    expect(h.saved).toEqual([])
+  })
+
+  it("fails when the bot's environment cannot take files", async () => {
+    const h = setup({ inbox: false })
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "image", ref: { attachmentId: "img1" }, name: "shot.png", bytes: 2 },
+      }),
+    ).rejects.toThrow("the bot's environment cannot take files right now")
   })
 })

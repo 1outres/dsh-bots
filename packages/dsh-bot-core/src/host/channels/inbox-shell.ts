@@ -61,11 +61,35 @@ const WRITE_FILE = [
   'printf %s "$dir/$name"',
 ].join("\n")
 
-export function createShellInboxWriter(
-  subprocess: EnvironmentWriteSubprocess,
-  cwd: string,
-): InboxWriter {
-  const run = async (
+const SAVE_FILE = [
+  "set -eu",
+  "dir=$1 stem=$2 ext=$3",
+  'mkdir -p -- "$dir"',
+  'tmp=$(mktemp -- "$dir/.partial.XXXXXX")',
+  "trap 'rm -f -- \"$tmp\"' EXIT",
+  'cat > "$tmp"',
+  'name="$stem$ext" n=1',
+  'while [ -e "$dir/$name" ] || [ -L "$dir/$name" ]; do',
+  "  n=$((n + 1))",
+  `  if [ "$n" -gt ${MAX_FOLDER_ATTEMPTS} ]; then echo "no free file name for $stem$ext" >&2; exit 1; fi`,
+  '  name="$stem ($n)$ext"',
+  "done",
+  'mv -- "$tmp" "$dir/$name"',
+  "trap - EXIT",
+  'printf %s "$dir/$name"',
+].join("\n")
+
+export interface FileSaver {
+  save(folder: string, name: string, data: Uint8Array, signal: AbortSignal): Promise<string>
+}
+
+function splitName(name: string): readonly [string, string] {
+  const dot = name.lastIndexOf(".")
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""]
+}
+
+function shellRunner(subprocess: EnvironmentWriteSubprocess, cwd: string) {
+  return async (
     script: string,
     args: readonly string[],
     data: Uint8Array | undefined,
@@ -99,6 +123,24 @@ export function createShellInboxWriter(
     if (stdout.length === 0) throw new Error("the writer named no path")
     return stdout
   }
+}
+
+export function createShellFileSaver(
+  subprocess: EnvironmentWriteSubprocess,
+  cwd: string,
+): FileSaver {
+  const run = shellRunner(subprocess, cwd)
+  return {
+    save: (folder, name, data, signal) =>
+      run(SAVE_FILE, [folder, ...splitName(name)], data, signal),
+  }
+}
+
+export function createShellInboxWriter(
+  subprocess: EnvironmentWriteSubprocess,
+  cwd: string,
+): InboxWriter {
+  const run = shellRunner(subprocess, cwd)
   return {
     createFolder: (root, base, signal) => run(CREATE_FOLDER, [root, base], undefined, signal),
     writeFile: (folder, name, data, signal) => run(WRITE_FILE, [folder, name], data, signal),

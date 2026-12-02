@@ -64,6 +64,22 @@ describe("personTextOf", () => {
     ])
   })
 
+  it("leaves the saved images out of the files, since the message shows them as images", () => {
+    const text = [
+      "look",
+      "",
+      "Attached files, saved in your workspace:",
+      "- /w/.inbox/m/a.png (10 B, image)",
+      "- /w/.inbox/m/a (2).png (12 B, image)",
+      "- /w/.inbox/m/a.png.txt (3 B)",
+    ].join("\n")
+    expect(personTextOf(text)).toEqual({
+      author: { kind: "web" },
+      text: "look",
+      saved: [{ name: "a.png.txt", size: "3 B", path: "/w/.inbox/m/a.png.txt" }],
+    })
+  })
+
   it("takes a text without a header as the owner's, as written", () => {
     expect(
       personTextOf("[not a header]\nAttached files, saved in your workspace:\n- x (1 B)"),

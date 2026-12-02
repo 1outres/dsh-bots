@@ -33,6 +33,12 @@ const SESSION_ID = {
   description: "The managed session (see session_list).",
 } as const
 
+const SUBAGENT = {
+  type: "string",
+  description:
+    "A subagent of the session instead of the session itself: its path (such as look or look/deep) or its session id, as session_read lists them.",
+} as const
+
 export const SESSION_TOOLS: {
   readonly [Tool in SessionToolName]: {
     readonly description: string
@@ -73,9 +79,10 @@ export const SESSION_TOOLS: {
   },
   session_send: {
     description:
-      "Send a message to a session you manage. mode queue (default) gives it its own turn after the running one; steer adds it to the running turn at its next step.",
+      "Send a message to a session you manage. mode queue (default) gives it its own turn after the running one; steer adds it to the running turn at its next step. With subagent, it goes to a continuable subagent of that session; a subagent takes only images as attachments.",
     parameters: {
       session_id: SESSION_ID,
+      subagent: SUBAGENT,
       message: { type: "string", required: true },
       mode: { type: "string", enum: ["queue", "steer"] },
       attachments: ATTACHMENTS,
@@ -83,10 +90,12 @@ export const SESSION_TOOLS: {
   },
   session_read: {
     description:
-      "Read a session you manage: whether it is running, idle or waiting for an answer, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
-      `A message or plan longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
+      "Read a session you manage: whether it is running, idle or waiting for an answer, what its turn does now (step, tools without a result yet), its queue, its figures (model, context use, speed, time), its goal, its subagents, the files it presented, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
+      "Messages include each tool call's result (tool name, short input, result) and the images and files attached to a message, with the attachment ids session_fetch takes. With subagent, it reads that subagent's messages the same way. " +
+      `A message, tool result or plan longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
     parameters: {
       session_id: SESSION_ID,
+      subagent: SUBAGENT,
       after: { type: "string", description: "The cursor of a previous session_read." },
       limit: {
         type: "integer",
@@ -138,8 +147,21 @@ export const SESSION_TOOLS: {
   },
   session_stop: {
     description:
-      "Stop the running turn of a session you manage. Its messages stay; send it more later if needed.",
-    parameters: { session_id: SESSION_ID },
+      "Stop the running turn of a session you manage, or of one of its subagents with subagent. Its messages stay; send it more later if needed.",
+    parameters: { session_id: SESSION_ID, subagent: SUBAGENT },
+  },
+  session_fetch: {
+    description:
+      "Save a file of a session you manage into your workspace (in .inbox/sessions/<session id>/) and get its path: an image or a file attached to one of its messages, or a file it presented, by the attachment id session_read shows. Then you can look at it or present it. Nothing else of the session's machine can be fetched.",
+    parameters: {
+      session_id: SESSION_ID,
+      subagent: SUBAGENT,
+      attachment_id: {
+        type: "string",
+        required: true,
+        description: "The attachment id (or presented-… id) session_read shows.",
+      },
+    },
   },
   session_list: {
     description:
