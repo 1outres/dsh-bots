@@ -1,25 +1,18 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { BOT_SERVICE, type BotSessionModelRequest } from "../src/contract"
-import type { LoggedEvent } from "../src/host/conversations/history"
-import type { ManagedSessionRecord, RelayRecord } from "../src/host/managed/domain"
+import type { RelayRecord } from "../src/host/managed/domain"
 import { createManagedFollow } from "../src/host/managed/follow"
 import { type SessionNoticeEvent, sessionNotice } from "../src/host/managed/notice"
-import type { ObservedPressure } from "../src/host/managed/observed"
 import { createManagedPanel } from "../src/host/managed/panel"
-import { createSessionSources } from "../src/host/managed/reading"
-import { createManagedSessions } from "../src/host/managed/sessions"
-import { createManagedStore } from "../src/host/managed/store"
 import { createManagedTools, type ManagedTools } from "../src/host/managed/tools"
 import { renderTranscript, transcriptOf, transcriptTextOf } from "../src/host/managed/transcript"
 import type { DshWait } from "../src/host/managed/waits"
 import { delegateNamed, isDelegate, modelIdOf } from "../src/host/models/delegates"
 import type {
   OperatorAttachment,
-  OperatorInterrupt,
   OperatorMessage,
   OperatorRoute,
-  OperatorSubagentMessage,
 } from "../src/host/operator/contract"
 import type { FetchRequest } from "../src/host/operator/fetch"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
@@ -35,21 +28,8 @@ import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotModelChoice } from "../src/shared/models"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
 import { expectLosslessJson } from "./support/lossless"
-import { writeQueue } from "./support/storage"
+import { fakeOperator, fakeSources, world } from "./support/managed"
 import { toolPipeline } from "./support/tool-pipeline"
-
-function memoryTable<V>() {
-  const map = new Map<string, V>()
-  return {
-    map,
-    get: (key: string) => map.get(key),
-    entries: () => map.entries(),
-    put: async (key: string, value: V) => {
-      map.set(key, value)
-    },
-    delete: async (key: string) => map.delete(key),
-  }
-}
 
 const sessionBot = (tools: ManagedTools) =>
   class SessionBot extends Service {
@@ -63,62 +43,6 @@ const sessionBot = (tools: ManagedTools) =>
       return tools.call(botId, token, request)
     }
   }
-
-function fakeSources(transcripts: ReadonlyMap<string, readonly TranscriptMessage[]>) {
-  const logs = new Map<string, LoggedEvent[]>()
-  const projections = new Map<string, unknown>()
-  const pressures = new Map<string, ObservedPressure>()
-  const found: string[] = []
-  const unreadable = new Set<string>()
-  const sources = createSessionSources({
-    messages: async (sessionId) => transcripts.get(sessionId) ?? [],
-    log: async (sessionId) => ({ inheritedEventCount: 0, events: logs.get(sessionId) ?? [] }),
-    async projections(sessionId) {
-      const values = projections.get(sessionId)
-      if (values === undefined) throw new Error(`no session "${sessionId}"`)
-      return values
-    },
-    async pressure(sessionId) {
-      if (unreadable.has(sessionId)) throw new Error(`no session "${sessionId}"`)
-      return pressures.get(sessionId)
-    },
-    found: (rootId, sessionIds) => found.push(`${rootId}: ${sessionIds.join(",")}`),
-  })
-  return { sources, logs, projections, pressures, found, unreadable }
-}
-
-function world() {
-  const table = memoryTable<ManagedSessionRecord>()
-  const relays = memoryTable<RelayRecord>()
-  const ended: string[] = []
-  let now = 10
-  const owners: Record<string, string> = {
-    m: "a",
-    m0: "a",
-    s1: "a",
-    s2: "a",
-    run: "a",
-    old: "a",
-    t1: "b",
-  }
-  const members: Record<string, string> = { ws1: "w1", ws2: "w1", ws3: "w2" }
-  const grants = new Set(["a/w1"])
-  const sessions = createManagedSessions({
-    store: createManagedStore({ queue: writeQueue(), managedSessions: table, relays }),
-    botOfSession: (sessionId) => owners[sessionId],
-    workspaceOfSession: (sessionId) => members[sessionId],
-    granted: (botId, workspaceId) => grants.has(`${botId}/${workspaceId}`),
-    mainOf: (botId) => (botId === "a" ? "m" : undefined),
-    pastMain: (sessionId) => sessionId === "m0",
-    isScheduleRun: (sessionId) => sessionId === "run",
-    archived: (sessionId) => sessionId === "old",
-    ended: async (session, by) => {
-      ended.push(`${session.sessionId} ${by}`)
-    },
-    now: () => (now += 1),
-  })
-  return { table, relays, sessions, ended, grants }
-}
 
 describe("managed sessions", () => {
   it("manages only the bot's own sessions besides its Main, a schedule run's and archived ones", () => {
@@ -457,7 +381,7 @@ describe("transcripts", () => {
           { type: "text", text: "Old." },
         ]),
       ],
-      { limit: 10 },
+      { limit: 10, tools: 10 },
     ).entries
     expect(said.map((entry) => [entry.speaker, entry.page.text])).toEqual([
       ["owner", "hello"],
@@ -468,8 +392,9 @@ describe("transcripts", () => {
   })
 
   it("keeps what people and the model wrote, the newest ones, and ends at the last message", () => {
-    expect(transcriptOf(messages, { limit: 4 })).toStrictEqual({
+    expect(transcriptOf(messages, { limit: 4, tools: 10 })).toStrictEqual({
       entries: [
+        { id: "r1", speaker: "main", page: whole("Add 1 and 2.") },
         { id: "a1", speaker: "assistant", page: whole("Adding.") },
         {
           id: "t1",
@@ -480,44 +405,52 @@ describe("transcripts", () => {
         { id: "n1", speaker: "notice", page: whole("a notice") },
         { id: "a2", speaker: "assistant", page: whole("3") },
       ],
-      omitted: 2,
+      toolsLeftOut: [],
+      omitted: 1,
       cursor: "a2",
     })
-    expect(transcriptOf(messages, { after: "u1", limit: 1 }).entries).toStrictEqual([
+    expect(transcriptOf(messages, { after: "u1", limit: 1, tools: 10 }).entries).toStrictEqual([
       { id: "a2", speaker: "assistant", page: whole("3") },
     ])
-    expect(transcriptOf(messages, { after: "a2", limit: 5 })).toStrictEqual({
+    expect(transcriptOf(messages, { after: "a2", limit: 5, tools: 10 })).toStrictEqual({
       entries: [],
+      toolsLeftOut: [],
       omitted: 0,
       cursor: "a2",
     })
-    expect(transcriptOf([], { limit: 5 })).toStrictEqual({ entries: [], omitted: 0 })
-    expect(transcriptOf(messages.slice(0, 3), { limit: 5 }).entries.map((e) => e.speaker)).toEqual([
-      "owner",
-      "main",
-    ])
+    expect(
+      transcriptOf(messages.slice(0, 3), { limit: 5, tools: 10 }).entries.map((e) => e.speaker),
+    ).toStrictEqual(["owner", "main"])
   })
 
   it("refuses a cursor that is not a message of the session", () => {
-    expect(() => transcriptOf(messages, { after: "x", limit: 5 })).toThrow("not a message")
+    expect(() => transcriptOf(messages, { after: "x", limit: 5, tools: 10 })).toThrow(
+      "not a message",
+    )
   })
 
   it("counts what the limit left out in the singular and the plural", () => {
     const entries = [{ id: "a2", speaker: "assistant", page: whole("3") }] as const
-    expect(renderTranscript({ sessionId: "s2" }, { entries, omitted: 1, cursor: "a2" })).toBe(
-      "(1 earlier message left out)\n--- session [a2]\n3",
-    )
-    expect(renderTranscript({ sessionId: "s2" }, { entries, omitted: 2, cursor: "a2" })).toMatch(
-      /^\(2 earlier messages left out\)/,
-    )
+    expect(
+      renderTranscript(
+        { sessionId: "s2" },
+        { entries, toolsLeftOut: [], omitted: 1, cursor: "a2" },
+      ),
+    ).toBe("(1 earlier message left out)\n--- session [a2]\n3")
+    expect(
+      renderTranscript(
+        { sessionId: "s2" },
+        { entries, toolsLeftOut: [], omitted: 2, cursor: "a2" },
+      ),
+    ).toMatch(/^\(2 earlier messages left out\)/)
   })
 
   it("cuts a long message at 2,000 characters and says how to read on", () => {
     const long = message("a3", "assistant", { kind: "model" }, [
       { type: "text", text: "😀".repeat(2500) },
     ])
-    const transcript = transcriptOf([long], { limit: 5 })
-    expect(transcript.entries).toStrictEqual([
+    const transcript = transcriptOf([long], { limit: 5, tools: 10 })
+    expect(transcript.entries).toEqual([
       {
         id: "a3",
         speaker: "assistant",
@@ -568,7 +501,7 @@ describe("transcripts", () => {
         },
         message("t3", "tool", { kind: "tool" }, [{ type: "text", text: "lost" }]),
       ],
-      { limit: 10 },
+      { limit: 10, tools: 10 },
     )
     expect(transcript.entries.map((entry) => [entry.id, entry.tool, entry.failed])).toEqual([
       [
@@ -612,7 +545,7 @@ describe("transcripts", () => {
           { type: "file", attachment: { attachmentId: "f1", name: "r.pdf", bytes: 30 } },
         ]),
       ],
-      { limit: 10 },
+      { limit: 10, tools: 10 },
     )
     expect(transcript.entries[0]?.attachments).toEqual([
       { kind: "image", id: "img1", name: "shot.png", bytes: 2048 },
@@ -666,19 +599,16 @@ describe("session tools", () => {
     const inWorkspace: { workspaceId: string; title: string; model: BotModelChoice }[] = []
     let refused: string | undefined
     const waits = new Map<string, DshWait[]>()
-    const sent: OperatorMessage[] = []
+    const op = fakeOperator()
     const reads: { botId: string; paths: readonly string[] }[] = []
     let route: OperatorRoute = { via: "main" }
     const answered: { sessionId: string; answer: BotInteractionAnswer }[] = []
     const stopped: string[] = []
-    const archived: string[] = []
     const stopping: string[] = []
     const open = new Map<string, BotInteraction[]>()
     const transcripts = new Map<string, TranscriptMessage[]>()
     const fake = fakeSources(transcripts)
     for (const id of ["s1", "s2"]) fake.projections.set(id, {})
-    const subagentMessages: OperatorSubagentMessage[] = []
-    const interrupted: OperatorInterrupt[] = []
     const fetched: FetchRequest[] = []
     const tools = createManagedTools({
       route: () => route,
@@ -707,15 +637,9 @@ describe("session tools", () => {
           : [],
       authority: () => refused,
       waits: (sessionId) => waits.get(sessionId) ?? [],
-      async prompt(message) {
-        sent.push(message)
-      },
-      promptSubagent: async (message) => {
-        subagentMessages.push(message)
-      },
-      interruptSubagent: async (request) => {
-        interrupted.push(request)
-      },
+      operator: op.operator,
+      forks: { during: (_botId, fork) => fork() },
+      commands: ["compact"],
       sources: fake.sources,
       async fetch(request) {
         fetched.push(request)
@@ -729,10 +653,10 @@ describe("session tools", () => {
         return { accepted: true }
       },
       stop: (sessionId) => stopped.push(sessionId),
-      archive: async (sessionId) => {
-        archived.push(sessionId)
+      follow: {
+        stopping: (sessionId) => stopping.push(sessionId),
+        ownGoalChange: (_sessionId, change) => change(),
       },
-      follow: { stopping: (sessionId) => stopping.push(sessionId) },
     })
     const call = async (tool: SessionToolRequest["tool"], args: unknown, agentId = "m") => {
       const response = await tools.call("a", "t", { agentId, tool, args })
@@ -748,22 +672,22 @@ describe("session tools", () => {
       call,
       created,
       inWorkspace,
-      sent,
+      sent: op.sent,
       reads,
       routeAs: (next: OperatorRoute) => {
         route = next
       },
       answered,
       stopped,
-      archived,
       stopping,
       open,
       transcripts,
       waits,
       refuse,
       ...fake,
-      subagentMessages,
-      interrupted,
+      subagentMessages: op.subagentMessages,
+      interrupted: op.interrupted,
+      options: op.options,
       fetched,
     }
   }
@@ -926,6 +850,7 @@ describe("session tools", () => {
       sessionId: "s2",
       state: "waiting",
       head: { figures: {}, presented: [] },
+      toolsLeftOut: [],
       waiting: [question],
       waitingForOwner: [],
       entries: [],
@@ -1292,7 +1217,7 @@ describe("session tools", () => {
     ).rejects.toThrow("not managed")
   })
 
-  it("stops a running turn, marking its end as the Main's own, and releases with an archive", async () => {
+  it("stops a running turn, marking its end as the Main's own, and releases it", async () => {
     const h = setup()
     await h.call("session_start", { target: "bot", title: "Sum", instruction: "go" })
     await h.call("session_stop", { session_id: "s1" })
@@ -1301,8 +1226,10 @@ describe("session tools", () => {
     const listed = await h.call("session_list", {})
     expect(listed.text).toContain('- s1 "Sum": started by you; questions answered by you; running')
     expect(listed.text).toContain("omit model for your main model (profile-default)")
-    await h.call("session_release", { session_id: "s1", archive: true })
-    expect(h.archived).toEqual(["s1"])
+    await expect(h.call("session_release", { session_id: "s1", archive: true })).rejects.toThrow(
+      "Unrecognized key",
+    )
+    await h.call("session_release", { session_id: "s1" })
     expect(h.ended).toEqual([])
     expect(h.sessions.list()).toEqual([])
   })
@@ -1315,7 +1242,41 @@ describe("session tools", () => {
     await root.plugin(BotSessionTools, { botId: "a", token: "t" })
     await h.sessions.entrust("a", "s2")
     tree(h)
-    h.transcripts.set("s2", [said("a1", "short"), said("a2", "x".repeat(2010)), toolResult("t1")])
+    h.projections.set("s2", {
+      ...(h.projections.get("s2") as object),
+      inbox: {
+        "next-turn": [
+          {
+            id: "q2",
+            content: [{ type: "text", text: "Mine" }],
+            source: { kind: "user", principal: { kind: "dsh-bot", botId: "a", via: "main" } },
+          },
+          { id: "q3", content: [], source: { kind: "user" } },
+        ],
+        "next-step": [],
+      },
+    })
+    h.projections.set("s1", {
+      sessionStats: {
+        turns: 0,
+        steps: 0,
+        llmMs: 0,
+        toolMs: 0,
+        ttftMs: 0,
+        ttftSteps: 0,
+        decodeMs: 0,
+        decodeTokens: 0,
+      },
+      modelSelection: { lastUsed: null, next: null },
+      goal: null,
+    })
+    h.pressures.set("s1", { pressureTokens: 10, contextWindow: 0 })
+    h.transcripts.set("s2", [
+      said("a1", "short"),
+      said("a2", "x".repeat(2010)),
+      toolResult("t1"),
+      { ...toolResult("t2"), isError: true },
+    ])
     h.open.set("s2", [
       question,
       { id: "i3", kind: "plan-review", question: "ok?", plan: "p".repeat(2010) },
@@ -1329,27 +1290,101 @@ describe("session tools", () => {
       },
     ])
     h.waits.set("s2", [{ id: "d1", kind: "approval", summary: "bash: rm" }])
-    const calls: readonly (readonly [SessionToolRequest["tool"], object])[] = [
+    const calls: readonly (
+      | readonly [SessionToolRequest["tool"], object, () => void]
+      | readonly [SessionToolRequest["tool"], object]
+    )[] = [
       ["session_list", {}],
       ["session_start", { target: "bot", title: "Sum", instruction: "go" }],
       ["session_read", { session_id: "s1" }],
       ["session_read", { session_id: "s2" }],
+      ["session_read", { session_id: "s2", tools: 0 }],
       ["session_read", { session_id: "s2", after: "a1", limit: 1 }],
+      ["session_read", { session_id: "s2", after: "t2" }],
       ["session_read", { session_id: "s2", message_id: "a1", offset: 0 }],
+      ["session_read", { session_id: "s2", message_id: "a2", offset: 0 }],
       ["session_read", { session_id: "s2", message_id: "a2", offset: 2000 }],
+      ["session_read", { session_id: "s2", message_id: "t2", offset: 0 }],
+      ["session_read", { session_id: "s2", interaction_id: "i3", offset: 0 }],
       ["session_read", { session_id: "s2", interaction_id: "i3", offset: 2000 }],
+      ["session_read", { session_id: "s2", subagent: "look" }],
+      ["session_read", { session_id: "s2", subagent: "c2" }],
+      ["session_read", { session_id: "s2", subagent: "look", message_id: "x2", offset: 2000 }],
       ["session_send", { session_id: "s2", message: "hi" }],
+      ["session_send", { session_id: "s2", subagent: "look", message: "More" }],
       [
         "session_answer",
         { session_id: "s2", interaction_id: "q1", answers: [{ id: "a", selected: ["x"] }] },
       ],
       ["session_stop", { session_id: "s1" }],
       ["session_stop", { session_id: "s2" }],
-      ["session_list", {}],
+      ["session_stop", { session_id: "s2", subagent: "look" }],
+      ["session_stop", { session_id: "s2", subagent: "c2" }],
       ["session_fetch", { session_id: "s2", attachment_id: "f1" }],
-      ["session_release", { session_id: "s1", archive: true }],
+      ["session_fetch", { session_id: "s2", attachment_id: "presented-4-1" }],
+      ["session_queue", { session_id: "s2", item_id: "q2", action: "edit", message: "Better" }],
+      ["session_queue", { session_id: "s2", item_id: "q2", action: "remove" }],
+      ["session_continue", { session_id: "s2" }],
+      ["session_rename", { session_id: "s2", title: "Next" }],
+      [
+        "session_goal",
+        { session_id: "s2", action: "create", objective: "Ship" },
+        () => {
+          h.options.goal = { kind: "created", ref: { id: "g1", revision: 1 } }
+        },
+      ],
+      [
+        "session_goal",
+        { session_id: "s2", action: "pause", goal_id: "g1", revision: 1 },
+        () => {
+          h.options.goal = {
+            kind: "changed",
+            goal: {
+              id: "g1",
+              revision: 2,
+              objective: "Ship",
+              phase: "paused",
+              rounds: 0,
+              maxRounds: 5,
+            },
+          }
+        },
+      ],
+      [
+        "session_goal",
+        { session_id: "s2", action: "clear", goal_id: "g1", revision: 2 },
+        () => {
+          h.options.goal = { kind: "cleared", ref: { id: "g1", revision: 3 } }
+        },
+      ],
+      [
+        "session_command",
+        { session_id: "s2", line: "/compact" },
+        () => {
+          h.options.command = { kind: "success" }
+        },
+      ],
+      [
+        "session_command",
+        { session_id: "s2", line: "/compact" },
+        () => {
+          h.options.command = { kind: "error", text: "Nothing to compact." }
+        },
+      ],
+      [
+        "session_fork",
+        { session_id: "s2", title: "B" },
+        () => {
+          h.options.forked = "s3"
+        },
+      ],
+      ["session_archive", { session_id: "s2" }],
+      ["session_list", {}],
+      ["session_unarchive", { session_id: "s2" }],
+      ["session_release", { session_id: "s1" }],
     ]
-    for (const [tool, args] of calls) {
+    for (const [tool, args, prepare] of calls) {
+      prepare?.()
       const result = await pipeline.call({ id: "m" }, tool, args)
       expect(result.isError ? result.content : undefined, `${tool} ${JSON.stringify(args)}`).toBe(
         undefined,
@@ -1396,11 +1431,9 @@ describe("session tools in Workspaces", () => {
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
       authority: () => refused,
-      async prompt(message) {
-        sent.push(message)
-      },
-      promptSubagent: async () => {},
-      interruptSubagent: async () => {},
+      operator: { ...fakeOperator().operator, prompt: async (message) => void sent.push(message) },
+      forks: { during: (_botId, fork) => fork() },
+      commands: ["compact"],
       sources: fake.sources,
       fetch: async () => ({ path: "/x", name: "x", bytes: 0 }),
       now: () => 0,
@@ -1409,8 +1442,7 @@ describe("session tools in Workspaces", () => {
       waits: (sessionId) => waits.get(sessionId) ?? [],
       answer: async () => ({ accepted: true }),
       stop: () => {},
-      archive: async () => {},
-      follow: { stopping: () => {} },
+      follow: { stopping: () => {}, ownGoalChange: (_sessionId, change) => change() },
     })
     const call = async (tool: SessionToolRequest["tool"], args: unknown) => {
       const response = await tools.call("a", "t", { agentId: "m", tool, args })

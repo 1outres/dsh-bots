@@ -1,7 +1,21 @@
 import type { BotManagedSession } from "../../shared/managed-sessions"
 import type { DshAccessBinding, DshAccessPolicy, DshAccessRole } from "./dsh"
 
-export const OPERATOR_SESSION_ACTIONS: readonly string[] = ["session/prompt"]
+export const OPERATOR_SESSION_ACTIONS: readonly string[] = [
+  "session/prompt",
+  "session/updateQueue",
+  "session/fork",
+  "session/rename",
+  "workspace/archiveSession",
+  "workspace/unarchiveSession",
+  "goals/create",
+  "goals/edit",
+  "goals/pause",
+  "goals/resume",
+  "goals/complete",
+  "goals/clear",
+  "commands/execute",
+]
 
 export const OPERATOR_SUBAGENT_ACTIONS: readonly string[] = [
   "subagents/prompt",

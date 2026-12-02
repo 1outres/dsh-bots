@@ -3,7 +3,9 @@ import type { BotManagedSession } from "../../shared/managed-sessions"
 import { endedTurnOf, type SessionEventLike, type TurnEndReason } from "../channels/feed"
 import { presentationOf } from "../channels/presented"
 import type { PeerNoticeOrigin } from "../notices/outbox"
-import type { SessionNoticeEvent } from "./notice"
+import { GOAL_CHANGE_EVENT, goalEndOf } from "./goal-ends"
+import { createInFlight } from "./in-flight"
+import type { GoalEnd, SessionNoticeEvent } from "./notice"
 
 export interface ManagedFollowDeps {
   managed(sessionId: string): BotManagedSession | undefined
@@ -19,6 +21,7 @@ export interface ManagedFollow {
   sessionEvent(sessionId: string, event: SessionEventLike): void
   opened(sessionId: string, interaction: BotInteraction): void
   stopping(sessionId: string): void
+  ownGoalChange<T>(sessionId: string, change: () => Promise<T>): Promise<T>
 }
 
 interface TurnPresented {
@@ -29,6 +32,9 @@ interface TurnPresented {
 export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
   const stopped = new Set<string>()
   const presented = new Map<string, TurnPresented>()
+  const openTurns = new Set<string>()
+  const goalEnds = new Map<string, GoalEnd>()
+  const ownGoalChanges = createInFlight()
   const originOf = (session: BotManagedSession) =>
     session.target.kind === "bot" ? deps.peerOrigin(session.sessionId) : undefined
 
@@ -49,23 +55,56 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
     return held?.turn === turn && held.count > 0 ? held.count : undefined
   }
 
+  const goalChanged = (sessionId: string, event: SessionEventLike) => {
+    if (ownGoalChanges.has(sessionId)) return
+    const goal = goalEndOf(event)
+    const session = deps.managed(sessionId)
+    if (goal === undefined || session === undefined) return
+    if (openTurns.has(sessionId)) {
+      goalEnds.set(sessionId, goal)
+      return
+    }
+    deps.tell(session, { kind: "goal", goal }, originOf(session))
+  }
+
+  const turnEnded = (sessionId: string, event: SessionEventLike) => {
+    const data = event.data as { readonly turn: number; readonly reason: TurnEndReason }
+    openTurns.delete(sessionId)
+    const files = takePresented(sessionId, data.turn)
+    const goal = goalEnds.get(sessionId)
+    goalEnds.delete(sessionId)
+    const ownStop = stopped.delete(sessionId)
+    const session = deps.managed(sessionId)
+    if (session === undefined) return
+    const turn = endedTurnOf(data.reason)
+    if (turn === undefined || turn.phase === "started") return
+    if (turn.phase === "cancelled" && ownStop) return
+    deps.tell(
+      session,
+      {
+        kind: "turn",
+        turn,
+        ...(goal === undefined ? {} : { goal }),
+        ...(files === undefined ? {} : { presented: files }),
+      },
+      originOf(session),
+    )
+  }
+
   return {
     sessionEvent(sessionId, event) {
       record(sessionId, event)
-      if (event.type !== "turn/end") return
-      const data = event.data as { readonly turn: number; readonly reason: TurnEndReason }
-      const files = takePresented(sessionId, data.turn)
-      const ownStop = stopped.delete(sessionId)
-      const session = deps.managed(sessionId)
-      if (session === undefined) return
-      const turn = endedTurnOf(data.reason)
-      if (turn === undefined || turn.phase === "started") return
-      if (turn.phase === "cancelled" && ownStop) return
-      deps.tell(
-        session,
-        { kind: "turn", turn, ...(files === undefined ? {} : { presented: files }) },
-        originOf(session),
-      )
+      switch (event.type) {
+        case "turn/start":
+          openTurns.add(sessionId)
+          return
+        case GOAL_CHANGE_EVENT:
+          goalChanged(sessionId, event)
+          return
+        case "turn/end":
+          turnEnded(sessionId, event)
+          return
+      }
     },
     opened(sessionId, interaction) {
       if (interaction.kind === "approval") return
@@ -84,5 +123,6 @@ export function createManagedFollow(deps: ManagedFollowDeps): ManagedFollow {
     stopping(sessionId) {
       stopped.add(sessionId)
     },
+    ownGoalChange: (sessionId, change) => ownGoalChanges.during(sessionId, change),
   }
 }

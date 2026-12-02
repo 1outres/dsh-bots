@@ -47,7 +47,10 @@ export interface ManagedSessions {
     sessionId: string,
     answerer: BotManagedAnswerer,
   ): Promise<BotManagedSession>
+  relabel(botId: string, sessionId: string, label: string): Promise<BotManagedSession>
+  archiveByMain(botId: string, sessionId: string, archive: () => Promise<void>): Promise<void>
   archived(sessionId: string): Promise<void>
+  unarchived(sessionId: string): Promise<void>
   grantEnded(botId: string, workspaceId: string, by: "revoked" | "workspace-removed"): Promise<void>
   purge(keep: (botId: string) => boolean): Promise<void>
   relayOf(requestId: string): RelayRecord | undefined
@@ -65,6 +68,7 @@ const sameTarget = (left: BotManagedTarget, right: BotManagedTarget) =>
 
 export function createManagedSessions(deps: ManagedSessionsDeps): ManagedSessions {
   const { store } = deps
+  const archivingByMain = new Set<string>()
 
   const botSessionProblem = (botId: string, sessionId: string): string | undefined => {
     if (deps.mainOf(botId) === sessionId) return "the Main session cannot be managed"
@@ -160,9 +164,33 @@ export function createManagedSessions(deps: ManagedSessionsDeps): ManagedSession
       if (session.answerer === answerer) return session
       return store.put(sessionId, { ...recordOf(session), answerer })
     },
+    async relabel(botId, sessionId, label) {
+      const session = require(botId, sessionId)
+      return store.put(sessionId, { ...recordOf(session), label })
+    },
+    async archiveByMain(botId, sessionId, archive) {
+      const session = require(botId, sessionId)
+      if (session.archived === true) throw new Error(`session "${sessionId}" is already archived`)
+      archivingByMain.add(sessionId)
+      try {
+        await archive()
+      } finally {
+        archivingByMain.delete(sessionId)
+      }
+      const current = store.get(sessionId)
+      if (current !== undefined)
+        await store.put(sessionId, { ...recordOf(current), archived: true })
+    },
     async archived(sessionId) {
+      if (archivingByMain.has(sessionId)) return
       const session = store.get(sessionId)
       if (session !== undefined) await end(session, "archive")
+    },
+    async unarchived(sessionId) {
+      const session = store.get(sessionId)
+      if (session?.archived !== true) return
+      const { archived: _archived, ...record } = recordOf(session)
+      await store.put(sessionId, record)
     },
     async grantEnded(botId, workspaceId, by) {
       for (const session of store.list(botId)) {

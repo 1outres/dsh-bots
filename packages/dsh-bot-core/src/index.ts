@@ -126,6 +126,7 @@ import {
   INITIAL_NOTES_VERSION,
   mainOnBotPreset,
   parseOverlay,
+  type SessionMembership,
   WORKSPACE_FILES_VERSION,
 } from "./host/domain"
 import { createEnvironmentKeeper } from "./host/environment"
@@ -204,9 +205,11 @@ import {
   type WorkspaceGrantRecord,
 } from "./host/managed/domain"
 import { createManagedFollow } from "./host/managed/follow"
+import { createMainForks } from "./host/managed/forks"
 import { createWorkspaceGrants } from "./host/managed/grants"
 import { createGrantStore } from "./host/managed/grants-store"
 import { type SessionNoticeEvent, sessionNotice } from "./host/managed/notice"
+import { SESSION_COMMANDS } from "./host/managed/operations"
 import { type PermissionCatalog, workspaceOptions } from "./host/managed/options"
 import { createManagedPanel } from "./host/managed/panel"
 import { createSessionSources } from "./host/managed/reading"
@@ -1103,6 +1106,7 @@ interface LiveAgent {
       readonly parentSession?: string
       readonly agentPreset?: string
       readonly origin?: string
+      readonly isSeeded?: boolean
     }
     append(type: "working-directory/change", data: { cwd: string }): unknown
     deriveMessages(): readonly TranscriptMessage[]
@@ -1604,6 +1608,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
 
   const creating = new Set<string>()
+  const mainForks = createMainForks()
   const createAgent = async (request: {
     cwd: string
     agentPreset: string
@@ -2038,7 +2043,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       header.parentSession === undefined &&
       !creating.has(agent.id)
     ) {
-      registry.adopt(botId, agent.id).catch((error: unknown) => {
+      const membership: SessionMembership =
+        header.isSeeded === true && mainForks.forking(botId) ? { startedBy: "main" } : {}
+      registry.adopt(botId, agent.id, membership).catch((error: unknown) => {
         if (storageClosed(error)) return
         warn(
           `bot-core: could not record session "${agent.id}" as bot "${botId}"'s: ${String(error)}`,
@@ -3648,6 +3655,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       warn(`bot-core: could not end the management of "${request.sessionId}": ${String(error)}`)
     })
   })
+  events.on("workspace/session-unarchiving", (request: { sessionId: string }) => {
+    managed.unarchived(request.sessionId).catch((error: unknown) => {
+      if (storageClosed(error)) return
+      warn(
+        `bot-core: could not mark managed session "${request.sessionId}" as unarchived: ${String(error)}`,
+      )
+    })
+  })
   let imageLimits: () => ImageLimits | undefined = () => undefined
   ctx.inject(["attachments"], (attachmentsCtx) => {
     const service = (attachmentsCtx as unknown as AttachmentServices).attachments
@@ -3826,9 +3841,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         : { via: "peer", peerMessages: origin.peerMessages }
     },
     attachments: (botId, paths) => operatorAttachments.read(botId, paths),
-    prompt: (message) => sessionOps.prompt(message),
-    promptSubagent: (message) => sessionOps.promptSubagent(message),
-    interruptSubagent: (request) => sessionOps.interruptSubagent(request),
+    operator: sessionOps,
+    forks: mainForks,
+    commands: SESSION_COMMANDS,
     sources: sessionSources,
     fetch: (request) => sessionFetch.fetch(request),
     now: Date.now,
@@ -3840,8 +3855,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     stop(sessionId) {
       services.sessionController.cancel({ sessionId })
     },
-    archive: (sessionId) =>
-      services.workspaceRegistry.archiveSession(sessionId, { stopActivity: true }),
     follow: managedFollow,
   })
   new BotManagedSessionsRemoteService(

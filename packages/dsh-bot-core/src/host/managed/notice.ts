@@ -5,12 +5,18 @@ import { counted } from "../plural"
 
 export type ManagedEnding = "owner" | "archive" | "revoked" | "workspace-removed"
 
+export type GoalEnd =
+  | { readonly phase: "complete" }
+  | { readonly phase: "blocked"; readonly reason: string }
+
 export type SessionNoticeEvent =
   | {
       readonly kind: "turn"
       readonly turn: Exclude<BotTurnState, { readonly phase: "started" }>
+      readonly goal?: GoalEnd
       readonly presented?: number
     }
+  | { readonly kind: "goal"; readonly goal: GoalEnd }
   | {
       readonly kind: "waiting"
       readonly interaction: BotInteractionKind
@@ -57,10 +63,22 @@ function endedHow(turn: TurnEvent["turn"]): string {
 const presentedText = (count: number) =>
   `; presented ${counted(count, { one: "file", other: "files" })}; fetch ${count === 1 ? "it" : "them"} with session_fetch`
 
+const READ_ON = ". Read it with session_read."
+
+function goalText(goal: GoalEnd): string {
+  switch (goal.phase) {
+    case "complete":
+      return "goal complete"
+    case "blocked":
+      return `goal blocked: ${oneLine(goal.reason).replace(/\.+$/, "")}`
+  }
+}
+
 function ended(event: TurnEvent): string {
+  const goal = event.goal === undefined ? "" : `; ${goalText(event.goal)}`
   const files = event.presented === undefined ? "" : presentedText(event.presented)
-  const readOn = event.turn.phase === "cancelled" ? "." : ". Read it with session_read."
-  return `${endedHow(event.turn)}${files}${readOn}`
+  const readOn = event.turn.phase === "cancelled" ? "." : READ_ON
+  return `${endedHow(event.turn)}${goal}${files}${readOn}`
 }
 
 const RELEASED: { readonly [By in ManagedEnding]: string } = {
@@ -74,6 +92,8 @@ function what(event: SessionNoticeEvent): string {
   switch (event.kind) {
     case "turn":
       return ended(event)
+    case "goal":
+      return `${goalText(event.goal)}${READ_ON}`
     case "waiting":
       return event.answerer === "main" && event.interaction !== "approval"
         ? `waiting for ${WAITING_FOR[event.interaction]}; you answer it with session_answer (see session_read).`

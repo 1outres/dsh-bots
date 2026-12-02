@@ -149,7 +149,13 @@ interface FakeAgent {
     fiber: { inactive?: boolean; assertActive(): void }
   }
   session: {
-    header: { cwd?: string; parentSession?: string; agentPreset?: string; origin?: string }
+    header: {
+      cwd?: string
+      parentSession?: string
+      agentPreset?: string
+      origin?: string
+      isSeeded?: boolean
+    }
     events: { type: string; data: unknown }[]
     append(type: string, data: unknown): void
     ownEvents(): { type: string; data: unknown }[]
@@ -300,7 +306,10 @@ function storageFake(mapOf: (domain: string, table: string) => Map<string, unkno
 }
 
 interface FakeAccessPolicy {
-  bindings(principal: unknown): readonly { resource: { kind: string; id: string } }[]
+  bindings(principal: unknown): readonly {
+    role: { actions: readonly string[] }
+    resource: { kind: string; id: string }
+  }[]
 }
 
 function host(rows: Map<string, BotRecord>, root: Context) {
@@ -349,7 +358,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     preset: string | undefined,
     headerPreset: string | undefined,
     presetTools = ["read", "bash"],
-    header: { cwd?: string; parentSession?: string; origin?: string } = {},
+    header: { cwd?: string; parentSession?: string; origin?: string; isSeeded?: boolean } = {},
   ): FakeAgent => {
     const events: { type: string; data: unknown }[] = []
     const created: FakeAgent = {
@@ -431,6 +440,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const peers: { principal: unknown; disposed: boolean }[] = []
   const invocations: { action: string; principal: unknown; request: unknown }[] = []
   const access = { invalidated: 0 }
+  const gatewayFork: { run?: (sessionId: string) => Promise<string> } = {}
   const services = {
     connection: {
       createPeer: (options: { principal: unknown; interactions: string }) => {
@@ -478,9 +488,32 @@ function host(rows: Map<string, BotRecord>, root: Context) {
           .get(request.peer.principal.kind)
           ?.bindings(request.peer.principal)
           .some(
-            (binding) => binding.resource.kind === "session" && binding.resource.id === sessionId,
+            (binding) =>
+              binding.role.actions.includes(action) &&
+              binding.resource.kind === "session" &&
+              binding.resource.id === sessionId,
           )
         if (allowed !== true) throw new Error(`remote access: ${action}: access denied`)
+        const archived = services.workspaceRegistry.archivedSessionIds
+        switch (action) {
+          case "workspace/archiveSession":
+            log.push(`archive ${sessionId}`)
+            archived.push(sessionId)
+            root.emit("workspace/session-archived" as never, { sessionId } as never)
+            return { archivedSessionIds: [...archived] }
+          case "session/fork": {
+            if (gatewayFork.run === undefined) throw new Error("no fork is prepared")
+            return { sessionId: await gatewayFork.run(sessionId) }
+          }
+          case "session/rename":
+            log.push(`rename ${sessionId}`)
+            return { title: "renamed", seq: 1 }
+          case "workspace/unarchiveSession":
+            log.push(`unarchive ${sessionId}`)
+            root.emit("workspace/session-unarchiving" as never, { sessionId } as never)
+            archived.splice(archived.indexOf(sessionId), 1)
+            return { archivedSessionIds: [...archived] }
+        }
         const target = live.get(sessionId)
         if (target === undefined) throw new Error(`session "${sessionId}" is not attached`)
         target.followup({
@@ -658,6 +691,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     services,
     peers,
     invocations,
+    gatewayFork,
     access,
     storage,
     seed: (domain: string, table: string, key: string, value: unknown) => {
@@ -1295,7 +1329,7 @@ describe("bot-core apply", () => {
     ).rejects.toThrow(/Main session and in a scheduled run/)
   })
 
-  it("serves the sessions row: the Main session starts, follows and releases a managed session", async () => {
+  it("serves the sessions row: the Main session starts, follows, archives and releases a managed session", async () => {
     const rows = new Map([["a", bot()]])
     const h = await start(rows)
     await flush()
@@ -1388,11 +1422,42 @@ describe("bot-core apply", () => {
     expect(child.followed.at(-1)?.content.map((block) => block.text)).toEqual(["And 3."])
     await call("a", token ?? "", {
       agentId: "m",
-      tool: "session_release",
-      args: { session_id: session.sessionId, archive: true },
+      tool: "session_archive",
+      args: { session_id: session.sessionId },
     })
     expect(h.log).toContain(`archive ${session.sessionId}`)
-    expect(h.access.invalidated).toBe(invalidated + 2)
+    expect(h.invocations.at(-1)).toMatchObject({
+      action: "workspace/archiveSession",
+      principal: { kind: "dsh-bot", botId: "a", via: "main" },
+      request: { sessionId: session.sessionId, stopActivity: true },
+    })
+    const archived = await call("a", token ?? "", { agentId: "m", tool: "session_list", args: {} })
+    expect(archived.text).toContain(
+      `- ${session.sessionId} "Sum": started by you; questions answered by you; archived`,
+    )
+    await expect(
+      call("a", token ?? "", {
+        agentId: "m",
+        tool: "session_send",
+        args: { session_id: session.sessionId, message: "more" },
+      }),
+    ).rejects.toThrow("bring it back with session_unarchive first")
+    await call("a", token ?? "", {
+      agentId: "m",
+      tool: "session_unarchive",
+      args: { session_id: session.sessionId },
+    })
+    await flush()
+    expect(h.log).toContain(`unarchive ${session.sessionId}`)
+    expect(
+      (await call("a", token ?? "", { agentId: "m", tool: "session_list", args: {} })).text,
+    ).not.toContain("archived")
+    await call("a", token ?? "", {
+      agentId: "m",
+      tool: "session_release",
+      args: { session_id: session.sessionId },
+    })
+    expect(h.access.invalidated).toBeGreaterThan(invalidated + 2)
     await expect(
       call("a", token ?? "", {
         agentId: "m",
@@ -1400,6 +1465,44 @@ describe("bot-core apply", () => {
         args: { session_id: session.sessionId, message: "more" },
       }),
     ).rejects.toThrow("not managed")
+  })
+
+  it("forks a managed session as the Main, recording the fork as started by the Main", async () => {
+    const h = await start(new Map([["a", bot()]]))
+    await flush()
+    const group = h.presets.get("bot-a")?.plugins[0] as unknown as { config: PluginRowLike[] }
+    const token = group.config.find((entry) => entry.id === "env-bot-core-sessions")?.config?.token
+    await h.announce(h.agent("m", "bot-a", "bot-a"))
+    h.ctx.emit(
+      "session/event" as never,
+      { id: "m" } as never,
+      { type: "turn/start", data: { turn: 1 } } as never,
+    )
+    const service = botOf(h.ctx) as unknown as Record<symbol, unknown>
+    const call = (service[CALL_SESSION_TOOL] as CallSessionTool).bind(service)
+    const started = await call("a", token ?? "", {
+      agentId: "m",
+      tool: "session_start",
+      args: { target: "bot", title: "Sum", instruction: "Add 1 and 2." },
+    })
+    const { session } = started.data as { session: { sessionId: string } }
+    h.gatewayFork.run = async () =>
+      (await h.announce(h.agent("f9", "bot-a", "bot-a", undefined, { isSeeded: true }))).id
+    const forked = await call("a", token ?? "", {
+      agentId: "m",
+      tool: "session_fork",
+      args: { session_id: session.sessionId, title: "Other way" },
+    })
+    expect(forked.text).toContain('into session f9 "Other way"')
+    expect(h.memberships.get("f9")).toMatchObject({ botId: "a", startedBy: "main" })
+    expect(h.invocations.slice(-2).map((entry) => entry.action)).toEqual([
+      "session/fork",
+      "session/rename",
+    ])
+    expect(h.log).toContain("rename f9")
+    await h.announce(h.agent("f8", "bot-a", "bot-a", undefined, { isSeeded: true }))
+    await flush()
+    expect(h.memberships.get("f8")?.startedBy).toBeUndefined()
   })
 
   it("starts a Workspace session for the Main as an ordinary DSH session under the grant, never a bot's", async () => {

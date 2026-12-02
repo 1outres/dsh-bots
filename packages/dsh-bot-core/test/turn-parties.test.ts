@@ -50,6 +50,15 @@ describe("where an input comes from", () => {
     expect(inputPartyOf(input("user", "hi", bot("owner")))).toBe("other")
     expect(inputPartyOf(input("user", "hi", { principal: { kind: "share-viewer" } }))).toBe("other")
   })
+
+  it("reads a continuation by who asked for it, and one without a principal as no one's", () => {
+    const bot = (via: string) => ({ principal: { kind: "dsh-bot", botId: "a", via } })
+    const retry = (extra: object) => ({ content: [], source: { kind: "retry", ...extra } })
+    expect(inputPartyOf(retry(bot("main")))).toBe("system")
+    expect(inputPartyOf(retry(bot("peer")))).toBe("peer")
+    expect(inputPartyOf(retry({ principal: { kind: "share-viewer" } }))).toBe("other")
+    expect(inputPartyOf(retry({}))).toBeUndefined()
+  })
 })
 
 describe("the parties of a turn", () => {

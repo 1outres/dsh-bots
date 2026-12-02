@@ -16,21 +16,22 @@ import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
 import { formatBytes } from "../channels/inbound"
 import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
-import type {
-  OperatorAttachment,
-  OperatorImage,
-  OperatorInterrupt,
-  OperatorMessage,
-  OperatorRoute,
-  OperatorSubagentMessage,
-} from "../operator/contract"
+import type { OperatorAttachment, OperatorImage, OperatorRoute } from "../operator/contract"
 import type { FetchedFile, FetchRequest } from "../operator/fetch"
+import type { SessionOps } from "../operator/session-ops"
 import { PAGE_CHARS, pageAt, type TextPage } from "../paging/pages"
 import { pastEnd } from "../paging/texts"
 import { fetchSourceIn } from "./deliverables"
 import type { ManagedFollow } from "./follow"
+import type { MainForks } from "./forks"
 import { headText, type SessionHead } from "./head"
 import type { ObservedPressure } from "./observed"
+import {
+  createSessionOperations,
+  OPERATION_TOOL_NAMES,
+  type OperationToolName,
+  usable,
+} from "./operations"
 import {
   renderMessagePage,
   renderPlanPage,
@@ -43,6 +44,7 @@ import type { SessionSources } from "./reading"
 import type { ManagedSessions } from "./sessions"
 import { contextUseOf } from "./stats"
 import { type SessionSubagent, subagentAt, subagentsUnder } from "./subagents"
+import { MAX_TITLE_LENGTH, parse, SessionToolError } from "./tool-args"
 import {
   describeInteraction,
   type ReadPlace,
@@ -73,9 +75,9 @@ export interface ManagedToolsDeps {
   authority(mainSessionId: string): string | undefined
   route(mainSessionId: string): OperatorRoute
   attachments(botId: string, paths: readonly string[]): Promise<readonly OperatorAttachment[]>
-  prompt(message: OperatorMessage): Promise<void>
-  promptSubagent(message: OperatorSubagentMessage): Promise<void>
-  interruptSubagent(request: OperatorInterrupt): Promise<void>
+  operator: SessionOps
+  forks: Pick<MainForks, "during">
+  commands: readonly string[]
   sources: SessionSources
   fetch(request: FetchRequest): Promise<FetchedFile>
   now(): number
@@ -88,23 +90,13 @@ export interface ManagedToolsDeps {
     answer: BotInteractionAnswer,
   ): Promise<BotAnswerResult>
   stop(sessionId: string): void
-  archive(sessionId: string): Promise<void>
-  follow: Pick<ManagedFollow, "stopping">
+  follow: Pick<ManagedFollow, "stopping" | "ownGoalChange">
 }
 
 export interface ManagedTools {
   available(botId: string, token: string, agentId: string): boolean
   call(botId: string, token: string, request: SessionToolRequest): Promise<SessionToolResponse>
 }
-
-export class SessionToolError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = "SessionToolError"
-  }
-}
-
-export const MAX_TITLE_LENGTH = 120
 
 const sessionId = z.string().min(1)
 const text = z.string().trim().min(1)
@@ -159,16 +151,13 @@ const schemas = {
     attachment_id: z.string().min(1),
   }),
   session_list: z.strictObject({}),
-  session_release: z.strictObject({ session_id: sessionId, archive: z.boolean().optional() }),
-} as const satisfies { readonly [Tool in SessionToolName]: z.ZodType }
-
-function parse<T>(schema: z.ZodType<T, unknown>, args: unknown): T {
-  const parsed = schema.safeParse(args ?? {})
-  if (parsed.success) return parsed.data
-  const issue = parsed.error.issues[0]
-  const at = issue?.path.length ? `${issue.path.join(".")}: ` : ""
-  throw new SessionToolError(`${at}${issue?.message ?? "invalid arguments"}`)
+  session_release: z.strictObject({ session_id: sessionId }),
+} as const satisfies {
+  readonly [Tool in Exclude<SessionToolName, OperationToolName>]: z.ZodType
 }
+
+const isOperation = (tool: SessionToolName): tool is OperationToolName =>
+  (OPERATION_TOOL_NAMES as readonly string[]).includes(tool)
 
 function targetOf(value: string): BotManagedTarget {
   const workspace = WORKSPACE_TARGET.exec(value)
@@ -227,6 +216,8 @@ interface SessionReadResponse {
   readonly data: SessionReadData
 }
 
+type ListedState = SessionState | "archived"
+
 type ListedContext =
   | { readonly kind: "known"; readonly percent: number }
   | { readonly kind: "unknown" }
@@ -269,8 +260,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     }
   }
 
+  const listedStateOf = (session: BotManagedSession): ListedState =>
+    session.archived === true ? "archived" : stateOf(session)
+
   const describe = (session: BotManagedSession, context: ListedContext) =>
-    `- ${session.sessionId}${session.label === undefined ? "" : ` "${session.label}"`}${placeText(session)}: ${ORIGIN_TEXT[session.origin]}; questions answered by ${ANSWERER_TEXT[session.answerer]}; ${stateOf(session)}${contextText(context)}`
+    `- ${session.sessionId}${session.label === undefined ? "" : ` "${session.label}"`}${placeText(session)}: ${ORIGIN_TEXT[session.origin]}; questions answered by ${ANSWERER_TEXT[session.answerer]}; ${listedStateOf(session)}${contextText(context)}`
 
   const describeWorkspace = ({
     grant,
@@ -329,7 +323,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       readonly mode: "queue" | "steer"
     },
   ) =>
-    deps.prompt({
+    deps.operator.prompt({
       botId: session.botId,
       sessionId: session.sessionId,
       route: deps.route(mainSessionId),
@@ -401,6 +395,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     const transcript = transcriptOf(messages, {
       ...(request.after === undefined ? {} : { after: request.after }),
       limit: request.limit,
+      tools: request.tools,
     })
     const root = target.subagent === undefined
     const waiting = root ? deps.interactions(sessionId) : []
@@ -524,7 +519,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         `subagent: "${address}" is a ${subagent.mode} subagent; only a continuable one takes messages`,
       )
     }
-    await deps.promptSubagent({
+    await deps.operator.promptSubagent({
       botId: session.botId,
       sessionId: subagent.sessionId,
       route: deps.route(mainSessionId),
@@ -547,7 +542,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     if (deps.activity(subagent.sessionId) !== "running") {
       return { text: "It runs no turn.", data: { stopped: false } }
     }
-    await deps.interruptSubagent({
+    await deps.operator.interruptSubagent({
       botId: session.botId,
       sessionId: subagent.sessionId,
       route: deps.route(mainSessionId),
@@ -602,12 +597,25 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     }
   }
 
+  const operations = createSessionOperations({
+    managed,
+    route: (mainSessionId) => deps.route(mainSessionId),
+    sessions: deps.sessions,
+    operator: deps.operator,
+    sources: deps.sources,
+    follow: deps.follow,
+    forks: deps.forks,
+    commands: deps.commands,
+    running: (sessionId) => deps.activity(sessionId) === "running",
+  })
+
   const run = async (
     botId: string,
     mainSessionId: string,
     tool: SessionToolName,
     args: unknown,
   ): Promise<SessionToolResponse> => {
+    if (isOperation(tool)) return operations.run(tool, botId, mainSessionId, args)
     switch (tool) {
       case "session_start": {
         const input = parse(schemas.session_start, args)
@@ -632,7 +640,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       }
       case "session_send": {
         const input = parse(schemas.session_send, args)
-        const session = managed(botId, mainSessionId, input.session_id)
+        const session = usable(managed(botId, mainSessionId, input.session_id))
         if (input.subagent !== undefined) {
           return sendToSubagent(mainSessionId, session, input.subagent, input)
         }
@@ -714,7 +722,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
           data: {
             sessions: sessions.map((session, index) => ({
               ...session,
-              state: stateOf(session),
+              state: listedStateOf(session),
               ...contextData(contexts[index] as ListedContext),
             })),
             workspaces: workspaces.map(({ grant, workspace }) => ({
@@ -731,11 +739,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         const input = parse(schemas.session_release, args)
         const session = managed(botId, mainSessionId, input.session_id)
         await deps.sessions.release(botId, session.sessionId, "main")
-        if (input.archive === true) await deps.archive(session.sessionId)
-        return {
-          text: input.archive === true ? "Released and archived." : "Released.",
-          data: { released: session.sessionId, archived: input.archive === true },
-        }
+        return { text: "Released.", data: { released: session.sessionId } }
       }
     }
   }

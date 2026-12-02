@@ -41,6 +41,54 @@ export interface DshSubagentPromptRequest {
   readonly clientTimeZone: string
 }
 
+export type DshQueueAction =
+  | {
+      readonly kind: "edit"
+      readonly content: readonly { readonly type: "text"; readonly text: string }[]
+    }
+  | { readonly kind: "remove" }
+  | { readonly kind: "steer" }
+
+export interface DshUpdateQueueRequest {
+  readonly sessionId: string
+  readonly itemId: string
+  readonly action: DshQueueAction
+}
+
+export interface DshForkRequest {
+  readonly sessionId: string
+  readonly atSeq?: number
+}
+
+export interface DshRenameRequest {
+  readonly sessionId: string
+  readonly title: string
+}
+
+export interface DshArchiveRequest {
+  readonly sessionId: string
+  readonly stopActivity: true
+}
+
+export interface DshUnarchiveRequest {
+  readonly sessionId: string
+}
+
+export interface DshGoalRef {
+  readonly id: string
+  readonly revision: number
+}
+
+export interface DshCreateGoalRequest {
+  readonly objective: string
+  readonly maxGoalRounds?: number
+}
+
+export interface DshEditGoalRequest {
+  readonly objective?: string
+  readonly maxGoalRounds?: number
+}
+
 export interface DshSessionResource {
   readonly kind: "session"
   readonly id: string

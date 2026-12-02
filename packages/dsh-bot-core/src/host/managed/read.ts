@@ -15,6 +15,8 @@ import type { DshWait } from "./waits"
 
 export const DEFAULT_READ_LIMIT = 10
 export const MAX_READ_LIMIT = 50
+export const DEFAULT_READ_TOOLS = 5
+export const MAX_READ_TOOLS = 50
 
 export type SessionState = "idle" | "running" | "waiting"
 
@@ -25,6 +27,7 @@ export type SessionReadRequest =
       readonly subagent: string | undefined
       readonly after: string | undefined
       readonly limit: number
+      readonly tools: number
     }
   | {
       readonly kind: "message"
@@ -68,6 +71,7 @@ const readArgs = z.strictObject({
   subagent: z.string().min(1).optional(),
   after: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(MAX_READ_LIMIT).optional(),
+  tools: z.number().int().min(0).max(MAX_READ_TOOLS).optional(),
   message_id: z.string().min(1).optional(),
   interaction_id: z.string().min(1).optional(),
   offset: z.number().int().min(0).optional(),
@@ -81,7 +85,7 @@ interface ArgProblem {
 }
 
 const PAGE_ARGS = ["message_id", "interaction_id"] as const
-const LIST_ARGS = ["after", "limit"] as const
+const LIST_ARGS = ["after", "limit", "tools"] as const
 
 function argProblems(args: ReadArgs): readonly ArgProblem[] {
   const given = PAGE_ARGS.filter((name) => args[name] !== undefined)
@@ -135,6 +139,7 @@ function requestOf(args: ReadArgs): SessionReadRequest {
     subagent,
     after: args.after,
     limit: args.limit ?? DEFAULT_READ_LIMIT,
+    tools: args.tools ?? DEFAULT_READ_TOOLS,
   }
 }
 

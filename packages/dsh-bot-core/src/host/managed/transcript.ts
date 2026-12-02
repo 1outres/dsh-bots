@@ -37,10 +37,28 @@ export interface TranscriptEntry extends TranscriptParts {
   readonly page: TextPage
 }
 
+export interface ToolCount {
+  readonly name: string
+  readonly count: number
+}
+
+export interface ToolsLeftOut {
+  readonly before?: string
+  readonly count: number
+  readonly tools: readonly ToolCount[]
+}
+
 export interface Transcript {
   readonly entries: readonly TranscriptEntry[]
+  readonly toolsLeftOut: readonly ToolsLeftOut[]
   readonly omitted: number
   readonly cursor?: string
+}
+
+export interface TranscriptWindow {
+  readonly after?: string
+  readonly limit: number
+  readonly tools: number
 }
 
 const INPUT_VALUE_CHARS = 60
@@ -155,9 +173,33 @@ const overviewOf = ({ text, ...parts }: TranscriptText): TranscriptEntry => ({
   page: firstPage(text, OVERVIEW_CHARS),
 })
 
+const isToolText = (text: TranscriptText) => text.speaker === "tool"
+
+function countedTools(texts: readonly TranscriptText[]): readonly ToolCount[] {
+  const counts = new Map<string, number>()
+  for (const text of texts) {
+    if (text.tool !== undefined) counts.set(text.tool.name, (counts.get(text.tool.name) ?? 0) + 1)
+  }
+  return [...counts].map(([name, count]) => ({ name, count }))
+}
+
+function leftOut(texts: readonly TranscriptText[], before: string | undefined): ToolsLeftOut {
+  return {
+    ...(before === undefined ? {} : { before }),
+    count: texts.length,
+    tools: countedTools(texts),
+  }
+}
+
+function windowStart(texts: readonly TranscriptText[], limit: number): number {
+  const spoken = texts.flatMap((text, index) => (isToolText(text) ? [] : [index]))
+  const lastLeftOut = spoken[spoken.length - limit - 1]
+  return lastLeftOut === undefined ? 0 : lastLeftOut + 1
+}
+
 export function transcriptOf(
   messages: readonly TranscriptMessage[],
-  options: { readonly after?: string; readonly limit: number },
+  options: TranscriptWindow,
 ): Transcript {
   let start = 0
   if (options.after !== undefined) {
@@ -166,12 +208,31 @@ export function transcriptOf(
     start = at + 1
   }
   const calls = callsOf(messages)
-  const entries = messages.slice(start).flatMap((message) => textOf(message, calls) ?? [])
-  const kept = entries.slice(-options.limit)
   const last = messages.at(-1)
+  const texts = messages.slice(start).flatMap((message) => textOf(message, calls) ?? [])
+  const from = windowStart(texts, options.limit)
+  const shown = texts.slice(from)
+  const toolTexts = shown.filter(isToolText)
+  const keptTools = new Set(
+    options.tools === 0 ? [] : toolTexts.slice(-options.tools).map((text) => text.id),
+  )
+  const entries: TranscriptEntry[] = []
+  const toolsLeftOut: ToolsLeftOut[] = []
+  let pending: TranscriptText[] = []
+  for (const text of shown) {
+    if (isToolText(text) && !keptTools.has(text.id)) {
+      pending.push(text)
+      continue
+    }
+    if (pending.length > 0) toolsLeftOut.push(leftOut(pending, text.id))
+    pending = []
+    entries.push(overviewOf(text))
+  }
+  if (pending.length > 0) toolsLeftOut.push(leftOut(pending, undefined))
   return {
-    entries: kept.map(overviewOf),
-    omitted: entries.length - kept.length,
+    entries,
+    toolsLeftOut,
+    omitted: texts.slice(0, from).filter((text) => !isToolText(text)).length,
     ...(last === undefined ? {} : { cursor: last.id }),
   }
 }
@@ -252,8 +313,21 @@ export const renderEntry = (place: ReadPlace, entry: TranscriptEntry): string =>
     ...(entry.attachments ?? []).map(attachmentLine),
   ].join("\n")
 
+const toolCountText = (tool: ToolCount) =>
+  tool.count === 1 ? tool.name : `${tool.name} ×${tool.count}`
+
+function leftOutText(gap: ToolsLeftOut): string {
+  const names = gap.tools.length === 0 ? "" : `: ${gap.tools.map(toolCountText).join(", ")}`
+  return `(${counted(gap.count, { one: "tool result", other: "tool results" })} left out${names}; ask for more with tools)`
+}
+
 export function renderTranscript(place: ReadPlace, transcript: Transcript): string {
-  const lines = transcript.entries.map((entry) => renderEntry(place, entry))
+  const gapBefore = (id: string | undefined) =>
+    transcript.toolsLeftOut.filter((gap) => gap.before === id).map(leftOutText)
+  const lines = [
+    ...transcript.entries.flatMap((entry) => [...gapBefore(entry.id), renderEntry(place, entry)]),
+    ...gapBefore(undefined),
+  ]
   return [
     ...(transcript.omitted > 0
       ? [

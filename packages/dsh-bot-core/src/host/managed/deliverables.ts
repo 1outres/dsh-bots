@@ -83,6 +83,13 @@ function messageOf(event: LoggedEvent): Record<string, unknown> | undefined {
   return undefined
 }
 
+export function messageSeqIn(
+  events: readonly LoggedEvent[],
+  messageId: string,
+): number | undefined {
+  return events.find((event) => messageOf(event)?.id === messageId)?.seq
+}
+
 const blocksOf = (message: Record<string, unknown> | undefined): readonly unknown[] =>
   message !== undefined && Array.isArray(message.content) ? message.content : []
 

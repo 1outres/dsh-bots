@@ -124,7 +124,21 @@ describe("the access policy of bots", () => {
         { role: OPERATOR_SESSION_ROLE, resource: { kind: "session", id: "ws1" } },
       ])
     }
-    expect(OPERATOR_SESSION_ROLE.actions).toEqual(["session/prompt"])
+    expect(OPERATOR_SESSION_ROLE.actions).toEqual([
+      "session/prompt",
+      "session/updateQueue",
+      "session/fork",
+      "session/rename",
+      "workspace/archiveSession",
+      "workspace/unarchiveSession",
+      "goals/create",
+      "goals/edit",
+      "goals/pause",
+      "goals/resume",
+      "goals/complete",
+      "goals/clear",
+      "commands/execute",
+    ])
     expect(OPERATOR_SUBAGENT_ROLE.actions).toEqual([
       "subagents/prompt",
       "subagents/interruptByUser",
@@ -164,7 +178,7 @@ describe("the subagents bot-core found under managed sessions", () => {
 })
 
 describe("prompting a managed session", () => {
-  const setup = (options: { readonly fail?: Error } = {}) => {
+  const setup = (options: { readonly fail?: Error; readonly value?: unknown } = {}) => {
     const log: string[] = []
     const invoked: DshInvokeRequest[] = []
     const relays = new Map<string, RelayRecord>()
@@ -182,7 +196,7 @@ describe("prompting a managed session", () => {
         invoked.push(request)
         log.push(`invoke ${request.namespace}/${request.method}`)
         if (options.fail !== undefined) throw options.fail
-        return { accepted: true }
+        return "value" in options ? options.value : { accepted: true }
       },
       async upload(sessionId, attachment) {
         uploads.push(`${sessionId} ${attachment.kind} ${attachment.name}`)
@@ -309,6 +323,154 @@ describe("prompting a managed session", () => {
         args: { childSessionId: "c1" },
       },
     ])
+  })
+
+  const target = { botId: "a", sessionId: "s1", route: { via: "main" } } as const
+  const calls = (invoked: readonly DshInvokeRequest[]) =>
+    invoked.map((call) => [`${call.namespace}/${call.method}`, call.args])
+
+  it("continues a failed turn with an empty prompt, as the Web UI's Continue does", async () => {
+    const h = setup()
+    await h.ops.continueTurn({ ...target, route: { via: "peer", peerMessages: ["p_1"] } })
+    expect(h.log).toEqual(["relay req-1", "invoke session/prompt"])
+    expect(h.relays.get("req-1")).toEqual({ botId: "a", sessionId: "s1", peerMessages: ["p_1"] })
+    expect(h.invoked).toEqual([
+      {
+        namespace: "session",
+        method: "prompt",
+        peer: h.peers.get("peer-a"),
+        args: {
+          request: {
+            requestId: "req-1",
+            sessionId: "s1",
+            mode: "queue",
+            content: [],
+            clientTimeZone: "Asia/Tokyo",
+          },
+        },
+      },
+    ])
+  })
+
+  it("changes a queued message through session/updateQueue, an edit as text only", async () => {
+    const h = setup()
+    await h.ops.updateQueue({ ...target, itemId: "m1", action: { kind: "edit", text: "New" } })
+    await h.ops.updateQueue({ ...target, itemId: "m1", action: { kind: "steer" } })
+    await h.ops.updateQueue({ ...target, itemId: "m1", action: { kind: "remove" } })
+    expect(calls(h.invoked)).toEqual([
+      [
+        "session/updateQueue",
+        {
+          request: {
+            sessionId: "s1",
+            itemId: "m1",
+            action: { kind: "edit", content: [{ type: "text", text: "New" }] },
+          },
+        },
+      ],
+      [
+        "session/updateQueue",
+        { request: { sessionId: "s1", itemId: "m1", action: { kind: "steer" } } },
+      ],
+      [
+        "session/updateQueue",
+        { request: { sessionId: "s1", itemId: "m1", action: { kind: "remove" } } },
+      ],
+    ])
+  })
+
+  it("archives with its work stopped, unarchives and renames through the Web UI's Remotes", async () => {
+    const h = setup()
+    await h.ops.archive(target)
+    await h.ops.unarchive(target)
+    await h.ops.rename({ ...target, title: "Next" })
+    expect(calls(h.invoked)).toEqual([
+      ["workspace/archiveSession", { request: { sessionId: "s1", stopActivity: true } }],
+      ["workspace/unarchiveSession", { request: { sessionId: "s1" } }],
+      ["session/rename", { request: { sessionId: "s1", title: "Next" } }],
+    ])
+  })
+
+  it("forks at an event or the last ended turn and returns the new session", async () => {
+    const h = setup({ value: { sessionId: "s9" } })
+    await expect(h.ops.fork({ ...target, atSeq: 12 })).resolves.toBe("s9")
+    await expect(h.ops.fork(target)).resolves.toBe("s9")
+    expect(calls(h.invoked)).toEqual([
+      ["session/fork", { request: { sessionId: "s1", atSeq: 12 } }],
+      ["session/fork", { request: { sessionId: "s1" } }],
+    ])
+    const broken = setup({ value: { accepted: true } })
+    await expect(broken.ops.fork(target)).rejects.toThrow(
+      "DSH's session/fork returned a value of an unexpected shape: sessionId",
+    )
+  })
+
+  it("changes a goal through goals/*, by the session as agentId and the goal's ref", async () => {
+    const view = {
+      id: "g1",
+      revision: 3,
+      objective: "Ship",
+      phase: "blocked",
+      blockedReason: { code: "round-limit", message: "Out of rounds." },
+      maxGoalRounds: 5,
+      roundsStarted: 5,
+      createdAt: 1,
+      updatedAt: 2,
+      activation: "disarmed",
+    }
+    const created = setup({ value: { ref: { id: "g1", revision: 1 } } })
+    await expect(
+      created.ops.goal({ ...target, change: { kind: "create", objective: "Ship", maxRounds: 5 } }),
+    ).resolves.toEqual({ kind: "created", ref: { id: "g1", revision: 1 } })
+    expect(calls(created.invoked)).toEqual([
+      ["goals/create", { agentId: "s1", request: { objective: "Ship", maxGoalRounds: 5 } }],
+    ])
+    const changed = setup({ value: view })
+    const ref = { id: "g1", revision: 2 }
+    await expect(
+      changed.ops.goal({ ...target, change: { kind: "edit", ref, objective: "Ship it" } }),
+    ).resolves.toEqual({
+      kind: "changed",
+      goal: {
+        id: "g1",
+        revision: 3,
+        objective: "Ship",
+        phase: "blocked",
+        blockedReason: "Out of rounds.",
+        rounds: 5,
+        maxRounds: 5,
+      },
+    })
+    await changed.ops.goal({ ...target, change: { kind: "pause", ref } })
+    expect(calls(changed.invoked)).toEqual([
+      ["goals/edit", { agentId: "s1", ref, request: { objective: "Ship it" } }],
+      ["goals/pause", { agentId: "s1", ref }],
+    ])
+    const cleared = setup({ value: { id: "g1", revision: 3 } })
+    await expect(cleared.ops.goal({ ...target, change: { kind: "clear", ref } })).resolves.toEqual({
+      kind: "cleared",
+      ref: { id: "g1", revision: 3 },
+    })
+  })
+
+  it("runs a command line through commands/execute and tells an unknown one apart", async () => {
+    const ran = setup({ value: { commandId: "k1", result: { kind: "success", text: "Done." } } })
+    await expect(ran.ops.command({ ...target, line: "/compact" })).resolves.toEqual({
+      kind: "success",
+      text: "Done.",
+    })
+    expect(calls(ran.invoked)).toEqual([
+      ["commands/execute", { agentId: "s1", line: "/compact", submittedAttachments: [] }],
+    ])
+    const failed = setup({ value: { commandId: "k1", result: { kind: "error", text: "No." } } })
+    await expect(failed.ops.command({ ...target, line: "/compact" })).resolves.toEqual({
+      kind: "error",
+      text: "No.",
+    })
+    const unknown = setup({ value: undefined })
+    await expect(unknown.ops.command({ ...target, line: "/compact" })).resolves.toEqual({
+      kind: "unknown",
+    })
   })
 
   it("drops the relay when DSH refuses the prompt, and fails with DSH's reason", async () => {

@@ -42,13 +42,20 @@ const BOT_PARTIES: { readonly [Via in BotPrincipalVia]: TurnParty } = {
   peer: "peer",
 }
 
+const RETRY_SOURCE = "retry"
+
+const principalPartyOf = (principal: unknown): TurnParty => {
+  const bot = botPrincipalOf(principal)
+  return bot === undefined ? "other" : BOT_PARTIES[bot.via]
+}
+
 export function inputPartyOf(input: TurnInput): TurnParty | undefined {
   const { source } = input
-  if (source.kind !== "user") return SOURCE_PARTIES.get(source.kind)
-  if (source.principal !== undefined) {
-    const bot = botPrincipalOf(source.principal)
-    return bot === undefined ? "other" : BOT_PARTIES[bot.via]
+  if (source.kind === RETRY_SOURCE) {
+    return source.principal === undefined ? undefined : principalPartyOf(source.principal)
   }
+  if (source.kind !== "user") return SOURCE_PARTIES.get(source.kind)
+  if (source.principal !== undefined) return principalPartyOf(source.principal)
   const first = input.content.find(
     (block) => block.type === "text" && typeof block.text === "string",
   )

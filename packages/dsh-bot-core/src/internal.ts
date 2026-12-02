@@ -138,6 +138,14 @@ export const SESSION_TOOL_NAMES = [
   "session_list",
   "session_release",
   "session_fetch",
+  "session_queue",
+  "session_continue",
+  "session_archive",
+  "session_unarchive",
+  "session_fork",
+  "session_rename",
+  "session_goal",
+  "session_command",
 ] as const
 
 export type SessionToolName = (typeof SESSION_TOOL_NAMES)[number]

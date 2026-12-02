@@ -120,7 +120,7 @@ describe("a turn that took in a peer's message", () => {
     expect(
       transcriptOf(
         [{ id: "m1", role: "user", content: [{ type: "text", text: "Summarize it." }], source }],
-        { limit: 10 },
+        { limit: 10, tools: 10 },
       ).entries,
     ).toStrictEqual([
       {

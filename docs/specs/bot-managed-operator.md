@@ -349,3 +349,54 @@ interface BotPrincipal {
 
 - `host/managed/`: `observed.ts`（DSH の投影の形）、`activity.ts`（今していること）、`stats.ts`（数字）、`queue.ts`、`subagents.ts`、`deliverables.ts`（添付と present の ID）、`head.ts`（頭の部分の文）、`reading.ts`（読む元をまとめる）。
 - `host/operator/`: `descendants.ts`（覚えた子孫）、`fetch.ts`（session_fetch）。`host/channels/inbox-shell.ts` に空いている名前で保存する `createShellFileSaver` を足した。
+
+## 17. 実装で確定したこと（フェーズ 3）
+
+### 17.1 DSH の Remote（DSH 0.2.2-rc.5 のソースで確かめた）
+
+- 呼ぶ Remote と args（wire 名）:
+  - キュー: `session/updateQueue` に `{ request: { sessionId, itemId, action } }`。edit は文だけを受け付ける（DSH が文以外を断る）。edit すると元の発言の添付は消える。steer は、その発言が次のターンを待つ側にあり、ターンが走っているときだけ通る（ほかは `session/steer-unavailable`）。
+  - 続ける: `session/prompt` に `content: []`、mode `queue`。DSH は source `retry`（principal つき）の空の発言として入れる。続けられないときは `session/agent-busy`（理由 `NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT`）。中身が無いので session_read には出ない。
+  - アーカイブ: `workspace/archiveSession` に `{ request: { sessionId, stopActivity: true } }`、解除は `workspace/unarchiveSession` に `{ request: { sessionId } }`。resource は `request.sessionId` の session。
+  - fork: `session/fork` に `{ request: { sessionId, atSeq? } }`、返り値は `{ sessionId }`。rename は `session/rename` に `{ request: { sessionId, title } }`。
+  - goal: `goals/create` に `{ agentId, request: { objective, maxGoalRounds? } }`（返り値 `{ ref }`）、`goals/edit` に `{ agentId, ref, request }`、`goals/pause`・`resume`・`complete` に `{ agentId, ref }`（返り値は goal の view）、`goals/clear` に `{ agentId, ref }`（返り値は ref）。
+  - コマンド: `commands/execute` に `{ agentId, line, submittedAttachments: [] }`。返り値は `{ commandId, result }`。名前が解けないときは `undefined`。
+  - 返り値の形は `host/operator/results.ts` の zod で確かめ、合わなければ失敗にする。
+- アクセス方針の role `dsh-bot:managed-session` の action: `session/prompt`、`session/updateQueue`、`session/fork`、`session/rename`、`workspace/archiveSession`、`workspace/unarchiveSession`、`goals/create`・`edit`・`pause`・`resume`・`complete`・`clear`、`commands/execute`。
+- **アーカイブ済みのセッションへの送信**: DSH は prompt を断らずに受け付け、`ArchivedSessionGate` がステップを断る。ターンはリクエストを出さずに終わる。分かりにくいので、bot-core のツール層で断る（§17.2）。
+- **アーカイブの順序**: `workspace/session-archived` は `archiveSession` の中（アーカイブが保存されたあと、呼び出しが返る前）に出る。解除では、保存の前に `workspace/session-unarchiving` が出る。
+- **fork**: DSH は元の Session のログの先頭部分を写した新しい Session を `agents.create` で作る。ID は DSH が決め、header は `parentSession` なし・`isSeeded: true`・プリセットは元と同じ。モデルは写したログの `model/selection`・`request/header` から元と同じになる。
+  権限の projection（`permissions`、`sandboxMode`、`approvalState`）も写したイベントを畳み込み、`session/end-seed` があるので既定の権限で書き直されない。ワークスペースのセッションの fork も、bot-core が作るときに書いた許可の権限のままになる。
+  ワークスペースは、元のセッションが入っているワークスペース（subagent の Session なら祖先のもの）に `attachSession` で入れる。入れられないときは `session/workspace-attach-failed`。`atSeq` はそのイベントを含む。ターンの途中で切ると、DSH が閉じるイベントを足す。
+
+### 17.2 実装
+
+- **場所**: 新しいツール 8 つ（`session_queue`、`session_continue`、`session_archive`、`session_unarchive`、`session_fork`、`session_rename`、`session_goal`、`session_command`）の引数と処理は `host/managed/operations.ts`。ほかに `forks.ts`（fork 中の印）、`in-flight.ts`（呼び出し中の印の数え方）、`goal-ends.ts`（goal の終わりの読み取り）、`tool-args.ts`（引数の検査とエラー）、`host/operator/results.ts`、`refusal.ts`（DSH の RemoteError の読み取り）。
+  ツール層は DSH の呼び出しを `ManagedToolsDeps.operator`（`SessionOps`）にまとめた。
+- **共通**: どの操作も管理中のセッションだけ、ワークスペースのセッションはオーナーだけのターンだけ（今までの `authority`）。Peer の route は session_send と同じ。
+- **アーカイブ済み**（`archived: true`）のセッションには、session_send（subagent へも）・continue・queue・goal・command を「session_unarchive で戻してから」と断る。read・fetch・fork・rename・stop・release・unarchive は使える。
+- **session_queue**: 誰が送ったかは session_read のキューと同じ判定（principal の botId が同じなら via は問わず自分）。edit には message が要り、remove と steer には付けられない。
+- **session_continue**: 理由 `NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT` は「失敗したターンが無いか、もう待っている発言がある」と書く。ほかの理由は DSH の message をそのまま出す。
+  peer の route で続けるときは、送るときと同じく requestId で `relays` に行を書く。発言者の分類（§3）は、principal の付いた `retry` を `user` と同じく principal で分ける（`via: "main"` は system、`via: "peer"` は peer）。principal の無い `retry`（オーナーの「続ける」）は今までどおり数えない。peer のために続けたターンの通知が peer 由来のまま Main に届くようにするため。
+- **アーカイブ**: `ManagedSessions.archiveByMain` が印を付けてから呼ぶ。印がある間の `workspace/session-archived` では管理を終えない。呼び出しが成功したら `archived: true` を書き、失敗したら印を消して記録は変えない。
+  走っていたセッションには `follow.stopping` を付け、止めたことによる cancelled の通知を出さない。`workspace/session-unarchiving` では、誰が解除しても `archived` を消す。オーナーが解除してからアーカイブし直すと、オーナーのアーカイブとして管理が終わる。session_list では状態の代わりに `archived` と出す。
+  `targetOf` は管理を始めるとき（entrust・start）にしか呼ばれないので、管理中のアーカイブ済みの記録はここを通らない。直す所はなかった。アーカイブ済みのセッションを新しく任せることは今までどおり断る。
+- **session_fork**: `at_message` には session_read に出る発言の ID を渡す。オーナー・Main・通知・モデルの発言に加えて、ツールの結果の ID も受け付ける（その結果までを写す）。session_read に出ない ID は断る。
+  ID は、ログの `user/message`（`data.id`）、`assistant/message`・`tool/result`（`data.message.id`）のイベントの seq に変える。
+  手順は fork（`MainForks.during(botId)` の中で呼ぶ）→ `ManagedSessions.start`（同じ target と回答者、origin `main`、label は title）→ 新しいセッションへ `session/rename`。rename は管理を始めて bindings に入ってから呼ぶ。
+  start に失敗したら「DSH は fork したが管理できない」、rename に失敗したら「管理は始めたが題を付けられない」をツールのエラーにする。作ったセッションは消さない。
+- **startedBy**: `agent/created` の listener は、header が `isSeeded` で、そのボットの fork の呼び出しが走っている間に作られたボットのセッションを `startedBy: "main"` で記録する。同じボットのセッションをオーナーが同じ時に Web UI で fork すると、そちらも Main のものとして記録されることがある（既知の制限）。
+- **session_rename**: DSH の題と、記録の label（通知と session_list に使う）の両方を変える。オーナーが Web UI で変えた題は、今までどおり label に入れない。
+- **session_goal**: edit には objective と max_rounds の少なくとも一方が要る。create には goal_id と revision を付けられない。Main 自身の変更は `follow.ownGoalChange` で包み、その間の `goal/change` は通知しない。
+  goal の周回の発言は source `goal` で、発言者の分類に入らない。そこで peer の route（peer の仕事のターン）では、周回を動かす create・edit・resume を断る。pause・complete・clear はできる。
+- **goal の通知**: `goal/change` のうち operation `complete`（phase `complete`）と `block`（phase `blocked`）を拾う。ターンの途中なら、ターンの終わりの通知に `; goal complete` または `; goal blocked: <理由>` を足す。
+  ターンの外で起きたときは単独で `goal complete. Read it with session_read.` のように通知する。round-limit の block はターンの終わりのあとに書かれるので、こちらになる。
+- **session_command**: allow-list は `SESSION_COMMANDS`（`compact` だけ）。名前は DSH と同じ正規表現で取り出す。結果（success / error と文）は data で返し、error でもツールのエラーにはせず、文に `/compact failed: …` と書く。DSH が名前を解けなかったときはツールのエラーにする。
+- **session_release** の `archive` 引数はなくした（渡すと引数のエラー）。
+
+### 17.3 session_read の数え方（フェーズ 2 の課題）
+
+- `limit`（既定 10、最大 50）は、人とセッションの発言（オーナー・Main・通知・モデルの発言）だけを数える。ツールの結果は数えない。
+- 見せる範囲は、limit で外れた最後の発言の直後から。そこからあとのツールの結果のうち新しいものを `tools` 件（既定 5、最大 50、0 なら出さない）まで結果つきで出す。
+  ほかの結果は、あった場所に `(3 tool results left out: bash ×2, read; ask for more with tools)` の 1 行でまとめる。data は `toolsLeftOut`（`before` は次に出る発言の ID で、末尾なら無い。件数と、ツール名ごとの件数）。
+- `(N earlier messages left out)` は発言だけを数える。`tools` は after・limit と同じく message_id・interaction_id と一緒に使えない。

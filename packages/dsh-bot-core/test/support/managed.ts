@@ -1,0 +1,143 @@
+import type { LoggedEvent } from "../../src/host/conversations/history"
+import type { ManagedSessionRecord, RelayRecord } from "../../src/host/managed/domain"
+import type { ObservedPressure } from "../../src/host/managed/observed"
+import { createSessionSources } from "../../src/host/managed/reading"
+import { createManagedSessions } from "../../src/host/managed/sessions"
+import { createManagedStore } from "../../src/host/managed/store"
+import type {
+  OperatorCommandOutcome,
+  OperatorGoalOutcome,
+  OperatorInterrupt,
+  OperatorMessage,
+  OperatorSubagentMessage,
+} from "../../src/host/operator/contract"
+import type { SessionOps } from "../../src/host/operator/session-ops"
+import type { TranscriptMessage } from "../../src/host/spoken-messages"
+import { writeQueue } from "./storage"
+
+export function memoryTable<V>() {
+  const map = new Map<string, V>()
+  return {
+    map,
+    get: (key: string) => map.get(key),
+    entries: () => map.entries(),
+    put: async (key: string, value: V) => {
+      map.set(key, value)
+    },
+    delete: async (key: string) => map.delete(key),
+  }
+}
+
+export function fakeSources(transcripts: ReadonlyMap<string, readonly TranscriptMessage[]>) {
+  const logs = new Map<string, LoggedEvent[]>()
+  const projections = new Map<string, unknown>()
+  const pressures = new Map<string, ObservedPressure>()
+  const found: string[] = []
+  const unreadable = new Set<string>()
+  const sources = createSessionSources({
+    messages: async (sessionId) => transcripts.get(sessionId) ?? [],
+    log: async (sessionId) => ({ inheritedEventCount: 0, events: logs.get(sessionId) ?? [] }),
+    async projections(sessionId) {
+      const values = projections.get(sessionId)
+      if (values === undefined) throw new Error(`no session "${sessionId}"`)
+      return values
+    },
+    async pressure(sessionId) {
+      if (unreadable.has(sessionId)) throw new Error(`no session "${sessionId}"`)
+      return pressures.get(sessionId)
+    },
+    found: (rootId, sessionIds) => found.push(`${rootId}: ${sessionIds.join(",")}`),
+  })
+  return { sources, logs, projections, pressures, found, unreadable }
+}
+
+export function world() {
+  const table = memoryTable<ManagedSessionRecord>()
+  const relays = memoryTable<RelayRecord>()
+  const ended: string[] = []
+  let now = 10
+  const owners: Record<string, string> = {
+    m: "a",
+    m0: "a",
+    s1: "a",
+    s2: "a",
+    s3: "a",
+    run: "a",
+    old: "a",
+    t1: "b",
+  }
+  const members: Record<string, string> = { ws1: "w1", ws2: "w1", ws3: "w2" }
+  const grants = new Set(["a/w1"])
+  const sessions = createManagedSessions({
+    store: createManagedStore({ queue: writeQueue(), managedSessions: table, relays }),
+    botOfSession: (sessionId) => owners[sessionId],
+    workspaceOfSession: (sessionId) => members[sessionId],
+    granted: (botId, workspaceId) => grants.has(`${botId}/${workspaceId}`),
+    mainOf: (botId) => (botId === "a" ? "m" : undefined),
+    pastMain: (sessionId) => sessionId === "m0",
+    isScheduleRun: (sessionId) => sessionId === "run",
+    archived: (sessionId) => sessionId === "old",
+    ended: async (session, by) => {
+      ended.push(`${session.sessionId} ${by}`)
+    },
+    now: () => (now += 1),
+  })
+  return { table, relays, sessions, ended, grants, owners, members }
+}
+
+export interface OperatorCall {
+  readonly method: string
+  readonly request: unknown
+}
+
+export interface FakeOperatorOptions {
+  fail?: Error
+  forked?: string
+  goal?: OperatorGoalOutcome
+  command?: OperatorCommandOutcome
+  during?: (method: string, request: unknown) => void
+}
+
+export function fakeOperator(options: FakeOperatorOptions = {}) {
+  const calls: OperatorCall[] = []
+  const sent: OperatorMessage[] = []
+  const subagentMessages: OperatorSubagentMessage[] = []
+  const interrupted: OperatorInterrupt[] = []
+  const record = async (method: string, request: unknown) => {
+    calls.push({ method, request })
+    options.during?.(method, request)
+    if (options.fail !== undefined) throw options.fail
+  }
+  const operator: SessionOps = {
+    async prompt(message) {
+      sent.push(message)
+    },
+    async promptSubagent(message) {
+      subagentMessages.push(message)
+    },
+    async interruptSubagent(request) {
+      interrupted.push(request)
+    },
+    continueTurn: (request) => record("continueTurn", request),
+    updateQueue: (request) => record("updateQueue", request),
+    archive: (request) => record("archive", request),
+    unarchive: (request) => record("unarchive", request),
+    rename: (request) => record("rename", request),
+    async fork(request) {
+      await record("fork", request)
+      if (options.forked === undefined) throw new Error("no fork was prepared")
+      return options.forked
+    },
+    async goal(request) {
+      await record("goal", request)
+      if (options.goal === undefined) throw new Error("no goal outcome was prepared")
+      return options.goal
+    },
+    async command(request) {
+      await record("command", request)
+      if (options.command === undefined) throw new Error("no command outcome was prepared")
+      return options.command
+    },
+  }
+  return { operator, calls, sent, subagentMessages, interrupted, options }
+}

@@ -90,7 +90,7 @@ export const SESSION_TOOLS: {
   },
   session_read: {
     description:
-      "Read a session you manage: whether it is running, idle or waiting for an answer, what its turn does now (step, tools without a result yet), its queue, its figures (model, context use, speed, time), its goal, its subagents, the files it presented, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
+      "Read a session you manage: whether it is running, idle or waiting for an answer, what its turn does now (step, tools without a result yet), its queue (with the item ids session_queue takes), its figures (model, context use, speed, time), its goal (with the id and revision session_goal takes), its subagents, the files it presented, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
       "Messages include each tool call's result (tool name, short input, result) and the images and files attached to a message, with the attachment ids session_fetch takes. With subagent, it reads that subagent's messages the same way. " +
       `A message, tool result or plan longer than ${OVERVIEW_CHARS} characters is cut, and the cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
     parameters: {
@@ -99,7 +99,13 @@ export const SESSION_TOOLS: {
       after: { type: "string", description: "The cursor of a previous session_read." },
       limit: {
         type: "integer",
-        description: "At most this many messages, the newest ones; default 10, at most 50.",
+        description:
+          "At most this many messages of people and the session (tool results do not count), the newest ones; default 10, at most 50.",
+      },
+      tools: {
+        type: "integer",
+        description:
+          "At most this many tool results among those messages, the newest ones; the others are counted by tool name. Default 5, at most 50; 0 shows none.",
       },
       message_id: {
         type: "string",
@@ -170,10 +176,77 @@ export const SESSION_TOOLS: {
   },
   session_release: {
     description:
-      "Stop managing a session when its work is done; archive: true also archives it (stopping what it still runs). Your owner can still open it in the Web UI.",
+      "Stop managing a session when its work is done. It stays as it is (archive it first with session_archive if it should be put away); your owner can still open it in the Web UI.",
+    parameters: { session_id: SESSION_ID },
+  },
+  session_queue: {
+    description:
+      "Change a message that waits in the queue of a session you manage, by the item id session_read shows: edit replaces its text (its attachments are dropped), remove takes it out, steer moves it into the running turn. Only the messages you sent can be changed.",
     parameters: {
       session_id: SESSION_ID,
-      archive: { type: "boolean" },
+      item_id: { type: "string", required: true },
+      action: { type: "string", required: true, enum: ["edit", "remove", "steer"] },
+      message: { type: "string", description: "The new text; only with edit." },
+    },
+  },
+  session_continue: {
+    description:
+      "Continue a session you manage whose last turn stopped on a failure (such as a model error), as the Continue button in the Web UI does. It sends nothing new.",
+    parameters: { session_id: SESSION_ID },
+  },
+  session_archive: {
+    description:
+      "Archive a session you manage: what it runs stops, and it leaves the session list in the Web UI. You still manage it: you can read and fork it, but it does not run until you bring it back with session_unarchive.",
+    parameters: { session_id: SESSION_ID },
+  },
+  session_unarchive: {
+    description: "Bring back a session you archived with session_archive.",
+    parameters: { session_id: SESSION_ID },
+  },
+  session_fork: {
+    description:
+      "Copy a session you manage into a new session that you manage too, with the same place, model, permissions and answerer: up to a message (at_message, a message id session_read shows), or up to its last ended turn. The new session waits for your message (session_send); the first one does not change.",
+    parameters: {
+      session_id: SESSION_ID,
+      at_message: {
+        type: "string",
+        description: "Copy up to and with this message; omit it to copy up to the last ended turn.",
+      },
+      title: { type: "string", required: true, description: "The new session's title." },
+    },
+  },
+  session_rename: {
+    description: "Change the title of a session you manage.",
+    parameters: { session_id: SESSION_ID, title: { type: "string", required: true } },
+  },
+  session_goal: {
+    description:
+      "Set or change the goal of a session you manage: with a goal, the session keeps working round after round until the goal is met, blocked or out of rounds. create sets one (objective, and max_rounds if you want a limit); edit, pause, resume, complete and clear change the current one by the goal_id and revision session_read shows. When a goal ends, the [session] notice says so.",
+    parameters: {
+      session_id: SESSION_ID,
+      action: {
+        type: "string",
+        required: true,
+        enum: ["create", "edit", "pause", "resume", "complete", "clear"],
+      },
+      objective: { type: "string", description: "What the goal is; for create and edit." },
+      max_rounds: {
+        type: "integer",
+        description: "The most rounds it may take; for create and edit.",
+      },
+      goal_id: { type: "string", description: "The goal's id; for every action but create." },
+      revision: {
+        type: "integer",
+        description: "The goal's revision as session_read shows it; for every action but create.",
+      },
+    },
+  },
+  session_command: {
+    description:
+      "Run a slash command in a session you manage, as typed in the Web UI, and get how it went. Only /compact is allowed: it shortens the session's history when its context fills up.",
+    parameters: {
+      session_id: SESSION_ID,
+      line: { type: "string", required: true, description: "The command line, such as /compact." },
     },
   },
 }
