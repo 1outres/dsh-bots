@@ -127,6 +127,7 @@ interface BotPrincipal {
 
 - 引数: `session_id`, `attachment_id`（`session_read` に出たもの）。
 - 対象: その Session のログにある添付（オーナー・Main・子の発言の画像とファイル）と、子が `present` したファイル。**それ以外のパスは受け取れない**（Host のファイルを自由に読む口にしない）。
+- 保存しただけのファイル（スクリーンショットやレポート）がほしいときは、子に `present` を頼むよう Main に伝える（`session_start` の instruction の説明、`session_fetch` の説明、system prompt の「Sessions you manage」）。
 - ボットの環境の `inbox/sessions/<session_id>/` に書き、そのパスを返す。Main はそのあと自分の `present` でチャネルに送ったり、画像を読んだりできる。
 - target `workspace` の `present` のファイルは Host のパスにある。bot-core は DSH の `fs`（Host）で、presented として記録されたパスだけを読む。
 

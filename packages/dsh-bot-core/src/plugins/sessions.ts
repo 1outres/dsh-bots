@@ -63,7 +63,12 @@ export const SESSION_TOOLS: {
         required: true,
         description: "A short title, shown in the session list.",
       },
-      instruction: { type: "string", required: true, description: "The task, complete in itself." },
+      instruction: {
+        type: "string",
+        required: true,
+        description:
+          "The task, complete in itself. If you want files back from it (such as screenshots or reports), tell it to present them: you can fetch only the files it presents or attaches.",
+      },
       model: {
         type: "string",
         description:
@@ -159,7 +164,7 @@ export const SESSION_TOOLS: {
   },
   session_fetch: {
     description:
-      "Save a file of a session you manage into your workspace (in .inbox/sessions/<session id>/) and get its path: an image or a file attached to one of its messages, or a file it presented, by the attachment id session_read shows. Then you can look at it or present it. Nothing else of the session's machine can be fetched.",
+      "Save a file of a session you manage into your workspace (in .inbox/sessions/<session id>/) and get its path: an image or a file attached to one of its messages, or a file it presented, by the attachment id session_read shows. Then you can look at it or present it. Nothing else of the session's machine can be fetched: for a file the session only saved (such as a screenshot or a report), ask it to present the file, then fetch it by its presented-… id.",
     parameters: {
       session_id: SESSION_ID,
       subagent: SUBAGENT,

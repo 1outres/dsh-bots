@@ -3,6 +3,7 @@ import { SESSION_TOOL_OFFERS } from "../src/host/managed/tools"
 import { PEER_TOOL_OFFERS } from "../src/host/peers/send"
 import { mainOnlyTools } from "../src/host/prompt/main-tools"
 import { BOT_MAIN_TOOLS_CONTEXT } from "../src/host/prompt/sections"
+import { MANAGED_SESSIONS } from "../src/host/prompt/texts"
 import { SCHEDULE_TOOL_OFFERS } from "../src/host/schedule/tools"
 import { SPACE_TOOL_OFFERS } from "../src/host/spaces/texts"
 import type { BotPromptFacts, BotToolOffer } from "../src/internal"
@@ -88,6 +89,27 @@ describe("the tools that hand work to other sessions", () => {
       "The tools only your Main session has (your context lists them) do not work there.",
     )
     expect(MODE_RULE).toContain(sentence)
+  })
+})
+
+describe("the guidance about files a session only saved", () => {
+  const instruction = SESSION_TOOLS.session_start.parameters.instruction as {
+    description: string
+  }
+
+  it("tells the Main to ask the session to present them, to fetch them by their presented id", () => {
+    expect(SESSION_TOOLS.session_fetch.description).toContain(
+      "for a file the session only saved (such as a screenshot or a report), ask it to present the file, then fetch it by its presented-… id",
+    )
+    expect(instruction.description).toContain(
+      "If you want files back from it (such as screenshots or reports), tell it to present them: you can fetch only the files it presents or attaches.",
+    )
+  })
+
+  it("says the same in the Main's prompt", () => {
+    expect(MANAGED_SESSIONS).toContain(
+      "(a file it only saved on its machine cannot be fetched, so tell it to present the files you want back)",
+    )
   })
 })
 
