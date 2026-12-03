@@ -166,11 +166,14 @@ where no trusted publisher accepts it, and with trusted publishing provenance co
 
 ## Trying it before anything is public
 
-In DSH, add the checkout's bundle instead of the npm one (`dsh plugin --profile <profile> add
-link:$PWD/packages/dsh-bots`, or packed tarballs from a local registry such as Verdaccio): the
-plugin ships the `host-setup.sh` of the tree it was built from, so a VM host it builds uses the
-checkout's scripts. Point `bot-vm`'s `imageBaseUrl` / `imageManifestSha256` at an export that is not published
-yet (`dist/image-YYYYMMDD` served over HTTP).
+In DSH, add the checkout instead of the npm package (`pnpm link-profile <profile>`, or packed
+tarballs from a local registry such as Verdaccio): the plugin ships the `host-setup.sh` of the
+tree it was built from, so a VM host it builds uses the checkout's scripts. The script links
+`packages/dsh-bots` and the checkout root. DSH uses its own copies of the peer dependencies
+only for files under a linked root, as with an npm install. Without the root, bot VMs get the
+repository's ripgrep path and grep/glob fail there. Point `bot-vm`'s `imageBaseUrl` /
+`imageManifestSha256` at an export that is not published yet (`dist/image-YYYYMMDD` served over
+HTTP).
 
 `node scripts/release/check-versions.mjs v<version>` and `node scripts/release/check-packed.mjs`
 run the workflow's version and tarball checks locally.

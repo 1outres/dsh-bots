@@ -14,7 +14,8 @@
     "lint:comments": "node scripts/comments/check.mjs",
     "format": "biome check --write .",
     "test": "vitest run",
-    "new-plugin": "node scripts/new-plugin.mjs"
+    "new-plugin": "node scripts/new-plugin.mjs",
+    "link-profile": "node scripts/link-profile.mjs"
   },
   "//": [
     "@deepseek-ai/dsh-working-directory is a root devDependency only for packages/dsh-bot-core/test/working-directory.test.ts, which runs bot-core's working-directory/access listener against DSH's real service. bot-core itself never imports it (the Host provides workingDirectory), so it is not a dependency of any published package.",
