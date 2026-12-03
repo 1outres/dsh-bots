@@ -188,6 +188,7 @@ class FakeBot extends Service {
     const peers = GROUPED[agentId]
     return {
       botName: "Mia",
+      language: "ja",
       session,
       mainTools: mainOnlyTools(this.offers, session),
       ...(management === undefined ? {} : { management }),
@@ -433,7 +434,10 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
       {
         agentId: "session-main",
         tool: "note_write",
-        args: { action: "create", title: "渋谷", type: "place", summary: "オーナーの職場がある" },
+        args: {
+          action: "create",
+          notes: [{ title: "渋谷", type: "place", summary: "オーナーの職場がある" }],
+        },
       },
       new AbortController().signal,
     )

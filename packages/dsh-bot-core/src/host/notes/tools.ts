@@ -1,9 +1,9 @@
 import { z } from "zod"
 import { foldName } from "../text-fold"
-import type { NoteCatalog } from "./catalog"
+import { catalogWith, type NoteCatalog } from "./catalog"
 import { addedRanges } from "./diff"
 import { MISSING_NOTE, mapLinks, storedLink } from "./links"
-import { nameTable, type Suggestion, suggestLinks } from "./matching"
+import { type Suggestion, suggestionNameTable, suggestLinks } from "./matching"
 import { groupDigits } from "./names"
 import {
   fieldsProblem,
@@ -22,9 +22,12 @@ import {
   invalidText,
   renderNote,
   suggestionLine,
+  suggestionsByNote,
   suggestionsText,
+  titleList,
 } from "./render"
 import { searchNotes } from "./search"
+import { MAX_NEW_NOTES, NOTE_WRITE_REMINDER } from "./texts"
 
 export const NOTE_TOOLS = ["note_read", "note_write", "note_link", "note_search"] as const
 export type NoteTool = (typeof NOTE_TOOLS)[number]
@@ -59,17 +62,21 @@ const name = z.string().trim().min(1)
 const typeSchema = z.enum(NOTE_TYPES)
 const aliasesSchema = z.array(name)
 
+const newNoteSchema = z.strictObject({
+  title: name,
+  type: typeSchema,
+  summary: z.string().trim().min(1).optional(),
+  body: z.string().optional(),
+  aliases: aliasesSchema.optional(),
+  pinned: z.boolean().optional(),
+})
+
 const readSchema = z.strictObject({ note: name })
 
 const writeSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("create"),
-    title: name,
-    type: typeSchema,
-    summary: z.string().trim().min(1).optional(),
-    body: z.string().optional(),
-    aliases: aliasesSchema.optional(),
-    pinned: z.boolean().optional(),
+    notes: z.array(newNoteSchema).min(1).max(MAX_NEW_NOTES),
   }),
   z.strictObject({
     action: z.literal("update"),
@@ -158,12 +165,17 @@ const dailyNote = (title: string, body = ""): Note => ({
   body,
 })
 
+interface StoredText {
+  readonly text: string
+  readonly problems: readonly string[]
+}
+
 function storeText(
   text: string,
   catalog: NoteCatalog,
   dailies: Map<string, string>,
   deps: NoteToolsDeps,
-): string {
+): StoredText {
   const problems: string[] = []
   const stored = mapLinks(text, (link) => {
     const written =
@@ -200,16 +212,58 @@ function storeText(
     )
     return written
   })
-  if (problems.length > 0) {
-    throw new NoteToolError(
-      [
-        "Not saved: these links do not name exactly one note.",
-        ...problems.map((problem) => `- ${problem}`),
-        "Link by a note's title (or an alias only one note has); create a missing note first, or write the words without a link.",
-      ].join("\n"),
-    )
-  }
-  return stored
+  return { text: stored, problems }
+}
+
+const LINK_HELP =
+  "Link by a note's title (or an alias only one note has); create a missing note first, or write the words without a link."
+
+function linksError(problems: readonly string[]): NoteToolError {
+  return new NoteToolError(
+    [
+      "Not saved: these links do not name exactly one note.",
+      ...problems.map((problem) => `- ${problem}`),
+      LINK_HELP,
+    ].join("\n"),
+  )
+}
+
+function storedOrThrow(
+  text: string,
+  catalog: NoteCatalog,
+  dailies: Map<string, string>,
+  deps: NoteToolsDeps,
+): string {
+  const stored = storeText(text, catalog, dailies, deps)
+  if (stored.problems.length > 0) throw linksError(stored.problems)
+  return stored.text
+}
+
+function fieldsProblems(fields: NoteFields): readonly string[] {
+  const problems: string[] = []
+  const titleProblem = nameProblem(fields.title)
+  if (titleProblem !== undefined) problems.push(`the title ${titleProblem}`)
+  const problem = fieldsProblem(fields)
+  if (problem !== undefined) problems.push(problem)
+  return problems
+}
+
+function requireFields(fields: NoteFields): void {
+  const problems = fieldsProblems(fields)
+  if (problems.length === 0) return
+  throw noteProblemsError(problems, [])
+}
+
+function noteProblemsError(problems: readonly string[], links: readonly string[]): NoteToolError {
+  if (links.length > 0 && problems.length === 0) return linksError(links)
+  return new NoteToolError(
+    [
+      "Not saved: fix these problems and write again.",
+      ...problems.map((problem) => `- ${problem}`),
+      ...links.map((problem) => `- ${problem}`),
+      ...(links.length === 0 ? [] : [LINK_HELP]),
+    ].join("\n"),
+  )
 }
 
 function titleTaken(catalog: NoteCatalog, title: string, except?: string): string | undefined {
@@ -219,25 +273,22 @@ function titleTaken(catalog: NoteCatalog, title: string, except?: string): strin
     .find((id) => id !== except && foldName((catalog.note(id) as Note).title) === key)
 }
 
-function checkFields(fields: NoteFields): void {
-  const titleProblem = nameProblem(fields.title)
-  if (titleProblem !== undefined) throw new NoteToolError(`The title ${titleProblem}.`)
-  const problem = fieldsProblem(fields)
-  if (problem !== undefined) throw new NoteToolError(`Not saved: ${problem}.`)
-}
-
-interface Change {
+interface PendingWrite {
   readonly id: string
   readonly note: Note
   readonly mode: "create" | "replace"
   readonly before: string
-  readonly dailies: ReadonlyMap<string, string>
   readonly suggestions?: readonly Suggestion[]
+}
+
+interface ChangeSet {
+  readonly notes: readonly PendingWrite[]
+  readonly dailies: ReadonlyMap<string, string>
 }
 
 interface Committed {
   readonly view: NotesView
-  readonly suggestions: readonly Suggestion[]
+  readonly suggestions: ReadonlyMap<string, readonly Suggestion[]>
   readonly created: readonly string[]
   readonly pinned: number | undefined
 }
@@ -259,22 +310,21 @@ export interface NoteTools {
 }
 
 export function createNoteTools(deps: NoteToolsDeps): NoteTools {
-  const checkPinned = (catalog: NoteCatalog, change: Change): number | undefined => {
-    const before = catalog.note(change.id)
-    if (!change.note.pinned && before?.pinned !== true) return undefined
-    const titles = new Map<string, string>([...change.dailies].map(([title, id]) => [id, title]))
-    titles.set(change.id, change.note.title)
-    const show = (body: string) =>
-      mapLinks(body, (link) => {
-        const title = titles.get(link.target) ?? catalog.note(link.target)?.title
-        return title === undefined
-          ? `[[${MISSING_NOTE}]]`
-          : `[[${title}${link.text === undefined ? "" : `|${link.text}`}]]`
-      })
+  const checkPinned = (
+    catalog: NoteCatalog,
+    changes: ChangeSet,
+    full: NoteCatalog,
+  ): number | undefined => {
+    const touched = changes.notes.filter(
+      (change) => change.note.pinned || catalog.note(change.id)?.pinned === true,
+    )
+    if (touched.length === 0) return undefined
+    const touchedIds = new Set(touched.map((change) => change.id))
     const notes = new Map(catalog.ids().map((id) => [id, catalog.note(id) as Note] as const))
     const old = pinnedSize(pinnedNotes(notes, catalog.shown))
-    notes.set(change.id, change.note)
-    const next = pinnedNotes(notes, show)
+    for (const change of changes.notes) notes.set(change.id, change.note)
+    for (const [title, id] of changes.dailies) notes.set(id, dailyNote(title))
+    const next = pinnedNotes(notes, full.shown)
     const size = pinnedSize(next)
     if (size > PINNED_LIMIT && size > old) {
       throw new NoteToolError(
@@ -282,54 +332,66 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
           `Not saved: pinned notes would take ${groupDigits(size)} of ${groupDigits(PINNED_LIMIT)} characters.`,
           ...next.map(
             (note) =>
-              `- ${note.title} (${note.type}): ${groupDigits(note.size)}${note.id === change.id ? " (this write)" : ""}`,
+              `- ${note.title} (${note.type}): ${groupDigits(note.size)}${touchedIds.has(note.id) ? " (this write)" : ""}`,
           ),
           "Shorten them, or unpin one (note_write update with pinned: false), then write again.",
         ].join("\n"),
       )
     }
-    return change.note.pinned || before?.pinned === true ? size : undefined
+    return size
   }
 
   const commit = async (
     state: BotNotesState,
     place: NotesPlace,
     view: NotesView,
-    change: Change,
+    changes: ChangeSet,
     signal: AbortSignal,
     access: PinnedAccess,
   ): Promise<Committed> => {
-    checkFields(change.note)
-    if (
-      access === "locked" &&
-      (change.note.pinned || view.catalog.note(change.id)?.pinned === true)
-    ) {
-      throw new NoteToolError(PINNED_LOCKED)
-    }
-    const pinned = checkPinned(view.catalog, change)
+    const { catalog } = view
+    const locked = changes.notes.some(
+      (change) => change.note.pinned || catalog.note(change.id)?.pinned === true,
+    )
+    if (access === "locked" && locked) throw new NoteToolError(PINNED_LOCKED)
+    const dailyNotes = new Map(
+      [...changes.dailies].map(([title, id]) => [id, dailyNote(title)] as const),
+    )
+    const full = catalogWith(
+      catalog,
+      new Map([...changes.notes.map((change) => [change.id, change.note] as const), ...dailyNotes]),
+    )
+    const pinned = checkPinned(catalog, changes, full)
     let current = view
     const created: string[] = []
-    for (const [title, id] of change.dailies) {
+    for (const [title, id] of changes.dailies) {
       if (current.catalog.titled(title) !== undefined) continue
       current = await state.notebook.write(place, id, dailyNote(title), "create", signal)
       created.push(title)
     }
-    current = await state.notebook.write(place, change.id, change.note, change.mode, signal)
-    const suggestions =
-      change.suggestions ??
-      suggestLinks(
-        change.note.body,
-        addedRanges(change.before, change.note.body),
-        nameTable(current.catalog, change.id),
-      )
-    state.suggestions.set(change.id, { text: current.text(change.id) ?? "", suggestions })
+    for (const change of changes.notes) {
+      current = await state.notebook.write(place, change.id, change.note, change.mode, signal)
+    }
+    const suggestions = new Map<string, readonly Suggestion[]>()
+    for (const change of changes.notes) {
+      const list =
+        change.suggestions ??
+        suggestLinks(
+          change.note.body,
+          addedRanges(change.before, change.note.body),
+          suggestionNameTable(current.catalog, change.id),
+        )
+      state.suggestions.set(change.id, { text: current.text(change.id) ?? "", suggestions: list })
+      suggestions.set(change.id, list)
+    }
     return { view: current, suggestions, created, pinned }
   }
 
   const report = (
     lead: string,
     committed: Committed,
-    suggestions = suggestionsText(committed.view.catalog, committed.suggestions),
+    suggestions: readonly string[],
+    reminder: boolean,
   ) =>
     [
       lead,
@@ -338,6 +400,7 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
         : [`Created daily notes: ${committed.created.join(", ")}.`]),
       ...suggestions,
       ...(committed.pinned === undefined ? [] : [pinnedUsage(committed.pinned)]),
+      ...(reminder ? [NOTE_WRITE_REMINDER] : []),
     ].join("\n")
 
   const read = async (
@@ -352,6 +415,76 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
     return renderNote(catalog, requireNote(catalog, note))
   }
 
+  const create = async (
+    state: BotNotesState,
+    place: NotesPlace,
+    view: NotesView,
+    notes: readonly z.infer<typeof newNoteSchema>[],
+    signal: AbortSignal,
+    access: PinnedAccess,
+  ) => {
+    const { catalog } = view
+    const ids = notes.map(() => deps.newId())
+    const problems: string[] = []
+    const links: string[] = []
+    const seen = new Map<string, number>()
+    notes.forEach((fields, index) => {
+      const label = `notes[${index}] "${fields.title}"`
+      const check: NoteFields = {
+        ...fields,
+        aliases: fields.aliases ?? [],
+        pinned: fields.pinned ?? false,
+      }
+      for (const problem of fieldsProblems(check)) problems.push(`${label}: ${problem}.`)
+      const taken = titleTaken(catalog, fields.title)
+      if (taken !== undefined) {
+        problems.push(
+          `${label}: a note is already titled "${fields.title}": ${describeNote(catalog, taken)}. Update it, or choose another title.`,
+        )
+      }
+      const key = foldName(fields.title)
+      const same = seen.get(key)
+      if (same === undefined) seen.set(key, index)
+      else
+        problems.push(
+          `${label}: the title appears twice in this call (notes[${same}] and notes[${index}]).`,
+        )
+    })
+    const planned = notes.map((fields, index): PendingWrite => {
+      const note: Note = {
+        title: fields.title,
+        type: fields.type,
+        aliases: fields.aliases ?? [],
+        ...(fields.summary === undefined ? {} : { summary: fields.summary }),
+        pinned: fields.pinned ?? false,
+        body: fields.body?.trim() ?? "",
+      }
+      return { id: ids[index] as string, note, mode: "create", before: "" }
+    })
+    const names = catalogWith(
+      catalog,
+      new Map(planned.map((write) => [write.id, write.note] as const)),
+    )
+    const dailies = new Map<string, string>()
+    const writes = planned.map((write): PendingWrite => {
+      const stored = storeText(write.note.body, names, dailies, deps)
+      links.push(...stored.problems)
+      return { ...write, note: { ...write.note, body: stored.text } }
+    })
+    if (problems.length > 0 || links.length > 0) throw noteProblemsError(problems, links)
+    const committed = await commit(state, place, view, { notes: writes, dailies }, signal, access)
+    const groups = writes.map((write) => ({
+      title: write.note.title,
+      suggestions: committed.suggestions.get(write.id) ?? [],
+    }))
+    return report(
+      `Created ${titleList(writes.map((write) => write.note.title))}.`,
+      committed,
+      suggestionsByNote(committed.view.catalog, groups),
+      writes.some((write) => write.note.body !== ""),
+    )
+  }
+
   const write = async (
     state: BotNotesState,
     place: NotesPlace,
@@ -364,31 +497,8 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
     const { catalog } = view
     const dailies = new Map<string, string>()
     switch (input.action) {
-      case "create": {
-        const taken = titleTaken(catalog, input.title)
-        if (taken !== undefined) {
-          throw new NoteToolError(
-            `A note is already titled "${input.title}": ${describeNote(catalog, taken)}. Update it, or choose another title.`,
-          )
-        }
-        const note: Note = {
-          title: input.title,
-          type: input.type,
-          aliases: input.aliases ?? [],
-          ...(input.summary === undefined ? {} : { summary: input.summary }),
-          pinned: input.pinned ?? false,
-          body: storeText(input.body?.trim() ?? "", catalog, dailies, deps),
-        }
-        const committed = await commit(
-          state,
-          place,
-          view,
-          { id: deps.newId(), note, mode: "create", before: "", dailies },
-          signal,
-          access,
-        )
-        return report(`Created ${note.title}.`, committed)
-      }
+      case "create":
+        return create(state, place, view, input.notes, signal, access)
       case "update": {
         const id = requireNote(catalog, input.note)
         const current = catalog.note(id) as Note
@@ -403,7 +513,8 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
             )
         }
         let body = current.body
-        if (input.body !== undefined) body = storeText(input.body.trim(), catalog, dailies, deps)
+        if (input.body !== undefined)
+          body = storedOrThrow(input.body.trim(), catalog, dailies, deps)
         if (input.edits !== undefined) {
           let shown = catalog.shown(current.body)
           for (const [index, edit] of input.edits.entries()) {
@@ -415,7 +526,7 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
             }
             shown = shown.replace(edit.old, () => edit.new)
           }
-          body = storeText(shown.trim(), catalog, dailies, deps)
+          body = storedOrThrow(shown.trim(), catalog, dailies, deps)
         }
         const summary = input.summary ?? current.summary
         const note: Note = {
@@ -426,19 +537,25 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
           pinned: input.pinned ?? current.pinned,
           body,
         }
+        requireFields(note)
         if (serializeNote(note) === view.text(id)) return `No change to ${current.title}.`
         const committed = await commit(
           state,
           place,
           view,
-          { id, note, mode: "replace", before: current.body, dailies },
+          { notes: [{ id, note, mode: "replace", before: current.body }], dailies },
           signal,
           access,
         )
-        return report(`Saved ${note.title}.`, committed)
+        return report(
+          `Saved ${note.title}.`,
+          committed,
+          suggestionsText(committed.view.catalog, committed.suggestions.get(id) ?? []),
+          addedRanges(current.body, note.body).length > 0,
+        )
       }
       case "append": {
-        const text = storeText(input.text, catalog, dailies, deps)
+        const text = storedOrThrow(input.text, catalog, dailies, deps)
         const found = catalog.resolve(input.note)
         if (found.kind === "missing" && isDateTitle(input.note)) {
           const id = dailies.get(input.note) ?? deps.newId()
@@ -447,11 +564,14 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
             state,
             place,
             view,
-            { id, note: dailyNote(input.note, text), mode: "create", before: "", dailies },
+            {
+              notes: [{ id, note: dailyNote(input.note, text), mode: "create", before: "" }],
+              dailies,
+            },
             signal,
             access,
           )
-          return report(`Created ${input.note} and wrote to it.`, committed)
+          return report(`Created ${input.note} and wrote to it.`, committed, [], true)
         }
         const id = requireNote(catalog, input.note)
         const current = catalog.note(id) as Note
@@ -459,15 +579,21 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
           ...current,
           body: current.body === "" ? text : `${current.body}\n${text}`,
         }
+        requireFields(note)
         const committed = await commit(
           state,
           place,
           view,
-          { id, note, mode: "replace", before: current.body, dailies },
+          { notes: [{ id, note, mode: "replace", before: current.body }], dailies },
           signal,
           access,
         )
-        return report(`Saved ${note.title}.`, committed)
+        return report(
+          `Saved ${note.title}.`,
+          committed,
+          suggestionsText(committed.view.catalog, committed.suggestions.get(id) ?? []),
+          true,
+        )
       }
     }
   }
@@ -567,12 +693,16 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
       place,
       view,
       {
-        id,
-        note: { ...current, body },
-        mode: "replace",
-        before: current.body,
+        notes: [
+          {
+            id,
+            note: { ...current, body },
+            mode: "replace",
+            before: current.body,
+            suggestions: remaining,
+          },
+        ],
         dailies,
-        suggestions: remaining,
       },
       signal,
       access,
@@ -589,6 +719,7 @@ export function createNoteTools(deps: NoteToolsDeps): NoteTools {
             "Still suggested (same numbers):",
             ...remaining.map((s) => suggestionLine(committed.view.catalog, s)),
           ],
+      false,
     )
   }
 

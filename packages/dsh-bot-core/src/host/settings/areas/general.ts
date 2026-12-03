@@ -8,7 +8,7 @@ import {
   type BotSettingValueShape,
   settingValue,
 } from "../../../shared/settings"
-import { languageName } from "../../main"
+import { languageName } from "../../language"
 import { APPLIED, BOT_SETTINGS_PLACE, changesByKey, placeIn, refused, unknownKey } from "./common"
 
 export interface GeneralAreaDeps {

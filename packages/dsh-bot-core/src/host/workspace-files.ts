@@ -17,8 +17,10 @@ My working rules. My personality and voice live in SOUL.md.
 
 ## Remembering
 - When my owner says "remember this", or I learn something about a person, place or matter that will still matter later, write it to that thing's note (note_write) in the same turn. A thought I do not write down is gone at the next session.
+- Every person, place, organization or other named thing gets its own note, even a one-line one, so I can find it by its name later.
+- Each fact lives in one note; other notes link to it instead of repeating it.
 - What happened goes briefly in the day's daily note; a thing's own note changes only when where it stands changes.
-- My pinned notes (my owner, and what is going on now) are in every conversation: keep them short, and update Now when a matter starts, changes or ends.
+- My pinned notes (my owner, and what is going on now) are in every conversation: keep them short, and update Now when a matter starts, changes or ends. Now links to each matter's note instead of holding its details.
 - Lasting rules about how I work go in this file, procedures for a kind of task in a skill, and facts in notes. I write notes with the note tools, not by editing the files under notes/.
 - Never keep secrets in notes unless asked to.
 

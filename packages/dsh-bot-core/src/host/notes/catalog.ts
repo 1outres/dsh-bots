@@ -30,6 +30,16 @@ export interface NoteCatalog {
   readonly invalid: readonly InvalidNote[]
 }
 
+export function catalogWith(catalog: NoteCatalog, notes: ReadonlyMap<string, Note>): NoteCatalog {
+  const all = new Map<string, Note>()
+  for (const id of catalog.ids()) {
+    const note = catalog.note(id)
+    if (note !== undefined) all.set(id, note)
+  }
+  for (const [id, note] of notes) all.set(id, note)
+  return buildCatalog(all, catalog.invalid)
+}
+
 export function buildCatalog(
   notes: ReadonlyMap<string, Note>,
   invalid: readonly InvalidNote[] = [],

@@ -1,23 +1,29 @@
 export const foldName = (name: string) => name.normalize("NFKC").toLowerCase()
 
+export const normalizeName = (name: string) => name.normalize("NFKC")
+
 export interface FoldedText {
   readonly text: string
   readonly origin: readonly number[]
   readonly length: number
 }
 
-export function foldText(original: string): FoldedText {
+function folded(original: string, fold: (text: string) => string): FoldedText {
   let text = ""
   const origin: number[] = []
   let offset = 0
   for (const point of original) {
-    const folded = foldName(point)
-    text += folded
-    for (let unit = 0; unit < folded.length; unit++) origin.push(offset)
+    const next = fold(point)
+    text += next
+    for (let unit = 0; unit < next.length; unit++) origin.push(offset)
     offset += point.length
   }
   return { text, origin, length: original.length }
 }
+
+export const foldText = (original: string): FoldedText => folded(original, foldName)
+
+export const normalizeText = (original: string): FoldedText => folded(original, normalizeName)
 
 export function originalRange(folded: FoldedText, start: number, end: number) {
   const from = folded.origin[start] ?? folded.length

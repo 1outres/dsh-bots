@@ -31,6 +31,7 @@ export interface PromptFactsDeps<A extends KindAgent> {
   kind: SessionKindDeps
   management(botId: string, sessionId: string): BotManagementFacts | undefined
   botName(botId: string): string | undefined
+  language(botId: string): string | undefined
   channels(): readonly BotPromptChannel[]
   channelStatus(botId: string): readonly BotStatusChannel[]
   connectors(botId: string): readonly BotConnectorView[]
@@ -95,8 +96,10 @@ export function createPromptFacts<A extends KindAgent>(deps: PromptFactsDeps<A>)
         ? undefined
         : deps.management(botId, agent.id)
     const peers = peerFactsOf(deps.peers, botId)
+    const language = deps.language(botId)
     return {
       botName,
+      ...(language === undefined ? {} : { language }),
       session,
       mainTools: mainOnlyTools(deps.toolOffers(botId), session),
       ...(management === undefined ? {} : { management }),

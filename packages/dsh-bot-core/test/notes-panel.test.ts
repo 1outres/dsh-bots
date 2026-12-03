@@ -265,9 +265,7 @@ describe("the botNotes panel", () => {
     expect(revisionOf()).toBe(first.revision)
     await botCall("a", "note_write", {
       action: "create",
-      title: "Tokyo",
-      type: "place",
-      summary: "A city.",
+      notes: [{ title: "Tokyo", type: "place", summary: "A city." }],
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
     const afterWrite = revisionOf() as number

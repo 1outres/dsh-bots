@@ -4448,6 +4448,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       return session?.botId === botId ? { answerer: session.answerer } : undefined
     },
     botName: (botId) => table.get(botId)?.name,
+    language: (botId) => table.get(botId)?.language,
     channels: () =>
       channelCatalog.list().map((channel) => ({
         name: channel.name,

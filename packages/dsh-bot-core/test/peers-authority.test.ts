@@ -75,7 +75,10 @@ describe("a turn that took in a peer's message", () => {
     const write = (args: object, pinned: "open" | "locked") =>
       tools.call(state, place, "note_write", args, signal, pinned)
     await write(
-      { action: "create", title: "Owner", type: "person", summary: "My owner.", pinned: true },
+      {
+        action: "create",
+        notes: [{ title: "Owner", type: "person", summary: "My owner.", pinned: true }],
+      },
       "open",
     )
     await expect(
@@ -86,13 +89,33 @@ describe("a turn that took in a peer's message", () => {
     ).rejects.toThrow(PINNED_LOCKED)
     await expect(
       write(
-        { action: "create", title: "Pinned", type: "topic", summary: "Pinned.", pinned: true },
+        {
+          action: "create",
+          notes: [{ title: "Pinned", type: "topic", summary: "Pinned.", pinned: true }],
+        },
         "locked",
       ),
     ).rejects.toThrow(PINNED_LOCKED)
+    const files = fs.files.size
+    await expect(
+      write(
+        {
+          action: "create",
+          notes: [
+            { title: "Fine", type: "topic", summary: "Fine." },
+            { title: "Also pinned", type: "topic", summary: "Also pinned.", pinned: true },
+          ],
+        },
+        "locked",
+      ),
+    ).rejects.toThrow(PINNED_LOCKED)
+    expect(fs.files.size).toBe(files)
     expect(
       await write(
-        { action: "create", title: "Peer ask", type: "topic", summary: "A peer's ask." },
+        {
+          action: "create",
+          notes: [{ title: "Peer ask", type: "topic", summary: "A peer's ask." }],
+        },
         "locked",
       ),
     ).toBe("Created Peer ask.")

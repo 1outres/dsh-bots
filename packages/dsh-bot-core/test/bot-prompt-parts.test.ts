@@ -99,6 +99,7 @@ describe("createPromptFacts", () => {
     management: (_botId, sessionId) =>
       sessionId === "task" || sessionId === "main" ? { answerer: "main" } : undefined,
     botName: (botId) => (botId === "a" ? "Mia" : undefined),
+    language: (botId) => (botId === "a" ? "ja" : undefined),
     channels: () => [{ name: "Discord", formatHint: "hint" }],
     logins: () => false,
     feedback: (botId) => botId === "a",
@@ -142,6 +143,7 @@ describe("createPromptFacts", () => {
   it("tells the bot's name, the session's kind and the enabled connectors with their usable accounts", () => {
     expect(facts("a", "t", "side")).toEqual({
       botName: "Mia",
+      language: "ja",
       logins: false,
       feedback: true,
       session: "web",
@@ -407,6 +409,18 @@ describe("BOT_PROMPT_SECTIONS", () => {
     expect(textOf("bot:messages", base)?.endsWith("\n- Discord: tables do not render.")).toBe(true)
   })
 
+  it("writes the Memory section in the bot's language, and leaves it out of subagents", () => {
+    expect(textOf("bot:memory", { ...base, language: "ja" })).toContain(
+      "Write your notes in Japanese: their titles, aliases, summaries and text.",
+    )
+    expect(textOf("bot:memory", base)).toContain(
+      "Write your notes in the language your owner writes in: their titles, aliases, summaries and text.",
+    )
+    expect(textOf("bot:memory", { ...base, language: "ja", session: "subagent" })).toBe("")
+    expect(textOf("bot:memory", { ...base, language: "ja", session: "curator" })).toBe("")
+    expect(textOf("bot:memory", { ...base, language: "ja", session: "schedule" })).not.toBe("")
+  })
+
   it("leaves the messages out of schedule runs and subagents, and the workspace files out of subagents", () => {
     expect(textOf("bot:messages", { ...base, session: "schedule" })).toBe("")
     expect(textOf("bot:messages", { ...base, session: "subagent" })).toBe("")
@@ -459,6 +473,16 @@ describe("createWorkspaceFiles", () => {
     return { workspaceFiles, marked }
   }
   const signal = new AbortController().signal
+
+  it("gives every named thing its own note in the starting AGENTS.md", () => {
+    expect(AGENTS_MD).toContain("## Remembering")
+    expect(AGENTS_MD).toContain(
+      "Every person, place, organization or other named thing gets its own note",
+    )
+    expect(AGENTS_MD).toContain(
+      "Each fact lives in one note; other notes link to it instead of repeating it.",
+    )
+  })
 
   it("places AGENTS.md, SOUL.md and HEARTBEAT.md once, through the environment's file system", async () => {
     const files = new Map<string, string>()

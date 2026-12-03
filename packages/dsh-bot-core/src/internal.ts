@@ -293,6 +293,7 @@ export interface BotToolOffer {
 
 export interface BotPromptFacts {
   readonly botName: string
+  readonly language?: string
   readonly session: BotSessionKind
   readonly mainTools: readonly string[]
   readonly management?: BotManagementFacts

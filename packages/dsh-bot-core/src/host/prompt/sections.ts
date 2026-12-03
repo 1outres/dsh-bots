@@ -2,6 +2,7 @@ import type { BotPromptChannel, BotPromptFacts, BotSessionKind } from "../../int
 import { isConversingSession, isWorkingSession } from "../../shared/sessions"
 import { CONVERSATIONS_SECTION } from "../conversations/texts"
 import { FEEDBACK_PROMPT } from "../feedback/texts"
+import { languageName } from "../language"
 import { SKILLS_SECTION } from "../skills/texts"
 import { spacesSection } from "../spaces/texts"
 import { VAULT_PROMPT } from "../vaults/texts"
@@ -18,8 +19,8 @@ import {
   MANAGEMENT_ANSWERS_MAIN,
   MANAGEMENT_ANSWERS_OWNER,
   MANAGEMENT_HEAD,
-  MEMORY,
   MESSAGES,
+  memorySection,
   PEERS,
   PRINCIPLES,
   SESSION_CURATOR,
@@ -91,7 +92,8 @@ export const BOT_PROMPT_SECTIONS: readonly BotPromptPart[] = [
   {
     name: "bot:memory",
     order: 4400,
-    text: (facts) => (isWorkingSession(facts.session) ? MEMORY : ""),
+    text: (facts) =>
+      isWorkingSession(facts.session) ? memorySection(languageName(facts.language)) : "",
   },
   {
     name: "bot:conversations",

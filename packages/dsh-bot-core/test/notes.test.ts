@@ -7,6 +7,7 @@ import { createInitialNotes } from "../src/host/notes/initial"
 import { mentionsIn, nameTable } from "../src/host/notes/matching"
 import { type Note, noteIdOf, parseNote, serializeNote } from "../src/host/notes/note"
 import { createNotebook } from "../src/host/notes/notebook"
+import { memoryFlushPrompt, NOTE_WRITE_REMINDER } from "../src/host/notes/texts"
 import { createNotesState, createNoteTools, type NoteTool } from "../src/host/notes/tools"
 import { idMaker, memoryNotesFs } from "./support/notes-fs"
 
@@ -22,11 +23,12 @@ function notes() {
   const call = (tool: NoteTool, args: unknown) =>
     tools.call(state, place, tool, args, signal, "open")
   const write = (args: object) => call("note_write", args)
+  const create = (...notes: readonly object[]) => ({ action: "create", notes })
   const fileOf = (title: string) =>
     [...fs.files.entries()].find(
       ([, file]) => parseNote(file.text).ok && file.text.includes(`title: ${title}\n`),
     )
-  return { fs, place, state, call, write, fileOf, newId }
+  return { fs, place, state, call, write, create, fileOf, newId }
 }
 
 const note = (fields: Partial<Note> & Pick<Note, "title">): Note => ({
@@ -148,15 +150,16 @@ describe("addedRanges", () => {
 describe("note tools", () => {
   it("creates, reads and links notes by title, and lists backlinks", async () => {
     const h = notes()
-    await h.write({ action: "create", title: "渋谷", type: "place", summary: "渋谷駅周辺。" })
-    const created = await h.write({
-      action: "create",
-      title: "田中さん（大学）",
-      type: "person",
-      aliases: ["田中"],
-      summary: "大学の同期。",
-      body: "[[渋谷]]の会社に勤めている（[[2026-10-24|10月24日]]に聞いた）。",
-    })
+    await h.write(h.create({ title: "渋谷", type: "place", summary: "渋谷駅周辺。" }))
+    const created = await h.write(
+      h.create({
+        title: "田中さん（大学）",
+        type: "person",
+        aliases: ["田中"],
+        summary: "大学の同期。",
+        body: "[[渋谷]]の会社に勤めている（[[2026-10-24|10月24日]]に聞いた）。",
+      }),
+    )
     expect(created).toContain("Created 田中さん（大学）.")
     expect(created).toContain("Created daily notes: 2026-10-24.")
     const stored = h.fileOf("田中さん（大学）")?.[1].text ?? ""
@@ -188,104 +191,109 @@ describe("note tools", () => {
 
   it("keeps titles unique, lets aliases repeat, and refuses a name that does not name one note", async () => {
     const h = notes()
-    await h.write({
-      action: "create",
-      title: "田中さん（大学）",
-      type: "person",
-      aliases: ["田中"],
-      summary: "大学の同期",
-    })
-    await h.write({
-      action: "create",
-      title: "田中さん（会社）",
-      type: "person",
-      aliases: ["田中"],
-      summary: "経理部",
-    })
+    await h.write(
+      h.create({
+        title: "田中さん（大学）",
+        type: "person",
+        aliases: ["田中"],
+        summary: "大学の同期",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "田中さん（会社）",
+        type: "person",
+        aliases: ["田中"],
+        summary: "経理部",
+      }),
+    )
     await expect(
-      h.write({ action: "create", title: "田中さん（会社）", type: "person", summary: "x" }),
+      h.write(h.create({ title: "田中さん（会社）", type: "person", summary: "x" })),
     ).rejects.toThrow("already titled")
     await expect(h.call("note_read", { note: "田中" })).rejects.toThrow(
       '"田中" names several notes: 田中さん（大学） (person — 大学の同期) | 田中さん（会社） (person — 経理部)',
     )
     const files = h.fs.files.size
-    const refused = h.write({
-      action: "create",
-      title: "飲み会",
-      type: "thing",
-      summary: "s",
-      body: "[[田中]]と[[鈴木]]",
-    })
+    const refused = h.write(
+      h.create({ title: "飲み会", type: "thing", summary: "s", body: "[[田中]]と[[鈴木]]" }),
+    )
     await expect(refused).rejects.toThrow("Not saved: these links do not name exactly one note.")
     await expect(refused).rejects.toThrow("[[鈴木]]: no note has this title or alias")
     expect(h.fs.files.size).toBe(files)
   })
 
-  it("suggests links only in what the write added, folded with NFKC and case, without one-character aliases", async () => {
+  it("suggests links only in what the write added, normalized with NFKC, without one-character aliases", async () => {
     const h = notes()
-    await h.write({
-      action: "create",
-      title: "Shibuya",
-      type: "place",
-      aliases: ["渋"],
-      summary: "a district",
-    })
-    await h.write({
-      action: "create",
-      title: "大学",
-      type: "organization",
-      summary: "the university",
-    })
-    await h.write({
-      action: "create",
-      title: "Log",
-      type: "topic",
-      summary: "s",
-      body: "大学 was mentioned before.",
-    })
+    await h.write(
+      h.create({
+        title: "Shibuya",
+        type: "place",
+        aliases: ["渋"],
+        summary: "a district",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "大学",
+        type: "organization",
+        summary: "the university",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "Log",
+        type: "topic",
+        summary: "s",
+        body: "大学 was mentioned before.",
+      }),
+    )
     const updated = await h.write({
       action: "update",
       note: "Log",
       edits: [
         {
           old: "before.",
-          new: "before. Then ＳＨＩＢＵＹＡ and 渋 on 2026-10-24, 2026年10月25日, 10月26日, 昨日, Shibuyaness.",
+          new: "before. Then Shibuya and ＳＨＩＢＵＹＡ and 渋 on 2026-10-24, 2026年10月25日, 10月26日, 昨日, Shibuyaness.",
         },
       ],
     })
     expect(updated.split("\n")).toEqual([
       "Saved Log.",
       "These words match existing notes. If you meant that note, link it with note_link; if not, leave it.",
-      '- L1 "ＳＨＩＢＵＹＡ" → Shibuya (place — a district)',
+      '- L1 "Shibuya" → Shibuya (place — a district)',
       '- L2 "2026-10-24" → 2026-10-24 (daily, will be created)',
       '- L3 "2026年10月25日" → 2026-10-25 (daily, will be created)',
+      NOTE_WRITE_REMINDER,
     ])
   })
 
   it("links suggestions until the note is written again", async () => {
     const h = notes()
-    await h.write({
-      action: "create",
-      title: "田中さん（大学）",
-      type: "person",
-      aliases: ["田中"],
-      summary: "大学の同期",
-    })
-    await h.write({
-      action: "create",
-      title: "田中さん（会社）",
-      type: "person",
-      aliases: ["田中"],
-      summary: "経理部",
-    })
-    await h.write({ action: "create", title: "渋谷", type: "place", summary: "s" })
-    const written = await h.write({
-      action: "create",
-      title: "飲み会",
-      type: "thing",
-      summary: "s",
-      body: "渋谷で田中と2026-10-24に会った",
-    })
+    await h.write(
+      h.create({
+        title: "田中さん（大学）",
+        type: "person",
+        aliases: ["田中"],
+        summary: "大学の同期",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "田中さん（会社）",
+        type: "person",
+        aliases: ["田中"],
+        summary: "経理部",
+      }),
+    )
+    await h.write(h.create({ title: "渋谷", type: "place", summary: "s" }))
+    const written = await h.write(
+      h.create({
+        title: "飲み会",
+        type: "thing",
+        summary: "s",
+        body: "渋谷で田中と2026-10-24に会った",
+      }),
+    )
     expect(written).toContain(
       '- L2 "田中" → 田中さん（大学） (person — 大学の同期) | 田中さん（会社） (person — 経理部)',
     )
@@ -321,22 +329,24 @@ describe("note tools", () => {
 
   it("refuses a write that takes pinned notes over 4,000 characters, and lets one shrink them", async () => {
     const h = notes()
-    await h.write({
-      action: "create",
-      title: "Owner",
-      type: "person",
-      summary: "s",
-      pinned: true,
-      body: "a".repeat(2000),
-    })
-    const ok = await h.write({
-      action: "create",
-      title: "Now",
-      type: "topic",
-      summary: "s",
-      pinned: true,
-      body: "b".repeat(1900),
-    })
+    await h.write(
+      h.create({
+        title: "Owner",
+        type: "person",
+        summary: "s",
+        pinned: true,
+        body: "a".repeat(2000),
+      }),
+    )
+    const ok = await h.write(
+      h.create({
+        title: "Now",
+        type: "topic",
+        summary: "s",
+        pinned: true,
+        body: "b".repeat(1900),
+      }),
+    )
     expect(ok).toContain("Pinned notes: 3,9")
     const files = new Map(h.fs.files)
     const refused = h.write({ action: "update", note: "Now", body: "b".repeat(2100) })
@@ -344,22 +354,24 @@ describe("note tools", () => {
     await expect(refused).rejects.toThrow("- Now (topic): 2,115 (this write)")
     expect(h.fs.files).toEqual(files)
     await expect(
-      h.write({
-        action: "create",
+      h.write(
+        h.create({
+          title: "Extra",
+          type: "topic",
+          summary: "s",
+          pinned: true,
+          body: "c".repeat(200),
+        }),
+      ),
+    ).rejects.toThrow("Not saved")
+    await h.write(
+      h.create({
         title: "Extra",
         type: "topic",
         summary: "s",
-        pinned: true,
         body: "c".repeat(200),
       }),
-    ).rejects.toThrow("Not saved")
-    await h.write({
-      action: "create",
-      title: "Extra",
-      type: "topic",
-      summary: "s",
-      body: "c".repeat(200),
-    })
+    )
     await expect(h.write({ action: "update", note: "Extra", pinned: true })).rejects.toThrow(
       "Not saved",
     )
@@ -370,26 +382,29 @@ describe("note tools", () => {
 
   it("searches titles and aliases first, then summaries and text", async () => {
     const h = notes()
-    await h.write({
-      action: "create",
-      title: "Report",
-      type: "matter",
-      summary: "the yearly kyoto trip",
-    })
-    await h.write({
-      action: "create",
-      title: "京都",
-      type: "place",
-      aliases: ["Kyoto"],
-      summary: "a city",
-    })
-    await h.write({
-      action: "create",
-      title: "Plan",
-      type: "matter",
-      summary: "s",
-      body: "first\ngo to KYOTO in May",
-    })
+    await h.write(
+      h.create({
+        title: "Report",
+        type: "matter",
+        summary: "the yearly kyoto trip",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "京都",
+        type: "place",
+        aliases: ["Kyoto"],
+        summary: "a city",
+      }),
+    )
+    await h.write(
+      h.create({
+        title: "Plan",
+        type: "matter",
+        summary: "s",
+        body: "first\ngo to KYOTO in May",
+      }),
+    )
     expect(await h.call("note_search", { query: "ｋｙｏｔｏ" })).toBe(
       [
         "- 京都 (place — a city)",
@@ -405,7 +420,7 @@ describe("note tools", () => {
 
   it("sees edits made to the files another way, and reads a file again only when it changed", async () => {
     const h = notes()
-    await h.write({ action: "create", title: "Plan", type: "matter", summary: "s", body: "old" })
+    await h.write(h.create({ title: "Plan", type: "matter", summary: "s", body: "old" }))
     const [path, file] = h.fileOf("Plan") ?? []
     h.fs.put(path as string, (file as { text: string }).text.replace("old", "new"))
     h.fs.put(`${WORKSPACE}/notes/README.md`, "not a note")
@@ -422,6 +437,203 @@ describe("note tools", () => {
       "- notes/0193f2a0-0000-7000-8000-00000000fffe.md: is larger than 256 KiB",
     )
     expect(h.fs.reads.some((path) => path.endsWith("fffe.md"))).toBe(false)
+  })
+})
+
+describe("note_write create with several notes", () => {
+  it("creates several notes at once, and the notes in one call may link to each other", async () => {
+    const h = notes()
+    const result = await h.write(
+      h.create(
+        {
+          title: "渋谷",
+          type: "place",
+          summary: "職場がある。",
+          body: "[[田中さん（大学）]]の会社がある。",
+        },
+        {
+          title: "田中さん（大学）",
+          type: "person",
+          summary: "大学の同期。",
+          body: "[[渋谷]]で働いている。",
+        },
+      ),
+    )
+    expect(result.split("\n")[0]).toBe("Created 渋谷 and 田中さん（大学）.")
+    expect(await h.call("note_read", { note: "渋谷" })).toContain(
+      "[[田中さん（大学）]]の会社がある。",
+    )
+    expect(await h.call("note_read", { note: "田中さん（大学）" })).toContain(
+      "[[渋谷]]で働いている。",
+    )
+    expect(h.fs.files.size).toBe(2)
+  })
+
+  it("makes one daily note when several notes of one call link the same date", async () => {
+    const h = notes()
+    const result = await h.write(
+      h.create(
+        { title: "A", type: "topic", summary: "s", body: "[[2026-10-24]]に会った" },
+        { title: "B", type: "topic", summary: "s", body: "[[2026-10-24]]に会った" },
+      ),
+    )
+    expect(result).toContain("Created daily notes: 2026-10-24.")
+    expect(h.fs.files.size).toBe(3)
+  })
+
+  it("refuses titles that repeat in one call or that an existing note has, and saves nothing", async () => {
+    const h = notes()
+    const same = h.write(
+      h.create(
+        { title: "渋谷", type: "place", summary: "s" },
+        { title: "渋谷", type: "place", summary: "s" },
+      ),
+    )
+    await expect(same).rejects.toThrow("appears twice in this call")
+    expect(h.fs.files.size).toBe(0)
+    await h.write(h.create({ title: "渋谷", type: "place", summary: "s" }))
+    const taken = h.write(
+      h.create(
+        { title: "新宿", type: "place", summary: "s" },
+        { title: "渋谷", type: "place", summary: "s" },
+      ),
+    )
+    await expect(taken).rejects.toThrow("already titled")
+    expect(h.fs.files.size).toBe(1)
+  })
+
+  it("checks every note first, and saves nothing when one has a problem", async () => {
+    const h = notes()
+    const refused = h.write(
+      h.create(
+        { title: "渋谷", type: "place", summary: "s", body: "[[鈴木]]に会った" },
+        { title: "田中", type: "person" },
+      ),
+    )
+    await expect(refused).rejects.toThrow("Not saved")
+    await expect(refused).rejects.toThrow("[[鈴木]]: no note has this title or alias")
+    await expect(refused).rejects.toThrow("the summary is missing")
+    expect(h.fs.files.size).toBe(0)
+  })
+
+  it("refuses an alias that names several notes of the same call", async () => {
+    const h = notes()
+    const refused = h.write(
+      h.create(
+        { title: "田中さん（大学）", type: "person", aliases: ["田中"], summary: "s" },
+        { title: "田中さん（会社）", type: "person", aliases: ["田中"], summary: "s" },
+        { title: "飲み会", type: "thing", summary: "s", body: "[[田中]]" },
+      ),
+    )
+    await expect(refused).rejects.toThrow('"田中" names several notes')
+    expect(h.fs.files.size).toBe(0)
+  })
+
+  it("adds up the pinned notes of one call before it saves any", async () => {
+    const h = notes()
+    await h.write(
+      h.create({
+        title: "Owner",
+        type: "person",
+        summary: "s",
+        pinned: true,
+        body: "a".repeat(2000),
+      }),
+    )
+    const refused = h.write(
+      h.create(
+        { title: "Now", type: "topic", summary: "s", pinned: true, body: "b".repeat(1500) },
+        { title: "Extra", type: "topic", summary: "s", pinned: true, body: "c".repeat(500) },
+      ),
+    )
+    await expect(refused).rejects.toThrow("Not saved: pinned notes would take 4,")
+    await expect(refused).rejects.toThrow("- Extra (topic): 517 (this write)")
+    expect(h.fs.files.size).toBe(1)
+    const ok = await h.write(
+      h.create(
+        { title: "Now", type: "topic", summary: "s", pinned: true, body: "b".repeat(500) },
+        { title: "Extra", type: "topic", summary: "s", pinned: true, body: "c".repeat(500) },
+      ),
+    )
+    expect(ok).toContain("Pinned notes: 3,0")
+  })
+
+  it("suggests links for each note from the catalog after the call, and keeps them for note_link", async () => {
+    const h = notes()
+    await h.write(h.create({ title: "渋谷", type: "place", summary: "s" }))
+    await h.write(h.create({ title: "田中", type: "person", summary: "s" }))
+    const written = await h.write(
+      h.create(
+        { title: "飲み会", type: "thing", summary: "s", body: "渋谷で田中と旅行の話をした" },
+        { title: "旅行", type: "thing", summary: "s", body: "田中と渋谷へ行く" },
+      ),
+    )
+    expect(written).toContain(
+      '飲み会:\n- L1 "渋谷" → 渋谷 (place — s)\n- L2 "田中" → 田中 (person — s)\n- L3 "旅行" → 旅行 (thing — s)',
+    )
+    expect(written).toContain(
+      '旅行:\n- L1 "田中" → 田中 (person — s)\n- L2 "渋谷" → 渋谷 (place — s)',
+    )
+    const linked = await h.call("note_link", { note: "旅行", apply: "L2" })
+    expect(linked).toContain('Linked in 旅行: L2 "渋谷" → 渋谷.')
+    expect(linked).not.toContain(NOTE_WRITE_REMINDER)
+    expect(await h.call("note_read", { note: "旅行" })).toContain("田中と[[渋谷]]へ行く")
+    const other = await h.call("note_link", { note: "飲み会", apply: ["L1", "L2", "L3"] })
+    expect(other).toContain(
+      'Linked in 飲み会: L1 "渋谷" → 渋谷, L2 "田中" → 田中, L3 "旅行" → 旅行.',
+    )
+  })
+
+  it("asks after a write that added text whether a named thing still has no note", async () => {
+    const h = notes()
+    const created = await h.write(
+      h.create({ title: "渋谷", type: "place", summary: "s", body: "駅がある。" }),
+    )
+    expect(created).toContain(NOTE_WRITE_REMINDER)
+    const bare = await h.write(h.create({ title: "Now", type: "topic", summary: "s" }))
+    expect(bare).not.toContain(NOTE_WRITE_REMINDER)
+    const updated = await h.write({ action: "update", note: "渋谷", body: "駅と川がある。" })
+    expect(updated).toContain(NOTE_WRITE_REMINDER)
+    const renamed = await h.write({ action: "update", note: "渋谷", summary: "a ward" })
+    expect(renamed).not.toContain(NOTE_WRITE_REMINDER)
+    const appended = await h.write({ action: "append", note: "渋谷", text: "人が多い。" })
+    expect(appended).toContain(NOTE_WRITE_REMINDER)
+    const same = await h.write({
+      action: "update",
+      note: "渋谷",
+      body: "駅と川がある。\n人が多い。",
+    })
+    expect(same).toBe("No change to 渋谷.")
+    expect(same).not.toContain(NOTE_WRITE_REMINDER)
+  })
+
+  it("matches Latin names with case in the suggested links, and other names as before", async () => {
+    const h = notes()
+    await h.write(h.create({ title: "Now", type: "topic", summary: "state" }))
+    await h.write(h.create({ title: "京都", type: "place", aliases: ["Kyoto"], summary: "a city" }))
+    const log = await h.write(
+      h.create({
+        title: "Log",
+        type: "topic",
+        summary: "s",
+        body: "now then Now, KYOTO, Kyoto and 京都",
+      }),
+    )
+    expect(log).toContain('- L1 "Now" → Now (topic — state)')
+    expect(log).toContain('- L2 "Kyoto" → 京都 (place — a city)')
+    expect(log).toContain('- L3 "京都" → 京都 (place — a city)')
+    expect(log).not.toContain('"now"')
+    expect(log).not.toContain('"KYOTO"')
+  })
+})
+
+describe("memoryFlushPrompt", () => {
+  it("asks for each named thing's own note and for one place for each fact", () => {
+    const { text } = memoryFlushPrompt({ kind: "compact" })
+    expect(text).toContain(
+      "- People, places, organizations, matters and things: in that thing's own note (note_write), as its current state. A named thing without a note gets a new one.",
+    )
+    expect(text).toContain("- Write each fact in one note only, and link to it from the others.")
   })
 })
 
@@ -447,12 +659,25 @@ describe("mentionsIn", () => {
       mentionsIn(Array.from({ length: 12 }, (_, i) => `name${i}x`).join(" "), nameTable(many)),
     ).toHaveLength(10)
   })
+
+  it("still ignores case in the names a message mentions", () => {
+    const catalog = buildCatalog(
+      new Map([
+        ["1", note({ title: "Now" })],
+        ["2", note({ title: "京都", aliases: ["Kyoto"] })],
+      ]),
+    )
+    expect(mentionsIn("now and KYOTO", nameTable(catalog))).toEqual([
+      { text: "now", ids: ["1"] },
+      { text: "KYOTO", ids: ["2"] },
+    ])
+  })
 })
 
 describe("initial notes", () => {
   it("places the pinned Owner and Now once, keeping a note of that title", async () => {
     const h = notes()
-    await h.write({ action: "create", title: "Owner", type: "person", summary: "mine" })
+    await h.write(h.create({ title: "Owner", type: "person", summary: "mine" }))
     const marked: string[] = []
     const initial = createInitialNotes({
       placeOf: () => h.place,

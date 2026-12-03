@@ -1,4 +1,11 @@
-import { type FoldedText, foldName, foldText, originalRange } from "../text-fold"
+import {
+  type FoldedText,
+  foldName,
+  foldText,
+  normalizeName,
+  normalizeText,
+  originalRange,
+} from "../text-fold"
 import type { NoteCatalog } from "./catalog"
 import { linksIn } from "./links"
 import { characters, standsAlone } from "./names"
@@ -11,57 +18,129 @@ export interface Range {
   readonly end: number
 }
 
-export type NameTable = ReadonlyMap<string, readonly string[]>
+export interface NoteName {
+  readonly key: string
+  readonly ids: readonly string[]
+  readonly exact: boolean
+}
 
-export function nameTable(catalog: NoteCatalog, except?: string): NameTable {
-  const table = new Map<string, readonly string[]>()
+export type NameTable = readonly NoteName[]
+
+const LATIN = /\p{Script=Latin}/u
+
+function namedIds(
+  catalog: NoteCatalog,
+  except: string | undefined,
+  name: string,
+): readonly string[] {
+  return catalog
+    .named(name)
+    .filter((named) => named !== except && catalog.note(named)?.type !== "daily")
+}
+
+function namesOf(
+  catalog: NoteCatalog,
+  except: string | undefined,
+  keyOf: (name: string) => string,
+  exactOf: (name: string) => boolean,
+): NameTable {
+  const table: NoteName[] = []
+  const seen = new Set<string>()
   for (const id of catalog.ids()) {
     const note = catalog.note(id)
     if (note === undefined || note.type === "daily" || id === except) continue
     for (const name of [note.title, ...note.aliases]) {
       if (characters(name) < MIN_NAME_CHARACTERS) continue
-      const key = foldName(name)
-      if (table.has(key)) continue
-      table.set(
-        key,
-        catalog
-          .named(name)
-          .filter((named) => named !== except && catalog.note(named)?.type !== "daily"),
-      )
+      const exact = exactOf(name)
+      const marker = `${exact ? "exact" : "folded"}:${keyOf(name)}`
+      if (seen.has(marker)) continue
+      seen.add(marker)
+      table.push({ key: keyOf(name), ids: namedIds(catalog, except, name), exact })
     }
   }
   return table
+}
+
+export function nameTable(catalog: NoteCatalog, except?: string): NameTable {
+  return namesOf(catalog, except, foldName, () => false)
+}
+
+export function suggestionNameTable(catalog: NoteCatalog, except?: string): NameTable {
+  return namesOf(
+    catalog,
+    except,
+    (name) => (LATIN.test(name) ? normalizeName(name) : foldName(name)),
+    (name) => LATIN.test(name),
+  )
 }
 
 interface Found {
   readonly start: number
   readonly end: number
   readonly key: string
+  readonly ids: readonly string[]
 }
 
-function namesIn(folded: FoldedText, table: NameTable): readonly Found[] {
-  const byFirst = new Map<string, string[]>()
-  for (const key of table.keys()) {
-    const first = key.slice(0, 1)
+function scan(
+  body: string,
+  names: NameTable,
+  prepare: (text: string) => FoldedText,
+): readonly Found[] {
+  if (names.length === 0) return []
+  const byFirst = new Map<string, NoteName[]>()
+  for (const entry of names) {
+    const first = entry.key.slice(0, 1)
     const list = byFirst.get(first) ?? []
-    list.push(key)
+    list.push(entry)
     byFirst.set(first, list)
   }
-  for (const list of byFirst.values()) list.sort((a, b) => b.length - a.length)
+  for (const list of byFirst.values()) list.sort((a, b) => b.key.length - a.key.length)
   const found: Found[] = []
+  const folded = prepare(body)
   const { text } = folded
   for (let index = 0; index < text.length; ) {
-    const key = (byFirst.get(text.slice(index, index + 1)) ?? []).find(
-      (name) => text.startsWith(name, index) && standsAlone(text, index, index + name.length),
+    const entry = (byFirst.get(text.slice(index, index + 1)) ?? []).find(
+      (name) =>
+        text.startsWith(name.key, index) && standsAlone(text, index, index + name.key.length),
     )
-    if (key === undefined) {
+    if (entry === undefined) {
       index += 1
       continue
     }
-    found.push({ ...originalRange(folded, index, index + key.length), key })
-    index += key.length
+    found.push({
+      ...originalRange(folded, index, index + entry.key.length),
+      key: entry.key,
+      ids: entry.ids,
+    })
+    index += entry.key.length
   }
   return found
+}
+
+const overlaps = (a: Range, b: Range) => a.start < b.end && b.start < a.end
+
+function namesIn(body: string, table: NameTable): readonly Found[] {
+  const lists = [
+    scan(
+      body,
+      table.filter((entry) => !entry.exact),
+      foldText,
+    ),
+    scan(
+      body,
+      table.filter((entry) => entry.exact),
+      normalizeText,
+    ),
+  ]
+  const sorted = lists
+    .flat()
+    .sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start))
+  const kept: Found[] = []
+  for (const found of sorted) {
+    if (kept.some((other) => overlaps(other, found))) continue
+    kept.push(found)
+  }
+  return kept.sort((a, b) => a.start - b.start)
 }
 
 const DATES = [
@@ -82,6 +161,7 @@ function datesIn(folded: FoldedText): readonly Found[] {
       found.push({
         ...originalRange(folded, match.index, match.index + match[0].length),
         key: dateTitle(year, month, day),
+        ids: [],
       })
     }
   }
@@ -103,23 +183,20 @@ export interface Suggestion {
 const inside = (found: Range, ranges: readonly Range[]) =>
   ranges.some((range) => found.start >= range.start && found.end <= range.end)
 
-const overlaps = (a: Range, b: Range) => a.start < b.end && b.start < a.end
-
 export function suggestLinks(
   body: string,
   added: readonly Range[],
   table: NameTable,
 ): readonly Suggestion[] {
-  const folded = foldText(body)
   const links = linksIn(body)
-  const dates = datesIn(folded)
+  const dates = datesIn(foldText(body))
   const candidates = [
     ...dates.map((found) => ({ found, target: { kind: "date", title: found.key } as const })),
-    ...namesIn(folded, table)
+    ...namesIn(body, table)
       .filter((found) => !dates.some((date) => overlaps(date, found)))
       .map((found) => ({
         found,
-        target: { kind: "notes", ids: table.get(found.key) ?? [] } as const,
+        target: { kind: "notes", ids: found.ids } as const,
       })),
   ]
     .filter(({ found }) => inside(found, added) && !links.some((link) => overlaps(link, found)))
@@ -151,10 +228,10 @@ export const MAX_MENTIONS = 10
 export function mentionsIn(message: string, table: NameTable): readonly Mention[] {
   const seen = new Set<string>()
   const mentions: Mention[] = []
-  for (const found of namesIn(foldText(message), table)) {
+  for (const found of namesIn(message, table)) {
     if (seen.has(found.key)) continue
     seen.add(found.key)
-    mentions.push({ text: message.slice(found.start, found.end), ids: table.get(found.key) ?? [] })
+    mentions.push({ text: message.slice(found.start, found.end), ids: found.ids })
     if (mentions.length === MAX_MENTIONS) break
   }
   return mentions

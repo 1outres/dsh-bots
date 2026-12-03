@@ -36,6 +36,32 @@ export function suggestionsText(
     : [SUGGESTIONS_LEAD, ...suggestions.map((s) => suggestionLine(catalog, s))]
 }
 
+export interface NoteSuggestions {
+  readonly title: string
+  readonly suggestions: readonly Suggestion[]
+}
+
+export function suggestionsByNote(
+  catalog: NoteCatalog,
+  notes: readonly NoteSuggestions[],
+): readonly string[] {
+  const shown = notes.filter((note) => note.suggestions.length > 0)
+  return shown.length === 0
+    ? []
+    : [
+        SUGGESTIONS_LEAD,
+        ...shown.flatMap((note) => [
+          `${note.title}:`,
+          ...note.suggestions.map((suggestion) => suggestionLine(catalog, suggestion)),
+        ]),
+      ]
+}
+
+export function titleList(titles: readonly string[]): string {
+  if (titles.length < 2) return titles.join("")
+  return `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`
+}
+
 export function renderNote(catalog: NoteCatalog, id: string): string {
   const note = catalog.note(id)
   if (note === undefined) throw new Error(`note ${id} is not in the catalog`)

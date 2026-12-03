@@ -6,6 +6,7 @@ import z from "@deepseek-ai/schemastery"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import { NOTE_TYPES } from "../host/notes/note"
 import {
+  NEW_NOTE_PARAMETERS,
   NOTE_LINK_DESCRIPTION,
   NOTE_NAME_PARAMETER,
   NOTE_READ_DESCRIPTION,
@@ -117,6 +118,35 @@ export default class BotNotes {
         enum: ["create", "update", "append"],
         required: true,
         description: NOTE_WRITE_PARAMETERS.action,
+      },
+      notes: {
+        type: "array",
+        description: NOTE_WRITE_PARAMETERS.notes,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            title: {
+              type: "string",
+              required: true,
+              description: NEW_NOTE_PARAMETERS.title,
+            },
+            type: {
+              type: "string",
+              enum: [...NOTE_TYPES],
+              required: true,
+              description: NEW_NOTE_PARAMETERS.type,
+            },
+            aliases: {
+              type: "array",
+              items: { type: "string" },
+              description: NEW_NOTE_PARAMETERS.aliases,
+            },
+            summary: { type: "string", description: NEW_NOTE_PARAMETERS.summary },
+            pinned: { type: "boolean", description: NEW_NOTE_PARAMETERS.pinned },
+            body: { type: "string", description: NEW_NOTE_PARAMETERS.body },
+          },
+        },
       },
       note: { type: "string", description: NOTE_WRITE_PARAMETERS.note },
       title: { type: "string", description: NOTE_WRITE_PARAMETERS.title },
