@@ -193,6 +193,7 @@ interface BotPrincipal {
 
 - 子が `present` したとき: `[session] "<label>" (<id>) — presented <n> files; fetch them with session_fetch.`（ターンの終わりの通知にまとめる。別の notice にはしない）
 - goal の終わり（§6.3）も同じくターンの終わりの通知にまとめる。
+- 管理が終わったら（`session_release`・アーカイブ・許可の削除など）、そのセッションの、Main がまだ記録していない `[session]` notice は取り下げる。Main はもう `session_read` できないので、古い notice だけが後から届くと迷わせる。
 
 ## 9. Web UI
 

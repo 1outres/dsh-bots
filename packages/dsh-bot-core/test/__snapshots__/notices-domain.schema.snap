@@ -1,6 +1,6 @@
 {
   "name": "dsh_bot_notices",
-  "version": 8,
+  "version": 9,
   "tables": {
     "notices": {
       "botId": {
@@ -30,6 +30,10 @@
       "space": {
         "required": false,
         "type": "{ spaceId: string; public: boolean; events: number }"
+      },
+      "managedSession": {
+        "required": false,
+        "type": "string"
       },
       "createdAt": {
         "required": true,

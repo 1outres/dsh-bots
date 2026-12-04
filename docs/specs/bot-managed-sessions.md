@@ -79,6 +79,7 @@ Main のツールが操作できるのは、そのボットで管理中のセッ
 **管理が終わるとき**: オーナーが「任せるのをやめる」、Main が `session_release`、オーナーがセッションをアーカイブ、ボットの削除。
 target `workspace` ではさらに、ワークスペースの許可の削除と、ワークスペースが DSH から消えたとき（§10.10）。
 Main 自身の `session_release` と削除以外は Main に notice（kind `released`）で伝える。
+管理が終わったら、そのセッションの、Main がまだ記録していない `[session]` notice を取り下げる（§7）。
 
 ## 5. ツール（Main セッション専用）
 
@@ -135,6 +136,9 @@ type BotSessionModelRequest =
     （オーナーが任せたセッションでオーナーが直接書いた分も、Main が追えるように）。Main の `session_stop` で止めたものは送らない。
   - 質問または plan review が開いたとき（interaction board に開いたとき）。回答者が `owner` でも送る（Main は待っていることを知る。答えはしない）。
   - 管理が終わったとき（オーナーの「任せるのをやめる」、アーカイブ）。
+- 管理が終わったら、そのセッションの、Main がまだ記録していない notice を取り下げる（`NoticeDelivery.withdrawWhere`）。Main に渡したがまだ記録されていないものも inbox から外し、記録済みのものは残す。管理が終わったことを伝える notice はこの後に送るので、取り下げの対象にならない。
+- どのセッションの notice かは `NoticeRecord` の `managedSession` で持つ。topic `session` と `peer-session` だけが持ち、ほかの topic は持てない（`NoticeOutbox.enqueue` が保存の前に検査する）。この項目を足したので `dsh_bot_notices` は version 9（1–8 と互換）。
+- notice を保存する前に、そのセッションがまだ管理中かをもう一度確かめる（`NoticeOutbox.enqueueIf`）。shield の間に管理が終わった notice は保存しない。
 - 文面は短く、中身は session_read で読む:
 
 ```

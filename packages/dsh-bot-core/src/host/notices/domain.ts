@@ -17,6 +17,8 @@ export type NoticeTopic = (typeof NOTICE_TOPICS)[number]
 
 export const PEER_ORIGIN_TOPICS: readonly NoticeTopic[] = ["peer", "peer-session"]
 
+export const MANAGED_SESSION_TOPICS: readonly NoticeTopic[] = ["session", "peer-session"]
+
 const noticeSpaceSchema = z.object({
   spaceId: z.string().min(1),
   public: z.boolean(),
@@ -33,6 +35,7 @@ export const noticeRecordSchema = z.object({
   summary: z.string().min(1),
   peerMessages: z.array(z.string().min(1)).optional(),
   space: noticeSpaceSchema.optional(),
+  managedSession: z.string().min(1).optional(),
   createdAt: z.number().int().nonnegative(),
 })
 
@@ -40,8 +43,8 @@ export type NoticeRecord = z.infer<typeof noticeRecordSchema>
 
 export const NOTICES_DOMAIN = {
   name: "dsh_bot_notices",
-  version: 8,
-  compatibleVersions: [1, 2, 3, 4, 5, 6, 7],
+  version: 9,
+  compatibleVersions: [1, 2, 3, 4, 5, 6, 7, 8],
   invalidRecords: "backup-and-skip",
   tables: {
     notices: { valueSchema: noticeRecordSchema },

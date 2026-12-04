@@ -68,6 +68,7 @@ export function world() {
   const table = memoryTable<ManagedSessionRecord>()
   const relays = memoryTable<RelayRecord>()
   const ended: string[] = []
+  const withdrawn: string[] = []
   let now = 10
   const owners: Record<string, string> = {
     m: "a",
@@ -93,9 +94,12 @@ export function world() {
     ended: async (session, by) => {
       ended.push(`${session.sessionId} ${by}`)
     },
+    withdrawNotices: async (sessionId) => {
+      withdrawn.push(sessionId)
+    },
     now: () => (now += 1),
   })
-  return { table, relays, sessions, ended, grants, owners, members }
+  return { table, relays, sessions, ended, withdrawn, grants, owners, members }
 }
 
 export interface OperatorCall {

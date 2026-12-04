@@ -216,13 +216,14 @@ import { createManagedFollow } from "./host/managed/follow"
 import { createMainForks } from "./host/managed/forks"
 import { createWorkspaceGrants } from "./host/managed/grants"
 import { createGrantStore } from "./host/managed/grants-store"
-import { type SessionNoticeEvent, sessionNotice } from "./host/managed/notice"
+import type { SessionNoticeEvent } from "./host/managed/notice"
 import { SESSION_COMMANDS } from "./host/managed/operations"
 import { type PermissionCatalog, workspaceOptions } from "./host/managed/options"
 import { createManagedPanel } from "./host/managed/panel"
 import { createSessionSources } from "./host/managed/reading"
 import { createManagedSessions } from "./host/managed/sessions"
 import { createManagedStore } from "./host/managed/store"
+import { createManagedTeller } from "./host/managed/teller"
 import {
   createManagedTools,
   SESSION_TOOL_OFFERS,
@@ -3087,7 +3088,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const peerPairPauses = createPeerPairPauses({ now: Date.now })
   const peerNotices: PeerNotices = {
-    enqueue: (botId, topic, notice, origin) => outbox.enqueue(botId, topic, notice, origin),
+    enqueue: (botId, topic, notice, origin) =>
+      outbox.enqueue(botId, topic, notice, origin === undefined ? undefined : { origin }),
     withdraw: (noticeId) => delivery.withdraw(noticeId),
   }
   const peerDelivery = createPeerDelivery({
@@ -3543,21 +3545,16 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     skillCuration.activity(agent.id),
   )
 
-  const tellManaged = (
-    session: BotManagedSession,
-    event: SessionNoticeEvent,
-    origin?: PeerNoticeOrigin,
-  ) =>
-    (origin === undefined
-      ? outbox.enqueue(session.botId, "session", sessionNotice(session, event))
-      : outbox.enqueue(session.botId, "peer-session", sessionNotice(session, event), origin)
-    ).then(() => undefined)
+  const teller = createManagedTeller({
+    outbox,
+    managed: (sessionId) => managed.get(sessionId),
+  })
   const tellManagedLater = (
     session: BotManagedSession,
     event: SessionNoticeEvent,
     origin: PeerNoticeOrigin | undefined,
   ) => {
-    tellManaged(session, event, origin).catch((error: unknown) => {
+    teller.tell(session, event, origin).catch((error: unknown) => {
       if (storageClosed(error)) return
       warn(
         `bot-core: could not store a notice of managed session "${session.sessionId}": ${String(error)}`,
@@ -3609,7 +3606,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       scheduleStore.runOfSession(sessionId) !== undefined ||
       scheduleRunner.runOfSession(sessionId) !== undefined,
     archived: (sessionId) => services.workspaceRegistry.archivedSessionIds.includes(sessionId),
-    ended: (session, by) => tellManaged(session, { kind: "released", by }),
+    ended: (session, by) => teller.tell(session, { kind: "released", by }),
+    async withdrawNotices(sessionId) {
+      await delivery.withdrawWhere((entry) => entry.managedSession === sessionId)
+    },
     now: Date.now,
   })
   const managedFollow = createManagedFollow({
@@ -4626,7 +4626,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       advertisedUrl: () => advertisedUrl(),
       notices: {
         async enqueue(botId, notice, space) {
-          await outbox.enqueue(botId, "space", notice, { space })
+          await outbox.enqueue(botId, "space", notice, { origin: { space } })
         },
         async withdraw(matches) {
           const withdrawn = await delivery.withdrawWhere(

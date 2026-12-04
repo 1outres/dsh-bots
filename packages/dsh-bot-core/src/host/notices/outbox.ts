@@ -1,6 +1,12 @@
 import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
-import { type NoticeRecord, type NoticeSpace, type NoticeTopic, PEER_ORIGIN_TOPICS } from "./domain"
+import {
+  MANAGED_SESSION_TOPICS,
+  type NoticeRecord,
+  type NoticeSpace,
+  type NoticeTopic,
+  PEER_ORIGIN_TOPICS,
+} from "./domain"
 
 export interface NoticeOutboxDeps {
   readonly queue: WriteQueue
@@ -32,13 +38,25 @@ export interface SpaceNoticeOrigin {
 
 export type NoticeOrigin = PeerNoticeOrigin | SpaceNoticeOrigin
 
+export interface NoticeOptions {
+  readonly origin?: NoticeOrigin
+  readonly managedSession?: string
+}
+
 export interface NoticeOutbox {
   enqueue(
     botId: string,
     topic: NoticeTopic,
     notice: NoticeContent,
-    origin?: NoticeOrigin,
+    options?: NoticeOptions,
   ): Promise<NoticeEntry>
+  enqueueIf(
+    keep: () => boolean,
+    botId: string,
+    topic: NoticeTopic,
+    notice: NoticeContent,
+    options?: NoticeOptions,
+  ): Promise<NoticeEntry | undefined>
   pending(botId: string): readonly NoticeEntry[]
   bots(): readonly string[]
   entry(noticeId: string): NoticeEntry | undefined
@@ -66,12 +84,37 @@ function originProblem(topic: NoticeTopic, origin: NoticeOrigin | undefined): st
   return undefined
 }
 
-const originFields = (origin: NoticeOrigin | undefined) => {
+function managedSessionProblem(
+  topic: NoticeTopic,
+  managedSession: string | undefined,
+): string | undefined {
+  if (!MANAGED_SESSION_TOPICS.includes(topic)) {
+    return managedSession === undefined
+      ? undefined
+      : `a "${topic}" notice is about no managed session`
+  }
+  return managedSession === undefined
+    ? `a "${topic}" notice carries the session it is about`
+    : undefined
+}
+
+const optionsProblem = (
+  topic: NoticeTopic,
+  options: NoticeOptions | undefined,
+): string | undefined =>
+  originProblem(topic, options?.origin) ?? managedSessionProblem(topic, options?.managedSession)
+
+const originFields = (origin: NoticeOrigin | undefined): Partial<NoticeRecord> => {
   if (origin === undefined) return {}
   return "space" in origin
     ? { space: { ...origin.space } }
     : { peerMessages: [...origin.peerMessages] }
 }
+
+const optionsFields = (options: NoticeOptions | undefined): Partial<NoticeRecord> => ({
+  ...originFields(options?.origin),
+  ...(options?.managedSession === undefined ? {} : { managedSession: options.managedSession }),
+})
 
 export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
   const memory = new Map<string, NoticeEntry>()
@@ -85,27 +128,69 @@ export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
     if (entry !== undefined) memory.delete(noticeId)
     return entry
   }
-
-  return {
-    async enqueue(botId, topic, given, origin) {
-      const problem = originProblem(topic, origin)
-      if (problem !== undefined) throw new Error(`bot-core: ${problem}`)
-      const notice = await deps.shield(botId, given)
-      const id = deps.newId()
-      const record: NoticeRecord = {
+  const announce = (botId: string, entry: NoticeEntry): NoticeEntry => {
+    for (const listener of [...listeners]) listener(botId)
+    return entry
+  }
+  const prepare = async (
+    botId: string,
+    topic: NoticeTopic,
+    notice: NoticeContent,
+    options: NoticeOptions | undefined,
+  ): Promise<{ readonly id: string; readonly record: NoticeRecord }> => {
+    const problem = optionsProblem(topic, options)
+    if (problem !== undefined) throw new Error(`bot-core: ${problem}`)
+    const shielded = await deps.shield(botId, notice)
+    return {
+      id: deps.newId(),
+      record: {
         botId,
         topic,
         messageId: deps.newId(),
-        text: notice.text,
-        summary: notice.summary,
-        ...originFields(origin),
+        text: shielded.text,
+        summary: shielded.summary,
+        ...optionsFields(options),
         createdAt: deps.now(),
+      },
+    }
+  }
+  const commit = (botId: string, id: string, record: NoticeRecord): Promise<NoticeEntry> =>
+    deps.queue
+      .run(async () => {
+        const entry = { ...record, id }
+        await deps.notices.put(id, record)
+        memory.set(id, entry)
+        return entry
+      })
+      .then((entry) => announce(botId, entry))
+  const commitIf = async (
+    botId: string,
+    id: string,
+    record: NoticeRecord,
+    keep: () => boolean,
+  ): Promise<NoticeEntry | undefined> => {
+    const entry = await deps.queue.run(async () => {
+      if (!keep()) return undefined
+      await deps.notices.put(id, record)
+      if (!keep()) {
+        await deps.notices.delete(id)
+        return undefined
       }
-      await deps.queue.run(() => deps.notices.put(id, record))
-      const entry = { ...record, id }
-      memory.set(id, entry)
-      for (const listener of [...listeners]) listener(botId)
-      return entry
+      const stored = { ...record, id }
+      memory.set(id, stored)
+      return stored
+    })
+    return entry === undefined ? undefined : announce(botId, entry)
+  }
+
+  return {
+    async enqueue(botId, topic, notice, options) {
+      const prepared = await prepare(botId, topic, notice, options)
+      return commit(botId, prepared.id, prepared.record)
+    },
+    async enqueueIf(keep, botId, topic, notice, options) {
+      const prepared = await prepare(botId, topic, notice, options)
+      return commitIf(botId, prepared.id, prepared.record, keep)
     },
     pending: (botId) => ordered([...memory.values()].filter((entry) => entry.botId === botId)),
     bots: () => [...new Set([...memory.values()].map((entry) => entry.botId))],

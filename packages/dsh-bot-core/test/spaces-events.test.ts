@@ -163,7 +163,7 @@ describe("withdrawing space notices", () => {
       "b1",
       "space",
       { text: "a", summary: "a" },
-      { space: { spaceId: ID, public: true, events: 2 } },
+      { origin: { space: { spaceId: ID, public: true, events: 2 } } },
     )
     await outbox.enqueue("b1", "event", { text: "b", summary: "b" })
     await new Promise((done) => setTimeout(done, 10))

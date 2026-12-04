@@ -18,6 +18,7 @@ export interface ManagedSessionsDeps {
   isScheduleRun(sessionId: string): boolean
   archived(sessionId: string): boolean
   ended(session: BotManagedSession, by: ManagedEnding): Promise<void>
+  withdrawNotices(sessionId: string): Promise<void>
   now(): number
 }
 
@@ -121,8 +122,14 @@ export function createManagedSessions(deps: ManagedSessionsDeps): ManagedSession
 
   const recordOf = ({ sessionId: _id, ...record }: BotManagedSession) => record
 
+  const drop = async (session: BotManagedSession): Promise<boolean> => {
+    if (!(await store.delete(session.sessionId))) return false
+    await deps.withdrawNotices(session.sessionId)
+    return true
+  }
+
   const end = async (session: BotManagedSession, by: ManagedEnding) => {
-    if (await store.delete(session.sessionId)) await deps.ended(session, by)
+    if (await drop(session)) await deps.ended(session, by)
   }
 
   return {
@@ -156,7 +163,7 @@ export function createManagedSessions(deps: ManagedSessionsDeps): ManagedSession
     },
     async release(botId, sessionId, by) {
       const session = require(botId, sessionId)
-      if (!(await store.delete(sessionId))) return
+      if (!(await drop(session))) return
       if (by === "owner") await deps.ended(session, "owner")
     },
     async setAnswerer(botId, sessionId, answerer) {

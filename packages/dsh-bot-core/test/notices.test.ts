@@ -1,50 +1,11 @@
 import { describe, expect, it } from "vitest"
-import {
-  createNoticeDelivery,
-  handOffOf,
-  type NoticeAgent,
-  type NoticeMessage,
-} from "../src/host/notices/delivery"
-import type { NoticeRecord } from "../src/host/notices/domain"
+import { createNoticeDelivery, handOffOf, type NoticeMessage } from "../src/host/notices/delivery"
+import { NOTICES_DOMAIN, type NoticeRecord, noticeRecordSchema } from "../src/host/notices/domain"
 import { createNoticeOutbox } from "../src/host/notices/outbox"
 import { memoryTable } from "./channels-support"
 import { manualClock, settle } from "./connectors-support"
+import { fakeNoticeAgent } from "./support/notices"
 import { writeQueue } from "./support/storage"
-
-function fakeAgent() {
-  const state = {
-    status: "idle" as "idle" | "running",
-    inbox: [] as NoticeMessage[],
-    history: [] as string[],
-    handed: [] as string[],
-  }
-  const agent: NoticeAgent = {
-    get status() {
-      return state.status
-    },
-    queued: (id) => state.inbox.some((message) => message.id === id),
-    unqueue(id) {
-      state.inbox = state.inbox.filter((message) => message.id !== id)
-    },
-    recorded: (id) => state.history.includes(id),
-    followup(message) {
-      state.handed.push(`followup ${message.id}`)
-      state.inbox.push(message)
-      state.status = "running"
-    },
-    inject(message) {
-      state.handed.push(`inject ${message.id}`)
-      state.inbox.push(message)
-    },
-  }
-  const record = () => {
-    for (const message of state.inbox) state.history.push(message.id)
-    const ids = state.inbox.map((message) => message.id)
-    state.inbox = []
-    return ids
-  }
-  return { state, agent, record }
-}
 
 function setup(stored: [string, NoticeRecord][] = []) {
   const clock = manualClock()
@@ -58,8 +19,8 @@ function setup(stored: [string, NoticeRecord][] = []) {
     newId: () => `id-${++ids}`,
     now: clock.now,
   })
-  const main = fakeAgent()
-  const next = fakeAgent()
+  const main = fakeNoticeAgent()
+  const next = fakeNoticeAgent()
   const flags = { archived: false, failResolve: false, main: "main-1" }
   const resolved: string[] = []
   const delivery = createNoticeDelivery({
@@ -255,7 +216,7 @@ describe("withdrawing a notice and telling who got one", () => {
       "peer",
       { text: "[peer] a", summary: "A" },
       {
-        peerMessages: ["p_1"],
+        origin: { peerMessages: ["p_1"] },
       },
     )
     expect(await delivery.withdraw(first.id)).toBe("withdrawn")
@@ -267,7 +228,7 @@ describe("withdrawing a notice and telling who got one", () => {
       "peer",
       { text: "[peer] b", summary: "B" },
       {
-        peerMessages: ["p_2"],
+        origin: { peerMessages: ["p_2"] },
       },
     )
     await settle()
@@ -280,7 +241,7 @@ describe("withdrawing a notice and telling who got one", () => {
       "peer",
       { text: "[peer] c", summary: "C" },
       {
-        peerMessages: ["p_3"],
+        origin: { peerMessages: ["p_3"] },
       },
     )
     await settle()
@@ -292,10 +253,139 @@ describe("withdrawing a notice and telling who got one", () => {
   it("refuses peer messages on other topics and a peer notice without its message", async () => {
     const { outbox } = setup()
     await expect(
-      outbox.enqueue("b1", "session", { text: "x", summary: "x" }, { peerMessages: ["p_1"] }),
+      outbox.enqueue(
+        "b1",
+        "session",
+        { text: "x", summary: "x" },
+        {
+          origin: { peerMessages: ["p_1"] },
+        },
+      ),
     ).rejects.toThrow("carries no peer messages")
     await expect(outbox.enqueue("b1", "peer", { text: "x", summary: "x" })).rejects.toThrow(
       "exactly the peer message",
     )
+  })
+})
+
+describe("the notice of a managed session", () => {
+  it("stores the session a session notice is about, and refuses the field on another topic", async () => {
+    const { outbox, notices } = setup()
+    const entry = await outbox.enqueue("b1", "session", text, { managedSession: "s1" })
+    expect(notices.rows.get(entry.id)).toMatchObject({ topic: "session", managedSession: "s1" })
+    await expect(outbox.enqueue("b1", "connector", text, { managedSession: "s1" })).rejects.toThrow(
+      'a "connector" notice is about no managed session',
+    )
+    await expect(outbox.enqueue("b1", "session", text)).rejects.toThrow(
+      'a "session" notice carries the session it is about',
+    )
+    await expect(outbox.enqueue("b1", "peer-session", text)).rejects.toThrow(
+      'a "peer-session" notice carries the session it is about',
+    )
+  })
+
+  it("withdraws only the waiting notices of the session whose management ended", async () => {
+    const { outbox, main, delivery } = setup()
+    main.state.status = "running"
+    const gone = await outbox.enqueue("b1", "session", text, { managedSession: "s1" })
+    const kept = await outbox.enqueue("b1", "session", text, { managedSession: "s2" })
+    const other = await outbox.enqueue("b1", "connector", text)
+    await settle()
+    expect(main.state.inbox.map((message) => message.id)).toEqual([
+      gone.messageId,
+      kept.messageId,
+      other.messageId,
+    ])
+    expect(await delivery.withdrawWhere((entry) => entry.managedSession === "s1")).toEqual([gone])
+    expect(outbox.pending("b1").map((entry) => entry.id)).toEqual([kept.id, other.id])
+    expect(main.state.inbox.map((message) => message.id)).toEqual([kept.messageId, other.messageId])
+  })
+
+  it("stores nothing when the session stops being managed while its notice is shielded", async () => {
+    const notices = memoryTable<NoticeRecord>()
+    let unblock = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      unblock = resolve
+    })
+    let ids = 0
+    const outbox = createNoticeOutbox({
+      queue: writeQueue(),
+      notices,
+      shield: async (_botId, notice) => {
+        await blocked
+        return notice
+      },
+      newId: () => `id-${++ids}`,
+      now: () => 1,
+    })
+    let managed = true
+    const storing = outbox.enqueueIf(() => managed, "b1", "session", text, {
+      managedSession: "s1",
+    })
+    managed = false
+    unblock()
+    expect(await storing).toBeUndefined()
+    expect(notices.rows.size).toBe(0)
+    expect(outbox.pending("b1")).toEqual([])
+  })
+
+  it("removes what it stored when the session stops being managed during the write", async () => {
+    const notices = memoryTable<NoticeRecord>()
+    let unblock = () => {}
+    const written = new Promise<void>((resolve) => {
+      unblock = resolve
+    })
+    const put = notices.put
+    notices.put = async (id, record) => {
+      await written
+      await put(id, record)
+    }
+    let ids = 0
+    const outbox = createNoticeOutbox({
+      queue: writeQueue(),
+      notices,
+      shield: async (_botId, notice) => notice,
+      newId: () => `id-${++ids}`,
+      now: () => 1,
+    })
+    let managed = true
+    const storing = outbox.enqueueIf(() => managed, "b1", "session", text, {
+      managedSession: "s1",
+    })
+    await settle()
+    managed = false
+    unblock()
+    expect(await storing).toBeUndefined()
+    expect(notices.rows.size).toBe(0)
+    expect(outbox.pending("b1")).toEqual([])
+  })
+
+  it("stores the notice while its session is managed", async () => {
+    const { outbox } = setup()
+    const managed = true
+    const entry = await outbox.enqueueIf(() => managed, "b1", "session", text, {
+      managedSession: "s1",
+    })
+    expect(entry).toMatchObject({ topic: "session", managedSession: "s1" })
+    expect(outbox.pending("b1")).toEqual([entry])
+  })
+
+  it("reads a notice saved before version 9, when notices did not name their session", async () => {
+    const old: NoticeRecord = {
+      botId: "b1",
+      topic: "session",
+      messageId: "m1",
+      text: "[session] (s1) — turn completed. Read it with session_read.",
+      summary: "turn completed",
+      createdAt: 1,
+    }
+    expect(NOTICES_DOMAIN.version).toBe(9)
+    expect(NOTICES_DOMAIN.compatibleVersions).toContain(8)
+    expect(noticeRecordSchema.parse(old)).toEqual(old)
+    const { outbox, main, delivery } = setup([["n1", old]])
+    expect(outbox.pending("b1").map((entry) => entry.messageId)).toEqual(["m1"])
+    delivery.start()
+    await settle()
+    expect(main.state.handed).toEqual(["followup m1"])
   })
 })
