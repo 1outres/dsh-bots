@@ -51,6 +51,7 @@ import type { BotWebApi, BotWebView } from "../shared/web"
 import type {
   WorkspaceConnectorsApi,
   WorkspaceConnectorsSnapshot,
+  WorkspaceConnectorToolsSnapshot,
 } from "../shared/workspace-connectors"
 import type { BotWorkspacesApi, BotWorkspacesSnapshot } from "../shared/workspaces"
 import type {
@@ -187,8 +188,10 @@ export interface BotFeedbackRemote extends Remoted<Omit<BotFeedbackApi, "watch">
   watch(): StreamHandle<BotFeedbackView>
 }
 
-export interface WorkspaceConnectorsRemote extends Remoted<Omit<WorkspaceConnectorsApi, "watch">> {
+export interface WorkspaceConnectorsRemote
+  extends Remoted<Omit<WorkspaceConnectorsApi, "watch" | "watchTools">> {
   watch(workspaceId: string): StreamHandle<WorkspaceConnectorsSnapshot>
+  watchTools(): StreamHandle<WorkspaceConnectorToolsSnapshot>
 }
 
 export interface BotCoreRemote {

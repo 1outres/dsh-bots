@@ -8,6 +8,7 @@ export const SLOT = {
   conversationComposer: "conversation.composer",
   composerBar: "conversation.composer.bar",
   chatUserBefore: "conversation.chat.user.before",
+  approvalDetail: "conversation.approval.detail",
   inputModel: "conversation.input.model",
   inputPermission: "conversation.input.permission",
   sessionHeaderCorner: "conversation.session.header.corner",

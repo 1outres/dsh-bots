@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { SharedConnector } from "../src/contract"
 import { createWorkspaceConnectorPanel } from "../src/host/workspace-connectors/panel"
+import { createWorkspaceConnectorSurface } from "../src/host/workspace-connectors/surface"
 import { workspaceSubject } from "../src/shared/connectors"
 import { brokerSetup } from "./connectors-support"
 import { connection, deskConnector, wikiConnector } from "./support/workspace-connectors"
@@ -40,7 +41,17 @@ async function panelSetup() {
   await setup.connectionStore.put(connection("conn-a", "ann"))
   const workspaces = [{ id: "w1", title: "Notes", path: "/src/notes" }]
   const workspaceListeners = new Set<() => void>()
+  const surface = createWorkspaceConnectorSurface({
+    catalog: setup.catalog,
+    settings: setup.settings,
+    permissions: setup.permissions,
+    usableAccounts: (subject, connector) =>
+      setup.accounts.usable(subject, connector).map((record) => record.id),
+    workspaces: () => workspaces.map((workspace) => workspace.id),
+    subscribeAccounts: (listener) => setup.connectionStore.subscribe(listener),
+  })
   const panel = createWorkspaceConnectorPanel({
+    surface,
     catalog: setup.catalog,
     settings: setup.settings,
     permissions: setup.permissions,
@@ -197,5 +208,38 @@ describe("the Workspace connectors Remote panel", () => {
     expect(changes).toBe(1)
     off()
     expect(s.workspaceListeners.size).toBe(0)
+  })
+
+  it("names the connector tools that sessions of Workspaces can call, for the owner only", async () => {
+    const s = await panelSetup()
+    expect(s.panel.tools(owner)).toEqual({ tools: ["wiki_edit", "wiki_purge", "wiki_search"] })
+    expect(() => s.panel.tools(guest)).toThrow(
+      "only the owner of this DSH manages the connectors of Workspaces",
+    )
+    expect(() => s.panel.tools(undefined)).toThrow(
+      "only the owner of this DSH manages the connectors of Workspaces",
+    )
+  })
+
+  it("tells the watchers of the tool names when the catalog changes", async () => {
+    const s = await panelSetup()
+    let changes = 0
+    const off = s.panel.subscribeTools(() => {
+      changes += 1
+    })
+    const unregister = s.catalog.register(notesConnector())
+    expect(changes).toBeGreaterThan(0)
+    expect(s.panel.tools(owner).tools).toEqual([
+      "notes_edit",
+      "notes_purge",
+      "notes_search",
+      "wiki_edit",
+      "wiki_purge",
+      "wiki_search",
+    ])
+    off()
+    const seen = changes
+    unregister()
+    expect(changes).toBe(seen)
   })
 })

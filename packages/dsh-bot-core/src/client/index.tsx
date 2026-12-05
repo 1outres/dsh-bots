@@ -34,6 +34,7 @@ import type { ClientContext } from "./types"
 import { createBotVaultsHub, createVaultsFeed, openIncidentsOf } from "./vaults/model"
 import { createVmHostClient } from "./vm-host/client"
 import { createWebLookupFeed } from "./web/feed"
+import { wireApprovalDetail } from "./wiring/approval-detail"
 import { wireArchive } from "./wiring/archive"
 import { createBotActions, createBotsFace, wireBotsSection } from "./wiring/bots-face"
 import { wireSharedChannels } from "./wiring/channels-shared"
@@ -76,6 +77,7 @@ import {
   createWorkspaceConnectorsHub,
   createWorkspaceConnectorsModel,
 } from "./workspace-connectors/model"
+import { watchWorkspaceConnectorTools } from "./workspace-connectors/tools"
 import { registerWorkspaceManagedMark, registerWorkspaceSessionMenu } from "./workspace-sessions"
 import { watchWorkspaces } from "./workspaces"
 
@@ -278,6 +280,9 @@ export function apply(ctx: ClientContext): void {
     },
     screens,
   )
+  const workspaceTools = watchWorkspaceConnectorTools(remote, ctx.connection.generation)
+  ctx.effect(() => () => workspaceTools.dispose(), "bot-core: Workspace connector tools")
+  wireApprovalDetail(ctx, workspaceTools)
   const feedback = createFeedbackFeed(vaultDeps)
   wireFeedback(ctx, feedback, screens)
   const onboarding = wireOnboarding(ctx, {

@@ -1,6 +1,6 @@
 # Workspace のコネクター 仕様
 
-状態: 第 1 段階を実装した（2026-12-05、ブランチ `feat/workspace-connectors`）。8 章の画面も実装した。第 2・第 3 段階はまだ。実装で決めたことは 13 章に書く。
+状態: 第 1・第 2 段階を実装した（2026-12-05、ブランチ `feat/workspace-connectors`）。8 章の画面と、承認カードの引数（13.8）も実装した。第 3 段階はまだ。実装で決めたことは 13 章に書く。
 
 ## 目的
 
@@ -130,19 +130,31 @@ interface BotConnectorFiles {
 
 ボットの承認のトレイには出さない。DSH の `approval` サービス（`@deepseek-ai/dsh-user-approval`）で、その場でオーナーに聞く。
 
-1. `snapshot` があれば読む（I/O あり。ボットの Ask と同じ）。
-2. `preview(args, snapshot)` を作る。
+1. `snapshot` があれば読む（I/O あり。ボットの Ask と同じ）。読めなければ、その理由を添えてエラーで断る。
+2. `preview(args, snapshot)` を作る。形は `broker.ts` と同じ規則（`previewProblem`）で確かめ、オブジェクトでないとき・見出しが空のときはエラーで断る。カードには見出しと引数だけを出す。
 3. `approval.request({ agent, toolName, callId, reason, displayReason, signal })` で聞く。
-   - `reason`（監査用、英語）: `<connector name> as <account email>: <preview title>`。
-   - `displayReason`（カードの見出し、en / ja）: 同じ内容を利用者の言語で。
-   - カードには `callId` で、そのツール呼び出しの引数が並ぶ。
-4. 結果が `allowed-once` のときだけ、`recheck` → `execute` の順に走らせる。`trigger` は `{ kind: "approval", actionId, approvedAt, snapshot }`。`actionId` は呼び出しごとに新しく作る id で、台帳には書かない（`approval/asked` の監査記録と結びつけるためにログに出す）。
-5. `rejected` / `cancelled` / `unavailable` は、何もせずにその理由をモデルに返す。
+   - `callId` は、そのツール呼び出しの id。
+   - `reason`（監査用、英語）: `<connector name> as <account>: <preview title>`。`<account>` はアカウントの名前（`connectionName()`。メールが表示名と同じならメール、違えば `表示名 <メール>`。13.7）。
+   - `displayReason`（カードの見出し、en / ja）: 同じ内容を利用者の言語で。ja は `<connector name>（<account> として）: <preview title>`。
+   - カードの見出しの下に、そのツール呼び出しの引数が並ぶ。DSH のカードは引数を出さないので、bot-core の Web UI が `callId` から呼び出しを探して出す（13.8）。
+4. 結果が `allowed-once` のときだけ、`recheck` → `execute` の順に走らせる。`trigger` は `{ kind: "approval", actionId, approvedAt, snapshot }`。`recheck` が `proceed: false` を返したら実行しない。
+   - `actionId` は呼び出しごとに新しく作る id で、台帳には書かない。`approval.request` が答えを返した後に、`callId` と `reason` と結果（答えられなかったときはエラー）を一緒にログに出す（`approval/asked` と `approval/decided` の監査記録と結びつけるため）。
+   - カードを開いている間に設定が変わることがある。答えを受けたら、5 章の 1〜3 の条件をもう一度確かめる。呼んだセッションの Workspace が変わっていれば、5 章の 1 から確かめ直し、「今は使えない」の文で断る。
+   - アカウントは、確認を求めたときに選んだ接続のまま使う（`accounts.pinned`。ボットの broker と同じ）。その接続が Workspace に割り当てられていない、または使えない状態なら実行しない。
+   - ツールは名前でカタログから引き直し、無くなったか、別の登録に変わっていれば実行しない。
+   - 答えを受けた後に呼び出しが取り消されていれば（`signal.throwIfAborted()`）、`exclusive` の無いツールも含めて実行しない。
+   - 実行は `exclusive` の直列化の中。承認を待つ間は直列化しない。
+5. `rejected` / `cancelled` / `unavailable` は、何もせずにその理由を普通の結果としてモデルに返す（`data: { status: "not-run", reason: <結果> }`）。
+   - `rejected`: `<tool> did not run: it needs the user's approval, and the user did not give it. Approval prompts may be turned off in this session.`
+   - `cancelled`: `<tool> did not run: the question for the user's approval was withdrawn before they answered.`
+   - `unavailable`: `<tool> did not run: DeepSeek Harness could not ask the user for approval, and <tool> never runs without the user's approval.`
 
-- 承認の確認が無効なセッション（ポリシー `never`）では、DSH が確認を出さずに断る。確認がいるツールは呼べるが、必ず断られる。
-- 承認はターンの間だけ有効（DSH の決まり）。ターンが止まれば取り下げられ、実行しない。
-- プレビューの項目と本文はカードに出さない（ユーザと決めたこと）。見出しの文と、カードの下に並ぶ引数で判断してもらう。
+- 承認の確認が無効なセッション（ポリシー `never`）では、DSH が確認を出さずに `rejected` を返す。確認がいるツールは呼べるが、必ず断られる。
+- 承認はターンの間だけ有効（DSH の決まり）。ターンが止まれば取り下げられ（`cancelled`）、実行しない。
+- プレビューの項目と本文はカードに出さない（ユーザと決めたこと）。見出しの文と、見出しの下に並ぶ引数で判断してもらう（13.8）。
 - ボットが管理するセッションでの承認も、DSH の決まりどおりオーナーが Web UI で答える（bot-managed-sessions.md 10.6）。Main は答えられない。
+- DSH に承認のサービスが無いときは、何もせずに `<tool> needs the user's approval before it runs, but this DeepSeek Harness has no approval service, so it did not run.` で断る。承認なしで走らせる道は作らない。
+- 承認のサービスが答えを返せないとき（ターンが開いていない、監査の記録を書けない）は、`<tool> could not ask the user for approval: <理由>` で断る。
 
 ## 8. 画面
 
@@ -156,13 +168,14 @@ interface BotConnectorFiles {
 
 ## 9. Remote
 
-- `workspaceConnectors` サービスを足す: `watch(workspaceId)`、`configure(workspaceId, connectorId, change)`、`setPermission(workspaceId, change)`、`setGrant(workspaceId, connectionId, granted)`。
+- `workspaceConnectors` サービスを足す: `watch(workspaceId)`、`watchTools()`、`configure(workspaceId, connectorId, change)`、`setPermission(workspaceId, change)`、`setGrant(workspaceId, connectionId, granted)`。
+- `watchTools()` は、Workspace に出しているコネクターのツールの名前を流す。承認カードに引数を出すかどうかを、Web UI がこれで決める（13.8）。
 - どれもオーナーだけが呼べる（`invocation.peer.principal.kind === "owner"`。11.1 と同じ検査）。
 - 無い Workspace は `there is no Workspace "<id>"` で断る。
 
 ## 10. 段階
 
-1. **第 1 段階**: 2〜6 章と 8・9 章。許可のツールだけが動く。確認のツールは出すが、呼ぶと「Workspace ではまだ承認ができない」と断る。
+1. **第 1 段階**: 2〜6 章と 8・9 章。許可のツールだけが動く。確認のツールは出すが、呼ぶと「Workspace ではまだ承認ができない」と断る（第 2 段階で置き換えた）。
 2. **第 2 段階**: 7 章。確認のツールをセッションの中の承認で動かす。
 3. **第 3 段階**: Workspace の `writeFile`（3.3）。添付をファイルに保存するツールを出す。
 
@@ -172,7 +185,8 @@ interface BotConnectorFiles {
 - ストア: Workspace の表の読み書き、消えた Workspace の記録だけを消すこと、表の無い前の保存を開いてもボットの設定がそのまま読めること。
 - `when`: 5 章の 3 つの条件。ボットが管理するセッションでも同じに判定すること。サブエージェントは親をたどって判定。たどれないときは偽。投げない。
 - 実行: Workspace のアカウントの解決、権限の順、禁止と無効のときに何もしないこと、ボットの台帳と notice に何も書かないこと。
-- 承認（第 2 段階）: `allowed-once` のときだけ実行し、`trigger` に snapshot が渡ること。ほかの結果では実行しないこと。
+- 承認（第 2 段階）: 4 つの結果のそれぞれ。`allowed-once` のときだけ実行し、`trigger` に snapshot が渡ること。snapshot が `recheck` と `execute` の両方に届くこと。`recheck` が `proceed: false` を返したら実行しないこと。承認を待つ間に権限かコネクターが変わったら実行しないこと。待つ間に Workspace・割り当てたアカウント・カタログの登録が変わったら実行しないこと。答えの後に取り消されたら実行しないこと。待つ間に `exclusive` の直列化を取らないこと。断った呼び出しをもう一度呼ぶと新しい `actionId` で聞き直すこと。`callId` が呼び出しごとに承認へ届くこと。プレビューがオブジェクトでないときに TypeError にならないこと。台帳と notice に何も書かないこと。承認のサービスが無いときに断ること。`reason` と `displayReason` にコネクター名とアカウントのメールが入ること。本物の配線（`test/apply.test.ts`）。
+- 承認カードの引数（13.8）: Workspace のコネクターのツールの呼び出しにだけ引数が並ぶこと。`account` が先頭に来ること。値が HTML として解釈されないこと。長い値が折りたたまれること。`run_code` の中から呼んだ呼び出しでも引数が並ぶこと。それ以外の呼び出しでは DSH の `ApprovalCommand` と同じものが出ること（DSH のソースを読み込んで突き合わせる）。`watchTools()` がオーナーだけに名前を流すこと。
 - ファイル（第 3 段階）: サンドボックスのモードごとに、Workspace の中・外への書き込みが DSH の bash と同じ結果になること。拒まれたときに書かず、やり直さないこと。
 - 隔離: ボットの Agent に Workspace のツールが見えず、ボットのツールと名前が同じでも登録が衝突しないこと（本物の配線、`test/apply.test.ts`）。
 - 動作確認は agent-lab の VM に立てた DSH で行う。
@@ -212,7 +226,7 @@ interface BotConnectorFiles {
   - `tools.ts`: Host のツールを登録する（設計ルール 34 の例外）。説明か引数が変わったツールだけ登録し直す。
   - `files.ts`: Workspace の `readFile`（DSH の `fs` の `resolve` → `readBytes`、基準は呼んだセッションの作業ディレクトリ）。`files.workspace` もその作業ディレクトリ。`fs` が無いときは「DSH's file system is not available, so the file cannot be read」で断る。
   - `panel.ts`: Remote の中身（13.4）。
-- 第 1 段階で確認がいるツールを呼ぶと、何もせずに次の文で断る: `<tool> needs the user's approval before it runs, and approval in Workspace sessions is not available yet, so it did not run. The user can set this tool to Allow for this Workspace in the Workspace's settings in dsh-bots.`
+- 第 1 段階では、確認がいるツールを呼ぶと何もせずに「Workspace ではまだ承認ができない」と断った（第 2 段階で 7 章の承認に置き換えた。13.7）。
 - Workspace が消えたときと起動したときに、設定・権限・割り当ての Workspace の記録を消す（`subjectExists`）。割り当てを外したアカウントの、Workspace のアカウント単位の権限も消える（ボットと同じ掃除）。
 - 設計ルール 102 を足した: `workspaceSettings` / `workspacePermissions` に書けるのは `host/connectors/settings.ts` と `permissions.ts` だけ。ルール 48 に `workspaceConnectionGrants` を足した。
 
@@ -222,6 +236,7 @@ interface BotConnectorFiles {
 - `configure(workspaceId, connectorId, change: WorkspaceConnectorChange)` → `WorkspaceConnectorView`
 - `setPermission(workspaceId, change: ConnectorPermissionChange)` → `WorkspaceConnectorView`
 - `setGrant(workspaceId, connectionId, granted: boolean)` → `WorkspaceConnectorsSnapshot`
+- `watchTools()` → `WorkspaceConnectorToolsSnapshot = { tools: string[] }`（stream。13.8）
 - `WorkspaceConnectorsSnapshot = { workspaceId, title, path, connectors: WorkspaceConnectorView[] }`。並ぶのは `subjects` に `"workspace"` を含むコネクターだけ。
 - `WorkspaceConnectorView = { connector: ConnectorDescriptor, enabled, values, permissions: ConnectorToolPermission[], accounts: BotConnectorAccount[], problem?: string }`。`accounts` はその Workspace に割り当てたアカウント。`problem` は使えるアカウントが無いときの理由（英語）。
 - `WorkspaceConnectorChange = { enabled, values }`（`events` は断る）。
@@ -255,3 +270,37 @@ interface BotConnectorFiles {
 - `defaultPermissionFor(permission, kind)` が、その使い手のための既定を返す。既定を読むところはすべてこれを使う: 権限の解決（`host/connectors/permissions.ts` の `effective` と `list`）、Workspace の説明の「確認を求めることがある」（`host/workspace-connectors/surface.ts`）、`ConnectorDescriptor`（`descriptorOf(connector, subject)` がその使い手の値にする）、Web UI の既定の表示と、許可にするときの確認（権限の一覧の `default` と `ConnectorDescriptor` が使い手の値になるので、部品は今までどおり）。
 - Outline の `outline_upload_attachment` を `{ bot: "allow", workspace: "ask" }` にした。理由: Workspace の `readFile` は DSH の `read` と同じく Host のどのファイルも読める。許可のままだと、ボットが管理するセッションでプロンプト注入などがあったあと、Host のファイルが承認なしで Outline に上がりうる。
 - `bot-connectors.md` の 2 章と 9 章、`bot-connector-outline.md`、Outline の README も同じ内容に直した。
+
+### 13.7 第 2 段階で決めたこと（2026-12-05）
+
+- **承認の口**: `host/workspace-connectors/approval.ts` の `WorkspaceApprovals`（`request(request): Promise<DshApprovalOutcome>`）。この機能が必ず渡す `agent`・`toolName`・`callId`・`reason`・`displayReason`・`signal` を必須にした独自の型で、`callId` は普通の文字列。
+- **DSH のサービスへの橋**: `createWorkspaceApprovals(service)` が、上の型の要求を DSH の `ApprovalRequest` に直して渡す。`callId` には `@deepseek-ai/dsh-llm/brand` の `ToolCallId()` でブランドを付ける。`WorkspaceApprovalService` は DSH の `ApprovalRequest` と `ApprovalOutcome` で形を書き、`index.ts` の `services.approval` もこの型にした。キャストだけで済ませず、DSH の形が変わればコンパイルで分かる。
+- **サービスの有無**: `approval` は第 1 段階から `inject` に入っているので、ふつうは必ずある。それでも無い場合に走らせないよう、`createWorkspaceAsk` の依存は `approvals: WorkspaceApprovals | undefined` とし、`undefined` のときは承認がいるツールを断る。テストではこの道を通す。
+- **部品の分け方**: 承認のやり取りは `host/workspace-connectors/ask.ts`（`createWorkspaceAsk`）。`runner.ts` は権限を見て、確認なら `ask` を呼び、`allowed-once` のときだけ実行する。文は `texts.ts`（`approvalReason`・`approvalDisplayReason`・`approvalRefusedReply`・`approvalMissing`）。ツールは `tools.ts` が呼び出しの Agent と `callId` を runner に渡す。
+- **`callId`**: `tools.ts` が `exec.callId`（そのツール呼び出しの id）を渡す。DSH の bash と同じ選び方。
+- **アカウントの名前**: `connectionName(connection)` を使う。ツールの断りの文に出る名前と同じで、メールが表示名と同じならメール、違えば `表示名 <メール>` になる。
+- **`actionId`**: `index.ts` が渡す `newId`（`randomUUID()`）。DSH は自分の要求 id を返さないので、`callId` と `reason` と一緒にログ（`ctx.logger.info`）に出す（出し方は下の「ログ」）。これで `approval/asked` の監査記録と結び付けられる。
+- **承認の後の確かめ直し**: カードを開いている間に設定が変わることがあるので、`allowed-once` の後にもう一度確かめる。呼んだ Agent から Workspace を引き直し（5 章の 1）、コネクターが有効か（5 章の 2）、権限があるか（5 章の 3）を見る。Workspace が変わっていれば「今は使えない」の文で断る。
+- **アカウントの固定**: 確認を求めたときに選んだ接続を覚えておき、承認の後もその接続をそのまま使う（`accounts.pinned(…, connection.id)`）。アカウントの引数を引き直さないので、待つ間に同じメールの別の接続が増えても、そちらでは走らない。割り当てが消えたか使えない状態なら断る（ボットの broker が `action.connectionId` で固定するのと同じ）。
+- **ツールの引き直し**: 承認の後に、ツールを名前でカタログから引き直す。無くなったか、登録し直されて別のオブジェクトになっていれば断る。引数とプレビューを確かめたときのツールと、走らせるツールを同じにするため。
+- **取り消し**: 答えを受けた後に呼び出しが取り消されていれば、`exclusive` の無いツールも含めて実行しない（`signal.throwIfAborted()`）。
+- **ログ**: 承認のログは `approval.request` が返った後に、`actionId`・`callId`・`reason` と結果（`allowed-once` などの答え、またはエラー）を 1 行で出す。DSH の `approval/asked` と `approval/decided` の組と結びつけられる。
+- **断り方**: `rejected` / `cancelled` / `unavailable` は普通の結果として返す（`data: { status: "not-run", reason }`）。承認のサービスが無いときと、サービスが答えを返せないときはエラーにする。どちらも利用者の判断ではなく、承認の仕組みの問題なので、何も走らせずにエラーで伝える。
+- **プレビューの検査**: `broker.ts` の `previewProblem` を `host/connectors/preview.ts` に移し、ボットと Workspace の両方が同じ検査を使う。オブジェクトでないときは「the preview is not an object」にツール名を添えて断る。前は Workspace の側で見出しだけを見ていたので、`null` を返されると TypeError になっていた。ボットの動きは変えていない。
+- **設計ルール**: ルール 39 の例外と理由の文を第 2 段階に合わせて直した（runner は、許可の呼び出しか、セッションで承認された呼び出しだけを走らせる）。
+- **変えないもの**: ボットの台帳（`actions`）、notice、Web のトレイ、Discord には何も書かない。テストで確かめる。
+
+### 13.8 承認カードの引数（2026-12-05）
+
+- **DSH の作り**: DSH の承認カード（`dsh-client-ui-approval` の `ApprovalCard.tsx`）は、要求に `callId` があるときだけ、見出しの下に子のスロット `conversation.approval.detail`（owner は `{ callId }`）を描く。このスロットに入っているのは DSH の Chat の `ApprovalCommand` だけで、シェルのコマンド（`bash` の `command`、`terminal_send` の `text`）しか出さない。
+- **スロットの制約**: `conversation.approval.detail` は `single` のスロットで、`select` を持たない。描かれるのは、優先度の値が一番小さい登録 1 つだけ。そのため「Workspace のツールのときだけ足す」という入れ方はできず、bot-core が登録すると、すべての承認カードの detail が bot-core のものになる。
+- **選んだ形**: bot-core は優先度 `-1`（`APPROVAL_DETAIL_PRIORITY`。Chat の登録は既定の 0）で登録し、次のように描き分ける。
+  1. 呼び出しが Workspace のコネクターのツールなら、引数の一覧を出す。
+  2. それ以外なら、DSH の `ApprovalCommand` と同じものを出す。`commandOf` と、親の呼び出しだけを探す処理を `client/dsh/approval-command.ts` に写した。写したもとの DSH のソースは `upstream.ts` でハッシュを固定し、テストで DSH の `ApprovalCommand` と出力を突き合わせる。シェルの承認とほかのツールの承認の見た目は変わらない。
+  - 別のプラグインが -1 より小さい優先度で登録すれば、そちらが描かれて引数は出ない（DSH の決まりどおり）。
+  - 別のプラグインがすでに -1 で登録していると、DSH は bot-core の登録を断る。そのときはエラーをコンソールに出し、DSH の detail をそのまま残す。ほかの登録は止めない。
+- **呼び出しの探し方**: owner の `callId` で、Chat のスナップショット（`useChat`）からその呼び出しを探す。DSH の `ApprovalCommand` は親の呼び出しだけを見るが、bot-core は `run_code` の中から呼んだ呼び出し（`subCalls`）もたどる。実行中（`phase: "start"`）の呼び出しの `argsRaw` を JSON として読む。読み込んだ範囲に呼び出しが無いとき、JSON として読めないとき、オブジェクトでないときは何も出さない。
+- **ツールの見分け方**: 名前の接頭辞では見分けない。Host が `workspaceConnectors.watchTools()` で、Workspace に出しているコネクターのツールの名前を流す。`surface.offers()` のうち行き先が `connector` のものだけで、`<connector>_accounts` は承認を求めないので含めない。Web UI は、この名前の集まりに呼び出しの名前があるときだけ引数を出す。名前を受け取る前と受け取れないとき（オーナーでない、Remote が無い）は、DSH と同じものを出す。`watchTools()` を呼べるのはオーナーだけ（9 章と同じ検査）。
+- **見た目**: 見出しの下に、左に引数の名前、右に値を並べる（`dl`）。`account` を先頭にし、残りは呼び出しの順。値は、文字列ならそのまま、それ以外は整形した JSON にする。値はすべて文字として描き、HTML や Markdown として解釈しない。4 行か 200 文字を超える値は折りたたみ、「全文を表示」「折りたたむ」のボタンで開閉する（ボットのトレイと同じ文言の鍵を使う。一覧の名前も同じく「引数」）。一覧はカードの `.command` の中に入るので、DSH のコマンドと同じ等幅の字と色を受け継ぐ。ボタンは `button` なので、カードの中の Enter（許可）とぶつからない。
+- **部品**（`client/`）: `workspace-connectors/tools.ts`（名前の stream）、`workspace-connectors/approval-call.ts`（呼び出しを探し、引数を並べる。React を使わない）、`workspace-connectors/ApprovalArguments.tsx`、`workspace-connectors/ApprovalDetail.tsx`、登録は `wiring/approval-detail.ts`。DSH の型は、使う分だけを `dsh/approval.ts` に書いた。折りたたみは `text-fold.ts` の `foldText` にまとめ、トレイの `foldBody` もこれを使う。`ACCOUNT_ARGUMENT` は Host と Web UI の両方が使うので、`shared/connectors.ts` に移した。
+- **確かめていないこと**: 本物の DSH の画面での表示。agent-lab の VM の DSH で確かめる。

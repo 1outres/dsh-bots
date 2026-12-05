@@ -111,4 +111,23 @@ export const APPROVALS_CSS = `
 @media (max-width: 640px) {
   .dshb-action-buttons > .dshb-ui-button { flex: 1 1 0; }
 }
+.dshb-approval-args {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  text-align: start;
+}
+.dshb-approval-arg { display: contents; }
+.dshb-approval-arg dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 `

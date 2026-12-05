@@ -467,6 +467,11 @@ import { openWebSettingsStore } from "./host/web/store"
 import { createWebTester } from "./host/web/tester"
 import { createWebSecretVault } from "./host/web/vault"
 import { createWorkingDirectoryAccess, type EnvironmentFs } from "./host/working-directory"
+import {
+  createWorkspaceApprovals,
+  type WorkspaceApprovalService,
+} from "./host/workspace-connectors/approval"
+import { createWorkspaceAsk } from "./host/workspace-connectors/ask"
 import { workspaceConnectorFiles } from "./host/workspace-connectors/files"
 import { createWorkspaceConnectorPanel } from "./host/workspace-connectors/panel"
 import { createWorkspaceConnectorRunner } from "./host/workspace-connectors/runner"
@@ -1106,7 +1111,9 @@ interface HostServices {
   workingDirectory: {
     get(session: LiveAgent["session"]): string
   }
-  approval: { overrideOf(session: LiveAgent["session"]): ApprovalPolicy | undefined }
+  approval: WorkspaceApprovalService & {
+    overrideOf(session: LiveAgent["session"]): ApprovalPolicy | undefined
+  }
   sandboxPolicy: { overrideOf(session: LiveAgent["session"]): SandboxMode | undefined }
   connection: {
     createPeer(options: {
@@ -4518,6 +4525,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     workspaces: () => services.workspaceRegistry.list().map((workspace) => workspace.id),
     subscribeAccounts: (listener) => connectionStore.subscribe(listener),
   })
+  const workspaceConnectorAsk = createWorkspaceAsk({
+    approvals: createWorkspaceApprovals(services.approval),
+    runs: connectorRuns,
+    newId: () => randomUUID(),
+    now: Date.now,
+    log: (message) => ctx.logger.info(message),
+  })
   const workspaceConnectorRunner = createWorkspaceConnectorRunner({
     session: sessionLink,
     workspaceOf: workspaceOfSession,
@@ -4528,6 +4542,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     accounts: connectorAccounts,
     runs: connectorRuns,
     exclusive: createExclusiveRuns(),
+    ask: workspaceConnectorAsk,
   })
   ctx.effect(
     () =>
@@ -4541,6 +4556,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   new WorkspaceConnectorsRemoteService(
     ctx,
     createWorkspaceConnectorPanel({
+      surface: workspaceConnectorSurface,
       catalog: connectorCatalog,
       settings: connectorSettings,
       permissions: connectorPermissions,

@@ -32,6 +32,7 @@
     "@deepseek-ai/dsh-api-terminal-controller": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-connection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-resources": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-approval": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-deliverables": "0.2.2-rc.5",

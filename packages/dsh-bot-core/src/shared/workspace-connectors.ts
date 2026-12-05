@@ -22,6 +22,10 @@ export interface WorkspaceConnectorsSnapshot {
   readonly connectors: readonly WorkspaceConnectorView[]
 }
 
+export interface WorkspaceConnectorToolsSnapshot {
+  readonly tools: readonly string[]
+}
+
 export interface WorkspaceConnectorChange {
   readonly enabled: boolean
   readonly values: ConnectorSettingValues
@@ -29,6 +33,7 @@ export interface WorkspaceConnectorChange {
 
 export interface WorkspaceConnectorsApi {
   watch(workspaceId: string, signal?: AbortSignal): AsyncIterable<WorkspaceConnectorsSnapshot>
+  watchTools(signal?: AbortSignal): AsyncIterable<WorkspaceConnectorToolsSnapshot>
   configure(
     workspaceId: string,
     connectorId: string,

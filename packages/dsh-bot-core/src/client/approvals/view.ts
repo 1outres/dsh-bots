@@ -4,6 +4,7 @@ import type {
   ConnectorDecisionRecord,
   ConnectorJson,
 } from "../../shared/connectors"
+import { foldText } from "../text-fold"
 
 export interface ActionsView {
   readonly open: readonly ConnectorActionView[]
@@ -96,8 +97,5 @@ export const BODY_PREVIEW_CHARS = 600
 export const BODY_PREVIEW_LINES = 12
 
 export function foldBody(body: string): string | undefined {
-  const lines = body.split("\n")
-  if (body.length <= BODY_PREVIEW_CHARS && lines.length <= BODY_PREVIEW_LINES) return undefined
-  const head = lines.slice(0, BODY_PREVIEW_LINES).join("\n")
-  return head.length > BODY_PREVIEW_CHARS ? head.slice(0, BODY_PREVIEW_CHARS) : head
+  return foldText(body, { chars: BODY_PREVIEW_CHARS, lines: BODY_PREVIEW_LINES })
 }

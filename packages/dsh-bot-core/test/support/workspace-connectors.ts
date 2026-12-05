@@ -23,6 +23,9 @@ export interface WikiCall {
   readonly subject: string
   readonly account: string | undefined
   readonly workspace: string
+  readonly trigger: "call" | "approval"
+  readonly actionId?: string
+  readonly snapshot: unknown
 }
 
 export function wikiConnector(calls: WikiCall[] = []): SharedConnector {
@@ -30,11 +33,15 @@ export function wikiConnector(calls: WikiCall[] = []): SharedConnector {
   const record =
     (name: string) =>
     async (_args: unknown, run: Parameters<SharedConnector["tools"][number]["execute"]>[1]) => {
+      const { trigger } = run
       calls.push({
         tool: name,
         subject: `${run.subject.kind}:${run.subject.id}`,
         account: run.connection?.info.account.email,
         workspace: run.files.workspace,
+        trigger: trigger.kind,
+        ...(trigger.kind === "approval" ? { actionId: trigger.actionId } : {}),
+        snapshot: trigger.kind === "approval" ? trigger.snapshot : undefined,
       })
       return { text: `${name} ran` }
     }
@@ -58,7 +65,22 @@ export function wikiConnector(calls: WikiCall[] = []): SharedConnector {
         description: "Edit a page.",
         parameters: { page: { type: "string", required: true } },
         permission: "ask",
-        preview: (args) => ({ title: `Edit ${args.page}?`, fields: [] }),
+        async snapshot(args) {
+          return { page: args.page, revision: 7 }
+        },
+        preview: (args, snapshot) => ({
+          title: `Edit ${args.page} at revision ${(snapshot as { revision: number }).revision}?`,
+          fields: [],
+        }),
+        async recheck(args, run) {
+          const shown = run.trigger.kind === "approval" ? run.trigger.snapshot : undefined
+          if ((shown as { revision?: unknown } | undefined)?.revision !== 7) {
+            return { proceed: false, reason: "the page shown to the user is not the page to edit" }
+          }
+          return args.page === "gone"
+            ? { proceed: false, reason: "the page is gone" }
+            : { proceed: true }
+        },
         execute: record("edit"),
       }),
       tool({

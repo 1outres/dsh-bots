@@ -2,7 +2,11 @@ import { Context } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { WorkspaceConnectorsRemoteService } from "../src/host/remote"
 import { createWorkspaceConnectorPanel } from "../src/host/workspace-connectors/panel"
-import type { WorkspaceConnectorsSnapshot } from "../src/shared/workspace-connectors"
+import { createWorkspaceConnectorSurface } from "../src/host/workspace-connectors/surface"
+import type {
+  WorkspaceConnectorsSnapshot,
+  WorkspaceConnectorToolsSnapshot,
+} from "../src/shared/workspace-connectors"
 import { brokerSetup } from "./connectors-support"
 import { wikiConnector } from "./support/workspace-connectors"
 
@@ -15,6 +19,15 @@ function setup() {
   broker.catalog.register(wikiConnector())
   const workspaces = [{ id: "w1", title: "Notes", path: "/src/notes" }]
   const panel = createWorkspaceConnectorPanel({
+    surface: createWorkspaceConnectorSurface({
+      catalog: broker.catalog,
+      settings: broker.settings,
+      permissions: broker.permissions,
+      usableAccounts: (subject, connector) =>
+        broker.accounts.usable(subject, connector).map((record) => record.id),
+      workspaces: () => workspaces.map((workspace) => workspace.id),
+      subscribeAccounts: (listener) => broker.connectionStore.subscribe(listener),
+    }),
     catalog: broker.catalog,
     settings: broker.settings,
     permissions: broker.permissions,
@@ -58,6 +71,19 @@ describe("the Workspace connectors Remote", () => {
     expect((await iterator.next()).done).toBe(true)
   })
 
+  it("streams the names of the Workspace connector tools for the owner", async () => {
+    const s = setup()
+    const service = serviceWith(s.panel, () => owner)
+    const controller = new AbortController()
+    const iterator = service.watchTools(controller.signal)[Symbol.asyncIterator]()
+    const first = await iterator.next()
+    expect(first.value as WorkspaceConnectorToolsSnapshot).toEqual({
+      tools: ["wiki_edit", "wiki_purge", "wiki_search"],
+    })
+    controller.abort()
+    expect((await iterator.next()).done).toBe(true)
+  })
+
   it("refuses every call from anyone but the owner", async () => {
     const s = setup()
     const service = serviceWith(s.panel, () => guest)
@@ -70,6 +96,8 @@ describe("the Workspace connectors Remote", () => {
     await expect(service.setGrant("w1", "conn-a", true)).rejects.toThrow(refusal)
     const iterator = service.watch("w1")[Symbol.asyncIterator]()
     await expect(iterator.next()).rejects.toThrow(refusal)
+    const tools = service.watchTools()[Symbol.asyncIterator]()
+    await expect(tools.next()).rejects.toThrow(refusal)
     expect(s.workspaceSettings.rows.size).toBe(0)
   })
 

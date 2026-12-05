@@ -1,1 +1,3 @@
 export const BOT_SESSION_PRIORITY = Number.MIN_SAFE_INTEGER
+
+export const APPROVAL_DETAIL_PRIORITY = -1

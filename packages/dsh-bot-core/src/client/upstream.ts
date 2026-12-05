@@ -105,8 +105,55 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     path: "src/client/apply.ts",
     sha256: "3f2824757df3fd343f3032a8d98b5f28e53b31e94ced7c56c9d3ac895ed0e424",
     reason:
-      "the Chat view id \"chat\"; file links open fileAddressFor(...) with params.line; external links openTab('browser', { params: { url } }) in 'sidebar' mode",
-    reliedOnBy: "shell/BotSessionShell.tsx, sidebar/sweep-run.ts, sidebar/navigation-params.ts",
+      "the Chat view id \"chat\"; file links open fileAddressFor(...) with params.line; external links openTab('browser', { params: { url } }) in 'sidebar' mode; ApprovalCommand registered in conversation.approval.detail at the default priority (0)",
+    reliedOnBy:
+      "shell/BotSessionShell.tsx, sidebar/sweep-run.ts, sidebar/navigation-params.ts, wiring/approval-detail.ts, slot-priority.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/ApprovalCommand.tsx",
+    sha256: "7179718fbed47cd59c88646cb6fb7a229f53dc79baad074f0bd44f78ff6d220d",
+    reason:
+      "commandOf and the lookup of the root call that DSH's approval detail shows (copied, so a call that is not a Workspace connector call looks the same)",
+    reliedOnBy: "dsh/approval-command.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/contract/chat-nodes.ts",
+    sha256: "d8149515bae80a6114e95f2908aecdcaaa52588bf95829c6ba3606bedb5ba581",
+    reason: "the tool-call node's data { root: ToolCallBlock }",
+    reliedOnBy: "dsh/approval.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/contract/snapshot.ts",
+    sha256: "a4a656f65bc4321bdb424d519a469628be394db6456911a660a03b05a641926d",
+    reason: "the useChat snapshot: nodes.values() lists the loaded Chat nodes",
+    reliedOnBy: "dsh/approval.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-conversation",
+    path: "src/client/contract/records.ts",
+    sha256: "de889e87adce7d61d7efed32be549d30d4ab229a2c53e87a3699aa031b2485b9",
+    reason:
+      "ToolCallBlock: a preparing call, a started call with argsRaw, or a tool-result, each with callId, name and subCalls (the calls made from run_code)",
+    reliedOnBy: "dsh/approval.ts, workspace-connectors/approval-call.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-approval",
+    path: "src/client/contract/slots.ts",
+    sha256: "cd57f226b78b402145e6b448edad6d3b2c10ba84a2078d4fd9945d5b8bd707bc",
+    reason:
+      "conversation.approval.detail: a single session-scoped slot whose owner props are { callId }; a single slot renders only its lowest-priority entry and has no select",
+    reliedOnBy: "dsh/approval.ts, wiring/approval-detail.ts, slot-priority.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-approval",
+    path: "src/client/ApprovalCard.tsx",
+    sha256: "8195c1da052bed082880cb08ae442b34fcc8c127f1423098f97d7e7b18b007eb",
+    reason:
+      "the card renders conversation.approval.detail with the request's callId, only when it has one, inside its code-font .command block under the title",
+    reliedOnBy: "workspace-connectors/ApprovalDetail.tsx, styles-approvals.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-chat",

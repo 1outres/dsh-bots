@@ -11,6 +11,7 @@ import {
   type RegisteredConnector,
 } from "../../connector-contract"
 import {
+  ACCOUNT_ARGUMENT,
   BOT_CREATION_OPTIONS,
   CONNECTOR_PANEL_ICONS,
   CONNECTOR_PANEL_PRESENTATIONS,
@@ -58,8 +59,6 @@ export interface CallArguments {
   readonly account?: string
   readonly own: ConnectorJson
 }
-
-export const ACCOUNT_ARGUMENT = "account"
 
 export const ACCOUNTS_TOOL = "accounts"
 export const EVENTS_LIST_TOOL = "events_list"

@@ -264,6 +264,8 @@ export const CONNECTOR_TOOL_FILES = ["write"] as const
 
 export type ConnectorToolFiles = (typeof CONNECTOR_TOOL_FILES)[number]
 
+export const ACCOUNT_ARGUMENT = "account"
+
 export function connectorToolName(connectorId: string, tool: string): string {
   return `${connectorId}_${tool}`
 }

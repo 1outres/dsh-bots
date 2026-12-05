@@ -370,6 +370,7 @@ export const REMOTE_METHODS: {
   },
   workspaceConnectors: {
     watch: { parameters: [{ name: "workspaceId" }], stream: true, cancellable: true },
+    watchTools: { parameters: [], stream: true, cancellable: true },
     configure: {
       parameters: [{ name: "workspaceId" }, { name: "connectorId" }, { name: "change" }],
     },

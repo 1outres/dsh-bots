@@ -6,6 +6,7 @@ import {
 } from "../../shared/connectors"
 import type {
   WorkspaceConnectorsSnapshot,
+  WorkspaceConnectorToolsSnapshot,
   WorkspaceConnectorView,
 } from "../../shared/workspace-connectors"
 import type { ConnectorAccounts } from "../connections/accounts"
@@ -20,6 +21,7 @@ import { permissionChangeSchema } from "../connectors/domain"
 import { descriptorOf } from "../connectors/panel"
 import type { ConnectorPermissions } from "../connectors/permissions"
 import type { ConnectorSettings } from "../connectors/settings"
+import type { WorkspaceConnectorSurface } from "./surface"
 
 export interface WorkspaceConnectorPanelWorkspace {
   readonly id: string
@@ -28,6 +30,7 @@ export interface WorkspaceConnectorPanelWorkspace {
 }
 
 export interface WorkspaceConnectorPanelDeps {
+  surface: Pick<WorkspaceConnectorSurface, "offers" | "subscribe">
   catalog: Pick<ConnectorCatalog, "list" | "get" | "subscribe">
   settings: Pick<ConnectorSettings, "view" | "configure" | "subscribe">
   permissions: Pick<ConnectorPermissions, "list" | "set" | "subscribe">
@@ -57,6 +60,8 @@ export interface WorkspaceConnectorPanel {
     granted: unknown,
   ): Promise<WorkspaceConnectorsSnapshot>
   subscribe(listener: () => void): () => void
+  tools(caller: RemoteCaller | undefined): WorkspaceConnectorToolsSnapshot
+  subscribeTools(listener: () => void): () => void
 }
 
 function requireOwner(caller: RemoteCaller | undefined): void {
@@ -169,6 +174,19 @@ export function createWorkspaceConnectorPanel(
       if (typeof granted !== "boolean") throw new Error("granted must be true or false")
       await deps.store.assign(workspaceSubject(workspace.id), connectionId, granted)
       return snapshotOf(workspace)
+    },
+    tools(caller) {
+      requireOwner(caller)
+      return {
+        tools: deps.surface
+          .offers()
+          .filter((offer) => offer.route.kind === "connector")
+          .map((offer) => offer.name)
+          .sort(),
+      }
+    },
+    subscribeTools(listener) {
+      return deps.surface.subscribe(listener)
     },
     subscribe(listener) {
       const offs = [

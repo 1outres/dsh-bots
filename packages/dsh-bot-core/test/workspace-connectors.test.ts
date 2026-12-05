@@ -1,8 +1,15 @@
+import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { ToolDefinition, ToolRegistrationOptions } from "@deepseek-ai/dsh-tools"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { connectorTools } from "../src/connector-contract"
 import type { SharedConnector } from "../src/contract"
-import { createExclusiveRuns } from "../src/host/connectors/exclusive"
+import { createExclusiveRuns, type ExclusiveRuns } from "../src/host/connectors/exclusive"
+import type { DshApprovalOutcome } from "../src/host/interactions/dsh"
+import type {
+  WorkspaceApprovalRequest,
+  WorkspaceApprovals,
+} from "../src/host/workspace-connectors/approval"
+import { createWorkspaceAsk } from "../src/host/workspace-connectors/ask"
 import { createWorkspaceConnectorRunner } from "../src/host/workspace-connectors/runner"
 import { createWorkspaceConnectorSurface } from "../src/host/workspace-connectors/surface"
 import { registerWorkspaceConnectorTools } from "../src/host/workspace-connectors/tools"
@@ -19,7 +26,35 @@ const w1 = workspaceSubject("w1")
 
 type Link = { readonly kind: "root" } | { readonly kind: "subagent"; readonly parent?: string }
 
-async function workspaceSetup() {
+function trackingExclusive() {
+  const runs = createExclusiveRuns()
+  const log: string[] = []
+  let depth = 0
+  let peak = 0
+  return {
+    log,
+    peak: () => peak,
+    runs: {
+      run<T>(key: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+        return runs.run(key, signal, async () => {
+          depth += 1
+          peak = Math.max(peak, depth)
+          log.push("enter")
+          try {
+            return await work()
+          } finally {
+            depth -= 1
+            log.push("exit")
+          }
+        })
+      },
+    } satisfies ExclusiveRuns,
+  }
+}
+
+async function workspaceSetup(
+  options: { approvals?: WorkspaceApprovals | null; exclusive?: ExclusiveRuns } = {},
+) {
   const calls: WikiCall[] = []
   const setup = brokerSetup({
     workspaceFiles: (sessionId) => ({
@@ -27,7 +62,7 @@ async function workspaceSetup() {
       readFile: async (path) => new TextEncoder().encode(path),
     }),
   })
-  setup.catalog.register(wikiConnector(calls))
+  let unregisterWiki = setup.catalog.register(wikiConnector(calls))
   setup.catalog.register(deskConnector())
   await setup.connectionStore.put(connection("conn-a", "ann"))
   await setup.connectionStore.put(connection("conn-b", "bob"))
@@ -56,6 +91,26 @@ async function workspaceSetup() {
     workspaces: () => [...setup.workspaces.keys()],
     subscribeAccounts: (listener) => setup.connectionStore.subscribe(listener),
   })
+  const approvals = {
+    requests: [] as WorkspaceApprovalRequest[],
+    outcome: "allowed-once" as DshApprovalOutcome,
+    whileDeciding: undefined as (() => Promise<void>) | undefined,
+  }
+  const recordingApprover: WorkspaceApprovals = {
+    async request(request) {
+      approvals.requests.push(request)
+      await approvals.whileDeciding?.()
+      return approvals.outcome
+    },
+  }
+  let approvalIds = 0
+  const ask = createWorkspaceAsk({
+    approvals: options.approvals === null ? undefined : (options.approvals ?? recordingApprover),
+    runs: setup.runs,
+    newId: () => `approval-${++approvalIds}`,
+    now: setup.clock.now,
+    log: (message) => setup.log.push(message),
+  })
   const runner = createWorkspaceConnectorRunner({
     session(sessionId) {
       if (broken) throw new Error("the agents are gone")
@@ -68,22 +123,40 @@ async function workspaceSetup() {
     permissions: setup.permissions,
     accounts: setup.accounts,
     runs: setup.runs,
-    exclusive: createExclusiveRuns(),
+    exclusive: options.exclusive ?? createExclusiveRuns(),
+    ask,
   })
   const enable = async (workspace = w1) => {
     const wiki = setup.catalog.get("wiki")
     if (wiki === undefined) throw new Error("no wiki")
     await setup.settings.configure(workspace, wiki, { enabled: true, values: {} })
   }
-  const call = (agentId: string, name: string, args: object) =>
-    runner.call({ agentId, name, args: args as never }, new AbortController().signal)
+  const call = (
+    agentId: string,
+    name: string,
+    args: object,
+    callId = "call-1",
+    signal = new AbortController().signal,
+  ) =>
+    runner.call(
+      { agent: { id: agentId } as unknown as Agent, name, callId, args: args as never },
+      signal,
+    )
   return {
     ...setup,
     calls,
     surface,
     runner,
+    approvals,
     enable,
     call,
+    move(agentId: string, workspaceId: string) {
+      members.set(agentId, workspaceId)
+    },
+    registerWikiAgain() {
+      unregisterWiki()
+      unregisterWiki = setup.catalog.register(wikiConnector(calls))
+    },
     breakAgents: () => {
       broken = true
     },
@@ -196,7 +269,14 @@ describe("Workspace connector tools: a call", () => {
     const reply = await s.call("kid", "wiki_search", { account: "ann@acme.test", query: "x" })
     expect(reply.text).toBe("search ran")
     expect(s.calls).toEqual([
-      { tool: "search", subject: "workspace:w1", account: "ann@acme.test", workspace: "/src/kid" },
+      {
+        tool: "search",
+        subject: "workspace:w1",
+        account: "ann@acme.test",
+        workspace: "/src/kid",
+        trigger: "call",
+        snapshot: undefined,
+      },
     ])
     expect(s.actions.rows.size).toBe(0)
     expect(s.notices).toEqual([])
@@ -325,20 +405,16 @@ describe("Workspace connector tools: a call", () => {
     expect(s.notices).toEqual([])
   })
 
-  it("refuses a tool that asks first, because approval in a Workspace is not there yet", async () => {
+  it("runs a tool the user allowed without asking", async () => {
     const s = await workspaceSetup()
     await s.enable()
     await s.connectionStore.assign(w1, "conn-a", true)
-    await expect(
-      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
-    ).rejects.toThrow(
-      "wiki_edit needs the user's approval before it runs, and approval in Workspace sessions is not available yet, so it did not run. The user can set this tool to Allow for this Workspace in the Workspace's settings in dsh-bots.",
-    )
     await s.permissions.set(w1, { connectorId: "wiki", tool: "edit", permission: "allow" })
     await expect(
       s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
     ).resolves.toMatchObject({ text: "edit ran" })
     expect(s.calls.map((entry) => entry.tool)).toEqual(["edit"])
+    expect(s.approvals.requests).toEqual([])
     expect(s.actions.rows.size).toBe(0)
   })
 
@@ -348,6 +424,269 @@ describe("Workspace connector tools: a call", () => {
     await s.connectionStore.assign(w1, "conn-a", true)
     await expect(s.call("dev", "wiki_search", { account: "ann@acme.test" })).rejects.toThrow(
       /^invalid arguments/,
+    )
+    expect(s.calls).toEqual([])
+  })
+})
+
+describe("Workspace connector tools: approval in the session", () => {
+  it("asks the user and runs the tool only after they allow it", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    const reply = await s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" })
+    expect(reply.text).toBe("edit ran")
+    expect(s.approvals.requests).toEqual([
+      expect.objectContaining({
+        toolName: "wiki_edit",
+        callId: "call-1",
+        reason: "Wiki as ann@acme.test: Edit p at revision 7?",
+      }),
+    ])
+    expect(s.calls).toEqual([
+      {
+        tool: "edit",
+        subject: "workspace:w1",
+        account: "ann@acme.test",
+        workspace: "/src/dev",
+        trigger: "approval",
+        actionId: "approval-1",
+        snapshot: { page: "p", revision: 7 },
+      },
+    ])
+    expect(s.actions.rows.size).toBe(0)
+    expect(s.notices).toEqual([])
+  })
+
+  it("gives every call its own action id and its own call id", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    await s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }, "call-1")
+    await s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "q" }, "call-2")
+    expect(s.calls.map((entry) => entry.actionId)).toEqual(["approval-1", "approval-2"])
+    expect(s.approvals.requests.map((request) => request.callId)).toEqual(["call-1", "call-2"])
+    expect(s.log.filter((line) => line.includes("connector approval"))).toEqual([
+      `bot-core: connector approval "approval-1" asked for wiki_edit in call call-1: Wiki as ann@acme.test: Edit p at revision 7?. The answer was allowed-once.`,
+      `bot-core: connector approval "approval-2" asked for wiki_edit in call call-2: Wiki as ann@acme.test: Edit q at revision 7?. The answer was allowed-once.`,
+    ])
+  })
+
+  it("asks again with a new action id after the user refused", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.outcome = "rejected"
+    const refused = await s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" })
+    expect(refused.data).toEqual({ status: "not-run", reason: "rejected" })
+    s.approvals.outcome = "allowed-once"
+    await s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" })
+    expect(s.approvals.requests).toHaveLength(2)
+    expect(s.calls.map((entry) => entry.actionId)).toEqual(["approval-2"])
+  })
+
+  it("runs nothing and says why when the user does not allow it", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.outcome = "rejected"
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).resolves.toEqual({
+      text: "wiki_edit did not run: it needs the user's approval, and the user did not give it. Approval prompts may be turned off in this session.",
+      data: { status: "not-run", reason: "rejected" },
+    })
+    s.approvals.outcome = "cancelled"
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).resolves.toMatchObject({ data: { status: "not-run", reason: "cancelled" } })
+    s.approvals.outcome = "unavailable"
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).resolves.toMatchObject({ data: { status: "not-run", reason: "unavailable" } })
+    expect(s.calls).toEqual([])
+    expect(s.actions.rows.size).toBe(0)
+    expect(s.notices).toEqual([])
+  })
+
+  it("stops after the approval when the tool's recheck refuses", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "gone" }),
+    ).rejects.toThrow("the page is gone")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the tool lost its permission while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    await s.connectionStore.assign(w1, "conn-b", true)
+    s.approvals.whileDeciding = async () => {
+      await s.permissions.set(w1, {
+        connectorId: "wiki",
+        tool: "edit",
+        permission: "disallow",
+        connectionId: "conn-a",
+      })
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow(
+      "wiki_edit is not available in this Workspace as ann@acme.test: the user disallowed it for that account in the Workspace's settings in dsh-bots",
+    )
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the connector was turned off while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      const wiki = s.catalog.get("wiki")
+      if (wiki === undefined) throw new Error("no wiki")
+      await s.settings.configure(w1, wiki, { enabled: false, values: {} })
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow("wiki_edit is not available in this Workspace now")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the Workspace lost its account while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      await s.connectionStore.assign(w1, "conn-a", false)
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow("the account it was made as is no longer assigned to this Workspace")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the account cannot be used any more while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      await s.connectionStore.put({ ...connection("conn-a", "ann"), status: "revoked" })
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow(
+      "the access of the account ann@acme.test was revoked; the user must sign it in again in the bot's Connectors settings (revoked)",
+    )
+    expect(s.calls).toEqual([])
+  })
+
+  it("uses the account it asked about, not another one with the same email", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      await s.connectionStore.put(connection("conn-d", "ann"))
+      await s.connectionStore.assign(w1, "conn-d", true)
+      await s.connectionStore.remove("conn-a")
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow("the account it was made as is no longer assigned to this Workspace")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the session moved to another Workspace while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      s.move("dev", "w2")
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow("wiki_edit is not available in this Workspace now")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the tool was registered again while the user decided", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    s.approvals.whileDeciding = async () => {
+      s.registerWikiAgain()
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow("wiki_edit is not available in this Workspace now")
+    expect(s.calls).toEqual([])
+  })
+
+  it("runs nothing when the call was aborted after the user answered", async () => {
+    const s = await workspaceSetup()
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    const control = new AbortController()
+    s.approvals.whileDeciding = async () => {
+      control.abort()
+    }
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }, "call-1", control.signal),
+    ).rejects.toMatchObject({ name: "AbortError" })
+    expect(s.calls).toEqual([])
+  })
+
+  it("does not hold its exclusive turn while the user decides", async () => {
+    const track = trackingExclusive()
+    const s = await workspaceSetup({ exclusive: track.runs })
+    const { tool } = connectorTools()
+    const gate: SharedConnector = {
+      id: "gate",
+      name: "Gate",
+      subjects: ["bot", "workspace"],
+      sessions: "main",
+      connections: { kind: "oauth", provider: "acme", scopes: ["gate"] },
+      tools: [
+        tool({
+          name: "write",
+          description: "Write a page.",
+          parameters: { page: { type: "string", required: true } },
+          permission: "ask",
+          exclusive: "one",
+          preview: (args) => ({ title: `Write ${args.page}?`, fields: [] }),
+          execute: async () => ({ text: "written" }),
+        }),
+      ],
+    }
+    s.catalog.register(gate)
+    await s.settings.configure(w1, gate, { enabled: true, values: {} })
+    await s.connectionStore.put({ ...connection("conn-c", "cy"), services: ["gate"] })
+    await s.connectionStore.assign(w1, "conn-c", true)
+    let release = () => {}
+    const deciding = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    s.approvals.whileDeciding = () => deciding
+    const first = s.call("dev", "gate_write", { account: "cy@acme.test", page: "a" })
+    const second = s.call("dev", "gate_write", { account: "cy@acme.test", page: "b" })
+    await vi.waitFor(() => expect(s.approvals.requests).toHaveLength(2))
+    expect(track.log).toEqual([])
+    release()
+    await Promise.all([first, second])
+    expect(track.peak()).toBe(1)
+    expect(track.log).toEqual(["enter", "exit", "enter", "exit"])
+  })
+
+  it("fails clearly when this DSH has no approval service", async () => {
+    const s = await workspaceSetup({ approvals: null })
+    await s.enable()
+    await s.connectionStore.assign(w1, "conn-a", true)
+    await expect(
+      s.call("dev", "wiki_edit", { account: "ann@acme.test", page: "p" }),
+    ).rejects.toThrow(
+      "wiki_edit needs the user's approval before it runs, but this DeepSeek Harness has no approval service, so it did not run.",
     )
     expect(s.calls).toEqual([])
   })

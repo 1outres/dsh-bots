@@ -44,7 +44,12 @@ function definitionOf(offer: WorkspaceToolOffer, runner: WorkspaceConnectorRunne
         throw new ToolContextUnavailableError(`${offer.name} requires the calling Agent`)
       }
       const reply = await runner.call(
-        { agentId: exec.agent.id, name: offer.name, args: args as ConnectorJson },
+        {
+          agent: exec.agent,
+          name: offer.name,
+          callId: exec.callId,
+          args: args as ConnectorJson,
+        },
         exec.signal,
       )
       return {

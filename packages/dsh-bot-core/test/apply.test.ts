@@ -367,6 +367,15 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const globals = ["working_directory", "team_task"]
   const profileDefault = { provider: "p", model: "m" }
   const live = new Map<string, FakeAgent>()
+  const approvalRequests: {
+    agent?: unknown
+    toolName: string
+    callId?: string
+    reason?: string
+    displayReason?: unknown
+    signal?: unknown
+  }[] = []
+  let approvalOutcome = "allowed-once"
   const workspaces = new Map<string, string[]>()
   const dshWorkspaces: { id: string; title: string; path: string; sessionIds: string[] }[] = []
   const hostTools = new Map<string, HostTool>()
@@ -639,6 +648,17 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     approval: {
       overrideOf: (session: FakeAgent["session"]) =>
         (lastEvent(session, "approval/policy") as { policy: string } | undefined)?.policy,
+      request: async (request: {
+        agent?: unknown
+        toolName: string
+        callId?: string
+        reason?: string
+        displayReason?: unknown
+        signal?: unknown
+      }) => {
+        approvalRequests.push(request)
+        return approvalOutcome
+      },
     },
     sandboxPolicy: {
       overrideOf: (session: FakeAgent["session"]) =>
@@ -738,6 +758,10 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     typertContributions,
     globals,
     live,
+    approvalRequests,
+    setApprovalOutcome: (outcome: string) => {
+      approvalOutcome = outcome
+    },
     workspaces,
     dshWorkspaces,
     hostTools,
@@ -2187,14 +2211,72 @@ describe("bot-core apply", () => {
     expect(when(managed.sessionId)).toBe(true)
     expect(when("m")).toBe(false)
     expect(when("nobody")).toBe(false)
+    const signal = new AbortController().signal
     const reply = await search?.definition.execute({ account: "ann@acme.test", query: "x" }, {
       agent: dev,
-      signal: new AbortController().signal,
+      signal,
     } as never)
     expect(reply?.text).toBe("search ran")
     expect(calls).toEqual([
-      { tool: "search", subject: "workspace:w1", account: "ann@acme.test", workspace: "/home/me" },
+      {
+        tool: "search",
+        subject: "workspace:w1",
+        account: "ann@acme.test",
+        workspace: "/home/me",
+        trigger: "call",
+        snapshot: undefined,
+      },
     ])
+    expect(rows("dsh_bot_connectors", "actions")).toEqual([])
+    expect(rows("dsh_bot_notices", "notices")).toEqual([])
+    await panel.setPermission(owner, "w1", {
+      connectorId: "wiki",
+      tool: "edit",
+      permission: "ask",
+      connectionId: "conn-a",
+    })
+    h.approvalRequests.length = 0
+    const edit = h.hostTools.get("wiki_edit")
+    const allowed = await edit?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+      agent: dev,
+      callId: "call-1",
+      signal,
+    } as never)
+    expect(allowed?.text).toBe("edit ran")
+    expect(h.approvalRequests).toEqual([
+      {
+        agent: dev,
+        toolName: "wiki_edit",
+        callId: "call-1",
+        reason: "Wiki as ann@acme.test: Edit p at revision 7?",
+        displayReason: {
+          en: "Wiki as ann@acme.test: Edit p at revision 7?",
+          ja: "Wiki（ann@acme.test として）: Edit p at revision 7?",
+        },
+        signal,
+      },
+    ])
+    expect(calls.filter((call) => call.tool === "edit")).toEqual([
+      {
+        tool: "edit",
+        subject: "workspace:w1",
+        account: "ann@acme.test",
+        workspace: "/home/me",
+        trigger: "approval",
+        actionId: expect.any(String),
+        snapshot: { page: "p", revision: 7 },
+      },
+    ])
+    h.setApprovalOutcome("rejected")
+    const refused = await edit?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+      agent: dev,
+      callId: "call-2",
+      signal,
+    } as never)
+    expect(refused?.text).toBe(
+      "wiki_edit did not run: it needs the user's approval, and the user did not give it. Approval prompts may be turned off in this session.",
+    )
+    expect(calls.filter((call) => call.tool === "edit").length).toBe(1)
     expect(rows("dsh_bot_connectors", "actions")).toEqual([])
     expect(rows("dsh_bot_notices", "notices")).toEqual([])
     expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual(["w1:wiki"])

@@ -22,7 +22,7 @@ import { ShellRoot } from "../src/client/shell/ShellRoot"
 import { BOT_FILE_TAB_ID } from "../src/client/sidebar/file-tab"
 import { RefusedFileTab } from "../src/client/sidebar/RefusedFileTab"
 import { SessionRightbar } from "../src/client/sidebar/SessionRightbar"
-import { BOT_SESSION_PRIORITY } from "../src/client/slot-priority"
+import { APPROVAL_DETAIL_PRIORITY, BOT_SESSION_PRIORITY } from "../src/client/slot-priority"
 import type {
   ClientContext,
   Observable,
@@ -31,6 +31,8 @@ import type {
   SessionSummary,
   WorkspaceSnapshot,
 } from "../src/client/types"
+import { ApprovalDetail } from "../src/client/workspace-connectors/ApprovalDetail"
+import type { WorkspaceConnectorToolsState } from "../src/client/workspace-connectors/tools"
 import type { BotsSnapshot, BotView } from "../src/shared/bots"
 import type { BotChannelsSnapshot } from "../src/shared/channels"
 import type { BotDirectoryListing } from "../src/shared/files"
@@ -384,7 +386,15 @@ function fakeContext(options: FakeOptions = {}) {
       },
       botSpaces: {},
       botFeedback: {},
-      workspaceConnectors: {},
+      workspaceConnectors: {
+        watchTools: vi.fn(() => ({
+          dispose() {},
+          async *[Symbol.asyncIterator]() {
+            yield { tools: ["wiki_edit"] }
+            await new Promise(() => {})
+          },
+        })),
+      },
     },
     options.mountFailure,
   )
@@ -1035,6 +1045,18 @@ describe("client apply(): bot-core's Remote", () => {
     fake.current.set({ key: "w1" })
     await settle()
     expect(fake.pending.filter((entry) => entry.live)).toEqual([])
+    fake.dispose()
+  })
+
+  it("draws the arguments of a Workspace connector call in DSH's approval card, with the Host's tool names", async () => {
+    const fake = fakeContext()
+    apply(fake.ctx)
+    await settle()
+    const [detail] = fake.named("conversation.approval.detail")
+    expect(detail?.component).toBe(ApprovalDetail)
+    expect(detail?.options.priority).toBe(APPROVAL_DETAIL_PRIORITY)
+    const { tools } = injectedBy<{ tools: Observable<WorkspaceConnectorToolsState> }>(detail)
+    expect(tools.getSnapshot()).toEqual({ status: "ready", tools: new Set(["wiki_edit"]) })
     fake.dispose()
   })
 

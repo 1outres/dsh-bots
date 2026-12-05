@@ -1,3 +1,5 @@
+import type { Agent } from "@deepseek-ai/dsh-agent"
+import type { BotConnectorTrigger } from "../../connector-contract"
 import { connectionName } from "../../shared/connections"
 import {
   type ConnectorJson,
@@ -5,6 +7,7 @@ import {
   workspaceSubject,
 } from "../../shared/connectors"
 import type { ConnectorAccounts } from "../connections/accounts"
+import type { ConnectionRecord } from "../connections/domain"
 import type { CatalogTool, ConnectorCatalog } from "../connectors/catalog"
 import type { ExclusiveRuns } from "../connectors/exclusive"
 import { type ExecutionOutcome, runConnectorTool } from "../connectors/execution"
@@ -12,8 +15,9 @@ import type { ConnectorPermissions } from "../connectors/permissions"
 import type { ConnectorRuns } from "../connectors/runs"
 import { type ConnectorToolReply, doneReply } from "../connectors/texts"
 import { rootSessionOf, type SessionLink } from "../session-root"
+import type { WorkspaceAsk } from "./ask"
 import type { WorkspaceConnectorSurface, WorkspaceToolRoute } from "./surface"
-import { approvalNotYet, disallowedFor, notAvailableNow, notInWorkspace } from "./texts"
+import { disallowedFor, notAvailableNow, notInWorkspace } from "./texts"
 
 export interface WorkspaceConnectorRunnerDeps {
   session(sessionId: string): SessionLink | undefined
@@ -22,20 +26,29 @@ export interface WorkspaceConnectorRunnerDeps {
   surface: Pick<WorkspaceConnectorSurface, "route" | "available">
   catalog: Pick<ConnectorCatalog, "tool" | "get">
   permissions: Pick<ConnectorPermissions, "effective">
-  accounts: Pick<ConnectorAccounts, "resolve" | "list">
+  accounts: Pick<ConnectorAccounts, "resolve" | "list" | "pinned">
   runs: Pick<ConnectorRuns, "prepare">
   exclusive: ExclusiveRuns
+  ask: WorkspaceAsk
 }
 
 export interface WorkspaceConnectorCall {
-  readonly agentId: string
+  readonly agent: Agent
   readonly name: string
+  readonly callId: string
   readonly args: ConnectorJson
 }
 
 export interface WorkspaceConnectorRunner {
   available(agentId: string, name: string): boolean
   call(call: WorkspaceConnectorCall, signal: AbortSignal): Promise<ConnectorToolReply>
+}
+
+type CallPermission = "allow" | "ask"
+
+interface PermittedCall {
+  readonly connection: ConnectionRecord
+  readonly permission: CallPermission
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -58,12 +71,45 @@ export function createWorkspaceConnectorRunner(
     return { subject: workspaceSubject(workspaceId), route }
   }
 
-  const execute = async (
+  const currentEntry = (name: string): CatalogTool | undefined => {
+    const route = deps.surface.route(name)
+    return route?.kind === "connector"
+      ? deps.catalog.tool(route.connectorId, route.tool)
+      : undefined
+  }
+
+  const stillPermitted = (
+    call: WorkspaceConnectorCall,
+    subject: WorkspaceSubject,
+    entry: CatalogTool,
+    connection: ConnectionRecord,
+  ): ConnectionRecord => {
+    if (workspaceOfAgent(call.agent.id) !== subject.workspaceId) {
+      throw new Error(notAvailableNow(call.name))
+    }
+    if (!deps.surface.available(subject.workspaceId, call.name)) {
+      throw new Error(notAvailableNow(call.name))
+    }
+    if (currentEntry(call.name) !== entry) throw new Error(notAvailableNow(call.name))
+    const pinned = deps.accounts.pinned(subject, entry.connector, connection.id)
+    if (!pinned.ok) throw new Error(pinned.reason)
+    const permission = deps.permissions.effective(
+      subject,
+      entry.connector.id,
+      entry.tool.name,
+      pinned.connection.id,
+    )
+    if (permission === undefined || permission === "disallow") {
+      throw new Error(disallowedFor(entry.name, connectionName(pinned.connection)))
+    }
+    return pinned.connection
+  }
+
+  const permitted = (
     subject: WorkspaceSubject,
     entry: CatalogTool,
     call: WorkspaceConnectorCall,
-    signal: AbortSignal,
-  ): Promise<ConnectorToolReply> => {
+  ): PermittedCall => {
     const problems = entry.check(call.args)
     if (problems.length > 0) throw new Error(`invalid arguments: ${problems.join("; ")}`)
     const account = entry.split(call.args).account
@@ -80,11 +126,21 @@ export function createWorkspaceConnectorRunner(
     if (permission === undefined || permission === "disallow") {
       throw new Error(disallowedFor(entry.name, connectionName(connection)))
     }
-    if (permission === "ask") throw new Error(approvalNotYet(entry.name))
+    return { connection, permission }
+  }
+
+  const run = async (
+    subject: WorkspaceSubject,
+    entry: CatalogTool,
+    call: WorkspaceConnectorCall,
+    trigger: BotConnectorTrigger,
+    signal: AbortSignal,
+    connection: ConnectionRecord,
+  ): Promise<ConnectorToolReply> => {
     const work = async (): Promise<ExecutionOutcome> => {
-      const prepared = await deps.runs.prepare(subject, entry, { kind: "call" }, signal, {
+      const prepared = await deps.runs.prepare(subject, entry, trigger, signal, {
         kind: "execute",
-        callerSessionId: call.agentId,
+        callerSessionId: call.agent.id,
         connection,
       })
       try {
@@ -108,6 +164,43 @@ export function createWorkspaceConnectorRunner(
     }
     if (!outcome.ok) throw new Error(outcome.reason)
     return doneReply(entry.name, outcome.output)
+  }
+
+  const execute = async (
+    subject: WorkspaceSubject,
+    entry: CatalogTool,
+    call: WorkspaceConnectorCall,
+    signal: AbortSignal,
+  ): Promise<ConnectorToolReply> => {
+    const first = permitted(subject, entry, call)
+    if (first.permission === "allow") {
+      return run(subject, entry, call, { kind: "call" }, signal, first.connection)
+    }
+    const decided = await deps.ask.ask({
+      subject,
+      entry,
+      connection: first.connection,
+      agent: call.agent,
+      callId: call.callId,
+      signal,
+      args: call.args,
+    })
+    if (decided.kind === "refused") return decided.reply
+    signal.throwIfAborted()
+    const connection = stillPermitted(call, subject, entry, first.connection)
+    return run(
+      subject,
+      entry,
+      call,
+      {
+        kind: "approval",
+        actionId: decided.actionId,
+        approvedAt: decided.approvedAt,
+        ...(decided.snapshot === undefined ? {} : { snapshot: decided.snapshot }),
+      },
+      signal,
+      connection,
+    )
   }
 
   const dispatch = (
@@ -136,7 +229,7 @@ export function createWorkspaceConnectorRunner(
       }
     },
     async call(call, signal) {
-      const { subject, route } = reachable(call.agentId, call.name)
+      const { subject, route } = reachable(call.agent.id, call.name)
       return dispatch(subject, route, call, signal)
     },
   }

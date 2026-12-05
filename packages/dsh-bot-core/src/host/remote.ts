@@ -208,6 +208,7 @@ import type {
   WorkspaceConnectorChange,
   WorkspaceConnectorsApi,
   WorkspaceConnectorsSnapshot,
+  WorkspaceConnectorToolsSnapshot,
   WorkspaceConnectorView,
 } from "../shared/workspace-connectors"
 import type {
@@ -1817,6 +1818,18 @@ export class WorkspaceConnectorsRemoteService
     yield* watchStream(
       () => panel.snapshot(caller, workspaceId),
       (listener) => panel.subscribe(listener),
+      signal,
+    )
+  }
+
+  @Remote({ mode: "stream" })
+  async *watchTools(signal?: AbortSignal): AsyncIterable<WorkspaceConnectorToolsSnapshot> {
+    const panel = this[WORKSPACE_CONNECTORS]
+    const caller = this.ctx.invocation?.peer.principal
+    panel.tools(caller)
+    yield* watchStream(
+      () => panel.tools(caller),
+      (listener) => panel.subscribeTools(listener),
       signal,
     )
   }
