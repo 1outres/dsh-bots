@@ -1,15 +1,9 @@
+import { decodeBase64 } from "../base64"
 import type { MainViewClient } from "./client"
 
 export interface TimelineImages {
   load(botId: string, sessionId: string, attachmentId: string): Promise<string>
   dispose(): void
-}
-
-function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
-  const text = atob(base64)
-  const bytes = new Uint8Array(text.length)
-  for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index)
-  return bytes
 }
 
 export function createTimelineImages(client: Pick<MainViewClient, "image">): TimelineImages {
@@ -20,7 +14,9 @@ export function createTimelineImages(client: Pick<MainViewClient, "image">): Tim
       const known = urls.get(attachmentId)
       if (known !== undefined) return known
       const loading = client.image(botId, sessionId, attachmentId).then((image) => {
-        const url = URL.createObjectURL(new Blob([bytesOf(image.data)], { type: image.mediaType }))
+        const url = URL.createObjectURL(
+          new Blob([decodeBase64(image.data)], { type: image.mediaType }),
+        )
         made.add(url)
         return url
       })

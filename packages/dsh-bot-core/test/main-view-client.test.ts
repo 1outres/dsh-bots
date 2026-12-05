@@ -2,8 +2,10 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import type { MainViewClient } from "../src/client/main-view/client"
+import { ImageViewer } from "../src/client/main-view/ImageViewer"
 import { MainTimeline } from "../src/client/main-view/MainTimeline"
 import { createTimelineModel, type TimelineFeed } from "../src/client/main-view/model"
+import type { PresentedImages } from "../src/client/main-view/presented-images"
 import { GROUP_GAP_MS, timelineRows } from "../src/client/main-view/rows"
 import { createSessionLogSeats } from "../src/client/main-view/seats"
 import {
@@ -243,6 +245,11 @@ describe("createTimelineModel", () => {
 
 const feedOf = (state: TimelineState): TimelineFeed => ({ ...value(state), loadEarlier() {} })
 
+const pendingImages: PresentedImages = {
+  load: () => new Promise<string | undefined>(() => {}),
+  dispose() {},
+}
+
 const draw = (state: TimelineState) =>
   renderToStaticMarkup(
     createElement(MainTimeline, {
@@ -250,6 +257,7 @@ const draw = (state: TimelineState) =>
       bot: bot("x", "m"),
       feed: feedOf(state),
       images: { load: () => new Promise<string>(() => {}), dispose() {} },
+      presentedImages: pendingImages,
       openFile() {},
     }),
   )
@@ -296,6 +304,36 @@ describe("MainTimeline", () => {
     expect(html).toContain("mainView.typing(Bot x)")
   })
 
+  it("shows a presented image in place and keeps the other files as chips", () => {
+    const html = draw(
+      applyFrame(LOADING_TIMELINE, {
+        ...start([
+          {
+            kind: "presented",
+            id: "p",
+            sessionId: "m",
+            seq: 1,
+            at: 1,
+            files: [
+              {
+                path: "/home/bot/workspace/output/yuuhi.png",
+                name: "yuuhi.png",
+                description: "Sunset",
+              },
+              { path: "/home/bot/workspace/output/report.pdf", name: "report.pdf" },
+            ],
+          },
+        ]),
+        replying: false,
+      }),
+    )
+    expect(html).toContain('data-dshb-presented-image=""')
+    expect(html).toContain("mainView.image")
+    expect(html.split('data-presented=""')).toHaveLength(2)
+    expect(html).toContain('title="/home/bot/workspace/output/report.pdf"')
+    expect(html).not.toContain('title="/home/bot/workspace/output/yuuhi.png"')
+  })
+
   it("says it is loading older messages while there are more, and why they failed", () => {
     const more = applyFrame(LOADING_TIMELINE, start([person("a", 1)], { sessionId: "m", seq: 1 }))
     expect(draw(more)).toContain("mainView.earlier")
@@ -307,6 +345,25 @@ describe("MainTimeline", () => {
     )
     expect(draw(failed)).toContain("mainView.earlierFailed(gone)")
     expect(draw({ status: "failed", message: "no" })).toContain("mainView.failed(no)")
+  })
+})
+
+describe("ImageViewer", () => {
+  it("shows the image in a dialog with a close button", () => {
+    const html = renderToStaticMarkup(
+      createElement(ImageViewer, {
+        t,
+        src: "blob:1",
+        alt: "Sunset",
+        onClose() {},
+      }),
+    )
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('aria-label="Sunset"')
+    expect(html).toContain('src="blob:1"')
+    expect(html).toContain('alt="Sunset"')
+    expect(html).toContain("mainView.closeImage")
   })
 })
 

@@ -141,6 +141,63 @@ button.dshb-mv-file { cursor: pointer; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+button.dshb-mv-thumb { padding: 0; font: inherit; cursor: zoom-in; }
+button.dshb-mv-thumb:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+.dshb-mv-presented-image { width: 96px; height: 96px; }
+.dshb-mv-presented-image[data-state="loading"] { animation: dshb-mv-pulse 1.6s ease-in-out infinite; }
+@keyframes dshb-mv-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dshb-mv-presented-image[data-state="loading"] { animation: none; }
+}
+.dshb-mv-picture { display: flex; flex-direction: column; gap: 4px; margin: 0; max-width: 100%; }
+.dshb-mv-picture-button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: zoom-in;
+}
+.dshb-mv-picture-button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+.dshb-mv-picture-image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+.dshb-mv-caption { font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
+.dshb-mv-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-mask-photo);
+}
+.dshb-mv-viewer:focus { outline: none; }
+.dshb-mv-viewer-mask { position: absolute; inset: 0; }
+.dshb-mv-viewer-image {
+  position: relative;
+  z-index: 1;
+  display: block;
+  max-width: 92vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+}
+.dshb-mv-viewer-close { position: absolute; top: 16px; right: 16px; z-index: 2; }
+.dshb-mv-viewer-close .dshb-ui-button[data-variant="icon"] { color: var(--dsw-alias-label-on-color); }
 .dshb-mv-bot, .dshb-mv-typing {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);

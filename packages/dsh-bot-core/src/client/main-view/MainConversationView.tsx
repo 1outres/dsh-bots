@@ -29,6 +29,7 @@ export function MainConversationView(props: ConversationViewsProps) {
         bot={scope.bot}
         feed={scope.face.timelines.feed(scope.bot.id)}
         images={scope.face.images}
+        presentedImages={scope.face.presentedImages}
         openFile={scope.openFile}
       />
       {seat !== undefined &&

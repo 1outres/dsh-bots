@@ -12,13 +12,16 @@ import type {
 } from "../../shared/main-view"
 import { Avatar } from "../Avatar"
 import { MarkdownView } from "../files/MarkdownView"
+import { imageMimeType } from "../files/preview"
 import { useObservable } from "../hooks"
 import { IconImage } from "../icons"
 import { type LocaleFormat, localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, ErrorText, Tag } from "../ui"
+import { ImageViewer } from "./ImageViewer"
 import type { TimelineImages } from "./images"
 import type { TimelineFeed } from "./model"
+import type { PresentedImages } from "./presented-images"
 import { type TimelineRow, timelineRows } from "./rows"
 import type { EarlierState, ReadyTimeline } from "./state"
 
@@ -27,6 +30,7 @@ export interface MainTimelineProps {
   readonly bot: BotView
   readonly feed: TimelineFeed
   readonly images: TimelineImages
+  readonly presentedImages: PresentedImages
   openFile(path: string): void
 }
 
@@ -263,6 +267,7 @@ function Thumbnail(
 ) {
   const { t, image, images, bot, sessionId } = props
   const [url, setUrl] = useState<string | "failed" | undefined>(undefined)
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     let live = true
     images.load(bot.id, sessionId, image.attachmentId).then(
@@ -294,9 +299,18 @@ function Thumbnail(
     )
   }
   return (
-    <a className="dshb-mv-thumb" href={url} target="_blank" rel="noopener noreferrer" title={label}>
-      <img src={url} alt={label} width={size.width} height={size.height} draggable={false} />
-    </a>
+    <>
+      <button
+        type="button"
+        className="dshb-mv-thumb"
+        style={size}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <img src={url} alt={label} width={size.width} height={size.height} draggable={false} />
+      </button>
+      {open && <ImageViewer t={t} src={url} alt={label} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
@@ -354,9 +368,18 @@ function BotGroup(
             </div>
           ) : (
             <div key={entry.id} className="dshb-mv-files" data-dshb-main-view-item={entry.id}>
-              {entry.files.map((file) => (
-                <PresentedChip key={file.path} {...props} file={file} />
-              ))}
+              {entry.files.map((file) =>
+                imageMimeType(file.path) === undefined ? (
+                  <PresentedChip key={file.path} {...props} file={file} />
+                ) : (
+                  <PresentedImage
+                    key={file.path}
+                    {...props}
+                    sessionId={entry.sessionId}
+                    file={file}
+                  />
+                ),
+              )}
             </div>
           ),
         )}
@@ -380,6 +403,62 @@ function PresentedChip(props: RowProps & { readonly file: MainPresentedFile }) {
         <span className="dshb-mv-file-meta">{file.description}</span>
       )}
     </button>
+  )
+}
+
+type PresentedImageState =
+  | { readonly kind: "loading" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "ready"; readonly url: string }
+
+function PresentedImage(
+  props: RowProps & { readonly sessionId: string; readonly file: MainPresentedFile },
+) {
+  const { t, file, presentedImages, sessionId } = props
+  const [state, setState] = useState<PresentedImageState>({ kind: "loading" })
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    let live = true
+    const show = (loaded: string | undefined) => {
+      if (!live) return
+      setState(loaded === undefined ? { kind: "failed" } : { kind: "ready", url: loaded })
+    }
+    presentedImages.load(sessionId, file.path).then(show, () => show(undefined))
+    return () => {
+      live = false
+    }
+  }, [presentedImages, sessionId, file.path])
+  const label = file.description ?? file.name
+  if (state.kind === "loading") {
+    return (
+      <span
+        className="dshb-mv-thumb dshb-mv-presented-image"
+        data-state="loading"
+        data-dshb-presented-image=""
+        title={file.name}
+        role="img"
+        aria-label={t("mainView.image")}
+      >
+        <IconImage size={20} />
+      </span>
+    )
+  }
+  if (state.kind === "failed") return <PresentedChip {...props} file={file} />
+  return (
+    <figure className="dshb-mv-picture" data-dshb-presented-image="">
+      <button
+        type="button"
+        className="dshb-mv-picture-button"
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <img className="dshb-mv-picture-image" src={state.url} alt={label} draggable={false} />
+      </button>
+      {file.description !== undefined && (
+        <figcaption className="dshb-mv-caption">{file.description}</figcaption>
+      )}
+      {open && <ImageViewer t={t} src={state.url} alt={label} onClose={() => setOpen(false)} />}
+    </figure>
   )
 }
 

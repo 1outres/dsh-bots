@@ -1,9 +1,11 @@
+import { createBotFilesClient } from "../files"
 import { createPanelWidth, SESSION_LOG_PANEL_WIDTH } from "../files/panel-width"
 import type { MainBinding } from "../main-session"
 import { createMainViewClient } from "../main-view/client"
 import type { MainViewFace } from "../main-view/face"
 import { createTimelineImages } from "../main-view/images"
 import { createTimelinesHub } from "../main-view/model"
+import { createPresentedImages } from "../main-view/presented-images"
 import { createSessionLogSeats } from "../main-view/seats"
 import type { Observable } from "../observable"
 import type { RemoteMount } from "../remote"
@@ -20,6 +22,8 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
   const client = createMainViewClient(sources.remote, ctx.connection.generation)
   const images = createTimelineImages(client)
   ctx.effect(() => () => images.dispose(), "bot-core: Main view images")
+  const presentedImages = createPresentedImages(createBotFilesClient(sources.remote))
+  ctx.effect(() => () => presentedImages.dispose(), "bot-core: Main view presented images")
   ctx.effect(() => {
     let mains = new Map<string, string>()
     const record = () => {
@@ -46,6 +50,7 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
   return {
     timelines: createTimelinesHub(client),
     images,
+    presentedImages,
     seats: createSessionLogSeats(),
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
   }

@@ -44,6 +44,7 @@ function mainViewFace(): MainViewFace {
       feed: () => ({ ...value<TimelineState>({ status: "loading" }), loadEarlier() {} }),
     },
     images: { load: () => new Promise(() => {}), dispose() {} },
+    presentedImages: { load: () => new Promise(() => {}), dispose() {} },
     seats: createSessionLogSeats(),
     width: { ...value(640), resize: () => {} },
   }
