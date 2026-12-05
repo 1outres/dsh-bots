@@ -148,6 +148,10 @@ class Refusal extends Error {
   }
 }
 
+class Redirect {
+  constructor(readonly location: string) {}
+}
+
 const notFound = () => new Refusal(404, "not_found", "Resource not found")
 const forbidden = () => new Refusal(403, "authorization_error", "Authorization error")
 const invalid = (message: string) => new Refusal(400, "validation_error", message)
@@ -755,6 +759,17 @@ export function createFakeOutline(
           }
       }
     },
+    "attachments.redirect": (_user, body) => {
+      const id = text(body.id)
+      if (id === undefined) throw invalid("id: Required")
+      const attachment = attachments.get(id)
+      if (attachment === undefined) throw notFound()
+      return new Redirect(
+        state.storage === "local"
+          ? `/api/files.get?key=${encodeURIComponent(attachment.key)}`
+          : `${origin}/s3/get/${attachment.key}?X-Amz-Signature=${attachment.sig}`,
+      )
+    },
   }
 
   const send = (
@@ -778,6 +793,15 @@ export function createFakeOutline(
       { ok: false, error: refusal.error, status: refusal.status, message: refusal.message },
       refusal.headers,
     )
+
+  const sendFile = (response: ServerResponse, attachment: FakeAttachment) => {
+    const data = attachment.stored ?? new Uint8Array()
+    response.writeHead(200, {
+      "content-type": attachment.contentType,
+      "content-length": String(data.byteLength),
+    })
+    response.end(data)
+  }
 
   const formOf = async (request: IncomingMessage, body: Buffer) =>
     new Request("http://fake.test/", {
@@ -854,6 +878,31 @@ export function createFakeOutline(
       await put(request, response, body)
       return
     }
+    if (url.pathname === "/api/files.get" && request.method === "GET") {
+      const key = url.searchParams.get("key") ?? ""
+      const attachment = [...attachments.values()].find((entry) => entry.key === key)
+      if (attachment?.stored === undefined) {
+        response.writeHead(404)
+        response.end()
+        return
+      }
+      sendFile(response, attachment)
+      return
+    }
+    if (url.pathname.startsWith("/s3/get/") && request.method === "GET") {
+      const key = url.pathname.slice("/s3/get/".length)
+      const attachment = [...attachments.values()].find((entry) => entry.key === key)
+      if (
+        attachment?.stored === undefined ||
+        url.searchParams.get("X-Amz-Signature") !== attachment.sig
+      ) {
+        response.writeHead(403)
+        response.end("SignatureDoesNotMatch")
+        return
+      }
+      sendFile(response, attachment)
+      return
+    }
     if (url.pathname === "/s3/bucket" || url.pathname === "/api/files.create") {
       if (url.pathname === "/api/files.create" && request.headers.authorization !== undefined) {
         const key = keys.get(request.headers.authorization.replace(/^Bearer /, ""))
@@ -912,6 +961,11 @@ export function createFakeOutline(
     const parsed = body.byteLength === 0 ? {} : (JSON.parse(body.toString("utf8")) as Body)
     try {
       const answer = route(key.user, parsed)
+      if (answer instanceof Redirect) {
+        response.writeHead(302, { location: answer.location })
+        response.end()
+        return
+      }
       if (answer === NO_CONTENT) {
         response.writeHead(204)
         response.end()

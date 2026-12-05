@@ -6,6 +6,7 @@ import type {
 import { identityOf, type OutlineAccess, subjectOf } from "./access"
 import { createOutlineApi } from "./outline/api"
 import { createOutlineClient } from "./outline/client"
+import { createDownloads, type DownloadFetch } from "./outline/downloads"
 import { OutlineError, type OutlineFailure } from "./outline/failure"
 import { createUploads, type UploadFetch } from "./outline/uploads"
 
@@ -15,7 +16,8 @@ export const OUTLINE_GUIDE =
   "https://github.com/1outres/dsh-bots/blob/main/docs/outline-connector-setup.md"
 
 export interface OutlineProviderDeps {
-  readonly fetch: UploadFetch
+  readonly fetchUpload: UploadFetch
+  readonly fetchDownload: DownloadFetch
   deadline(ms: number): AbortSignal
 }
 
@@ -145,7 +147,12 @@ export function outlineProvider(
         client: createOutlineClient(createOutlineApi(opened.http)),
         uploads: createUploads({
           server: opened.server,
-          fetch: deps.fetch,
+          fetch: deps.fetchUpload,
+          deadline: (ms) => deps.deadline(ms),
+        }),
+        downloads: createDownloads({
+          server: opened.server,
+          fetch: deps.fetchDownload,
           deadline: (ms) => deps.deadline(ms),
         }),
       }

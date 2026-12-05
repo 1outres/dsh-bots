@@ -1,12 +1,14 @@
 import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { mimeTypeOf, oneLine, sizeLabel, workspacePath } from "@1outres/dsh-bot-mail"
+import { mimeTypeOf, oneLine, sizeLabel, workspacePath, writeFileOf } from "@1outres/dsh-bot-mail"
 import { accessOf, type OutlineAccess } from "../access"
+import { attachmentIdOf } from "../model/attachment-id"
 import type { OutlineAttachmentUpload } from "../outline/answers"
 import type { UploadTarget } from "../outline/uploads"
 import { tool } from "./kit"
 
 export interface AttachmentOptions {
   readonly maxUploadBytes: number
+  readonly maxDownloadBytes: number
 }
 
 function targetOf(upload: OutlineAttachmentUpload): UploadTarget {
@@ -98,6 +100,50 @@ export function attachmentTools(
               markdown,
             },
           },
+        }
+      },
+    }),
+    tool({
+      name: "get_attachment",
+      description: `Save an attachment of an Outline document as a file in your workspace (or at an absolute path in your environment) and get its path, size and type. Give the attachment's id, or the link in the document's text (/api/attachments.redirect?id=…). The connector's account downloads the file, and Outline lets any member of the workspace who has the link download it: it does not check who may read the document. Files up to ${options.maxDownloadBytes} bytes.`,
+      parameters: {
+        attachment: {
+          type: "string",
+          required: true,
+          description:
+            "The attachment's id, or its link /api/attachments.redirect?id=… from the document's text.",
+        },
+        path: {
+          type: "string",
+          required: true,
+          description: "Where to save it; relative paths start at your workspace.",
+        },
+      },
+      permission: "allow",
+      files: "write",
+      preview: (args) => ({
+        title: "Save this attachment?",
+        fields: [
+          { label: "Attachment", value: args.attachment },
+          { label: "Path", value: args.path },
+        ],
+      }),
+      async execute(args, run) {
+        const id = attachmentIdOf(args.attachment)
+        const path = workspacePath(run.files, args.path)
+        const fileName = path.slice(path.lastIndexOf("/") + 1)
+        if (fileName === "") throw new Error(`${args.path} is not a file`)
+        const access = accessOf(run)
+        const location = await access.client.attachmentLocation(id, run.signal)
+        const file = await access.downloads.fetch({
+          location,
+          maxBytes: options.maxDownloadBytes,
+          signal: run.signal,
+        })
+        await writeFileOf(run.files, path, file.data)
+        return {
+          text: `Saved ${sizeLabel(file.data.byteLength)} (${oneLine(file.contentType)}) to ${path}.`,
+          data: { path, bytes: file.data.byteLength, contentType: file.contentType },
         }
       },
     }),

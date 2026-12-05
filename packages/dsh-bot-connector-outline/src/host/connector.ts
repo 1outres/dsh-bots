@@ -11,6 +11,7 @@ export const OUTLINE_CONNECTOR = "outline"
 
 export interface OutlineConnectorOptions {
   readonly maxUploadBytes: number
+  readonly maxDownloadBytes: number
 }
 
 export function outlineConnector(

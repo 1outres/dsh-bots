@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
+import { attachmentIdOf } from "../src/host/model/attachment-id"
 import { editOf, editRequest } from "../src/host/model/edits"
 import { mentionedNames } from "../src/host/model/mentions"
 import { draftShape, sharingPrivacy } from "../src/host/model/privacy"
 import { proseMirrorText } from "../src/host/model/prosemirror"
+import { signedAddress } from "../src/host/outline/address"
 import type { OutlineDocument } from "../src/host/outline/answers"
 import { replyOf } from "../src/host/outline/api"
 import { describeFailure, OutlineError } from "../src/host/outline/failure"
-import { uploadAddress } from "../src/host/outline/uploads"
 import { attachmentMarkdown } from "../src/host/tools/attachments"
 
 const me = { teamId: "t", userId: "ann" }
@@ -215,16 +216,35 @@ describe("Outline's answers", () => {
   })
 })
 
-describe("uploads", () => {
-  it("join a relative upload address to the server and keep an absolute one", () => {
-    expect(uploadAddress("https://wiki.example.com/base", "/api/files.create").href).toBe(
+describe("attachments", () => {
+  const id = "1b9f6d0e-8c7a-4b5e-9f00-0000000000a1"
+
+  it("take the attachment id from an id or from the link in a document", () => {
+    expect(attachmentIdOf(id)).toBe(id)
+    expect(attachmentIdOf(`/api/attachments.redirect?id=${id}`)).toBe(id)
+    expect(attachmentIdOf(`https://wiki.example.com/api/attachments.redirect?id=${id}`)).toBe(id)
+    expect(attachmentIdOf(`/api/attachments.redirect?download=1&id=${id}`)).toBe(id)
+  })
+
+  it("refuse an argument that holds no attachment id", () => {
+    expect(() => attachmentIdOf("https://wiki.example.com/api/attachments.redirect")).toThrow(
+      "is not an attachment id",
+    )
+    expect(() => attachmentIdOf("/api/attachments.redirect?id=not-an-id")).toThrow(
+      "is not an attachment id",
+    )
+    expect(() => attachmentIdOf("1234")).toThrow("is not an attachment id")
+  })
+
+  it("join a relative signed address to the server and keep an absolute one", () => {
+    expect(signedAddress("https://wiki.example.com/base", "/api/files.create").href).toBe(
       "https://wiki.example.com/base/api/files.create",
     )
-    expect(uploadAddress("https://wiki.example.com", "https://bucket.s3.example/").href).toBe(
+    expect(signedAddress("https://wiki.example.com", "https://bucket.s3.example/").href).toBe(
       "https://bucket.s3.example/",
     )
-    expect(() => uploadAddress("https://wiki.example.com", "//evil.example/x")).toThrow("not a URL")
-    expect(() => uploadAddress("https://wiki.example.com", "file:///etc/passwd")).toThrow(
+    expect(() => signedAddress("https://wiki.example.com", "//evil.example/x")).toThrow("not a URL")
+    expect(() => signedAddress("https://wiki.example.com", "file:///etc/passwd")).toThrow(
       "not http or https",
     )
   })

@@ -259,7 +259,7 @@ type BotConnectorConnections =
 
 - サーバの欄: 「Outline の URL」、例 `https://wiki.example.com`。
 - 欄: `api-key`（secret、`^(ol_api_)?\w{38}$`、45 文字まで）。
-- 必要なスコープ: `read` と `write`（または `*`）。`auth.info` には `read` か `auth:read`、添付の `attachments.create` には `create` か `write` が要る。下書きの共有リンクを読む `shares.info` には `read` か `shares:read` が要る（3.6）。スコープが足りない操作は 403 になる。
+- 必要なスコープ: `read` と `write`（または `*`）。`auth.info` には `read` か `auth:read`、添付の `attachments.create` には `create` か `write` が要る。下書きの共有リンクを読む `shares.info` には `read` か `shares:read` が要る（3.6）。添付を落とす `attachments.redirect` には `read` が要る。スコープが足りない操作は 403 になる。
 - 送り方: `authorization: { kind: "bearer" }`、`rejected: [401]`。403（スコープが足りない、権限がない、停止されたユーザ）は needs-reauth にせず、ツールの誤りとして理由を返す。
 - `verify`: `POST /api/auth.info`。`subject` は `<team.id>:<user.id>`、`displayName` は `user.name`、`email` は `user.email`、`label` は `user.name`。403 のときは「キーに auth:read（または read）のスコープがありません」と返す。3xx のときは「このURLは <Location> に転送されます。転送先のURLを入れてください」と返す。
 - すべての呼び出しで `Accept: application/json` と `Content-Type: application/json` を付け、`x-api-version` と `x-client-version` は付けない（付けると markdown ではなく ProseMirror の JSON が返り、件数が見積もりになる）。
@@ -288,6 +288,7 @@ type BotConnectorConnections =
 | `create_draft`                                         | 自分だけの下書きを作る（コレクションも親も付けない）                                                                                                                                                                             | allow                             |
 | `update_draft`                                         | 自分だけの下書きを変える。`execute` の中で文書を読み、自分だけの下書きでなければ変えずに断り、`update_document` を使うよう返す（recheck は承認のあとにしか動かないため、allow のツールでは `execute` で確かめる）                | allow                             |
 | `upload_attachment`                                    | ボットのワークスペースのファイルを `attachments.create` で上げ、本文に書く markdown を返す。`documentId` があればその文書の権限で上げる。上げたファイルは、リンクを知っているワークスペースのメンバーならだれでも落とせる（3.6） | allow（ボット）/ ask（Workspace） |
+| `get_attachment`                                       | 文書の添付をワークスペースに保存する。引数は添付の id か本文の `/api/attachments.redirect?id=…` のリンクと、保存先。保存先のパス・バイト数・media type を返す（下の「添付の取得」）                                              | allow                             |
 | `create_document`                                      | コレクションや親の下に文書を作る（公開するか、コレクションの中の下書き）                                                                                                                                                         | ask                               |
 | `update_document`                                      | 自分だけの下書きではない文書を変える（`editMode`、`lastRevision`）                                                                                                                                                               | ask                               |
 | `publish_document`                                     | 下書きを公開する（`documents.update` の `publish`）                                                                                                                                                                              | ask                               |
@@ -299,11 +300,17 @@ type BotConnectorConnections =
 - ask のツールは snapshot で対象の文書（題・場所・公開の状態・`revision`）を取り、プレビューに出す。recheck で `revision` が変わっていないかを確かめ、変わっていれば断る。
 - `documents.search_titles` はスコープ `write` が要るので使わない。
 - `upload_attachment` のファイルの送り先: `attachments.create` は送り口で呼ぶ。ファイルそのものは、`uploadUrl` が相対（ローカル保存の `/api/files.create`）ならサーバの URL につないで、絶対（S3）ならそのまま、どちらも鍵を付けずにプロバイダーの fetch で送る（署名 `sig` か S3 の署名で通るので鍵は要らない。鍵を付けると `files:create` のスコープまで要る）。`mode: "put"` も同じ。大きさは Outline の上限（既定 1,000,000 バイト）に合わせて、上げる前に断る。
+- **添付の取得**: `get_attachment` は `attachments.redirect` に `{ id }` を送り、302 の `Location`（署名付き URL）を受け取ってから、その URL を鍵なしで取る。`attachments.redirect` は `{ ok: true }` の JSON ではなく 302 を返すので、`OUTLINE_METHODS` には入れず、別の入口（`OutlineApi.redirect`）で呼ぶ。3xx 以外の応答は、ほかの呼び出しと同じ `OutlineError` の種類で断る（401 は `rejected`、403 は `denied`、404 は `failed` など）。
+  - `Location` はアップロードの送り先と同じ規則（`outline/address.ts` の `signedAddress`。`/` で始まる相対はサーバにつなぎ、それ以外は http と https だけ）で URL にする。
+  - 署名付き URL は鍵を付けずにプロバイダーの fetch で取る（署名で通るので鍵は要らない。付けるとスコープが余計に要る）。
+  - 大きさは `downloads.maxBytes`（既定 20 MiB、100 MiB まで）で打ち切る。`Content-Length` と読んだバイト数を見て、上限を超えたら保存しない。アップロードの上限（`uploads.maxBytes`）とは意味が違うので使い回さない。
+  - 文書の権限は見ない。`attachments.redirect` は、ワークスペースのメンバーなら非公開の添付でもリンクから落とせる（文書を読めるかは見ない）。添付の id は本文のリンクにしか出ず、リンクを持つ人は落とせるので、`upload_attachment` と同じく allow にする。
+  - `attachments.list` は使わない。その API キーの持ち主が上げた添付しか返さず、ほかのメンバーが上げた添付を見つけられないため、添付は id か本文のリンクからだけ取る。
 - 結果は文書の id・題・URL（`<server><path>`）・公開の状態を必ず含め、本文は `maxResultChars` に合わせて切る。
 
 ### 3.4 開発用の偽物
 
-- `test/support/fake-outline.ts`: `auth.info`、文書・コレクション・コメント・添付（ローカル保存の形と S3 の形）、401・403・409・429 を返す HTTP サーバ。Outline のパスと応答の形をそのまま使う。
+- `test/support/fake-outline.ts`: `auth.info`、文書・コレクション・コメント・添付（ローカル保存の形と S3 の形）、401・403・409・429 を返す HTTP サーバ。Outline のパスと応答の形をそのまま使う。添付の 302（ローカル保存はサーバ相対、S3 は絶対の署名付き URL）と、その URL からの取得も返す。
 
 ### 3.5 パッケージ
 

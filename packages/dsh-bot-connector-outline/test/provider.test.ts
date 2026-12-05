@@ -75,7 +75,8 @@ describe("connecting an Outline account with an API key", () => {
 
   it("declares the Outline URL, the key field and the bearer header", () => {
     const provider = outlineProvider({
-      fetch: () => Promise.reject(new Error("no uploads here")),
+      fetchUpload: () => Promise.reject(new Error("no uploads here")),
+      fetchDownload: () => Promise.reject(new Error("no downloads here")),
       deadline: (ms) => AbortSignal.timeout(ms),
     })
     expect({

@@ -1,3 +1,5 @@
+import { signedAddress } from "./address"
+
 export interface UploadInit {
   readonly method: "POST" | "PUT"
   readonly headers: Readonly<Record<string, string>>
@@ -45,20 +47,6 @@ export const UPLOAD_TIMEOUT_MS = 120_000
 
 const MAX_SHOWN_ANSWER = 300
 
-export function uploadAddress(server: string, address: string): URL {
-  if (address.startsWith("/") && !address.startsWith("//")) return new URL(`${server}${address}`)
-  let url: URL
-  try {
-    url = new URL(address)
-  } catch {
-    throw new Error(`Outline gave an upload address that is not a URL: ${address}`)
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new Error(`Outline gave an upload address that is not http or https: ${url.protocol}`)
-  }
-  return url
-}
-
 function requestOf(
   target: UploadTarget,
   file: UploadFile,
@@ -88,7 +76,7 @@ const addressOf = (target: UploadTarget) => {
 export function createUploads(deps: UploadsDeps): Uploads {
   return {
     async send(target, file, signal) {
-      const url = uploadAddress(deps.server, addressOf(target))
+      const url = signedAddress(deps.server, addressOf(target))
       const request = requestOf(target, file)
       const timeout = deps.deadline(UPLOAD_TIMEOUT_MS)
       let response: UploadResponse

@@ -10,6 +10,7 @@ import { connectionsSetup, OWNER } from "../../../dsh-bot-core/test/connections-
 import { settle } from "../../../dsh-bot-core/test/connectors-support"
 import { connectedView } from "../../../dsh-bot-core/test/credential-support"
 import { outlineConnector } from "../../src/host/connector"
+import type { DownloadFetch } from "../../src/host/outline/downloads"
 import type { UploadFetch } from "../../src/host/outline/uploads"
 import { outlineProvider } from "../../src/host/provider"
 import {
@@ -47,7 +48,7 @@ export function memoryEnvironment(): BotConnectorEnvironment & { files: Map<stri
   }
 }
 
-export interface SentUpload {
+export interface SentFetch {
   readonly url: string
   readonly method: string
   readonly headers: Readonly<Record<string, string>>
@@ -58,6 +59,7 @@ export async function outlineSetup(
     readonly storage?: FakeStorage
     readonly version?: FakeVersion
     readonly maxUploadBytes?: number
+    readonly maxDownloadBytes?: number
   } = {},
 ) {
   const fake = createFakeOutline({
@@ -67,16 +69,30 @@ export async function outlineSetup(
   await fake.listen()
   opened.push(fake)
   const environment = memoryEnvironment()
-  const uploads: SentUpload[] = []
-  const uploadFetch: UploadFetch = (url, init) => {
-    uploads.push({ url, method: init.method, headers: init.headers })
+  const fetches: SentFetch[] = []
+  const record = (
+    url: string,
+    init: { readonly method: string; readonly headers: Readonly<Record<string, string>> },
+  ) => {
+    fetches.push({ url, method: init.method, headers: init.headers })
+  }
+  const fetchUpload: UploadFetch = (url, init) => {
+    record(url, init)
+    return fetch(url, init)
+  }
+  const fetchDownload: DownloadFetch = (url, init) => {
+    record(url, init)
     return fetch(url, init)
   }
   const provider = outlineProvider({
-    fetch: uploadFetch,
+    fetchUpload,
+    fetchDownload,
     deadline: (ms) => AbortSignal.timeout(ms),
   })
-  const connector = outlineConnector({ maxUploadBytes: options.maxUploadBytes ?? 1_000_000 })
+  const connector = outlineConnector({
+    maxUploadBytes: options.maxUploadBytes ?? 1_000_000,
+    maxDownloadBytes: options.maxDownloadBytes ?? 20 * 1024 * 1024,
+  })
   const setup = connectionsSetup({
     providers: [provider as BotConnectionProvider],
     connectors: [connector as BotConnector<unknown, unknown>],
@@ -106,7 +122,7 @@ export async function outlineSetup(
     await settle()
     return view
   }
-  return { ...setup, fake, environment, uploads, provider, connector, attempt, connect, ready }
+  return { ...setup, fake, environment, fetches, provider, connector, attempt, connect, ready }
 }
 
 export type OutlineSetup = Awaited<ReturnType<typeof outlineSetup>>

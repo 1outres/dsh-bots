@@ -16,8 +16,8 @@ It takes about 5 minutes.
 2. Give it a name, such as `dsh-bots`.
 3. **Scopes**: choose `read` and `write` (or leave the key without scopes, which means full access). What needs what:
    - `read` (or `auth:read`): DSH checks whose key it is with `auth.info`. Without it, DSH cannot connect the key.
-   - `read`: search, documents, collections and comments, and the share links of drafts (`shares.info`). If you give namespaced scopes instead of `read`, add `shares:read`: without it the bot cannot tell whether a draft is private.
-   - `write`: drafts, documents, comments, moving, archiving, the trash. `write` covers attachments too (`create` alone also allows them).
+   - `read`: search, documents, collections and comments, the share links of drafts (`shares.info`), and downloading a document's attachments (`attachments.redirect`). If you give namespaced scopes instead of `read`, add `shares:read`: without it the bot cannot tell whether a draft is private.
+   - `write`: drafts, documents, comments, moving, archiving, the trash. `write` covers uploading files too (`create` alone also allows them).
    - A key without a scope an action needs gets "API key does not have access to this resource" for that action; the account stays connected.
 4. If you set an expiry date, you must enter a new key in DSH after it.
 5. Copy the key. It starts with `ol_api_`, and Outline shows it only once.
@@ -37,12 +37,12 @@ You can connect several accounts, also on several Outline servers. The bot choos
 
 ## 3. What the bot may do
 
-| Without asking (Allow)                                                         | After you approve (Ask)                                         |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Search, read documents, collections and comments; list its drafts              | Create a document in a collection (published, or a draft there) |
-| Create a **private draft**: no collection, no parent, not published            | Change a document other people can see                          |
-| Change its own private drafts (it checks first that nobody else can open them) | Publish a draft, move, archive, restore, move to the trash      |
-| Upload a file of its workspace as an attachment                                | Create, change and delete comments                              |
+| Without asking (Allow)                                                           | After you approve (Ask)                                         |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Search, read documents, collections and comments; list its drafts                | Create a document in a collection (published, or a draft there) |
+| Create a **private draft**: no collection, no parent, not published              | Change a document other people can see                          |
+| Change its own private drafts (it checks first that nobody else can open them)   | Publish a draft, move, archive, restore, move to the trash      |
+| Upload a file of its workspace as an attachment and save a document's attachment | Create, change and delete comments                              |
 
 You can change each tool's permission in the bot's **Connectors** settings, also for each account.
 
@@ -54,6 +54,7 @@ Before you approve, the card shows the document, its link, its state, its collec
 - **Mentions notify people.** A mention of a user (`@Name`) in a document or a comment sends that person a notification when they can read it, and a mention of a group notifies the members of the group who can read it. The bot is told to add mentions only when you ask.
 - **Publishing cannot be fully undone.** Outline sends its notifications and webhooks when a document is published.
 - **Attachments.** The bot uploads a file only up to the size set in DSH's plugin settings (`uploads.maxBytes`, 1,000,000 bytes by default) and Outline's own limit (`FILE_STORAGE_UPLOAD_MAX_SIZE`). The file goes to Outline's storage without the key. It is in no document until the bot puts its markdown into one, but Outline lets **any member of the workspace who has the file's link download it**, also when it sits in a private draft. The link holds a random id that appears only where the bot puts the markdown, so uploads are allowed without asking. Do not give the bot files that the members of your workspace must not see.
+- **Downloads.** The bot saves an attachment into its workspace with `outline_get_attachment`, with the id or the link from the document's text. This works only for the Main session: the tool writes a file, so sessions of a Workspace do not get it. Outline answers the redirect with a signed address, and DSH reads the file from there without the key; nothing above `downloads.maxBytes` (20 MiB by default, at most 100 MiB) is saved. Outline lets any member of the workspace who has the link download an attachment, also one in a private draft, so the bot does not check who may read the document.
 - **Rate limits.** When Outline says "Rate limit exceeded", the bot is told how many seconds to wait.
 
 ## When something goes wrong

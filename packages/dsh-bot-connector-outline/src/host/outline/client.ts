@@ -138,6 +138,7 @@ export interface OutlineClient {
     request: AttachmentRequest,
     signal: AbortSignal,
   ): Promise<OutlineAttachmentUpload>
+  attachmentLocation(id: string, signal: AbortSignal): Promise<string>
 }
 
 const MEMBERSHIPS_PAGE = 100
@@ -408,5 +409,6 @@ export function createOutlineClient(api: OutlineApi): OutlineClient {
         }),
         signal,
       ),
+    attachmentLocation: (id, signal) => api.redirect("attachments.redirect", { id }, signal),
   }
 }

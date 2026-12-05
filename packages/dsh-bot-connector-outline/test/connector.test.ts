@@ -20,7 +20,7 @@ const ALLOW = [
   "update_draft",
 ]
 
-const BOT_ALLOW = [...ALLOW, "upload_attachment"]
+const BOT_ALLOW = [...ALLOW, "upload_attachment", "get_attachment"]
 
 const ASK = [
   "create_document",
@@ -35,7 +35,10 @@ const ASK = [
   "delete_comment",
 ]
 
-const connector = outlineConnector({ maxUploadBytes: 1_000_000 })
+const connector = outlineConnector({
+  maxUploadBytes: 1_000_000,
+  maxDownloadBytes: 20 * 1024 * 1024,
+})
 const toolOf = (name: string) => {
   const found = connector.tools.find((tool) => tool.name === name)
   if (found === undefined) throw new Error(`no tool ${name}`)
@@ -46,6 +49,7 @@ describe("the Outline connector", () => {
   it("has the spec's tools and default permissions, for the Main session, as a credential account", () => {
     const byPermission = (permission: string, subject: "bot" | "workspace" = "bot") =>
       connector.tools
+        .filter((tool) => subject === "bot" || tool.files === undefined)
         .filter((tool) => defaultOf(tool.permission, subject) === permission)
         .map((tool) => tool.name)
         .sort()
@@ -56,6 +60,7 @@ describe("the Outline connector", () => {
     expect(byPermission("ask", "workspace")).toEqual([...ASK, "upload_attachment"].sort())
     expect(defaultOf(toolOf("upload_attachment").permission, "bot")).toBe("allow")
     expect(defaultOf(toolOf("upload_attachment").permission, "workspace")).toBe("ask")
+    expect(defaultOf(toolOf("get_attachment").permission, "bot")).toBe("allow")
     expect(connector).toMatchObject({
       id: "outline",
       name: "Outline",
@@ -77,6 +82,13 @@ describe("the Outline connector", () => {
       expect(toolOf(name).snapshot, name).toBeUndefined()
       expect(toolOf(name).recheck, name).toBeUndefined()
     }
+  })
+
+  it("keeps the tool that saves files out of the sessions of a Workspace", () => {
+    const { catalog } = brokerSetup()
+    catalog.register(connector)
+    expect(catalog.tool("outline", "get_attachment")?.tool.files).toBe("write")
+    expect(catalog.tool("outline", "upload_attachment")?.tool.files).toBeUndefined()
   })
 
   it("tells the model which tool changes a private draft and which one a document others see", () => {

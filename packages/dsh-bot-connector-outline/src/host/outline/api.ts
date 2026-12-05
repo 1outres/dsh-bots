@@ -1,4 +1,9 @@
-import type { ConnectorJson, CredentialHttp, CredentialResponse } from "@1outres/dsh-bot-core"
+import type {
+  ConnectorJson,
+  CredentialHttp,
+  CredentialRequest,
+  CredentialResponse,
+} from "@1outres/dsh-bot-core"
 import { OutlineError, type OutlineFailure } from "./failure"
 
 export const OUTLINE_METHODS = [
@@ -28,6 +33,12 @@ export const OUTLINE_METHODS = [
 
 export type OutlineMethod = (typeof OUTLINE_METHODS)[number]
 
+export const OUTLINE_REDIRECT_METHODS = ["attachments.redirect"] as const
+
+export type OutlineRedirectMethod = (typeof OUTLINE_REDIRECT_METHODS)[number]
+
+type OutlineRequestMethod = OutlineMethod | OutlineRedirectMethod
+
 export type OutlineBody = { readonly [key: string]: ConnectorJson }
 
 export type OutlineAnswer = Readonly<Record<string, unknown>>
@@ -38,6 +49,7 @@ export type OutlineReply =
 
 export interface OutlineApi {
   call(method: OutlineMethod, body: OutlineBody, signal: AbortSignal): Promise<OutlineReply>
+  redirect(method: OutlineRedirectMethod, body: OutlineBody, signal: AbortSignal): Promise<string>
 }
 
 export const MAX_ANSWER_BYTES = 32 * 1024 * 1024
@@ -93,19 +105,44 @@ export function replyOf(method: OutlineMethod, response: CredentialResponse): Ou
   return { kind: "answer", answer }
 }
 
+export function redirectOf(method: OutlineRedirectMethod, response: CredentialResponse): string {
+  const { status } = response
+  if (status >= 300 && status < 400) {
+    const { location } = response.headers
+    if (location === undefined || location === "") {
+      throw new OutlineError({ kind: "unexpected", method, problem: "it has no location" })
+    }
+    return location
+  }
+  if (status < 200 || status >= 300) {
+    throw new OutlineError(errorFailure(response, jsonOf(response.body)))
+  }
+  throw new OutlineError({ kind: "unexpected", method, problem: "it does not redirect" })
+}
+
+function requestOf(
+  method: OutlineRequestMethod,
+  body: OutlineBody,
+): Omit<CredentialRequest, "signal"> {
+  return {
+    method: "POST",
+    path: `/api/${method}`,
+    headers: { accept: "application/json" },
+    body: { kind: "json", value: body },
+    maxResponseBytes: MAX_ANSWER_BYTES,
+    timeoutMs: CALL_TIMEOUT_MS,
+  }
+}
+
 export function createOutlineApi(http: CredentialHttp): OutlineApi {
+  const send = (method: OutlineRequestMethod, body: OutlineBody, signal: AbortSignal) =>
+    http.request({ ...requestOf(method, body), signal })
   return {
     async call(method, body, signal) {
-      const response = await http.request({
-        method: "POST",
-        path: `/api/${method}`,
-        headers: { accept: "application/json" },
-        body: { kind: "json", value: body },
-        maxResponseBytes: MAX_ANSWER_BYTES,
-        timeoutMs: CALL_TIMEOUT_MS,
-        signal,
-      })
-      return replyOf(method, response)
+      return replyOf(method, await send(method, body, signal))
+    },
+    async redirect(method, body, signal) {
+      return redirectOf(method, await send(method, body, signal))
     },
   }
 }
