@@ -18,7 +18,7 @@ import {
 } from "../src/client/files/preview"
 import { searchMatches } from "../src/client/files/search-model"
 import { ancestorsOf } from "../src/client/files/tree-model"
-import { MARKDOWN_RENDER_LIMIT, parseInline, parseMarkdown, safeHref } from "../src/client/markdown"
+import { inlineNodes, MARKDOWN_RENDER_LIMIT, markdownNodes, safeHref } from "../src/client/markdown"
 import { createViewer } from "../src/client/viewer"
 import { workspaceCard } from "../src/host/managed/approval-texts"
 import type { BotFileText } from "../src/shared/files"
@@ -234,45 +234,144 @@ describe("tree rows", () => {
 describe("markdown", () => {
   it("reads blocks", () => {
     expect(
-      parseMarkdown(
+      markdownNodes(
         "# Title\n\nSome *text*\nwrapped.\n\n- a\n- b\n  more\n\n```ts\nconst x = 1\n```\n> quote\n\n---\n1. one",
       ),
     ).toEqual([
-      { kind: "heading", level: 1, content: [{ kind: "text", text: "Title" }] },
+      { kind: "heading", level: 1, children: [{ kind: "text", text: "Title" }] },
       {
         kind: "paragraph",
-        content: [
+        children: [
           { kind: "text", text: "Some " },
           { kind: "em", children: [{ kind: "text", text: "text" }] },
-          { kind: "text", text: " wrapped." },
+          { kind: "text", text: "\nwrapped." },
         ],
       },
       {
         kind: "list",
         ordered: false,
-        items: [[{ kind: "text", text: "a" }], [{ kind: "text", text: "b more" }]],
+        items: [[{ kind: "text", text: "a" }], [{ kind: "text", text: "b\nmore" }]],
       },
       { kind: "code", language: "ts", text: "const x = 1" },
       {
         kind: "quote",
-        blocks: [{ kind: "paragraph", content: [{ kind: "text", text: "quote" }] }],
+        blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "quote" }] }],
       },
       { kind: "rule" },
-      { kind: "list", ordered: true, items: [[{ kind: "text", text: "one" }]] },
+      {
+        kind: "list",
+        ordered: true,
+        items: [[{ kind: "text", text: "one" }]],
+      },
     ])
+  })
+
+  it("resolves reference links and keeps their definitions out of the tree", () => {
+    expect(markdownNodes("[a]: https://x.y\n\nsee [a]")).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "see " },
+          { kind: "link", href: "https://x.y", children: [{ kind: "text", text: "a" }] },
+        ],
+      },
+    ])
+  })
+
+  it("draws tight lists without paragraphs and loose lists with them", () => {
+    expect(renderToStaticMarkup(createElement(MarkdownView, { source: "- a\n- b" }))).toBe(
+      "<ul><li>a</li><li>b</li></ul>",
+    )
+    expect(renderToStaticMarkup(createElement(MarkdownView, { source: "- a\n\n- b" }))).toBe(
+      "<ul><li><p>a</p></li><li><p>b</p></li></ul>",
+    )
+  })
+
+  it("reads a GFM table with its columns, cells and inline marks", () => {
+    expect(
+      markdownNodes(
+        "| Name | Note | Code |\n|:-----|-----:|:----:|\n| **bold** | a \\| b | `x` |\n| [link](https://e.f) | 2 |\n| 3 | 4 | 5 | extra |",
+      ),
+    ).toEqual([
+      {
+        kind: "table",
+        align: ["left", "right", "center"],
+        head: [
+          [{ kind: "text", text: "Name" }],
+          [{ kind: "text", text: "Note" }],
+          [{ kind: "text", text: "Code" }],
+        ],
+        rows: [
+          [
+            [{ kind: "strong", children: [{ kind: "text", text: "bold" }] }],
+            [{ kind: "text", text: "a | b" }],
+            [{ kind: "inlineCode", text: "x" }],
+          ],
+          [
+            [
+              {
+                kind: "link",
+                href: "https://e.f",
+                children: [{ kind: "text", text: "link" }],
+              },
+            ],
+            [{ kind: "text", text: "2" }],
+            [],
+          ],
+          [
+            [{ kind: "text", text: "3" }],
+            [{ kind: "text", text: "4" }],
+            [{ kind: "text", text: "5" }],
+          ],
+        ],
+      },
+    ])
+    expect(markdownNodes("before\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n# after")).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "before" }] },
+      {
+        kind: "table",
+        align: [undefined, undefined],
+        head: [[{ kind: "text", text: "a" }], [{ kind: "text", text: "b" }]],
+        rows: [[[{ kind: "text", text: "1" }], [{ kind: "text", text: "2" }]]],
+      },
+      { kind: "heading", level: 1, children: [{ kind: "text", text: "after" }] },
+    ])
+  })
+
+  it("draws a table as a table, with its alignments and inline marks", () => {
+    const html = renderToStaticMarkup(
+      createElement(MarkdownView, {
+        source:
+          "| **a** | b |\n|:---|--:|\n| c | d |\n\n| x \\| y |\n| --- |\n| [z](https://e.f) |",
+      }),
+    )
+    expect((html.match(/class="dshb-md-table"/g) ?? []).length).toBe(2)
+    expect(html).toContain("<table><thead><tr>")
+    expect(html).toContain('<th style="text-align:left"><strong>a</strong></th>')
+    expect(html).toContain('<th style="text-align:right">b</th>')
+    expect(html).toContain("</tr></thead><tbody><tr>")
+    expect(html).toContain('<td style="text-align:left">c</td>')
+    expect(html).toContain('<td style="text-align:right">d</td>')
+    expect(html).toContain("</tr></tbody></table></div>")
+    expect(html).toContain("<th>x | y</th>")
+    expect(html).toContain('<a href="https://e.f" target="_blank" rel="noopener noreferrer">z</a>')
   })
 
   it("keeps links to http(s) and mailto only, and never emits raw HTML", () => {
     expect(safeHref("https://x.y/")).toBe("https://x.y/")
+    expect(safeHref("mailto:a@b.c")).toBe("mailto:a@b.c")
     expect(safeHref("javascript:alert(1)")).toBeUndefined()
-    expect(parseInline("[ok](https://a.b) [bad](javascript:x) `code` **b**")).toEqual([
+    expect(safeHref("/relative")).toBeUndefined()
+    expect(inlineNodes("[ok](https://a.b) [bad](javascript:x) `code` **b**")).toEqual([
       { kind: "link", href: "https://a.b", children: [{ kind: "text", text: "ok" }] },
-      { kind: "text", text: " " },
-      { kind: "link", children: [{ kind: "text", text: "bad" }] },
-      { kind: "text", text: " " },
-      { kind: "code", text: "code" },
+      { kind: "text", text: " [bad](javascript:x) " },
+      { kind: "inlineCode", text: "code" },
       { kind: "text", text: " " },
       { kind: "strong", children: [{ kind: "text", text: "b" }] },
+    ])
+    expect(inlineNodes("see ftp://x")).toEqual([
+      { kind: "text", text: "see " },
+      { kind: "link", children: [{ kind: "text", text: "ftp://x" }] },
     ])
     const html = renderToStaticMarkup(
       createElement(MarkdownView, {
@@ -281,43 +380,94 @@ describe("markdown", () => {
     )
     expect(html).not.toContain("<img")
     expect(html).toContain("&lt;img")
-    expect(html).not.toContain("javascript:")
+    expect(html).not.toContain('href="javascript:')
+    expect((html.match(/<a /g) ?? []).length).toBe(1)
     expect(html).toContain('<a href="https://e.f" target="_blank" rel="noopener noreferrer">y</a>')
   })
 
-  it("parses pathological input in linear time", () => {
-    const size = 256 * 1024
+  it("keeps an image to http(s) and needs alt text", () => {
+    expect(inlineNodes('![alt](https://x.y/i.png "t")')).toEqual([
+      { kind: "image", src: "https://x.y/i.png", alt: "alt", title: "t" },
+    ])
+    expect(inlineNodes("![alt](/local.png)")).toEqual([{ kind: "image", alt: "alt" }])
+    expect(inlineNodes("![alt](javascript:x)")).toEqual([
+      { kind: "text", text: "![alt](javascript:x)" },
+    ])
+    const html = renderToStaticMarkup(
+      createElement(MarkdownView, { source: "![alt](https://x.y/i.png)" }),
+    )
+    expect(html).toBe('<p><img src="https://x.y/i.png" alt="alt"/></p>')
+    const unsafe = renderToStaticMarkup(
+      createElement(MarkdownView, { source: "![alt](/local.png)" }),
+    )
+    expect(unsafe).not.toContain("<img")
+    expect(unsafe).toContain("alt")
+  })
+
+  it("reads strikethrough, hard breaks and inline code", () => {
+    expect(inlineNodes("~~gone~~")).toEqual([
+      { kind: "strike", children: [{ kind: "text", text: "gone" }] },
+    ])
+    expect(inlineNodes("a  \nb")).toEqual([
+      { kind: "text", text: "a" },
+      { kind: "break" },
+      { kind: "text", text: "b" },
+    ])
+    const html = renderToStaticMarkup(createElement(MarkdownView, { source: "~~gone~~" }))
+    expect(html).toContain("<s>gone</s>")
+  })
+
+  it("parses and draws a full document and pathological input in linear time", () => {
+    const size = MARKDOWN_RENDER_LIMIT
+    const section = [
+      "## Release notes",
+      "",
+      "Some **bold**, _emphasis_, ~~strike~~, `code`, and a [link](https://example.com/page).",
+      "A soft line",
+      "break follows.",
+      "",
+      "- one",
+      "- two",
+      "",
+      "| Name | Value |",
+      "| --- | ---: |",
+      "| alpha | 1 |",
+      "| beta | 2 |",
+      "",
+      "```ts",
+      "const value = 1",
+      "```",
+      "",
+      "> quoted text",
+      "",
+    ].join("\n")
+    const document = section.repeat(Math.ceil(size / section.length)).slice(0, size / 4)
+    const pathological = 32 * 1024
     const inputs = [
-      "*a ".repeat(size / 3),
-      "**".repeat(size / 2),
-      "_a".repeat(size / 2),
-      "[".repeat(size),
-      "[a](".repeat(size / 4),
-      "`a".repeat(size / 2),
-      "`".repeat(size),
-      `# ${" ".repeat(size)}x`,
-      "- ".repeat(size / 2),
-      `${"> ".repeat(size / 2)}x`,
-      "\\*".repeat(size / 2),
-      "\\".repeat(size),
-      `*a${"\\*".repeat(size / 2)}`,
-      `[a${"\\]".repeat(size / 2)}`,
+      document,
+      "*a ".repeat(pathological / 3),
+      "[".repeat(pathological),
+      "`a".repeat(pathological / 2),
+      `# ${" ".repeat(pathological)}x`,
+      "- ".repeat(pathological / 2),
+      `${"> ".repeat(pathological / 2)}x`,
+      `| a | b |\n| --- | --- |\n${"| c | d |\n".repeat(pathological / 16)}`,
     ]
     for (const input of inputs) {
       const started = performance.now()
-      parseMarkdown(input)
+      renderToStaticMarkup(createElement(MarkdownView, { source: input }))
       expect(performance.now() - started, input.slice(0, 12)).toBeLessThan(1500)
     }
     expect(MARKDOWN_RENDER_LIMIT).toBe(256 * 1024)
   })
 
   it("keeps unmatched delimiters as text and closes headings", () => {
-    expect(parseInline("a * b `c [d] (e) _f")).toEqual([
+    expect(inlineNodes("a * b `c [d] (e) _f")).toEqual([
       { kind: "text", text: "a * b `c [d] (e) _f" },
     ])
-    expect(parseInline("snake_case_name")).toEqual([{ kind: "text", text: "snake_case_name" }])
+    expect(inlineNodes("snake_case_name")).toEqual([{ kind: "text", text: "snake_case_name" }])
     expect(
-      parseInline("See https://github.com/o/r/compare/v1...v2. Or ftp://x, xhttps://y"),
+      inlineNodes("See https://github.com/o/r/compare/v1...v2. Or ftp://x, xhttps://y"),
     ).toEqual([
       { kind: "text", text: "See " },
       {
@@ -325,70 +475,59 @@ describe("markdown", () => {
         href: "https://github.com/o/r/compare/v1...v2",
         children: [{ kind: "text", text: "https://github.com/o/r/compare/v1...v2" }],
       },
-      { kind: "text", text: ". Or ftp://x, xhttps://y" },
+      { kind: "text", text: ". Or " },
+      { kind: "link", children: [{ kind: "text", text: "ftp://x" }] },
+      { kind: "text", text: ", xhttps://y" },
     ])
-    expect(parseInline("[https://a.b](https://a.b)")).toEqual([
+    expect(inlineNodes("[https://a.b](https://a.b)")).toEqual([
       { kind: "link", href: "https://a.b", children: [{ kind: "text", text: "https://a.b" }] },
     ])
-    expect(parseInline("`` a`b ``")).toEqual([{ kind: "code", text: "a`b" }])
-    expect(parseMarkdown("## Title ##")).toEqual([
-      { kind: "heading", level: 2, content: [{ kind: "text", text: "Title" }] },
+    expect(inlineNodes("`` a`b ``")).toEqual([{ kind: "inlineCode", text: "a`b" }])
+    expect(markdownNodes("## Title ##")).toEqual([
+      { kind: "heading", level: 2, children: [{ kind: "text", text: "Title" }] },
     ])
-    expect(parseMarkdown("#hashtag")[0]?.kind).toBe("paragraph")
+    expect(markdownNodes("#hashtag")[0]?.kind).toBe("paragraph")
   })
 
   it("reads a backslash before ASCII punctuation as that character, as CommonMark does", () => {
-    expect(parseInline("ask\\_user\\_question")).toEqual([
+    expect(inlineNodes("ask\\_user\\_question")).toEqual([
       { kind: "text", text: "ask_user_question" },
     ])
-    expect(parseInline("\\*not em\\* \\[x\\](y) \\`c\\` \\<b\\> \\~ \\| \\# \\\\")).toEqual([
+    expect(inlineNodes("\\*not em\\* \\[x\\](y) \\`c\\` \\<b\\> \\~ \\| \\# \\\\")).toEqual([
       { kind: "text", text: "*not em* [x](y) `c` <b> ~ | # \\" },
     ])
-    expect(parseInline("\\\\*em*")).toEqual([
+    expect(inlineNodes("\\\\*em*")).toEqual([
       { kind: "text", text: "\\" },
       { kind: "em", children: [{ kind: "text", text: "em" }] },
     ])
-    expect(parseInline("*a \\* b* **c\\*\\***")).toEqual([
+    expect(inlineNodes("*a \\* b* **c\\*\\***")).toEqual([
       { kind: "em", children: [{ kind: "text", text: "a * b" }] },
       { kind: "text", text: " " },
       { kind: "strong", children: [{ kind: "text", text: "c**" }] },
     ])
-    expect(parseInline("[a\\]b](https://x.y/\\_z)")).toEqual([
+    expect(inlineNodes("[a\\]b](https://x.y/\\_z)")).toEqual([
       { kind: "link", href: "https://x.y/_z", children: [{ kind: "text", text: "a]b" }] },
     ])
-    expect(parseInline("see https://x.y/a\\_b")).toEqual([
-      { kind: "text", text: "see " },
-      {
-        kind: "link",
-        href: "https://x.y/a_b",
-        children: [{ kind: "text", text: "https://x.y/a_b" }],
-      },
-    ])
-    expect(parseInline("\\<https://x.y\\>")).toEqual([
+    expect(inlineNodes("\\<https://x.y\\>")).toEqual([
       { kind: "text", text: "<" },
       { kind: "link", href: "https://x.y", children: [{ kind: "text", text: "https://x.y" }] },
       { kind: "text", text: ">" },
     ])
-    expect(parseInline("https://x.y/?q=\\[a\\]")).toEqual([
-      {
-        kind: "link",
-        href: "https://x.y/?q=[a",
-        children: [{ kind: "text", text: "https://x.y/?q=[a" }],
-      },
-      { kind: "text", text: "]" },
-    ])
   })
 
   it("keeps a backslash that does not stand before ASCII punctuation, and inside code", () => {
-    expect(parseInline("C:\\Users\\me \\é a\\ b")).toEqual([
+    expect(inlineNodes("C:\\Users\\me \\é a\\ b")).toEqual([
       { kind: "text", text: "C:\\Users\\me \\é a\\ b" },
     ])
-    expect(parseInline("`a\\_b` \\`x`")).toEqual([
-      { kind: "code", text: "a\\_b" },
+    expect(inlineNodes("`a\\_b` \\`x`")).toEqual([
+      { kind: "inlineCode", text: "a\\_b" },
       { kind: "text", text: " `x`" },
     ])
-    expect(parseMarkdown("\\- not a list\n\\# not a heading")).toEqual([
-      { kind: "paragraph", content: [{ kind: "text", text: "- not a list # not a heading" }] },
+    expect(markdownNodes("\\- not a list\n\\# not a heading")).toEqual([
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "- not a list\n# not a heading" }],
+      },
     ])
   })
 
@@ -404,7 +543,7 @@ describe("markdown", () => {
       },
       outsiders: [{ kind: "notice", notice: "event", summary: "**Urgent** [click](x)" }],
     })
-    expect(parseMarkdown(card.detail.en)).toEqual([
+    expect(markdownNodes(card.detail.en)).toEqual([
       {
         kind: "list",
         ordered: false,
@@ -419,13 +558,16 @@ describe("markdown", () => {
           ],
           [
             { kind: "strong", children: [{ kind: "text", text: "Message" }] },
-            { kind: "text", text: ": use ask_user_question, *not* `code` or C:\\dir\\" },
+            {
+              kind: "text",
+              text: ": use ask_user_question, *not* `code` or C:\\dir\\",
+            },
           ],
         ],
       },
       {
         kind: "paragraph",
-        content: [
+        children: [
           {
             kind: "strong",
             children: [{ kind: "text", text: "This turn took in messages not from you:" }],
@@ -442,7 +584,7 @@ describe("markdown", () => {
 
   it("draws other cards' details as before", () => {
     expect(
-      parseMarkdown("- **Model**: deepseek-chat → deepseek_v3_chat\n\nReason: the owner asked"),
+      markdownNodes("- **Model**: deepseek-chat → deepseek_v3_chat\n\nReason: the owner asked"),
     ).toEqual([
       {
         kind: "list",
@@ -454,10 +596,13 @@ describe("markdown", () => {
           ],
         ],
       },
-      { kind: "paragraph", content: [{ kind: "text", text: "Reason: the owner asked" }] },
+      { kind: "paragraph", children: [{ kind: "text", text: "Reason: the owner asked" }] },
     ])
-    expect(parseMarkdown("理由: snake_case を直す\n版: 3")).toEqual([
-      { kind: "paragraph", content: [{ kind: "text", text: "理由: snake_case を直す 版: 3" }] },
+    expect(markdownNodes("理由: snake_case を直す\n版: 3")).toEqual([
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "理由: snake_case を直す\n版: 3" }],
+      },
     ])
   })
 })

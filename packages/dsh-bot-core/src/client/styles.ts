@@ -13,6 +13,7 @@ import { INTERACTIONS_CSS } from "./styles-interactions"
 import { LIFECYCLE_CSS } from "./styles-lifecycle"
 import { MAIN_COMPOSER_CSS } from "./styles-main-composer"
 import { MAIN_VIEW_CSS } from "./styles-main-view"
+import { MARKDOWN_CSS } from "./styles-markdown"
 import { NOTES_CSS } from "./styles-notes"
 import { ONBOARDING_CSS } from "./styles-onboarding"
 import { OVERLAY_CSS } from "./styles-overlay"
@@ -34,6 +35,7 @@ export const BOTS_CSS =
   MAIN_VIEW_CSS +
   MAIN_COMPOSER_CSS +
   FILES_CSS +
+  MARKDOWN_CSS +
   NOTES_CSS +
   CONNECTOR_PANELS_CSS +
   CHANNELS_CSS +

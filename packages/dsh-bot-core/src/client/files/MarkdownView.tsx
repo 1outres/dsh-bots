@@ -1,7 +1,7 @@
-import { Fragment, type ReactNode, useMemo } from "react"
-import { type Block, type Inline, parseMarkdown } from "../markdown"
+import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react"
+import { inlineNodes, type MarkdownAlign, type MarkdownNode, markdownNodes } from "../markdown"
 
-export type NoteLinkRenderer = (link: Extract<Inline, { kind: "note" }>) => ReactNode
+export type NoteLinkRenderer = (link: Extract<MarkdownNode, { kind: "note" }>) => ReactNode
 
 export interface MarkdownViewProps {
   readonly source: string
@@ -9,90 +9,120 @@ export interface MarkdownViewProps {
 }
 
 export function MarkdownView({ source, noteLink }: MarkdownViewProps) {
-  const blocks = useMemo(
-    () => parseMarkdown(source, { noteLinks: noteLink !== undefined }),
+  const nodes = useMemo(
+    () => markdownNodes(source, { noteLinks: noteLink !== undefined }),
     [source, noteLink],
   )
-  return <>{blocks.map((block, index) => renderBlock(block, index, noteLink))}</>
+  return <>{renderNodes(nodes, noteLink)}</>
 }
 
 export function InlineMarkdown({
-  content,
+  source,
   noteLink,
 }: {
-  readonly content: readonly Inline[]
+  readonly source: string
   readonly noteLink?: NoteLinkRenderer
 }) {
-  return <>{renderInline(content, noteLink)}</>
+  const nodes = useMemo(
+    () => inlineNodes(source, { noteLinks: noteLink !== undefined }),
+    [source, noteLink],
+  )
+  return <>{renderNodes(nodes, noteLink)}</>
 }
 
-function renderBlock(block: Block, key: number, noteLink: NoteLinkRenderer | undefined): ReactNode {
-  switch (block.kind) {
+function renderNodes(
+  nodes: readonly MarkdownNode[],
+  noteLink: NoteLinkRenderer | undefined,
+): ReactNode {
+  return nodes.map((node, index) => <Fragment key={index}>{renderNode(node, noteLink)}</Fragment>)
+}
+
+function renderNode(node: MarkdownNode, noteLink: NoteLinkRenderer | undefined): ReactNode {
+  switch (node.kind) {
     case "heading": {
-      const Tag = `h${block.level}` as const
-      return <Tag key={key}>{renderInline(block.content, noteLink)}</Tag>
+      const Tag = `h${node.level}` as const
+      return <Tag>{renderNodes(node.children, noteLink)}</Tag>
     }
     case "paragraph":
-      return <p key={key}>{renderInline(block.content, noteLink)}</p>
+      return <p>{renderNodes(node.children, noteLink)}</p>
     case "code":
       return (
-        <pre key={key}>
-          <code>{block.text}</code>
+        <pre>
+          <code className={node.language === undefined ? undefined : `language-${node.language}`}>
+            {node.text}
+          </code>
         </pre>
       )
     case "list": {
-      const items = block.items.map((item, index) => (
-        <li key={index}>{renderInline(item, noteLink)}</li>
+      const items = node.items.map((item, index) => (
+        <li key={index}>{renderNodes(item, noteLink)}</li>
       ))
-      return block.ordered ? (
-        <ol key={key} start={block.start}>
-          {items}
-        </ol>
-      ) : (
-        <ul key={key}>{items}</ul>
-      )
+      return node.ordered ? <ol start={node.start}>{items}</ol> : <ul>{items}</ul>
     }
     case "quote":
+      return <blockquote>{renderNodes(node.blocks, noteLink)}</blockquote>
+    case "table":
       return (
-        <blockquote key={key}>
-          {block.blocks.map((inner, index) => renderBlock(inner, index, noteLink))}
-        </blockquote>
+        <div className="dshb-md-table">
+          <table>
+            <thead>
+              <tr>
+                {node.head.map((cell, index) => (
+                  <th key={index} style={alignStyle(node.align[index])}>
+                    {renderNodes(cell, noteLink)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {node.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, cellIndex) => (
+                    <td key={cellIndex} style={alignStyle(node.align[cellIndex])}>
+                      {renderNodes(cell, noteLink)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )
     case "rule":
-      return <hr key={key} />
-  }
-}
-
-function renderInline(
-  content: readonly Inline[],
-  noteLink: NoteLinkRenderer | undefined,
-): ReactNode {
-  return content.map((inline, index) => (
-    <Fragment key={index}>{renderToken(inline, noteLink)}</Fragment>
-  ))
-}
-
-function renderToken(inline: Inline, noteLink: NoteLinkRenderer | undefined): ReactNode {
-  switch (inline.kind) {
+      return <hr />
     case "text":
-      return inline.text
-    case "code":
-      return <code>{inline.text}</code>
+      return node.text
+    case "inlineCode":
+      return <code>{node.text}</code>
     case "strong":
-      return <strong>{renderInline(inline.children, noteLink)}</strong>
+      return <strong>{renderNodes(node.children, noteLink)}</strong>
     case "em":
-      return <em>{renderInline(inline.children, noteLink)}</em>
+      return <em>{renderNodes(node.children, noteLink)}</em>
+    case "strike":
+      return <s>{renderNodes(node.children, noteLink)}</s>
     case "link":
-      return inline.href === undefined ? (
-        <span>{renderInline(inline.children, noteLink)}</span>
+      return node.href === undefined ? (
+        <span>{renderNodes(node.children, noteLink)}</span>
       ) : (
-        <a href={inline.href} target="_blank" rel="noopener noreferrer">
-          {renderInline(inline.children, noteLink)}
+        <a href={node.href} target="_blank" rel="noopener noreferrer">
+          {renderNodes(node.children, noteLink)}
         </a>
+      )
+    case "image":
+      return node.src === undefined ? (
+        node.alt
+      ) : (
+        <img src={node.src} alt={node.alt} title={node.title} />
       )
     case "note":
       return noteLink === undefined
-        ? `[[${inline.target}${inline.text === undefined ? "" : `|${inline.text}`}]]`
-        : noteLink(inline)
+        ? `[[${node.target}${node.text === undefined ? "" : `|${node.text}`}]]`
+        : noteLink(node)
+    case "break":
+      return <br />
   }
+}
+
+function alignStyle(align: MarkdownAlign | undefined): CSSProperties | undefined {
+  return align === undefined ? undefined : { textAlign: align }
 }

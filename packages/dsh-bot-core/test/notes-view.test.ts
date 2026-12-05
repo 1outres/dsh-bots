@@ -1,7 +1,8 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { parseInline, parseMarkdown } from "../src/client/markdown"
+import { InlineMarkdown } from "../src/client/files/MarkdownView"
+import { inlineNodes, markdownNodes } from "../src/client/markdown"
 import { monthGrid, shiftMonth } from "../src/client/notes/calendar"
 import type { NotesClient } from "../src/client/notes/client"
 import { NoteRequestError } from "../src/client/notes/client"
@@ -123,25 +124,55 @@ function screen() {
 
 describe("note links in Markdown", () => {
   it("reads [[id]] and [[id|text]] only when asked, as the Host's links", () => {
-    expect(parseInline("a [[n1]] b [[n2|two]] c", { noteLinks: true })).toEqual([
+    expect(inlineNodes("a [[n1]] b [[n2|two]] c", { noteLinks: true })).toEqual([
       { kind: "text", text: "a " },
       { kind: "note", target: "n1" },
       { kind: "text", text: " b " },
       { kind: "note", target: "n2", text: "two" },
       { kind: "text", text: " c" },
     ])
-    expect(parseInline("a [[n1]]")).toEqual([{ kind: "text", text: "a [[n1]]" }])
-    expect(parseInline("[[a|b|c]] [[]] [[x\ny]]", { noteLinks: true })).toEqual([
+    expect(inlineNodes("a [[n1]]")).toEqual([{ kind: "text", text: "a [[n1]]" }])
+    expect(inlineNodes("[[a|b|c]] [[]]", { noteLinks: true })).toEqual([
       { kind: "note", target: "a", text: "b|c" },
-      { kind: "text", text: " [[]] [[x\ny]]" },
+      { kind: "text", text: " [[]]" },
     ])
-    expect(parseMarkdown("- **[[n1]]**", { noteLinks: true })).toEqual([
+    expect(markdownNodes("[[x\ny]]", { noteLinks: true })).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "[[x\ny]]" }] },
+    ])
+    expect(markdownNodes("- **[[n1]]**", { noteLinks: true })).toEqual([
       {
         kind: "list",
         ordered: false,
         items: [[{ kind: "strong", children: [{ kind: "note", target: "n1" }] }]],
       },
     ])
+    expect(
+      markdownNodes("| a | b |\n| --- | --- |\n| [[n1]] | [[n2\\|x]] |", { noteLinks: true }),
+    ).toEqual([
+      {
+        kind: "table",
+        align: [undefined, undefined],
+        head: [[{ kind: "text", text: "a" }], [{ kind: "text", text: "b" }]],
+        rows: [[[{ kind: "note", target: "n1" }], [{ kind: "note", target: "n2", text: "x" }]]],
+      },
+    ])
+  })
+
+  it("draws one line through its note renderer", () => {
+    const html = renderToStaticMarkup(
+      createElement(InlineMarkdown, {
+        source: "Met [[n1|her]] in [[n2]].",
+        noteLink: (link) =>
+          createElement(
+            "button",
+            { type: "button", "data-dshb-note-link": link.target },
+            link.text ?? link.target,
+          ),
+      }),
+    )
+    expect(html).toBe(
+      'Met <button type="button" data-dshb-note-link="n1">her</button> in <button type="button" data-dshb-note-link="n2">n2</button>.',
+    )
   })
 })
 

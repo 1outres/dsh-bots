@@ -2,7 +2,6 @@ import { useMemo } from "react"
 import type { NoteDocument } from "../../shared/notes"
 import { InlineMarkdown, MarkdownView } from "../files/MarkdownView"
 import { useObservable } from "../hooks"
-import { parseInline } from "../markdown"
 import type { Translate } from "../types"
 import { ErrorText, Group, NavRow, Row, Tag } from "../ui"
 import { shownValue } from "./loader"
@@ -82,12 +81,7 @@ function NoteView(props: {
             key={`${link.from.id}:${index}`}
             density="compact"
             label={link.from.title}
-            meta={
-              <InlineMarkdown
-                content={parseInline(link.line, { noteLinks: true })}
-                noteLink={words}
-              />
-            }
+            meta={<InlineMarkdown source={link.line} noteLink={words} />}
             trailing={<TypeTag t={t} type={link.from.type} />}
             onOpen={() => open(link.from.id)}
             marks={{ "data-dshb-note": link.from.id }}

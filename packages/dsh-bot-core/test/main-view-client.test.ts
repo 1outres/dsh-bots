@@ -15,7 +15,7 @@ import {
   streamLost,
   type TimelineState,
 } from "../src/client/main-view/state"
-import { parseMarkdown } from "../src/client/markdown"
+import { markdownNodes } from "../src/client/markdown"
 import type { StreamHandle } from "../src/client/types"
 import type {
   MainBotReply,
@@ -326,7 +326,7 @@ describe("SessionLogSeats", () => {
 
 describe("Markdown ordered lists", () => {
   it("keeps the number a list starts at", () => {
-    expect(parseMarkdown("3. three\n4. four")).toEqual([
+    expect(markdownNodes("3. three\n4. four")).toEqual([
       {
         kind: "list",
         ordered: true,
@@ -334,6 +334,6 @@ describe("Markdown ordered lists", () => {
         items: [[{ kind: "text", text: "three" }], [{ kind: "text", text: "four" }]],
       },
     ])
-    expect(parseMarkdown("1. one")[0]).not.toHaveProperty("start")
+    expect(markdownNodes("1. one")[0]).not.toHaveProperty("start")
   })
 })
