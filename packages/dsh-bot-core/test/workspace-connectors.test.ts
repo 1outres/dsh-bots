@@ -53,7 +53,12 @@ function trackingExclusive() {
 }
 
 async function workspaceSetup(
-  options: { approvals?: WorkspaceApprovals | null; exclusive?: ExclusiveRuns } = {},
+  options: {
+    approvals?: WorkspaceApprovals | null
+    exclusive?: ExclusiveRuns
+    canWriteFiles?: () => boolean
+    subscribeWrites?: (listener: () => void) => () => void
+  } = {},
 ) {
   const calls: WikiCall[] = []
   const setup = brokerSetup({
@@ -89,6 +94,8 @@ async function workspaceSetup(
     usableAccounts: (subject, connector) =>
       setup.accounts.usable(subject, connector).map((record) => record.id),
     workspaces: () => [...setup.workspaces.keys()],
+    canWriteFiles: () => options.canWriteFiles?.() === true,
+    subscribeWrites: (listener) => options.subscribeWrites?.(listener) ?? (() => {}),
     subscribeAccounts: (listener) => setup.connectionStore.subscribe(listener),
   })
   const approvals = {
@@ -179,6 +186,53 @@ describe("Workspace connector tools: when they are offered", () => {
     expect(s.runner.available("dev", "wiki_save")).toBe(false)
     s.breakAgents()
     expect(s.runner.available("dev", "wiki_search")).toBe(false)
+  })
+
+  it("offer a tool that writes files only when the DSH can confine writes", async () => {
+    const closed = await workspaceSetup()
+    await closed.enable()
+    expect(closed.surface.offers().map((offer) => offer.name)).not.toContain("wiki_save")
+    expect(closed.surface.route("wiki_save")).toBeUndefined()
+    expect(closed.runner.available("dev", "wiki_save")).toBe(false)
+
+    const open = await workspaceSetup({ canWriteFiles: () => true })
+    await open.enable()
+    expect(open.surface.offers().map((offer) => offer.name)).toContain("wiki_save")
+    expect(open.surface.route("wiki_save")).toEqual({
+      kind: "connector",
+      connectorId: "wiki",
+      tool: "save",
+    })
+    expect(open.surface.available("w1", "wiki_save")).toBe(true)
+    expect(open.surface.available("w2", "wiki_save")).toBe(false)
+    expect(open.runner.available("dev", "wiki_save")).toBe(true)
+    expect(open.runner.available("other", "wiki_save")).toBe(false)
+  })
+
+  it("offers a tool that writes files when the DSH gains confinement later", async () => {
+    let writable = false
+    const listeners = new Set<() => void>()
+    const s = await workspaceSetup({
+      canWriteFiles: () => writable,
+      subscribeWrites: (listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+    })
+    await s.enable()
+    expect(s.surface.route("wiki_save")).toBeUndefined()
+    writable = true
+    for (const listener of listeners) listener()
+    expect(s.surface.route("wiki_save")).toEqual({
+      kind: "connector",
+      connectorId: "wiki",
+      tool: "save",
+    })
+    writable = false
+    for (const listener of listeners) listener()
+    expect(s.surface.route("wiki_save")).toBeUndefined()
   })
 
   it("hide a tool that is disallowed for every granted account", async () => {

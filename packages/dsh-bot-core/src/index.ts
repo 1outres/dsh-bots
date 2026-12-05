@@ -8,7 +8,9 @@ import type { Context } from "@deepseek-ai/cordis"
 import { installModelSelection } from "@deepseek-ai/dsh-agent"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
+import type { SandboxExecutionPolicy, SandboxProvider } from "@deepseek-ai/dsh-sandbox"
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy"
+import type { SubprocessRuntime } from "@deepseek-ai/dsh-subprocess"
 import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
 import z from "@deepseek-ai/schemastery"
 import manifest from "../package.json"
@@ -477,6 +479,7 @@ import { createWorkspaceConnectorPanel } from "./host/workspace-connectors/panel
 import { createWorkspaceConnectorRunner } from "./host/workspace-connectors/runner"
 import { createWorkspaceConnectorSurface } from "./host/workspace-connectors/surface"
 import { registerWorkspaceConnectorTools } from "./host/workspace-connectors/tools"
+import { createWorkspaceWriting, type WorkspaceShell } from "./host/workspace-connectors/write"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
 import type { BotEnvironmentServices, BotSessionKind, BotStatusChannel } from "./internal"
 import type { MainTurnPrompt } from "./mains-contract"
@@ -1114,7 +1117,10 @@ interface HostServices {
   approval: WorkspaceApprovalService & {
     overrideOf(session: LiveAgent["session"]): ApprovalPolicy | undefined
   }
-  sandboxPolicy: { overrideOf(session: LiveAgent["session"]): SandboxMode | undefined }
+  sandboxPolicy: {
+    overrideOf(session: LiveAgent["session"]): SandboxMode | undefined
+    resolve(request: { session: LiveAgent["session"] }): SandboxExecutionPolicy
+  }
   connection: {
     createPeer(options: {
       readonly principal: BotPrincipal
@@ -2695,6 +2701,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
             if (agent === undefined) throw new Error(`the session "${agentId}" is not running`)
             return services.workingDirectory.get(agent.session)
           },
+          writing: () => workspaceWrites,
         },
         sessionId,
       ),
@@ -4516,6 +4523,61 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     "bot-core: connector settings of Workspaces",
   )
   forgetConnectorWorkspaces()
+  const writeWatchers = new Set<() => void>()
+  const writesChanged = () => {
+    for (const listener of writeWatchers) listener()
+  }
+  let dshSandbox: SandboxProvider | undefined
+  ctx.inject(["sandbox"], (sandboxCtx) => {
+    const { sandbox } = sandboxCtx
+    sandboxCtx.effect(() => {
+      dshSandbox = sandbox
+      writesChanged()
+      return () => {
+        dshSandbox = undefined
+        writesChanged()
+      }
+    }, "bot-core: the file sandbox of Workspace connector writes")
+  })
+  let dshProcesses: SubprocessRuntime | undefined
+  let dshShell: WorkspaceShell | undefined
+  ctx.inject(["subprocess"], (processCtx) => {
+    const { subprocess } = processCtx
+    processCtx.effect(() => {
+      dshProcesses = subprocess
+      writesChanged()
+      let live = true
+      void subprocess.terminalEnvironment().then(
+        (environment) => {
+          if (!live) return
+          dshShell = environment.platform
+          writesChanged()
+        },
+        (error) => {
+          if (live) {
+            warn(`bot-core: could not read the shell of the subprocess service: ${String(error)}`)
+          }
+        },
+      )
+      return () => {
+        live = false
+        dshProcesses = undefined
+        dshShell = undefined
+        writesChanged()
+      }
+    }, "bot-core: the processes of Workspace connector writes")
+  })
+  const workspaceWrites = createWorkspaceWriting({
+    sandbox: () => dshSandbox,
+    processes: () => dshProcesses,
+    shell: () => dshShell,
+    policy(sessionId) {
+      const agent = host.agents.get(sessionId)
+      if (agent === undefined) throw new Error(`the session "${sessionId}" is not running`)
+      return services.sandboxPolicy.resolve({ session: agent.session })
+    },
+    deadline: (ms) => AbortSignal.timeout(ms),
+  })
   const workspaceConnectorSurface = createWorkspaceConnectorSurface({
     catalog: connectorCatalog,
     settings: connectorSettings,
@@ -4523,6 +4585,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     usableAccounts: (subject, connector) =>
       connectorAccounts.usable(subject, connector).map((record) => record.id),
     workspaces: () => services.workspaceRegistry.list().map((workspace) => workspace.id),
+    canWriteFiles: () => workspaceWrites.available(),
+    subscribeWrites(listener) {
+      writeWatchers.add(listener)
+      return () => {
+        writeWatchers.delete(listener)
+      }
+    },
     subscribeAccounts: (listener) => connectionStore.subscribe(listener),
   })
   const workspaceConnectorAsk = createWorkspaceAsk({

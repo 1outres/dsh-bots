@@ -1,6 +1,6 @@
 # Workspace のコネクター 仕様
 
-状態: 第 1・第 2 段階を実装した（2026-12-05、ブランチ `feat/workspace-connectors`）。8 章の画面と、承認カードの引数（13.8）も実装した。第 3 段階はまだ。実装で決めたことは 13 章に書く。
+状態: 第 1〜第 3 段階を実装した（2026-12-05、ブランチ `feat/workspace-connectors`）。8 章の画面、承認カードの引数（13.8）、Workspace の `writeFile`（第 3 段階、13.9）も実装した。実装で決めたことは 13 章に書く。
 
 ## 目的
 
@@ -83,12 +83,19 @@ interface BotConnectorFiles {
 - ボット: 今の VM の口がそのまま `files` を満たす（`writeFile` あり）。`exec` / `spawn` はボット専用のコネクターだけが受け取る。
 - Workspace: `readFile` は DSH の `ctx.fs`（`resolve` をセッションの作業ディレクトリ基準で → `readBytes`）。DSH の `read` ツールと同じく、読むことはサンドボックスで制限されない。
 - Workspace の `writeFile`（第 3 段階）: `ctx.fs` にはバイト列を書く口が無い（`writeText` だけ）。そこで DSH の bash と同じ道を通す。
-  1. `ctx.sandboxPolicy.resolve({ session })` で、そのセッションのサンドボックスのモードと Workspace の根を求める。
-  2. 一時ファイルに書いて rename する短い `sh` の argv を `ctx.sandbox.confine(argv, policy)` で包む。
-  3. `ctx.subprocess.spawn` で走らせ、データは stdin で渡す（VM の `writeFile` と同じ手順）。
-  - サンドボックスが拒めば、DSH のファイルのツールと同じくそのモードを添えたエラーを返す。拒まれた書き込みを別の方法でやり直さない。
-  - `sandbox` / `sandboxPolicy` / `subprocess` のどれかが無い DSH では、Workspace の `writeFile` を作らない。
-- ファイルを書くことが目的のツール（Gmail の `gmail_get_attachment`、Proton の `get_attachment` など。添付をファイルに保存する）は、定義に `files: "write"` と書く。Workspace では `writeFile` が無い間はそのツールを出さない。ファイルを読むだけのツール（添付を付けた送信、Outline の `outline_upload_attachment`）は出す。
+  1. パスを `ctx.fs.resolve`（基準は呼んだセッションの作業ディレクトリ）と `ctx.fs.processPath` で、実行世界の絶対パスにする。
+  2. `ctx.sandboxPolicy.resolve({ session })` で、そのセッションのサンドボックスのモードと根を求める。
+  3. 親ディレクトリを作り、目標の隣の一時ファイルに書いて rename する短い `sh` の argv を、モードが `danger-full-access` でなければ `ctx.sandbox.confine(argv, policy, signal)` で包む。パスとモードは argv で渡し、スクリプトの文には入れない。
+  4. `ctx.subprocess.spawn` で走らせ、データは stdin にバイト列で渡す（VM の `writeFile` と同じ手順）。
+  - サンドボックスが拒めば、DSH のファイルのツールと同じく `[sandbox: file access denied under <mode> mode]` を返す。拒まれた書き込みを別の方法でやり直さない。サンドボックスが使えないときも、包まずには書かない。
+  - 包むモード（`read-only` / `workspace-write`）では、目標の正規化したパスが、ポリシーの作業根か追加の書き込み先の外なら書かずに断る。bwrap は `/tmp` を私的な tmpfs に置き換えるので、外に書いてもファイルは残らない。文にはその理由を書く。`danger-full-access` ではこの検査をしない（13.9）。
+  - 目標がすでにあって通常のファイルでない（FIFO、ソケット、デバイス。ディレクトリも）なら断る。DSH の `FS_NOT_REGULAR_FILE` と同じ扱い。
+  - モードは DSH の `write` ツールに合わせる。呼び出しがモードを渡さなければ、すでにあるファイルはそのモードのまま、新しいファイルは 0600 になる。渡したときはそのモードにする。
+  - ランナー（bwrap など）の起動失敗（ENOENT / EACCES）は「サンドボックスがこのホストで使えない」の文にする。時間切れは、`done` が拒否したときや spawn が投げたときにも見る。呼び出しの取り消しは時間切れより優先する。
+  - 拒否の合図とランナーの失敗の判定は、DSH の `@deepseek-ai/dsh-sandbox` の `sandboxDenialMarker`・`classifyRunnerFailure`・`matchesSignature`・`isRunnerSpawnFailure` を使う。写しを持たない。
+  - ホストに `sh` が無い（`ctx.subprocess.terminalEnvironment()` の `platform` が `posix` でない）ときは、`writeFile` を作らず、`files: "write"` のツールを出さない。Windows のホストがこれにあたる。
+  - `sandbox` / `sandboxPolicy` / `subprocess` のどれかが無い DSH でも、同じく `writeFile` を作らない。この決定の詳細は 13.9。
+- ファイルを書くことが目的のツール（Gmail の `gmail_get_attachment`、Proton の `get_attachment`、Outline の文書の添付を保存するツールなど。添付をファイルに保存する）は、定義に `files: "write"` と書く。Workspace では `writeFile` が無い間はそのツールを出さない。ファイルを読むだけのツール（添付を付けた送信、Outline の `outline_upload_attachment`）は出す。
 
 ## 4. 設定と保存
 
@@ -177,7 +184,7 @@ interface BotConnectorFiles {
 
 1. **第 1 段階**: 2〜6 章と 8・9 章。許可のツールだけが動く。確認のツールは出すが、呼ぶと「Workspace ではまだ承認ができない」と断る（第 2 段階で置き換えた）。
 2. **第 2 段階**: 7 章。確認のツールをセッションの中の承認で動かす。
-3. **第 3 段階**: Workspace の `writeFile`（3.3）。添付をファイルに保存するツールを出す。
+3. **第 3 段階**: Workspace の `writeFile`（3.3、13.9）。添付をファイルに保存するツールを、`writeFile` がある Workspace のセッションに出す。実装した（2026-12-05）。
 
 ## 11. テスト
 
@@ -187,15 +194,11 @@ interface BotConnectorFiles {
 - 実行: Workspace のアカウントの解決、権限の順、禁止と無効のときに何もしないこと、ボットの台帳と notice に何も書かないこと。
 - 承認（第 2 段階）: 4 つの結果のそれぞれ。`allowed-once` のときだけ実行し、`trigger` に snapshot が渡ること。snapshot が `recheck` と `execute` の両方に届くこと。`recheck` が `proceed: false` を返したら実行しないこと。承認を待つ間に権限かコネクターが変わったら実行しないこと。待つ間に Workspace・割り当てたアカウント・カタログの登録が変わったら実行しないこと。答えの後に取り消されたら実行しないこと。待つ間に `exclusive` の直列化を取らないこと。断った呼び出しをもう一度呼ぶと新しい `actionId` で聞き直すこと。`callId` が呼び出しごとに承認へ届くこと。プレビューがオブジェクトでないときに TypeError にならないこと。台帳と notice に何も書かないこと。承認のサービスが無いときに断ること。`reason` と `displayReason` にコネクター名とアカウントのメールが入ること。本物の配線（`test/apply.test.ts`）。
 - 承認カードの引数（13.8）: Workspace のコネクターのツールの呼び出しにだけ引数が並ぶこと。`account` が先頭に来ること。値が HTML として解釈されないこと。長い値が折りたたまれること。`run_code` の中から呼んだ呼び出しでも引数が並ぶこと。それ以外の呼び出しでは DSH の `ApprovalCommand` と同じものが出ること（DSH のソースを読み込んで突き合わせる）。`watchTools()` がオーナーだけに名前を流すこと。
-- ファイル（第 3 段階）: サンドボックスのモードごとに、Workspace の中・外への書き込みが DSH の bash と同じ結果になること。拒まれたときに書かず、やり直さないこと。
+- ファイル（第 3 段階）: 偽のサンドボックスとプロセスで、包む argv（パスとモードは argv に置き、スクリプトの文には入れない）、`confine` が返した argv をそのまま spawn すること、stdin のバイト列、終了コード、拒否の文（モード入り）、ランナーの失敗（`allowedExitCodes` と `informationalLines` を含む）、ランナーの起動失敗（ENOENT / EACCES）、時間切れ（終了コード・`done` の拒否・spawn の例外のそれぞれ）、取り消しが時間切れより優先すること、入力の stream が無いときに未処理の拒否を残さないこと、サービスか `sh` が無いときに書かないこと、`danger-full-access` で包まないこと。作業根の外を断ること（正規化したパスで見ること、追加の書き込み先を許すこと）。生成した `sh` のスクリプトをローカルの一時ディレクトリで走らせ、一時ファイル + rename、親ディレクトリの作成、空白・引用符・先頭のハイフン・改行・シェルの記号を含む名前、モード（新しいファイルは 0600、すでにあるファイルはそのモードのまま、指定したモード）、ディレクトリと FIFO を断ること、`mktemp` の後で失敗しても一時ファイルを残さないこと。`files.writeFile` のパスの解決（作業ディレクトリ基準、絶対パスはそのまま、モードと signal を渡すこと）。`files: "write"` のツールが `writeFile` の有無で出る / 出ないこと、後から使えるようになったときに登録し直すこと、`sh` の無いホストで出ないこと、サービスが現れて消えるとツールが付いて消えること。本物の配線で 1 回書き込むこと（`test/apply.test.ts`。偽の `sandboxPolicy.resolve` と、成功する偽の `subprocess`）。
 - 隔離: ボットの Agent に Workspace のツールが見えず、ボットのツールと名前が同じでも登録が衝突しないこと（本物の配線、`test/apply.test.ts`）。
 - 動作確認は agent-lab の VM に立てた DSH で行う。
 
-## 12. 未決事項
-
-1. Workspace の `writeFile` の手順（3.3）が、DSH の `ctx.sandbox.confine` と `ctx.subprocess.spawn` で組めるか。第 3 段階の前に、agent-lab の DSH で確かめる。
-
-## 13. 第 1 段階で決めたこと（2026-12-05）
+## 13. 実装で決めたこと（2026-12-05）
 
 ### 13.1 仕様から変えたところ
 
@@ -304,3 +307,25 @@ interface BotConnectorFiles {
 - **見た目**: 見出しの下に、左に引数の名前、右に値を並べる（`dl`）。`account` を先頭にし、残りは呼び出しの順。値は、文字列ならそのまま、それ以外は整形した JSON にする。値はすべて文字として描き、HTML や Markdown として解釈しない。4 行か 200 文字を超える値は折りたたみ、「全文を表示」「折りたたむ」のボタンで開閉する（ボットのトレイと同じ文言の鍵を使う。一覧の名前も同じく「引数」）。一覧はカードの `.command` の中に入るので、DSH のコマンドと同じ等幅の字と色を受け継ぐ。ボタンは `button` なので、カードの中の Enter（許可）とぶつからない。
 - **部品**（`client/`）: `workspace-connectors/tools.ts`（名前の stream）、`workspace-connectors/approval-call.ts`（呼び出しを探し、引数を並べる。React を使わない）、`workspace-connectors/ApprovalArguments.tsx`、`workspace-connectors/ApprovalDetail.tsx`、登録は `wiring/approval-detail.ts`。DSH の型は、使う分だけを `dsh/approval.ts` に書いた。折りたたみは `text-fold.ts` の `foldText` にまとめ、トレイの `foldBody` もこれを使う。`ACCOUNT_ARGUMENT` は Host と Web UI の両方が使うので、`shared/connectors.ts` に移した。
 - **確かめていないこと**: 本物の DSH の画面での表示。agent-lab の VM の DSH で確かめる。
+
+### 13.9 第 3 段階で決めたこと（2026-12-05）
+
+- **書く道**: Workspace の `writeFile` は、DSH の bash と同じ部品を順に使う。
+  1. `host/workspace-connectors/files.ts` が、パスを `ctx.fs.resolve` で絶対パスにする（基準は呼んだセッションの作業ディレクトリ。`readFile` と同じ）。`~` も DSH の `read` と同じに展開される。`ctx.fs.processPath` で実行世界の絶対パスを取る。
+  2. `host/workspace-connectors/write.ts` の `createWorkspaceWriting` が、`ctx.sandboxPolicy.resolve({ session })` でそのセッションのポリシーを求める。
+  3. `sh -c <スクリプト> sh <絶対パス> <8 進のモード>` の argv を作る（モードの指定が無ければ最後は空）。モードが `danger-full-access` でなければ `ctx.sandbox.confine(argv, policy, signal)` で包む。
+  4. `ctx.subprocess.spawn` で走らせ、データは `stdin: "pipe"` にバイト列で書いて閉じる。`{ data }` は文字列なので使わない（バイト列が壊れるため）。stdout と stderr は 4 KiB まで集める。
+- **スクリプト**: `set -eu`。`$1` を目標、`$2` をモード（空なら指定なし）として受ける。`dirname` で親を取り、`mkdir -p` で作る（DSH の `write` ツールも親を作る）。目標がすでにあって通常のファイルでなければ、`cannot write <path>: not a regular file` で断る（ディレクトリ、FIFO、ソケット、デバイス）。目標の隣に `mktemp -- "$dir/.dsh-connector.XXXXXX"` で一時ファイルを作り、`cat >` で stdin を書く。モードの指定があればそのモードに、無ければ目標の今のモードに `chmod` してから `mv -f` で置き換える。失敗したら `trap` で一時ファイルを消す。パスとモードは argv で渡し、スクリプトの文には入れない。
+- **拒否と失敗**: 包んだ実行が失敗したら、まずランナーの失敗（`runnerFailureRules`。`allowedExitCodes` と `informationalLines` を含む）を見て、`the sandbox is not available on this host, so <path> was not written: <理由>` で断る。次に拒否の合図（`denialSignatures`）を見て、DSH のファイルのツールと同じ `[sandbox: file access denied under <mode> mode]` を返す。どちらでもない失敗は、終了コードと stderr を添えた `writing <path> failed (...)`。`confine` が失敗したときは、何も書かずに `the sandbox could not start the write, so <path> was not written: <理由>`。どの道でも、包まずに書き直さない。`enforcement` が `partial` でも、DSH の bash と同じく走らせる（断らない）。
+- **失敗の判定は DSH から借りる**: 拒否の合図は `sandboxDenialMarker`、ランナーの失敗は `classifyRunnerFailure`、拒否の照合は `matchesSignature`、ランナーの起動失敗は `isRunnerSpawnFailure`。どれも `@deepseek-ai/dsh-sandbox`（0.2.2-rc.5）から読み、写しを持たない。このパッケージを `peerDependencies` と `devDependencies` に足した。DSH の分類が変われば、こちらのテストが落ちる。
+- **ランナーの起動失敗**: 包んだ実行の `argv[0]`（ランナー）の ENOENT / EACCES は、stderr の署名ではなく `isRunnerSpawnFailure` で見分け、ランナーの失敗と同じ文で断る。作業ディレクトリが使えることを確かめたうえで、エラーの `path` か `syscall` が `argv[0]` を指すときだけランナーの失敗とする（DSH の bash と同じ）。
+- **取り消しと時間切れ**: 待ちは 60 秒（VM の `writeFile` と同じ）。呼び出しの `signal` と `AbortSignal.any` でまとめる。呼び出しが取り消されたら、その理由（AbortError）を投げる。時間切れは、終了コードを見るときだけでなく、`done` が拒否したとき、spawn が投げたとき、`confine` が投げたときにも見る。呼び出しの取り消しは時間切れより優先する。
+- **サービスの受け取り**: bot-core は `ctx.inject(["sandbox"], …)` と `ctx.inject(["subprocess"], …)` で、あるときだけ受け取る（`fs` と同じ形）。`sandboxPolicy` はもともと bot-core の `inject` にあり必ずあるので、`resolve` を `HostServices` の型に足した。`sandbox` か `subprocess` が無い DSH では `available()` が偽になり、`writeFile` を作らず、`files: "write"` のツールを出さない。
+- **sh の無いホスト**: `subprocess` を受け取ったら `terminalEnvironment()` を 1 回呼び、その `platform` を覚える。`posix` でなければ `available()` を偽にし、`files: "write"` のツールを出さない。Windows のホストでは `sh` が無いので、ツール自体を出さない。答えが返るまでは偽（出さない）。
+- **DSH の型で受ける**: サンドボックスのポリシーは `SandboxExecutionPolicy`、包んだ argv は `ConfinedArgv`、spawn の仕様は `SubprocessSpawnSpec`、プロセスは `SubprocessHandle` の形（`stdin`・`collected`・`done`・`terminate`）で受ける。bot-core が持つのは、その一部だけを写した小さな型（`WorkspaceSandbox`・`WorkspaceProcesses`）で、本物のサービスをそのまま渡せることをコンパイラが確かめる。`as unknown as` では受け取らない。
+- **ツールの出し方**: `surface.offers()` が `canWriteFiles()` を見て、`files: "write"` のツールを出すか決める。サービスが後から付いた / 消えたときは、`workspaceWrites` の変化を surface の `subscribe` に流して、ツールを登録し直す（13.8 の `watchTools()` も同じ並びを流す）。権限の既定はコネクターの宣言のまま。サンドボックスは、書ける場所だけを制限する（bash と同じ）。
+- **ポリシーの根**: サンドボックスの根は `sandboxPolicy.resolve` が返すセッションの `header.cwd` で、DSH の bash と同じ。途中で `cd` しても根は変わらない。パスの基準は `workingDirectory.get` の作業ディレクトリで、`readFile` と同じ。
+- **モード**: DSH の `write` ツールに合わせた。モードの指定が無ければ、新しいファイルは 0600、すでにあるファイルはそのモードのまま。呼び出しがモードを渡したときは、そのモードにする（契約の `mode`）。前の実装は指定が無いと 0644 にしていたので、直した。
+- **書ける場所（DSH の `write` ツールとの意図的な違い）**: 包んだモードでは、目標の正規化したパスが、ポリシーの作業根か `additionalWritableRoots` の外なら、何も書かずに断る。bwrap は `/tmp` を私的な tmpfs に置き換えるので、そこへの書き込みは成功したように見えて残らない。DSH の `write` ツールは fs の側で書くので `/tmp` にも書けるが、bot-core は包んだコマンドで書くため、残らない書き込みを作らない方を選んだ。断る文には、ファイルが残らないことを書く。`danger-full-access` は今までどおりで、この検査をしない。比較は `canonicalPath` を通したパスで行う（`/tmp` と `/private/tmp` のような別名を同じに見るため）。
+- **通常のファイルでない目標**: 目標がすでにあって通常のファイルでない（ディレクトリ、FIFO、ソケット、デバイス）なら断る。DSH の `FS_NOT_REGULAR_FILE` と同じ扱いで、書き込みの前にスクリプトが確かめる。
+- **確かめていないこと**: agent-lab の VM に立てた DSH での、bubblewrap / Landlock の下での拒否の文と、`danger-full-access` での書き込み。スクリプトは GNU の `mktemp` と `stat` を使う（Linux のホストが前提。macOS の BSD の道具では動かない）。Windows のホストではツールを出さない。

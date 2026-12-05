@@ -48,6 +48,8 @@ async function panelSetup() {
     usableAccounts: (subject, connector) =>
       setup.accounts.usable(subject, connector).map((record) => record.id),
     workspaces: () => workspaces.map((workspace) => workspace.id),
+    canWriteFiles: () => false,
+    subscribeWrites: () => () => {},
     subscribeAccounts: (listener) => setup.connectionStore.subscribe(listener),
   })
   const panel = createWorkspaceConnectorPanel({

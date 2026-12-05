@@ -1,9 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Writable } from "node:stream"
 import { fileURLToPath } from "node:url"
-import { Context, Service } from "@deepseek-ai/cordis"
+import { Context, type Fiber, Service } from "@deepseek-ai/cordis"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
+import type { SubprocessSpawnSpec } from "@deepseek-ai/dsh-subprocess"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import manifest from "../package.json"
 import { type BotEnvironment, botOf, type EnsureOptions } from "../src/contract"
@@ -21,6 +23,7 @@ import type { BotsBackend } from "../src/host/remote"
 import { HOST_REMOTE_CONTRIBUTION, type HostRemoteContribution } from "../src/host/remote-contract"
 import type { SkillPanel } from "../src/host/skills/panel"
 import type { WorkspaceConnectorPanel } from "../src/host/workspace-connectors/panel"
+import { writeFileArgv } from "../src/host/workspace-connectors/write"
 import * as core from "../src/index"
 import {
   ATTACH_ENVIRONMENT_SERVICES,
@@ -870,7 +873,10 @@ async function start(
   const h = host(rows, ctx)
   options.before?.(h)
   const env = environmentFake()
-  for (const [name, body] of Object.entries(h.services)) await ctx.plugin(fake(name, body))
+  const serviceFibers = new Map<string, Fiber>()
+  for (const [name, body] of Object.entries(h.services)) {
+    serviceFibers.set(name, await ctx.plugin(fake(name, body)))
+  }
   const load = async () => {
     const fiber = ctx.plugin(core, { greeting: "hi {name}", allowedPlugins })
     await fiber
@@ -904,7 +910,19 @@ async function start(
       { timeout: 2_000, interval: 10 },
     )
   }
-  return { ...h, ctx, fiber, load, env, backend, snapshot, pending, listed, created }
+  return {
+    ...h,
+    ctx,
+    fiber,
+    load,
+    env,
+    backend,
+    snapshot,
+    pending,
+    listed,
+    created,
+    serviceFibers,
+  }
 }
 
 interface PluginRowLike {
@@ -2297,6 +2315,106 @@ describe("bot-core apply", () => {
     expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual([])
     expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual([])
     expect(rows("dsh_bot_connections", "workspace_grants")).toEqual([])
+  })
+
+  it("writes a Workspace connector's file through the sandbox and hides the tool when it goes (real wiring)", async () => {
+    const spawned: SubprocessSpawnSpec[] = []
+    const inputs: Uint8Array[] = []
+    const sandbox = {
+      async confine(argv: readonly string[]) {
+        return {
+          argv: ["/usr/bin/bwrap", "--", ...argv],
+          enforcement: "full",
+          denialSignatures: [],
+          runnerFailureRules: [],
+        }
+      },
+    }
+    const h = await start(new Map([["a", bot()]]), [], {
+      before: (harness) => {
+        harness.seed("dsh_bot_connections", "connections", "conn-a", connection("conn-a", "ann"))
+        Object.assign(harness.services, {
+          fs: {
+            resolve: async (path: string, options?: { cwd?: string }) => ({
+              path: path.startsWith("/") ? path : `${options?.cwd}/${path}`,
+            }),
+            processPath: (target: { path: string }) => target.path,
+            readBytes: async () => new Uint8Array(),
+          },
+          sandbox,
+          subprocess: {
+            terminalEnvironment: async () => ({ platform: "posix" }),
+            spawn(spec: SubprocessSpawnSpec) {
+              spawned.push(spec)
+              const stdin = new Writable({
+                write(chunk: Uint8Array, _encoding, callback) {
+                  inputs.push(new Uint8Array(chunk))
+                  callback()
+                },
+              })
+              return {
+                stdin,
+                collected: {},
+                done: new Promise((resolve) => {
+                  stdin.on("finish", () => resolve({ exitCode: 0, signal: null }))
+                }),
+                terminate() {},
+              }
+            },
+          },
+        })
+        Object.assign(harness.services.sandboxPolicy, {
+          resolve: () => ({ mode: "workspace-write", workspaceRoot: "/home/me" }),
+        })
+      },
+    })
+    await flush()
+    expect(h.hostTools.has("wiki_save")).toBe(false)
+    botOf(h.ctx).registerConnector(wikiConnector([]))
+    h.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: ["dev"] })
+    const dev = await h.announce(h.agent("dev", "standard", "standard"))
+    const panel = workspaceConnectorPanels.at(-1) as WorkspaceConnectorPanel
+    const owner = { kind: "owner" }
+    await panel.configure(owner, "w1", "wiki", { enabled: true, values: {} })
+    await panel.setGrant(owner, "w1", "conn-a", true)
+    const save = h.hostTools.get("wiki_save")
+    const reply = await save?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+      agent: dev,
+      signal: new AbortController().signal,
+    } as never)
+    expect(reply?.text).toBe("save ran")
+    expect(spawned).toHaveLength(1)
+    expect(spawned[0]?.cwd).toBe("/home/me")
+    expect(spawned[0]?.argv.slice(0, 2)).toEqual(["/usr/bin/bwrap", "--"])
+    expect(spawned[0]?.argv.slice(2)).toEqual(writeFileArgv("/home/me/saved.txt", undefined))
+    expect(inputs).toEqual([new Uint8Array([1, 2, 3])])
+    await h.serviceFibers.get("sandbox")?.dispose()
+    await flush()
+    expect(h.hostTools.has("wiki_save")).toBe(false)
+    await h.ctx.plugin(fake("sandbox", sandbox))
+    await flush()
+    expect(h.hostTools.has("wiki_save")).toBe(true)
+  })
+
+  it("does not offer a Workspace connector tool that writes files when the host has no sh (real wiring)", async () => {
+    const h = await start(new Map([["a", bot()]]), [], {
+      before: (harness) => {
+        Object.assign(harness.services, {
+          sandbox: {
+            async confine(argv: readonly string[]) {
+              return { argv, enforcement: "full", denialSignatures: [], runnerFailureRules: [] }
+            },
+          },
+          subprocess: {
+            terminalEnvironment: async () => ({ platform: "windows" }),
+          },
+        })
+      },
+    })
+    await flush()
+    botOf(h.ctx).registerConnector(wikiConnector([]))
+    expect(h.hostTools.has("wiki_search")).toBe(true)
+    expect(h.hostTools.has("wiki_save")).toBe(false)
   })
 
   it("forgets the connector records of Workspaces that are gone at start (real wiring)", async () => {

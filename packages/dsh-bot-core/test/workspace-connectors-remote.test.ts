@@ -26,6 +26,8 @@ function setup() {
       usableAccounts: (subject, connector) =>
         broker.accounts.usable(subject, connector).map((record) => record.id),
       workspaces: () => workspaces.map((workspace) => workspace.id),
+      canWriteFiles: () => false,
+      subscribeWrites: () => () => {},
       subscribeAccounts: (listener) => broker.connectionStore.subscribe(listener),
     }),
     catalog: broker.catalog,

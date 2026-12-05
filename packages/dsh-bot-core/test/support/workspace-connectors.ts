@@ -98,7 +98,13 @@ export function wikiConnector(calls: WikiCall[] = []): SharedConnector {
         permission: "allow",
         files: "write",
         preview: (args) => ({ title: `Save ${args.page}?`, fields: [] }),
-        execute: record("save"),
+        async execute(args, run) {
+          await record("save")(args, run)
+          const write = run.files.writeFile
+          if (write === undefined) throw new Error("this session cannot save files")
+          await write("saved.txt", new Uint8Array([1, 2, 3]))
+          return { text: "save ran" }
+        },
       }),
     ],
   }

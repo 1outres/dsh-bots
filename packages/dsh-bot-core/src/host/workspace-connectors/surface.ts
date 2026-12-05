@@ -35,6 +35,8 @@ export interface WorkspaceConnectorSurfaceDeps {
   permissions: Pick<ConnectorPermissions, "effective" | "subscribe">
   usableAccounts(subject: ConnectorSubject, connector: CatalogConnector): readonly string[]
   workspaces(): readonly string[]
+  canWriteFiles(): boolean
+  subscribeWrites(listener: () => void): () => void
   subscribeAccounts(listener: () => void): () => void
 }
 
@@ -47,12 +49,13 @@ export interface WorkspaceConnectorSurface {
 
 const ACCOUNTS_PARAMETERS = parameterSchemaSpecToJsonSchema({})
 
-const offered = (entry: CatalogTool) =>
-  servesWorkspaces(entry.connector) && entry.tool.files === undefined
+const offered = (deps: WorkspaceConnectorSurfaceDeps) => (entry: CatalogTool) =>
+  servesWorkspaces(entry.connector) && (entry.tool.files === undefined || deps.canWriteFiles())
 
 export function createWorkspaceConnectorSurface(
   deps: WorkspaceConnectorSurfaceDeps,
 ): WorkspaceConnectorSurface {
+  const offeredTool = offered(deps)
   const permissionsOf = (subject: WorkspaceSubject, entry: CatalogTool) => {
     const accounts = deps.usableAccounts(subject, entry.connector)
     const ids = accounts.length === 0 ? [undefined] : accounts
@@ -96,7 +99,7 @@ export function createWorkspaceConnectorSurface(
   })
 
   const offers = (): readonly WorkspaceToolOffer[] => [
-    ...deps.catalog.tools().filter(offered).map(toolOffer),
+    ...deps.catalog.tools().filter(offeredTool).map(toolOffer),
     ...deps.catalog
       .list()
       .filter((connector) => servesWorkspaces(connector) && connector.connections !== undefined)
@@ -104,7 +107,7 @@ export function createWorkspaceConnectorSurface(
   ]
 
   const route = (name: string): WorkspaceToolRoute | undefined => {
-    const entry = deps.catalog.tools().find((tool) => tool.name === name && offered(tool))
+    const entry = deps.catalog.tools().find((tool) => tool.name === name && offeredTool(tool))
     if (entry !== undefined) {
       return { kind: "connector", connectorId: entry.connector.id, tool: entry.tool.name }
     }
@@ -139,6 +142,7 @@ export function createWorkspaceConnectorSurface(
         deps.catalog.subscribe(listener),
         deps.settings.subscribe(() => listener()),
         deps.permissions.subscribe(() => listener()),
+        deps.subscribeWrites(listener),
         deps.subscribeAccounts(listener),
       ]
       return () => {
