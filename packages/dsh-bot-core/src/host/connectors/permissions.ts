@@ -1,88 +1,156 @@
-import type {
-  ConnectorPermission,
-  ConnectorPermissionChange,
-  ConnectorToolPermission,
+import {
+  botSubject,
+  type ConnectorPermission,
+  type ConnectorPermissionChange,
+  type ConnectorSubject,
+  type ConnectorToolPermission,
+  defaultPermissionFor,
+  sameSubject,
+  subjectId,
+  workspaceSubject,
 } from "../../shared/connectors"
 import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
-import type { ConnectorCatalog } from "./catalog"
-import { type PermissionRecord, permissionRecordKey } from "./domain"
+import { type ConnectorCatalog, serves } from "./catalog"
+import {
+  type PermissionRecord,
+  permissionRecordKey,
+  type WorkspacePermissionRecord,
+} from "./domain"
 
 export interface ConnectorPermissionsDeps {
   readonly queue: WriteQueue
   records: BotTable<PermissionRecord>
+  workspacePermissions: BotTable<WorkspacePermissionRecord>
   catalog: Pick<ConnectorCatalog, "tools" | "tool">
   now(): number
 }
 
 export interface ConnectorPermissions {
   effective(
-    botId: string,
+    subject: ConnectorSubject,
     connectorId: string,
     tool: string,
     connectionId?: string,
   ): ConnectorPermission | undefined
   list(
-    botId: string,
+    subject: ConnectorSubject,
     accounts?: (connectorId: string) => readonly string[] | undefined,
   ): readonly ConnectorToolPermission[]
-  set(botId: string, change: ConnectorPermissionChange): Promise<void>
+  set(subject: ConnectorSubject, change: ConnectorPermissionChange): Promise<void>
   purge(
-    keep: (botId: string) => boolean,
-    keepAccount?: (botId: string, connectionId: string) => boolean,
+    keep: (subject: ConnectorSubject) => boolean,
+    keepAccount?: (subject: ConnectorSubject, connectionId: string) => boolean,
   ): Promise<void>
-  subscribe(listener: (botId: string) => void): () => void
+  subscribe(listener: (subject: ConnectorSubject) => void): () => void
+}
+
+interface StoredPermission {
+  readonly key: string
+  readonly subject: ConnectorSubject
+  readonly connectionId: string | undefined
 }
 
 export function createConnectorPermissions(deps: ConnectorPermissionsDeps): ConnectorPermissions {
-  const listeners = new Set<(botId: string) => void>()
-  const changed = (botId: string) => {
-    for (const listener of [...listeners]) listener(botId)
+  const listeners = new Set<(subject: ConnectorSubject) => void>()
+  const changed = (subject: ConnectorSubject) => {
+    for (const listener of [...listeners]) listener(subject)
   }
-  const override = (botId: string, connectorId: string, tool: string, connectionId?: string) =>
-    deps.records.get(permissionRecordKey(botId, connectorId, tool, connectionId))?.permission
+  const override = (
+    subject: ConnectorSubject,
+    connectorId: string,
+    tool: string,
+    connectionId?: string,
+  ) => {
+    const key = permissionRecordKey(subjectId(subject), connectorId, tool, connectionId)
+    return (subject.kind === "bot" ? deps.records.get(key) : deps.workspacePermissions.get(key))
+      ?.permission
+  }
+  const stored = (): StoredPermission[] => [
+    ...[...deps.records.entries()].map(([key, record]) => ({
+      key,
+      subject: botSubject(record.botId),
+      connectionId: record.connectionId,
+    })),
+    ...[...deps.workspacePermissions.entries()].map(([key, record]) => ({
+      key,
+      subject: workspaceSubject(record.workspaceId),
+      connectionId: record.connectionId,
+    })),
+  ]
+  const remove = async (subject: ConnectorSubject, key: string) => {
+    if (subject.kind === "bot") await deps.records.delete(key)
+    else await deps.workspacePermissions.delete(key)
+  }
+
+  const write = async (subject: ConnectorSubject, change: ConnectorPermissionChange) => {
+    const key = permissionRecordKey(
+      subjectId(subject),
+      change.connectorId,
+      change.tool,
+      change.connectionId,
+    )
+    if (change.permission === null) {
+      await remove(subject, key)
+      return
+    }
+    const fields = {
+      connectorId: change.connectorId,
+      tool: change.tool,
+      ...(change.connectionId === undefined ? {} : { connectionId: change.connectionId }),
+      permission: change.permission,
+      updatedAt: deps.now(),
+    }
+    if (subject.kind === "bot") await deps.records.put(key, { botId: subject.botId, ...fields })
+    else await deps.workspacePermissions.put(key, { workspaceId: subject.workspaceId, ...fields })
+  }
 
   return {
-    effective(botId, connectorId, tool, connectionId) {
+    effective(subject, connectorId, tool, connectionId) {
       const entry = deps.catalog.tool(connectorId, tool)
       if (entry === undefined) return undefined
+      if (!serves(entry.connector, subject)) return undefined
       return (
         (connectionId === undefined
           ? undefined
-          : override(botId, connectorId, tool, connectionId)) ??
-        override(botId, connectorId, tool) ??
-        entry.tool.permission
+          : override(subject, connectorId, tool, connectionId)) ??
+        override(subject, connectorId, tool) ??
+        defaultPermissionFor(entry.tool.permission, subject.kind)
       )
     },
-    list(botId, accounts) {
-      return deps.catalog.tools().map((entry) => {
-        const connectorId = entry.connector.id
-        const own = override(botId, connectorId, entry.tool.name)
-        const effective = own ?? entry.tool.permission
-        const connections =
-          entry.connector.connections === undefined ? undefined : (accounts?.(connectorId) ?? [])
-        return {
-          connectorId,
-          tool: entry.tool.name,
-          default: entry.tool.permission,
-          ...(own === undefined ? {} : { override: own }),
-          effective,
-          ...(connections === undefined
-            ? {}
-            : {
-                accounts: connections.map((connectionId) => {
-                  const account = override(botId, connectorId, entry.tool.name, connectionId)
-                  return {
-                    connectionId,
-                    ...(account === undefined ? {} : { override: account }),
-                    effective: account ?? effective,
-                  }
+    list(subject, accounts) {
+      return deps.catalog
+        .tools()
+        .filter((entry) => serves(entry.connector, subject))
+        .map((entry) => {
+          const connectorId = entry.connector.id
+          const own = override(subject, connectorId, entry.tool.name)
+          const permission = defaultPermissionFor(entry.tool.permission, subject.kind)
+          const effective = own ?? permission
+          const connections =
+            entry.connector.connections === undefined ? undefined : (accounts?.(connectorId) ?? [])
+          return {
+            connectorId,
+            tool: entry.tool.name,
+            default: permission,
+            ...(own === undefined ? {} : { override: own }),
+            effective,
+            ...(connections === undefined
+              ? {}
+              : {
+                  accounts: connections.map((connectionId) => {
+                    const account = override(subject, connectorId, entry.tool.name, connectionId)
+                    return {
+                      connectionId,
+                      ...(account === undefined ? {} : { override: account }),
+                      effective: account ?? effective,
+                    }
+                  }),
                 }),
-              }),
-        }
-      })
+          }
+        })
     },
-    set(botId, change) {
+    set(subject, change) {
       return deps.queue.run(async () => {
         const entry = deps.catalog.tool(change.connectorId, change.tool)
         if (entry === undefined) {
@@ -90,38 +158,35 @@ export function createConnectorPermissions(deps: ConnectorPermissionsDeps): Conn
             `no registered connector has tool "${change.tool}" of "${change.connectorId}"`,
           )
         }
+        if (!serves(entry.connector, subject)) {
+          throw new Error(
+            subject.kind === "bot"
+              ? `${entry.connector.name} cannot be used by bots`
+              : `${entry.connector.name} cannot be used in Workspaces`,
+          )
+        }
         if (change.connectionId !== undefined && entry.connector.connections === undefined) {
           throw new Error(`${entry.name} acts as no account, so it has no permission per account`)
         }
-        const key = permissionRecordKey(botId, change.connectorId, change.tool, change.connectionId)
-        if (change.permission === null) {
-          await deps.records.delete(key)
-        } else {
-          await deps.records.put(key, {
-            botId,
-            connectorId: change.connectorId,
-            tool: change.tool,
-            ...(change.connectionId === undefined ? {} : { connectionId: change.connectionId }),
-            permission: change.permission,
-            updatedAt: deps.now(),
-          })
-        }
-        changed(botId)
+        await write(subject, change)
+        changed(subject)
       })
     },
     purge(keep, keepAccount) {
       return deps.queue.run(async () => {
-        const gone = new Set<string>()
-        for (const [key, record] of [...deps.records.entries()]) {
+        const gone: ConnectorSubject[] = []
+        for (const record of stored()) {
           const connectionKept =
             record.connectionId === undefined ||
             keepAccount === undefined ||
-            keepAccount(record.botId, record.connectionId)
-          if (keep(record.botId) && connectionKept) continue
-          await deps.records.delete(key)
-          gone.add(record.botId)
+            keepAccount(record.subject, record.connectionId)
+          if (keep(record.subject) && connectionKept) continue
+          await remove(record.subject, record.key)
+          if (!gone.some((subject) => sameSubject(subject, record.subject))) {
+            gone.push(record.subject)
+          }
         }
-        for (const botId of gone) changed(botId)
+        for (const subject of gone) changed(subject)
       })
     },
     subscribe(listener) {

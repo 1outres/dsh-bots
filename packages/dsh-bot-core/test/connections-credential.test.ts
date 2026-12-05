@@ -15,6 +15,7 @@ import { providerProblem } from "../src/host/connections/providers"
 import { createConnectionServices } from "../src/host/connections/services"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { descriptorOf } from "../src/host/connectors/panel"
+import { botSubject, workspaceSubject } from "../src/shared/connectors"
 import { SecretBytes } from "../src/vault-contract"
 import { connectionsSetup, OWNER } from "./connections-support"
 import { settle } from "./connectors-support"
@@ -198,7 +199,10 @@ describe("credential providers at registration", () => {
     catalog.register(connector)
     const registered = catalog.get("notes")
     if (registered === undefined) throw new Error("not registered")
-    expect(descriptorOf(registered).connections).toEqual({ kind: "credential", provider: "notes" })
+    expect(descriptorOf(registered, "bot").connections).toEqual({
+      kind: "credential",
+      provider: "notes",
+    })
   })
 
   it("make a connector of another kind unavailable with a reason", async () => {
@@ -209,7 +213,7 @@ describe("credential providers at registration", () => {
       connections: { kind: "managed", provider: "notes" },
     }
     setup.catalog.register(managedKind)
-    expect(setup.accounts.problem("b1", managedKind)).toBe(
+    expect(setup.accounts.problem(botSubject("b1"), managedKind)).toBe(
       "Notes uses managed accounts, but Notes is a credential provider",
     )
   })
@@ -304,6 +308,13 @@ describe("connecting a credential account", () => {
       server: setup.server.url,
     })
     expect(JSON.stringify([snapshot, view, setup.log])).not.toContain(KEY)
+  })
+
+  it("assigns a key entered in a Workspace's settings to that Workspace", async () => {
+    const setup = await credentialSetup()
+    const view = await setup.connect({ subject: workspaceSubject("w1") })
+    expect(setup.connectionStore.isAssigned(workspaceSubject("w1"), view.id)).toBe(true)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), view.id)).toBe(false)
   })
 
   it("refuses a request that does not fit the provider, naming keys but never values", async () => {
@@ -588,12 +599,12 @@ describe("connecting a credential account", () => {
     const first = await setup.connect()
     const second = await setup.connect({ server: other.url, values: { "api-key": "key-ann9" } })
     const connector = setup.tool.connector
-    const byEmail = setup.accounts.resolve("b1", connector, "ann@notes.test")
+    const byEmail = setup.accounts.resolve(botSubject("b1"), connector, "ann@notes.test")
     expect(byEmail).toEqual({
       ok: false,
       reason: `"ann@notes.test" is the email of several accounts, so it cannot choose one; use the name: ${first.label}, ${second.label}`,
     })
-    expect(setup.accounts.resolve("b1", connector, second.label)).toMatchObject({
+    expect(setup.accounts.resolve(botSubject("b1"), connector, second.label)).toMatchObject({
       ok: true,
       connection: { id: second.id },
     })
@@ -810,14 +821,14 @@ describe("the accounts of a connector", () => {
   it("say how each account connects, so the settings can word its state", async () => {
     const setup = await credentialSetup()
     const view = await setup.connect()
-    await setup.connectionStore.assign("b1", view.id, true)
+    await setup.connectionStore.assign(botSubject("b1"), view.id, true)
     const connector = setup.catalog.get("notes")
     if (connector === undefined) throw new Error("no notes connector")
     const accounts = createConnectorAccounts({
       store: setup.connectionStore,
       providers: setup.providers,
     })
-    expect(accounts.of("b1", connector)).toEqual([
+    expect(accounts.of(botSubject("b1"), connector)).toEqual([
       {
         connectionId: view.id,
         label: view.label,
@@ -842,7 +853,7 @@ describe("disconnecting a credential connection", () => {
     })
     expect(setup.credentials.records.size).toBe(0)
     expect(setup.connectionStore.list()).toEqual([])
-    expect(setup.connectionStore.isAssigned("b1", view.id)).toBe(false)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), view.id)).toBe(false)
     expect(setup.senderStore.policy(view.id)).toBeUndefined()
     expect(setup.panel.snapshot().removals).toEqual([])
   })
@@ -855,7 +866,7 @@ describe("disconnecting a credential connection", () => {
     }
     await expect(setup.panel.disconnect(OWNER, view.id)).rejects.toThrow("the store is locked")
     expect(setup.connectionStore.get(view.id)).toBeDefined()
-    expect(setup.connectionStore.isAssigned("b1", view.id)).toBe(true)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), view.id)).toBe(true)
   })
 })
 

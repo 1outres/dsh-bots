@@ -115,6 +115,7 @@ const googleAccounts = (scope: string) => ({
 const gmail: BotConnector = {
   id: "gmail",
   name: "Gmail",
+  subjects: ["bot"],
   sessions: "main",
   ...googleAccounts("gmail.modify"),
   tools: GMAIL.map(([name, permission, snapshot]) =>
@@ -139,6 +140,7 @@ const GCAL: [string, ConnectorPermission][] = [
 const gcal: BotConnector = {
   id: "gcal",
   name: "Google Calendar",
+  subjects: ["bot"],
   sessions: "main",
   ...googleAccounts("calendar.events"),
   tools: GCAL.map(([name, permission]) => googleTool("Calendar", name, permission)),
@@ -201,6 +203,7 @@ describe("the spec's connectors fit the contract", () => {
         .sort(),
     ).toEqual(["fill_credential", "use_passkey"])
     expect(catalog.get("browser")).toMatchObject({
+      subjects: ["bot"],
       sessions: "bot",
       minimumSpec: { memoryMiB: 3072 },
       requires: ["desktop"],

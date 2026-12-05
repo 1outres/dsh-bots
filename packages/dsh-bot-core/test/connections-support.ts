@@ -27,6 +27,7 @@ import {
 } from "../src/host/connections/vault"
 import { createConnectorApprovals } from "../src/host/connectors/approvals"
 import { createEventPoller } from "../src/host/events/poller"
+import { botSubject, type ConnectorSubject } from "../src/shared/connectors"
 import { brokerSetup } from "./connectors-support"
 
 export function memoryCredentials(): ConnectionCredentialRecords & {
@@ -105,16 +106,20 @@ export function connectionsSetup(options: {
     warn: (message) => setup.log.push(`warn ${message}`),
   })
   let ids = 0
+  const subjectExists = (subject: ConnectorSubject) =>
+    subject.kind === "bot"
+      ? setup.bots.has(subject.botId)
+      : setup.workspaces.has(subject.workspaceId)
   const requests = {
     providers,
     services,
     store: setup.connectionStore,
-    exists: (botId: string) => setup.bots.has(botId),
+    exists: subjectExists,
   }
   const complete = createSignInCompletion({
     store: setup.connectionStore,
     senders: { start: (connectionId) => setup.senderStore.start(connectionId, "connected") },
-    exists: (botId) => setup.bots.has(botId),
+    exists: subjectExists,
     newConnectionId: () => `conn-${++ids}`,
     now,
   })
@@ -193,7 +198,7 @@ export function connectionsSetup(options: {
       subscribers: (connectionId, connector) =>
         [...setup.bots].filter(
           (botId) =>
-            setup.connectionStore.isAssigned(botId, connectionId) &&
+            setup.connectionStore.isAssigned(botSubject(botId), connectionId) &&
             setup.settings.delivery(botId, connector.id) !== "off",
         ),
       store: setup.eventStore,

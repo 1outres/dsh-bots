@@ -1,10 +1,10 @@
 import type {
-  BotConnectorView,
   ConnectorAccountPermission,
   ConnectorPermission,
   ConnectorPermissionChange,
   ConnectorToolDescriptor,
 } from "../shared/connectors"
+import type { ConnectorShown } from "./connector-shown"
 
 export interface ConnectorToolRow {
   readonly connectorId: string
@@ -21,7 +21,7 @@ export interface ConnectorAccountRow extends ConnectorAccountPermission {
 
 export const TOOLS_FILTER_FROM = 10
 
-export function toolRows(view: BotConnectorView): readonly ConnectorToolRow[] {
+export function toolRows(view: ConnectorShown): readonly ConnectorToolRow[] {
   const permissions = new Map(view.permissions.map((entry) => [entry.tool, entry]))
   return view.connector.tools.map((tool) => {
     const entry = permissions.get(tool.name)

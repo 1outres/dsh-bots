@@ -1,9 +1,11 @@
 import { type JsonSchemaNode, parameterSchemaSpecToJsonSchema } from "@deepseek-ai/dsh-tools"
 import type { BotToolOffer } from "../../internal"
 import {
+  botSubject,
   CONNECTOR_SESSION_KINDS,
   type ConnectorActionChange,
   type ConnectorSessions,
+  sameSubject,
 } from "../../shared/connectors"
 import { isOpen } from "./action"
 import {
@@ -178,15 +180,16 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
   }
   const permissionsOf = (botId: string, entry: CatalogTool) => {
     const connectorId = entry.connector.id
+    const subject = botSubject(botId)
     if (entry.connector.connections === undefined) {
-      const permission = deps.permissions.effective(botId, connectorId, entry.tool.name)
+      const permission = deps.permissions.effective(subject, connectorId, entry.tool.name)
       return permission === undefined ? [] : [permission]
     }
     const accounts = deps.usableAccounts(botId, entry.connector)
     const ids = accounts.length === 0 ? [undefined] : accounts
     return ids.flatMap((connectionId) => {
       const permission = deps.permissions.effective(
-        botId,
+        subject,
         connectorId,
         entry.tool.name,
         connectionId,
@@ -196,7 +199,7 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
   }
   const visible = (botId: string) =>
     deps.catalog.tools().flatMap((entry) => {
-      if (!deps.settings.enabled(botId, entry.connector.id)) return []
+      if (!deps.settings.enabled(botSubject(botId), entry.connector.id)) return []
       const permissions = permissionsOf(botId, entry).filter(
         (permission) => permission !== "disallow",
       )
@@ -210,7 +213,7 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
     })
   const generatedOf = (botId: string) =>
     deps.catalog.list().flatMap((connector) => {
-      if (!deps.settings.enabled(botId, connector.id)) return []
+      if (!deps.settings.enabled(botSubject(botId), connector.id)) return []
       const own = ownOf(connector)
       const queue = deps.settings.delivery(botId, connector.id) === "queue"
       return [
@@ -247,6 +250,7 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
         : { kind: "connector", connectorId: found.entry.connector.id, tool: found.entry.tool.name }
     },
     watch(botId, listener) {
+      const subject = botSubject(botId)
       let current = tools(botId)
       let last = signature(current)
       listener(current)
@@ -266,10 +270,10 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
       const offs = [
         deps.catalog.subscribe(refresh),
         deps.permissions.subscribe((changed) => {
-          if (changed === botId) refresh()
+          if (sameSubject(changed, subject)) refresh()
         }),
         deps.settings.subscribe((changed) => {
-          if (changed === botId) refresh()
+          if (sameSubject(changed, subject)) refresh()
         }),
         deps.ledger.subscribe((change: ConnectorActionChange) => {
           if (change.botId === botId) refresh()

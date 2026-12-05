@@ -9,9 +9,9 @@ import {
   type ConnectionView,
   connectionName,
 } from "../shared/connections"
-import type { BotConnectorView } from "../shared/connectors"
+import type { ConnectorShown } from "./connector-shown"
 
-export function providerIdsOf(connectors: readonly BotConnectorView[]): readonly string[] {
+export function providerIdsOf(connectors: readonly ConnectorShown[]): readonly string[] {
   return [
     ...new Set(
       connectors.flatMap((view) =>
@@ -23,7 +23,7 @@ export function providerIdsOf(connectors: readonly BotConnectorView[]): readonly
 
 export function providersOf(
   snapshot: BotConnectionsSnapshot,
-  connectors: readonly BotConnectorView[],
+  connectors: readonly ConnectorShown[],
 ): readonly ConnectionProviderView[] {
   return providerIdsOf(connectors).flatMap((id) =>
     snapshot.providers.filter((provider) => provider.id === id),
@@ -70,14 +70,26 @@ const needsAttention = (
 ): connection is ConnectionView & { readonly status: Exclude<ConnectionStatus, "active"> } =>
   connection.status !== "active"
 
+export type AssignedTo = (connection: ConnectionView) => boolean
+
+export const assignedToBot =
+  (botId: string): AssignedTo =>
+  (connection) =>
+    connection.bots.includes(botId)
+
+export const assignedAmong =
+  (connectionIds: ReadonlySet<string>): AssignedTo =>
+  (connection) =>
+    connectionIds.has(connection.id)
+
 export function providerStanding(
   snapshot: BotConnectionsSnapshot,
   provider: ConnectionProviderView,
-  botId: string,
+  assignedTo: AssignedTo,
 ): ProviderStanding {
   const setup = setupStanding(provider.method)
   if (setup !== undefined) return setup
-  const { assigned } = accountsFor(snapshot, provider.id, botId)
+  const { assigned } = accountsFor(snapshot, provider.id, assignedTo)
   if (assigned.length === 0) return { kind: "none" }
   const unusable = assigned.find(needsAttention)
   if (unusable === undefined) return { kind: "connected", count: assigned.length }
@@ -89,11 +101,15 @@ export function providerStanding(
   }
 }
 
-export function accountsFor(snapshot: BotConnectionsSnapshot, provider: string, botId: string) {
+export function accountsFor(
+  snapshot: BotConnectionsSnapshot,
+  provider: string,
+  assignedTo: AssignedTo,
+) {
   const mine = snapshot.connections.filter((connection) => connection.provider === provider)
   return {
-    assigned: mine.filter((connection) => connection.bots.includes(botId)),
-    others: mine.filter((connection) => !connection.bots.includes(botId)),
+    assigned: mine.filter(assignedTo),
+    others: mine.filter((connection) => !assignedTo(connection)),
   }
 }
 

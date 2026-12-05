@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { defineConnectorTool } from "../src/connector-contract"
-import type { BotConnectionProvider, BotConnector, BotConnectorRun } from "../src/contract"
+import type { BotConnectionProvider, BotConnectorRun, BotOnlyConnector } from "../src/contract"
 import { createOAuthClients } from "../src/host/connections/clients"
 import { createSignInCompletion } from "../src/host/connections/complete-signin"
 import type { ConnectionRecord } from "../src/host/connections/domain"
@@ -17,6 +17,7 @@ import {
 } from "../src/host/connections/vault"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
+import { botSubject, type ConnectorSubject, workspaceSubject } from "../src/shared/connectors"
 import { brokerSetup, settle } from "./connectors-support"
 
 const OWNER = { kind: "owner" }
@@ -102,10 +103,11 @@ const PROVIDER: BotConnectionProvider = {
 
 const identities = new Map<string, string>()
 
-function mailbox(log: string[] = []): BotConnector {
+function mailbox(log: string[] = []): BotOnlyConnector {
   return {
     id: "inbox",
     name: "Inbox",
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "oauth", provider: "acme", scopes: ["mail.read"] },
     tools: [
@@ -160,16 +162,20 @@ function signInSetup() {
   })
   let secrets = 0
   let ids = 0
+  const exists = (subject: ConnectorSubject) =>
+    subject.kind === "bot"
+      ? setup.bots.has(subject.botId)
+      : setup.workspaces.has(subject.workspaceId)
   const requests = {
     providers,
     services,
     store: setup.connectionStore,
-    exists: (botId: string) => setup.bots.has(botId),
+    exists,
   }
   const complete = createSignInCompletion({
     store: setup.connectionStore,
     senders: { start: (connectionId) => setup.senderStore.start(connectionId, "connected") },
-    exists: (botId) => setup.bots.has(botId),
+    exists,
     newConnectionId: () => `conn-${++ids}`,
     now: setup.clock.now,
   })
@@ -323,7 +329,7 @@ describe("connection sign-in", () => {
   it("exchanges the code with the verifier and the secret, keeps the refresh token on the Host and assigns the bot", async () => {
     const setup = signInSetup()
     await configured(setup)
-    const { outcome } = await setup.connect("ann", { botId: "b1", label: "Work" })
+    const { outcome } = await setup.connect("ann", { subject: botSubject("b1"), label: "Work" })
     expect(outcome.ok).toBe(true)
     const exchange = setup.endpoint.requests.find(
       (request) => request.form.grant_type === "authorization_code",
@@ -343,7 +349,7 @@ describe("connection sign-in", () => {
       status: "active",
       authority: { kind: "oauth", issuer: "https://oauth.acme.test/token" },
     })
-    expect(setup.connectionStore.isAssigned("b1", connection?.id ?? "")).toBe(true)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), connection?.id ?? "")).toBe(true)
     expect(setup.credentials.records.get(`bot-core/connection-${connection?.id}`)).toMatchObject({
       kind: "grant",
       payload: { version: 1, refreshToken: "refresh-1", subject: "ann" },
@@ -355,6 +361,50 @@ describe("connection sign-in", () => {
       kind: "connected",
       connectionId: connection?.id,
     })
+    expect(snapshot.attempts[0]?.subject).toEqual(botSubject("b1"))
+  })
+
+  it("signs in from a Workspace's settings and assigns the account to that Workspace", async () => {
+    const setup = signInSetup()
+    await configured(setup)
+    const { outcome } = await setup.connect("ann", { subject: workspaceSubject("w1") })
+    expect(outcome.ok).toBe(true)
+    const [connection] = setup.connectionStore.list()
+    expect(setup.connectionStore.isAssigned(workspaceSubject("w1"), connection?.id ?? "")).toBe(
+      true,
+    )
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), connection?.id ?? "")).toBe(false)
+    expect(setup.panel.snapshot().attempts[0]?.subject).toEqual(workspaceSubject("w1"))
+  })
+
+  it("refuses a subject that is not a bot or a Workspace, and one that DSH does not have", async () => {
+    const setup = signInSetup()
+    await configured(setup)
+    const request = { provider: "acme", services: ["inbox"], origin: "https://dsh.example" }
+    await expect(
+      setup.panel.authorize(OWNER, { ...request, subject: workspaceSubject("w9") }),
+    ).rejects.toThrow('there is no Workspace "w9"')
+    await expect(
+      setup.panel.authorize(OWNER, { ...request, subject: botSubject("nobody") }),
+    ).rejects.toThrow("the bot does not exist")
+    await expect(
+      setup.panel.authorize(OWNER, { ...request, subject: { kind: "space", spaceId: "s1" } }),
+    ).rejects.toThrow('the subject kind must be "bot" or "workspace"')
+    await expect(
+      setup.panel.authorize(OWNER, { ...request, subject: { kind: "bot" } }),
+    ).rejects.toThrow("a bot subject needs its bot id")
+    await expect(
+      setup.panel.authorize(OWNER, { ...request, subject: { kind: "workspace" } }),
+    ).rejects.toThrow("a Workspace subject needs its Workspace id")
+    await expect(
+      setup.panel.authorize(OWNER, {
+        ...request,
+        subject: { kind: "bot", botId: "b1", workspaceId: "w1" },
+      }),
+    ).rejects.toThrow('"workspaceId" is not part of a bot subject')
+    await expect(
+      setup.panel.authorize({ kind: "viewer" }, { ...request, subject: workspaceSubject("w1") }),
+    ).rejects.toThrow("only the owner")
   })
 
   it("answers an unknown or reused state, and a provider error, without touching anything", async () => {
@@ -459,7 +509,7 @@ describe("connector accounts", () => {
   it("resolves the account a call names, runs as it, and shows its email in an Ask preview", async () => {
     const setup = signInSetup()
     await configured(setup)
-    await setup.connect("ann", { botId: "b1", label: "Work" })
+    await setup.connect("ann", { subject: botSubject("b1"), label: "Work" })
     await setup.enable(setup.connector, ["b1"])
     await settle()
     expect(setup.readiness.state("b1", "inbox").state).toBe("ready")
@@ -501,8 +551,8 @@ describe("connector accounts", () => {
   it("fails an approved action whose account was unassigned meanwhile", async () => {
     const setup = signInSetup()
     await configured(setup)
-    await setup.connect("ann", { botId: "b1" })
-    await setup.connect("bob", { botId: "b1" })
+    await setup.connect("ann", { subject: botSubject("b1") })
+    await setup.connect("bob", { subject: botSubject("b1") })
     await setup.enable(setup.connector, ["b1"])
     await settle()
     const signal = new AbortController().signal
@@ -523,7 +573,7 @@ describe("connector accounts", () => {
       provider: "acme",
       subject: "ann",
     })
-    await setup.connectionStore.assign("b1", ann?.id ?? "", false)
+    await setup.connectionStore.assign(botSubject("b1"), ann?.id ?? "", false)
     await setup.broker.recordDecision({
       botId: "b1",
       actionId: action?.id ?? "",
@@ -547,14 +597,14 @@ describe("connector accounts", () => {
       state: "unavailable",
       reason: expect.stringContaining("connect an account"),
     })
-    await setup.connect("ann", { botId: "b1" })
-    await setup.connect("bob", { botId: "b1" })
+    await setup.connect("ann", { subject: botSubject("b1") })
+    await setup.connect("bob", { subject: botSubject("b1") })
     await settle()
     expect(setup.readiness.state("b1", "inbox").state).toBe("ready")
     const bob =
       setup.connectionStore.byAccount({ at: "provider", provider: "acme", subject: "bob" })?.id ??
       ""
-    await setup.permissions.set("b1", {
+    await setup.permissions.set(botSubject("b1"), {
       connectorId: "inbox",
       tool: "read",
       permission: "disallow",
@@ -593,7 +643,7 @@ describe("connector accounts", () => {
       "connector_pending_list",
       "connector_pending_cancel",
     ])
-    const listed = setup.permissions.list("b1", () => [
+    const listed = setup.permissions.list(botSubject("b1"), () => [
       setup.connectionStore.byAccount({ at: "provider", provider: "acme", subject: "ann" })?.id ??
         "",
       bob,
@@ -616,14 +666,14 @@ describe("connector accounts", () => {
   it("disconnects: revokes at the provider, forgets the secret, the connection and its assignments", async () => {
     const setup = signInSetup()
     await configured(setup)
-    await setup.connect("ann", { botId: "b1" })
+    await setup.connect("ann", { subject: botSubject("b1") })
     const [connection] = setup.connectionStore.list()
     const removal = await setup.panel.disconnect(OWNER, connection?.id ?? "")
     expect(removal).toEqual({ connectionId: connection?.id, revoked: true })
     expect(setup.endpoint.revoked.has("refresh-1")).toBe(true)
     expect(setup.credentials.records.has(`bot-core/connection-${connection?.id}`)).toBe(false)
     expect(setup.connectionStore.list()).toEqual([])
-    expect(setup.connectionStore.assigned("b1")).toEqual([])
+    expect(setup.connectionStore.assigned(botSubject("b1"))).toEqual([])
   })
 })
 

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   type BotConnector,
-  type BotConnectorRun,
+  type BotConnectorBotRun,
   defineConnectorTool,
 } from "../src/connector-contract"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createConnectorRuns } from "../src/host/connectors/runs"
+import { botSubject } from "../src/shared/connectors"
 import type { BotVaultAccess } from "../src/vault-contract"
 
 const tool = (name: string, vault?: true) =>
@@ -22,6 +23,7 @@ const tool = (name: string, vault?: true) =>
 const connector = (tools: BotConnector["tools"]): BotConnector => ({
   id: "probe",
   name: "Probe",
+  subjects: ["bot"],
   sessions: "bot",
   tools,
 })
@@ -50,8 +52,10 @@ describe("connector tools that fill logins", () => {
     let released = 0
     const runs = createConnectorRuns({
       bot: (botId) => ({ id: botId, name: "Mia" }),
+      workspace: () => undefined,
       settings: { view: () => ({ values: {} }) as never },
       environment: () => ({}) as never,
+      workspaceFiles: () => ({}) as never,
       attachments: { get: async () => undefined },
       images: () =>
         ({ images: { admit: async () => ({ ok: false, reason: "no" }) }, refs: () => [] }) as never,
@@ -76,23 +80,23 @@ describe("connector tools that fill logins", () => {
     const fill = catalog.tool("probe", "fill")
     const read = catalog.tool("probe", "read")
     if (fill === undefined || read === undefined) throw new Error("not registered")
-    const prepared = await runs.prepare("a", fill, { kind: "call" }, signal, {
+    const prepared = await runs.prepare(botSubject("a"), fill, { kind: "call" }, signal, {
       kind: "execute",
       callerSessionId: "s1",
     })
-    const filled: BotConnectorRun<unknown, unknown> = prepared.run
-    const plain: BotConnectorRun<unknown, unknown> = (
-      await runs.prepare("a", read, { kind: "call" }, signal, {
+    const filled = prepared.run as BotConnectorBotRun<unknown, unknown>
+    const plain = (
+      await runs.prepare(botSubject("a"), read, { kind: "call" }, signal, {
         kind: "execute",
         callerSessionId: "s1",
       })
-    ).run
-    const snapshot: BotConnectorRun<unknown, unknown> = (
-      await runs.prepare("a", fill, { kind: "call" }, signal, {
+    ).run as BotConnectorBotRun<unknown, unknown>
+    const snapshot = (
+      await runs.prepare(botSubject("a"), fill, { kind: "call" }, signal, {
         kind: "snapshot",
         callerSessionId: "s1",
       })
-    ).run
+    ).run as BotConnectorBotRun<unknown, unknown>
     expect(filled.vault).toBe(access)
     expect(plain.vault).toBeUndefined()
     expect(snapshot.vault).toBeUndefined()

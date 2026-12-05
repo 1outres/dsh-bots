@@ -1,5 +1,5 @@
 import type {
-  BotConnectorRun,
+  BotConnectorBotRun,
   BotCredential,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
@@ -161,9 +161,10 @@ function setup(
         deadline,
       }),
   }
-  const run: BotConnectorRun<BrowserAttachment> = {
-    bot: { id: "b1", name: "Bot" },
+  const run: BotConnectorBotRun<BrowserAttachment> = {
+    subject: { kind: "bot", id: "b1", name: "Bot" },
     settings: {},
+    files: machine.environment,
     environment: machine.environment,
     signal: new AbortController().signal,
     trigger: { kind: "call" },
@@ -180,7 +181,7 @@ function setup(
     const found = tools.find((entry) => entry.name === name)
     if (found === undefined) throw new Error(`no ${name}`)
     return found as unknown as {
-      execute(args: object, run: BotConnectorRun<BrowserAttachment>): Promise<{ text?: string }>
+      execute(args: object, run: BotConnectorBotRun<BrowserAttachment>): Promise<{ text?: string }>
     }
   }
   return { run, spawned, calls: server.calls, tool }

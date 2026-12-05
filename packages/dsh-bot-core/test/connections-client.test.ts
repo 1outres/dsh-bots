@@ -2,7 +2,8 @@ import { createElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { AccountsGroup } from "../src/client/accounts/AccountsGroup"
-import { beginRequestOf } from "../src/client/accounts/managed-sign-in"
+import { botAssignment } from "../src/client/accounts/assignment"
+import { beginRequestOf, liveAttemptOf } from "../src/client/accounts/managed-sign-in"
 import {
   createSignInSeats,
   type RenderSignInSlot,
@@ -10,7 +11,7 @@ import {
   seatBody,
 } from "../src/client/accounts/sign-in-slot"
 import { SIGN_IN_UI } from "../src/client/accounts/sign-in-ui"
-import { providerReady, providerStanding } from "../src/client/connections-view"
+import { assignedToBot, providerReady, providerStanding } from "../src/client/connections-view"
 import { ConnectionsSettings } from "../src/client/global-settings/ConnectionsSettings"
 import { SETTINGS_CSS } from "../src/client/styles-settings"
 import type {
@@ -20,7 +21,8 @@ import type {
   ConnectionProviderView,
   ConnectionView,
 } from "../src/shared/connections"
-import { bot, t } from "./support/client"
+import { botSubject, workspaceSubject } from "../src/shared/connectors"
+import { t } from "./support/client"
 import { idleConnections } from "./support/connectors-client"
 
 const proton = (readiness: ConnectionProviderReadiness): ConnectionProviderView => ({
@@ -84,7 +86,7 @@ function group(provider: ConnectionProviderView, snapshot: BotConnectionsSnapsho
         snapshot,
         connections: feed(snapshot),
         confirm: async () => false,
-        bot: bot("b1", "m1"),
+        assignment: botAssignment("b1", feed(snapshot)),
         text: (value) => value.en,
       }),
     }),
@@ -171,13 +173,19 @@ describe("managed providers in the accounts settings", () => {
 
   it("count as set up only when ready", () => {
     const snapshot = { providers: [], connections: [ann], attempts: [], removals: [] }
-    expect(providerStanding(snapshot, proton({ state: "preparing" }), "b1")).toEqual({
-      kind: "preparing",
-    })
+    expect(providerStanding(snapshot, proton({ state: "preparing" }), assignedToBot("b1"))).toEqual(
+      {
+        kind: "preparing",
+      },
+    )
     expect(
-      providerStanding(snapshot, proton({ state: "failed", reason: "no pass" }), "b1"),
+      providerStanding(
+        snapshot,
+        proton({ state: "failed", reason: "no pass" }),
+        assignedToBot("b1"),
+      ),
     ).toEqual({ kind: "failed", reason: "no pass" })
-    expect(providerStanding(snapshot, proton({ state: "ready" }), "b1")).toEqual({
+    expect(providerStanding(snapshot, proton({ state: "ready" }), assignedToBot("b1"))).toEqual({
       kind: "connected",
       count: 1,
     })
@@ -218,7 +226,7 @@ describe("managed providers in the accounts settings", () => {
   })
 
   it("shows in the global settings a sign-in a bot's settings started, and pending removals", () => {
-    const fromBot = { ...live, botId: "b1" }
+    const fromBot = { ...live, subject: botSubject("b1") }
     const html = settings({
       providers: [proton({ state: "ready" })],
       connections: [],
@@ -240,16 +248,33 @@ describe("managed providers in the accounts settings", () => {
     expect(html).toContain("Bridge did not remove the account")
   })
 
-  it("lets no sign-in request from a slot change the provider or the bot", () => {
+  it("lets no sign-in request from a slot change the provider or the subject", () => {
     expect(
       beginRequestOf(
-        { connectionId: "c1", provider: "other", botId: "x" } as never,
+        { connectionId: "c1", provider: "other", subject: workspaceSubject("w9") } as never,
         "proton",
-        "b1",
+        botSubject("b1"),
       ),
-    ).toEqual({ connectionId: "c1", provider: "proton", botId: "b1" })
+    ).toEqual({ connectionId: "c1", provider: "proton", subject: botSubject("b1") })
     expect(
-      beginRequestOf({ services: ["pmail"], botId: "x" } as never, "proton", undefined),
+      beginRequestOf(
+        { services: ["pmail"], subject: botSubject("x") } as never,
+        "proton",
+        undefined,
+      ),
     ).toEqual({ services: ["pmail"], provider: "proton" })
+  })
+
+  it("finds a live attempt only for the subject that started it", () => {
+    const snapshot = {
+      providers: [],
+      connections: [],
+      attempts: [{ ...live, subject: botSubject("b1") }],
+      removals: [],
+    }
+    expect(liveAttemptOf(snapshot, "proton", botSubject("b1"))?.id).toBe("att-1")
+    expect(liveAttemptOf(snapshot, "proton", botSubject("b2"))).toBeUndefined()
+    expect(liveAttemptOf(snapshot, "proton", workspaceSubject("w1"))).toBeUndefined()
+    expect(liveAttemptOf(snapshot, "proton", undefined)?.id).toBe("att-1")
   })
 })

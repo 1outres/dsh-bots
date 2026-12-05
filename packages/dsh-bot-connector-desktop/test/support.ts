@@ -1,7 +1,7 @@
 import type {
+  BotConnectorBotRun,
   BotConnectorEnvironment,
   BotConnectorImageInput,
-  BotConnectorRun,
   BotConnectorToolDefinition,
   BotEnvironmentCommand,
   BotEnvironmentCommandResult,
@@ -76,14 +76,16 @@ export function runOf(
     readonly caller?: boolean
     readonly botId?: string
   } = {},
-): BotConnectorRun<DesktopSession> & { readonly admitted: BotConnectorImageInput[] } {
+): BotConnectorBotRun<DesktopSession> & { readonly admitted: BotConnectorImageInput[] } {
   const admitted: BotConnectorImageInput[] = []
   const admit = options.admit ?? { width: 1280, height: 1024 }
+  const environment = unusedEnvironment()
   return {
     admitted,
-    bot: { id: options.botId ?? "b1", name: "Bot" },
+    subject: { kind: "bot", id: options.botId ?? "b1", name: "Bot" },
     settings: { resolution: "1280x1024" },
-    environment: unusedEnvironment(),
+    files: environment,
+    environment,
     signal: new AbortController().signal,
     trigger: { kind: "call" },
     attachment,
@@ -131,7 +133,7 @@ export function toolsWith(control = new DesktopControl(() => 0)) {
     deadline: (ms) => AbortSignal.timeout(ms),
     now: () => 0,
   })
-  const byName = (name: string): BotConnectorToolDefinition<DesktopSession> => {
+  const byName = (name: string): BotConnectorToolDefinition<BotConnectorBotRun<DesktopSession>> => {
     const tool = list.find((entry) => entry.name === name)
     if (tool === undefined) throw new Error(`no tool ${name}`)
     return tool
@@ -140,9 +142,9 @@ export function toolsWith(control = new DesktopControl(() => 0)) {
 }
 
 export async function execute(
-  tool: BotConnectorToolDefinition<DesktopSession>,
+  tool: BotConnectorToolDefinition<BotConnectorBotRun<DesktopSession>>,
   args: ConnectorJson,
-  run: BotConnectorRun<DesktopSession>,
+  run: BotConnectorBotRun<DesktopSession>,
 ) {
   return tool.execute(args as never, run)
 }

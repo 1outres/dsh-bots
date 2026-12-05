@@ -1,4 +1,5 @@
 import type { ConnectionAccount } from "../../shared/connections"
+import type { ConnectorSubject } from "../../shared/connectors"
 import type { ConnectionAuthority, ConnectionRecord } from "./domain"
 import { identityOf, recordIdentity, sameIdentity } from "./identity"
 import type { ConnectionStore } from "./store"
@@ -7,7 +8,7 @@ import { messageOf } from "./texts"
 export interface SignInCompletionDeps {
   store: Pick<ConnectionStore, "get" | "byAccount" | "put" | "assign" | "removals" | "dropRemoval">
   senders: { start(connectionId: string): Promise<void> }
-  exists(botId: string): boolean
+  exists(subject: ConnectorSubject): boolean
   newConnectionId(): string
   now(): number
 }
@@ -24,7 +25,7 @@ export interface SignInCompletion {
   readonly connectionId?: string
   readonly label?: string
   readonly suggestedLabel: string
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
   services(previous: ConnectionRecord | undefined): readonly string[]
   readonly secrets?: SignInSecrets
 }
@@ -86,8 +87,8 @@ export function createSignInCompletion(deps: SignInCompletionDeps): CompleteSign
       } as const
       if (sameIdentity(tombstone, identity)) await deps.store.dropRemoval(removal.connectionId)
     }
-    if (completion.botId !== undefined && deps.exists(completion.botId)) {
-      await deps.store.assign(completion.botId, id, true)
+    if (completion.subject !== undefined && deps.exists(completion.subject)) {
+      await deps.store.assign(completion.subject, id, true)
     }
     return record
   }

@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest"
 import type { BotConnector } from "../src/contract"
 import { createSenderPanel } from "../src/host/senders/panel"
+import { botSubject } from "../src/shared/connectors"
 import { SecretBytes } from "../src/vault-contract"
 import { OWNER } from "./connections-support"
 import { settle } from "./connectors-support"
 import { call, managedSetup } from "./managed-support"
 
 const begin = (setup: ReturnType<typeof managedSetup>, request: Record<string, unknown> = {}) =>
-  setup.panel.begin(OWNER, { provider: "proton", services: ["pmail"], botId: "b1", ...request })
+  setup.panel.begin(OWNER, {
+    provider: "proton",
+    services: ["pmail"],
+    subject: botSubject("b1"),
+    ...request,
+  })
 
 const signIn = { values: { username: "ann@proton.test", password: "hunter2" } }
 
@@ -329,7 +335,7 @@ describe("managed connection access", () => {
     await setup.connectionStore.remove(record.id)
     await expect(
       setup.runs.prepare(
-        "b1",
+        botSubject("b1"),
         setup.catalog.tool("pmail", "read") ?? (undefined as never),
         { kind: "call" },
         new AbortController().signal,
@@ -360,6 +366,7 @@ describe("managed connection access", () => {
       ...(setup.connector as BotConnector<unknown, unknown>),
       id: "pnews",
       name: "Proton News",
+      subjects: ["bot"],
       sessions: "main",
       connections: { kind: "managed", provider: "proton" },
       events: {
@@ -374,7 +381,11 @@ describe("managed connection access", () => {
     }
     setup.catalog.register(news)
     await setup.connect({ services: ["pnews"] })
-    await setup.settings.configure("b1", news, { enabled: true, values: {}, events: "queue" })
+    await setup.settings.configure(botSubject("b1"), news, {
+      enabled: true,
+      values: {},
+      events: "queue",
+    })
     await settle()
     const poller = setup.poller()
     poller.sync()
@@ -439,7 +450,7 @@ describe("managed disconnect when the provider cannot remove the account", () =>
       expect(removal).toMatchObject({ connectionId: id, revoked: false })
       expect(JSON.stringify(removal)).toContain(problem)
       expect(setup.connectionStore.list()).toEqual([])
-      expect(setup.connectionStore.isAssigned("b1", id)).toBe(false)
+      expect(setup.connectionStore.isAssigned(botSubject("b1"), id)).toBe(false)
       expect(setup.senderStore.policy(id)).toBeUndefined()
       expect(setup.panel.snapshot().removals).toEqual([
         expect.objectContaining({ connectionId: id, provider: "proton", label: "ann@proton.test" }),

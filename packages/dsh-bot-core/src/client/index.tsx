@@ -64,13 +64,18 @@ import { NAMESPACE } from "./wiring/plugin"
 import { wireRightbar } from "./wiring/rightbar"
 import { createSettingsScreens } from "./wiring/screens"
 import { wireSettingChanges } from "./wiring/setting-changes"
-import { wireSettings } from "./wiring/settings"
+import { CONNECTIONS_SECTION, wireSettings } from "./wiring/settings"
 import { wireShell } from "./wiring/shell"
 import { wireSkills } from "./wiring/skills"
 import { wireSpaces } from "./wiring/spaces"
 import { wireStyles } from "./wiring/styles"
 import { wireVmHost } from "./wiring/vm-host"
 import { wireWebLookup } from "./wiring/web"
+import { wireWorkspaceConnectors } from "./wiring/workspace-connectors"
+import {
+  createWorkspaceConnectorsHub,
+  createWorkspaceConnectorsModel,
+} from "./workspace-connectors/model"
 import { registerWorkspaceManagedMark, registerWorkspaceSessionMenu } from "./workspace-sessions"
 import { watchWorkspaces } from "./workspaces"
 
@@ -260,6 +265,19 @@ export function apply(ctx: ClientContext): void {
   wireSharedChannels(ctx, sharedChannels, screens)
   wireVmHost(ctx, createVmHostClient(remote), screens)
   wireGroups(ctx, { groups, bots }, screens)
+  wireWorkspaceConnectors(
+    ctx,
+    {
+      workspaces,
+      connectors: createWorkspaceConnectorsHub((workspaceId) =>
+        createWorkspaceConnectorsModel(vaultDeps, workspaceId),
+      ),
+      connections,
+      openConnectionSettings: () => screens.openGlobalSettings(CONNECTIONS_SECTION),
+      text: (text) => ctx.locale.resolveText({ ...text }),
+    },
+    screens,
+  )
   const feedback = createFeedbackFeed(vaultDeps)
   wireFeedback(ctx, feedback, screens)
   const onboarding = wireOnboarding(ctx, {

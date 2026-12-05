@@ -1,4 +1,8 @@
-import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
+import type {
+  BotConnectorRun,
+  BotConnectorToolDefinition,
+  ConnectorJson,
+} from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import { json } from "../kit/text"
 import { toolsFor } from "../kit/tools"
@@ -12,9 +16,9 @@ import { type OutgoingSender, senderAddresses } from "./sender"
 
 export function sendingTools<H extends MailAccount>(
   options: MailToolsOptions,
-  sender: OutgoingSender<undefined, H>,
-): BotConnectorToolDefinition<undefined, H>[] {
-  const { tool } = toolsFor<undefined, H>()
+  sender: OutgoingSender<H>,
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
+  const { tool } = toolsFor<H>()
   const { folders } = options
 
   const visibleOriginal = (run: MailRun<H>, id: string, withText: boolean) =>
@@ -63,7 +67,7 @@ export function sendingTools<H extends MailAccount>(
         }
       },
     }),
-    ...outgoingTools<undefined, H>({
+    ...outgoingTools<H>({
       serviceId: options.service.id,
       sender,
       replyDescription:

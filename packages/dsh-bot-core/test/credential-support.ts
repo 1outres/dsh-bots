@@ -14,6 +14,7 @@ import type {
 import { connectorTools } from "../src/contract"
 import type { OAuthFetch } from "../src/host/connections/oauth"
 import type { ConnectionView, CredentialConnectResult } from "../src/shared/connections"
+import { botSubject } from "../src/shared/connectors"
 import { connectionsSetup, OWNER } from "./connections-support"
 
 export interface FakeUser {
@@ -260,7 +261,7 @@ export function fakeNotesProvider() {
   }
 }
 
-const tools = connectorTools<undefined, NotesAccess>()
+const tools = connectorTools<NotesAccess>()
 
 export function notesConnector(log: string[]) {
   let gate: ReturnType<typeof hold> | undefined
@@ -268,6 +269,7 @@ export function notesConnector(log: string[]) {
   const connector: BotConnector<undefined, NotesAccess> = {
     id: "notes",
     name: "Notes",
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "credential", provider: "notes" },
     tools: [
@@ -334,7 +336,7 @@ export async function credentialSetup() {
       server: server.url,
       values: { "api-key": "key-ann1" },
       plainHttp: true,
-      botId: "b1",
+      subject: botSubject("b1"),
       ...request,
     })
   const connect = async (request: Record<string, unknown> = {}) =>

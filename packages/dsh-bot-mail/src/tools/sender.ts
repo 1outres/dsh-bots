@@ -10,11 +10,11 @@ export interface SenderAddresses {
   readonly own: readonly string[]
 }
 
-export type OutgoingSender<A, H> =
+export type OutgoingSender<H> =
   | { readonly kind: "account-only" }
   | {
       readonly kind: "choose"
-      readonly addresses: (run: BotConnectorRun<A, H>) => SenderAddresses
+      readonly addresses: (run: BotConnectorRun<H>) => SenderAddresses
     }
 
 export interface ChosenSender {
@@ -22,7 +22,7 @@ export interface ChosenSender {
   readonly addresses: SenderAddresses
 }
 
-function imapAddresses<H extends MailAccount>(run: BotConnectorRun<undefined, H>): SenderAddresses {
+function imapAddresses<H extends MailAccount>(run: BotConnectorRun<H>): SenderAddresses {
   const account = connectionOf(run).access
   const email = accountEmail(run)
   const main = account.addresses.find((address) => sameAddress(address, email))
@@ -34,22 +34,22 @@ function imapAddresses<H extends MailAccount>(run: BotConnectorRun<undefined, H>
   return { main, own: account.addresses }
 }
 
-export function imapSender<H extends MailAccount>(): OutgoingSender<undefined, H> {
+export function imapSender<H extends MailAccount>(): OutgoingSender<H> {
   return { kind: "choose", addresses: imapAddresses }
 }
 
-export function senderAddresses<A, H>(
-  sender: OutgoingSender<A, H>,
-  run: BotConnectorRun<A, H>,
+export function senderAddresses<H>(
+  sender: OutgoingSender<H>,
+  run: BotConnectorRun<H>,
 ): SenderAddresses {
   if (sender.kind === "choose") return sender.addresses(run)
   const main = accountEmail(run)
   return { main, own: [main] }
 }
 
-export function chosenSender<A, H>(
-  sender: OutgoingSender<A, H>,
-  run: BotConnectorRun<A, H>,
+export function chosenSender<H>(
+  sender: OutgoingSender<H>,
+  run: BotConnectorRun<H>,
   requested: string | undefined,
   original?: OriginalFacts,
 ): ChosenSender {

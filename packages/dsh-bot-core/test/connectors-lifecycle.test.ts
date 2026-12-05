@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { connectorTools, defineConnectorTool } from "../src/connector-contract"
-import type { BotConnector, BotConnectorContext } from "../src/contract"
+import { botConnectorTools, defineConnectorTool } from "../src/connector-contract"
+import type { BotConnector, BotConnectorBotContext, BotOnlyConnector } from "../src/contract"
 import { createConnectorsBackend } from "../src/host/connectors/backend"
 import { createConnectorEnvironment } from "../src/host/connectors/environment"
 import { createExclusiveRuns } from "../src/host/connectors/exclusive"
@@ -9,6 +9,7 @@ import { createConnectorPanel } from "../src/host/connectors/panel"
 import type { EnvironmentState } from "../src/host/connectors/readiness"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import {
+  botSubject,
   connectorSettingsProblem,
   connectorSettingValuesOf,
   parseConnectorChange,
@@ -101,30 +102,31 @@ describe("connector settings fields", () => {
 function desktopLike(
   log: string[],
   options: { fail?: () => boolean } = {},
-): BotConnector<{ n: number }> {
+): BotOnlyConnector<{ n: number }> {
   let opened = 0
-  const { tool } = connectorTools<{ n: number }>()
+  const { tool } = botConnectorTools<{ n: number }>()
   return {
     id: "screen",
     name: "Screen",
+    subjects: ["bot"],
     sessions: "bot",
     settings: [FIELDS[1]],
     minimumSpec: { memoryMiB: 3072 },
     preparation: {
       async prepare(context, progress) {
         progress("installing")
-        log.push(`prepare ${context.bot.id} shots=${String(context.settings.shots)}`)
+        log.push(`prepare ${context.subject.id} shots=${String(context.settings.shots)}`)
         if (options.fail?.()) throw new Error("apt failed")
       },
       async unprepare(context) {
-        log.push(`unprepare ${context.bot.id}`)
+        log.push(`unprepare ${context.subject.id}`)
       },
     },
     attachment: {
       async open(context) {
         opened += 1
         const n = opened
-        log.push(`open ${n} ${context.bot.id}`)
+        log.push(`open ${n} ${context.subject.id}`)
         return {
           value: { n },
           dispose: async () => {
@@ -220,14 +222,20 @@ describe("connector readiness", () => {
     environment = { ...READY, generation: "g2" }
     setup.readiness.sync("b1")
     await settle()
-    await setup.settings.configure("b1", connector, { enabled: true, values: { shots: true } })
+    await setup.settings.configure(botSubject("b1"), connector, {
+      enabled: true,
+      values: { shots: true },
+    })
     await settle()
     expect(log).toEqual([
       "prepare b1 shots=false",
       "prepare b1 shots=false",
       "prepare b1 shots=true",
     ])
-    await setup.settings.configure("b1", connector, { enabled: false, values: { shots: true } })
+    await setup.settings.configure(botSubject("b1"), connector, {
+      enabled: false,
+      values: { shots: true },
+    })
     await settle()
     expect(setup.readiness.state("b1", "screen")).toEqual({ state: "disabled" })
     expect(log.at(-1)).toBe("unprepare b1")
@@ -240,7 +248,7 @@ describe("connector readiness", () => {
       release = resolve
     })
     const steps: ((step: string) => void)[] = []
-    const connector: BotConnector<{ n: number }> = {
+    const connector: BotOnlyConnector<{ n: number }> = {
       ...desktopLike([]),
       preparation: {
         async prepare(_context, progress) {
@@ -320,7 +328,10 @@ describe("connector runs", () => {
       "click 2 on 1 by main-1",
       "clicked 2",
     ])
-    await setup.settings.configure("b1", connector, { enabled: true, values: { shots: true } })
+    await setup.settings.configure(botSubject("b1"), connector, {
+      enabled: true,
+      values: { shots: true },
+    })
     await settle()
     await click(3)
     expect(log).toContain("dispose 1")
@@ -377,6 +388,7 @@ describe("ask with a snapshot", () => {
     const connector: BotConnector = {
       id: "mail",
       name: "Mail",
+      subjects: ["bot"],
       sessions: "main",
       tools: [
         defineConnectorTool({
@@ -542,10 +554,11 @@ describe("connector hooks' context", () => {
     const connector = desktopLike([])
     setup.catalog.register(connector)
     await setup.enable(connector, ["b1"], { shots: true })
-    const context = setup.runs.context("b1", connector, signal()) as BotConnectorContext
-    expect(context.bot).toEqual({ id: "b1", name: "Mia" })
+    const context = setup.runs.context("b1", connector, signal()) as BotConnectorBotContext
+    expect(context.subject).toEqual({ kind: "bot", id: "b1", name: "Mia" })
     expect(context.settings).toEqual({ shots: true })
     expect(context.environment.workspace).toBe("/home/bot/workspace")
+    expect(context.files).toBe(context.environment)
     expect(setup.runs.context("gone", connector, signal())).toBeUndefined()
   })
 })

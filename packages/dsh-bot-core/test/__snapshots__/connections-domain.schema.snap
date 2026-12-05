@@ -73,6 +73,20 @@
         "required": false,
         "type": "string"
       }
+    },
+    "workspace_grants": {
+      "workspaceId": {
+        "required": true,
+        "type": "string"
+      },
+      "connectionId": {
+        "required": true,
+        "type": "string"
+      },
+      "assignedAt": {
+        "required": true,
+        "type": "number"
+      }
     }
   }
 }

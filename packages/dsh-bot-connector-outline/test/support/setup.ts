@@ -4,6 +4,7 @@ import type {
   BotConnectorEnvironment,
   ConnectorAction,
 } from "@1outres/dsh-bot-core"
+import { botSubject } from "@1outres/dsh-bot-core"
 import { afterEach } from "vitest"
 import { connectionsSetup, OWNER } from "../../../dsh-bot-core/test/connections-support"
 import { settle } from "../../../dsh-bot-core/test/connectors-support"
@@ -91,14 +92,14 @@ export async function outlineSetup(
       server: fake.url,
       values: { "api-key": key },
       plainHttp: true,
-      botId: "b1",
+      subject: botSubject("b1"),
       ...request,
     })
   const connect = async (key = ANN_KEY, request: Record<string, unknown> = {}) =>
     connectedView(await attempt(key, request))
   const ready = async (key = ANN_KEY) => {
     const view = await connect(key)
-    await setup.settings.configure("b1", connector as BotConnector<unknown, unknown>, {
+    await setup.settings.configure(botSubject("b1"), connector as BotConnector<unknown, unknown>, {
       enabled: true,
       values: {},
     })

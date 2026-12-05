@@ -28,6 +28,7 @@ export function createBrowserConnector(
       en: "The Google Chrome on the bot's desktop, which the bot drives with Playwright MCP in its VM (page snapshots, forms, screenshots). Needs the desktop.",
       ja: "ボットのデスクトップの Google Chrome。ボットは VM の中の Playwright MCP で操作します（ページのスナップショット、フォーム、スクリーンショット）。デスクトップが必要です。",
     },
+    subjects: ["bot"],
     sessions: "bot",
     minimumSpec: { memoryMiB: BROWSER_MIN_MEMORY_MIB },
     requires: [DESKTOP_CONNECTOR_ID],

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { defineConnectorTool } from "../src/connector-contract"
 import type { BotConnector } from "../src/contract"
 import type { ConnectorAction } from "../src/shared/connectors"
+import { botSubject } from "../src/shared/connectors"
 import { brokerSetup, call, settle } from "./connectors-support"
 
 const web = { kind: "web" } as const
@@ -29,7 +30,11 @@ describe("connector broker: allow and disallow", () => {
     await expect(broker.call(call("hidden", {}), signal())).rejects.toThrow(/not available/)
     await expect(broker.call(call("nope", {}), signal())).rejects.toThrow(/no tool "nope"/)
     await expect(broker.call(call("echo", {}), signal())).rejects.toThrow(/invalid arguments/)
-    await permissions.set("b1", { connectorId: "mail", tool: "echo", permission: "disallow" })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
     await expect(broker.call(call("echo", { text: "x" }), signal())).rejects.toThrow(
       /not available/,
     )
@@ -38,7 +43,11 @@ describe("connector broker: allow and disallow", () => {
 
   it("asks first when the bot overrides an allow tool with ask", async () => {
     const { broker, permissions, clock, log } = await ready()
-    await permissions.set("b1", { connectorId: "mail", tool: "echo", permission: "ask" })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "ask",
+    })
     const pending = broker.call(call("echo", { text: "x" }), signal())
     await clock.advance(59_999)
     expect(log).toEqual([])
@@ -140,6 +149,7 @@ describe("connector broker: ask", () => {
     const connector: BotConnector = {
       id: "mail",
       name: "Mail",
+      subjects: ["bot"],
       sessions: "main",
       tools: [
         defineConnectorTool({
@@ -290,7 +300,11 @@ describe("connector broker: ask", () => {
     const pending = broker.call(call("send", { to: "a@x", body: "1" }), signal())
     await clock.advance(1_000)
     await pending
-    await permissions.set("b1", { connectorId: "mail", tool: "send", permission: "disallow" })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "send",
+      permission: "disallow",
+    })
     await broker.recordDecision({
       botId: "b1",
       actionId: "act-1",

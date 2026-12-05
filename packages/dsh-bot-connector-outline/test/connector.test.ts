@@ -1,6 +1,12 @@
+import type { ConnectorDefaultPermission, ConnectorPermission } from "@1outres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { brokerSetup } from "../../dsh-bot-core/test/connectors-support"
 import { outlineConnector } from "../src/host/connector"
+
+const defaultOf = (
+  permission: ConnectorDefaultPermission,
+  subject: "bot" | "workspace",
+): ConnectorPermission => (typeof permission === "string" ? permission : permission[subject])
 
 const ALLOW = [
   "search",
@@ -12,8 +18,9 @@ const ALLOW = [
   "list_comments",
   "create_draft",
   "update_draft",
-  "upload_attachment",
 ]
+
+const BOT_ALLOW = [...ALLOW, "upload_attachment"]
 
 const ASK = [
   "create_document",
@@ -37,23 +44,28 @@ const toolOf = (name: string) => {
 
 describe("the Outline connector", () => {
   it("has the spec's tools and default permissions, for the Main session, as a credential account", () => {
-    const byPermission = (permission: string) =>
+    const byPermission = (permission: string, subject: "bot" | "workspace" = "bot") =>
       connector.tools
-        .filter((tool) => tool.permission === permission)
+        .filter((tool) => defaultOf(tool.permission, subject) === permission)
         .map((tool) => tool.name)
         .sort()
-    expect(byPermission("allow")).toEqual([...ALLOW].sort())
+    expect(byPermission("allow")).toEqual([...BOT_ALLOW].sort())
     expect(byPermission("ask")).toEqual([...ASK].sort())
     expect(byPermission("disallow")).toEqual([])
+    expect(byPermission("allow", "workspace")).toEqual([...ALLOW].sort())
+    expect(byPermission("ask", "workspace")).toEqual([...ASK, "upload_attachment"].sort())
+    expect(defaultOf(toolOf("upload_attachment").permission, "bot")).toBe("allow")
+    expect(defaultOf(toolOf("upload_attachment").permission, "workspace")).toBe("ask")
     expect(connector).toMatchObject({
       id: "outline",
       name: "Outline",
+      subjects: ["bot", "workspace"],
       sessions: "main",
       connections: { kind: "credential", provider: "outline" },
     })
     const { catalog } = brokerSetup()
     catalog.register(connector)
-    expect(catalog.get("outline")?.tools).toHaveLength(ALLOW.length + ASK.length)
+    expect(catalog.get("outline")?.tools).toHaveLength(BOT_ALLOW.length + ASK.length)
   })
 
   it("reads the target of every Ask tool for its preview and checks it again before acting", () => {

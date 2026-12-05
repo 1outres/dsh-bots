@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { connectorTools } from "../src/connector-contract"
-import type { BotConnector, ConnectorStatus } from "../src/contract"
+import { botConnectorTools, connectorTools } from "../src/connector-contract"
+import type { BotConnector, BotOnlyConnector, ConnectorStatus } from "../src/contract"
 import { connectorProblem, createConnectorCatalog } from "../src/host/connectors/catalog"
 import { settingsRecordKey } from "../src/host/connectors/domain"
 import type { EnvironmentState } from "../src/host/connectors/readiness"
+import { botSubject } from "../src/shared/connectors"
 import { brokerSetup, call, settle } from "./connectors-support"
 
 const READY: EnvironmentState = { ready: true, generation: "g1" }
@@ -15,6 +16,7 @@ function screen(log: string[], status: { current: ConnectorStatus }) {
   const connector: BotConnector = {
     id: "screen",
     name: "Screen",
+    subjects: ["bot"],
     sessions: "bot",
     minimumSpec: { memoryMiB: 4096 },
     settings: [
@@ -55,9 +57,9 @@ function screen(log: string[], status: { current: ConnectorStatus }) {
   }
 }
 
-function page(log: string[]): BotConnector<{ n: number }> {
+function page(log: string[]): BotOnlyConnector<{ n: number }> {
   let opened = 0
-  const { schemaTool } = connectorTools<{ n: number }>()
+  const { schemaTool } = botConnectorTools<{ n: number }>()
   const tool = (name: string, readOnly?: boolean) =>
     schemaTool({
       name,
@@ -74,6 +76,7 @@ function page(log: string[]): BotConnector<{ n: number }> {
   return {
     id: "page",
     name: "Page",
+    subjects: ["bot"],
     sessions: "bot",
     requires: ["screen"],
     preparation: {
@@ -121,7 +124,10 @@ describe("connectors that require others", () => {
     await setup.broker.call({ ...call("click", {}), connectorId: "page" }, signal())
     desk.hold()
     await setup.clock.advance(1_000)
-    await setup.settings.configure("b1", desk.connector, { enabled: true, values: { big: true } })
+    await setup.settings.configure(botSubject("b1"), desk.connector, {
+      enabled: true,
+      values: { big: true },
+    })
     await settle()
     expect(setup.readiness.state("b1", "page").state).toBe("preparing")
     expect(log).toContain("dispose 1")
@@ -131,7 +137,10 @@ describe("connectors that require others", () => {
     expect(log.filter((line) => line === "prepare page")).toHaveLength(2)
     desk.hold()
     await setup.clock.advance(1_000)
-    await setup.settings.configure("b1", desk.connector, { enabled: true, values: { big: false } })
+    await setup.settings.configure(botSubject("b1"), desk.connector, {
+      enabled: true,
+      values: { big: false },
+    })
     await settle()
     expect(setup.readiness.state("b1", "page")).toMatchObject({
       state: "preparing",
@@ -146,22 +155,31 @@ describe("connectors that require others", () => {
     setup.catalog.register(desk.connector)
     setup.catalog.register(browser)
     await expect(
-      setup.settings.configure("b1", browser, { enabled: true, values: {} }),
+      setup.settings.configure(botSubject("b1"), browser, { enabled: true, values: {} }),
     ).rejects.toThrow("turn on Screen first: Page needs it")
-    expect(setup.settings.view("b1", browser).enabled).toBe(false)
+    expect(setup.settings.view(botSubject("b1"), browser).enabled).toBe(false)
     await setup.enable(desk.connector, ["b1"], { big: false })
     await setup.enable(browser, ["b1"])
     await expect(
-      setup.settings.configure("b1", desk.connector, { enabled: false, values: { big: false } }),
+      setup.settings.configure(botSubject("b1"), desk.connector, {
+        enabled: false,
+        values: { big: false },
+      }),
     ).rejects.toThrow("turn off Page first: it needs Screen")
-    await setup.settings.configure("b1", desk.connector, { enabled: true, values: { big: true } })
-    expect(setup.settings.view("b1", desk.connector)).toMatchObject({
+    await setup.settings.configure(botSubject("b1"), desk.connector, {
       enabled: true,
       values: { big: true },
     })
-    await setup.settings.configure("b1", browser, { enabled: false, values: {} })
-    await setup.settings.configure("b1", desk.connector, { enabled: false, values: { big: true } })
-    expect(setup.settings.view("b1", desk.connector).enabled).toBe(false)
+    expect(setup.settings.view(botSubject("b1"), desk.connector)).toMatchObject({
+      enabled: true,
+      values: { big: true },
+    })
+    await setup.settings.configure(botSubject("b1"), browser, { enabled: false, values: {} })
+    await setup.settings.configure(botSubject("b1"), desk.connector, {
+      enabled: false,
+      values: { big: true },
+    })
+    expect(setup.settings.view(botSubject("b1"), desk.connector).enabled).toBe(false)
   })
 
   it("refuse to turn on one whose requirement is not installed", async () => {
@@ -169,7 +187,7 @@ describe("connectors that require others", () => {
     const browser = page([])
     setup.catalog.register(browser)
     await expect(
-      setup.settings.configure("b1", browser, { enabled: true, values: {} }),
+      setup.settings.configure(botSubject("b1"), browser, { enabled: true, values: {} }),
     ).rejects.toThrow(
       "Page cannot be turned on: it needs connectors that are not installed (screen)",
     )
@@ -199,11 +217,14 @@ describe("connectors that require others", () => {
       cause: "requirements",
       reason: "needs Screen, which is off for this bot: turn it on too",
     })
-    await setup.settings.configure("b1", browser, { enabled: true, values: {} })
-    await setup.settings.configure("b1", browser, { enabled: false, values: {} })
+    await setup.settings.configure(botSubject("b1"), browser, { enabled: true, values: {} })
+    await setup.settings.configure(botSubject("b1"), browser, { enabled: false, values: {} })
     expect(setup.readiness.state("b1", "page")).toEqual({ state: "disabled" })
     await stored()
-    await setup.settings.configure("b1", desk.connector, { enabled: true, values: { big: false } })
+    await setup.settings.configure(botSubject("b1"), desk.connector, {
+      enabled: true,
+      values: { big: false },
+    })
     await settle()
     expect(setup.readiness.state("b1", "screen").state).toBe("ready")
     expect(setup.readiness.state("b1", "page").state).toBe("ready")

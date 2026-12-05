@@ -14,7 +14,7 @@ import {
   type CredentialServerRule,
   connectionLabelProblem,
 } from "../../shared/connections"
-import type { ConnectorText } from "../../shared/connectors"
+import { botSubject, type ConnectorText } from "../../shared/connectors"
 import type { RemoteCaller } from "../connectors/approvals"
 import type { OAuthClients } from "./clients"
 import type { CredentialSecretRecords } from "./credential-records"
@@ -265,7 +265,7 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
       const record = require(connectionId)
       if (!deps.exists(botId)) throw new Error(`bot "${botId}" does not exist`)
       if (typeof assigned !== "boolean") throw new Error("assigned must be true or false")
-      await deps.store.assign(botId, record.id, assigned)
+      await deps.store.assign(botSubject(botId), record.id, assigned)
       return viewOf(require(connectionId))
     },
     async disconnect(caller, connectionId) {

@@ -16,8 +16,8 @@ export function screenStream(control: DesktopControl): BotConnectorStream {
         signal: run.signal,
       })
       yield* relay({
-        botId: run.bot.id,
-        viewer: Symbol(run.bot.id),
+        botId: run.subject.id,
+        viewer: Symbol(run.subject.id),
         control,
         pipe,
         uplink: run.uplink,

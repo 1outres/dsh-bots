@@ -6,6 +6,7 @@ import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import { createEventDelivery } from "../src/host/events/delivery"
 import { createEventPoller } from "../src/host/events/poller"
 import type { ConnectorJson } from "../src/shared/connectors"
+import { botSubject } from "../src/shared/connectors"
 import { brokerSetup, settle } from "./connectors-support"
 
 const connection = (id: string, subject: string): ConnectionRecord => ({
@@ -38,6 +39,7 @@ function feedConnector(script: (cursor: ConnectorJson | undefined) => BotConnect
   const connector: BotConnector = {
     id: "feed",
     name: "Feed",
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "oauth", provider: "acme", scopes: ["feed.read"] },
     events: {
@@ -73,11 +75,11 @@ async function eventsSetup(
   const { connector, polls } = feedConnector(script)
   setup.catalog.register(connector)
   await setup.connectionStore.put(connection("conn-a", "ann"))
-  await setup.connectionStore.assign("b1", "conn-a", true)
+  await setup.connectionStore.assign(botSubject("b1"), "conn-a", true)
   const subscribers = (connectionId: string, c: { readonly id: string }) =>
     ["b1", "b2"].filter(
       (botId) =>
-        setup.connectionStore.isAssigned(botId, connectionId) &&
+        setup.connectionStore.isAssigned(botSubject(botId), connectionId) &&
         setup.settings.delivery(botId, c.id) !== "off",
     )
   const poller = () =>
@@ -113,7 +115,7 @@ async function eventsSetup(
     warn: (message) => setup.log.push(`warn ${message}`),
   })
   const deliver = (botId: string, events: "off" | "notify" | "queue") =>
-    setup.settings.configure(botId, connector, { enabled: true, values: {}, events })
+    setup.settings.configure(botSubject(botId), connector, { enabled: true, values: {}, events })
   return { ...setup, connector, polls, poller, delivery, notices, deliver }
 }
 
@@ -277,7 +279,7 @@ describe("connector events", () => {
     const setup = await eventsSetup((cursor) =>
       cursor === undefined ? { events: [], cursor: 1 } : { events: [event(7)], cursor: 2 },
     )
-    await setup.connectionStore.assign("b2", "conn-a", true)
+    await setup.connectionStore.assign(botSubject("b2"), "conn-a", true)
     await setup.deliver("b1", "queue")
     await setup.deliver("b2", "queue")
     const poller = setup.poller()

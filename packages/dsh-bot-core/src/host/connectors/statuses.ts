@@ -1,4 +1,4 @@
-import type { ConnectorStatus } from "../../shared/connectors"
+import { botSubject, type ConnectorStatus } from "../../shared/connectors"
 import type { CatalogConnector, ConnectorCatalog } from "./catalog"
 import type { ConnectorSettings } from "./settings"
 
@@ -46,7 +46,8 @@ export function createConnectorStatuses(deps: ConnectorStatusesDeps): ConnectorS
   const offCatalog = deps.catalog.subscribe(follow)
   return {
     read(botId, connector) {
-      if (connector.status === undefined || !deps.settings.enabled(botId, connector.id)) return NONE
+      if (connector.status === undefined || !deps.settings.enabled(botSubject(botId), connector.id))
+        return NONE
       return connector.status.read(botId)
     },
     subscribe(listener) {

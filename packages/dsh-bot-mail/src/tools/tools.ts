@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { MailToolsOptions } from "./context"
 import { draftTools } from "./draft-tools"
@@ -9,7 +9,7 @@ import { sendingTools } from "./sending-tools"
 
 export function mailTools<H extends MailAccount>(
   options: MailToolsOptions,
-): BotConnectorToolDefinition<undefined, H>[] {
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
   const sender = imapSender<H>()
   return [
     ...readingTools<H>(options),

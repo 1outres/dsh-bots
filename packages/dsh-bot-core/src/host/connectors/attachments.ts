@@ -1,4 +1,4 @@
-import type { BotConnectorAttachment, BotConnectorContext } from "../../connector-contract"
+import type { BotConnectorAttachment, BotConnectorBotContext } from "../../connector-contract"
 import type { CatalogConnector } from "./catalog"
 
 export interface ConnectorAttachmentsDeps {
@@ -9,7 +9,7 @@ export interface ConnectorAttachments {
   get(
     botId: string,
     connector: CatalogConnector,
-    context: (signal: AbortSignal) => BotConnectorContext,
+    context: (signal: AbortSignal) => BotConnectorBotContext,
   ): Promise<unknown>
   release(botId: string, connectorId?: string): void
   dispose(): Promise<void>

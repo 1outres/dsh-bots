@@ -27,6 +27,7 @@ import {
   untrusted,
   withNote,
   workspacePath,
+  writeFileOf,
 } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
 import type { Google } from "../google"
@@ -104,7 +105,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
     google.as(connectionOf(run), async ({ gmail, gmailUpload }) => {
       const attachments = await loadApproved(message.attachments, async (fact) => {
         if (fact.source.kind === "file") {
-          return run.environment.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
+          return run.files.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
         }
         if (fact.source.kind === "draft") throw new Error(`${fact.filename} belongs to a draft`)
         if (forwardedFrom === undefined)
@@ -120,7 +121,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
       return { text: `Sent message ${sent.id} (thread ${sent.threadId}).`, data: sent }
     })
 
-  const sendDraft = draftSendingTool<undefined, OAuthAccess>({
+  const sendDraft = draftSendingTool<OAuthAccess>({
     removal: "Gmail removes the draft when it sends it.",
     find: (run, id) =>
       as(run, async (gmail) => (await readDraft(gmail, id, accountEmail(run)))?.snapshot),
@@ -311,6 +312,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         },
       },
       permission: "allow",
+      files: "write",
       preview: (args) => ({
         title: "Save this attachment?",
         fields: [
@@ -322,8 +324,8 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
         as(run, async (gmail) => {
           await visibleOf(gmail, run, args.message_id)
           const data = await downloadAttachment(gmail, args.message_id, args.attachment_id)
-          const path = workspacePath(run.environment, args.path)
-          await run.environment.writeFile(path, data)
+          const path = workspacePath(run.files, args.path)
+          await writeFileOf(run.files, path, data)
           return {
             text: `Saved ${sizeLabel(data.byteLength)} to ${path}.`,
             data: { path, bytes: data.byteLength },
@@ -560,7 +562,7 @@ export function gmailTools(google: Google): BotConnectorToolDefinition[] {
           return { text: JSON.stringify(filters, null, 2), data: { filters } }
         }),
     }),
-    ...outgoingTools<undefined, OAuthAccess>({
+    ...outgoingTools<OAuthAccess>({
       serviceId: "gmail",
       sender: GMAIL_SENDER,
       replyDescription:

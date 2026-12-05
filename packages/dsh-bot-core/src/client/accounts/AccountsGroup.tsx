@@ -1,5 +1,4 @@
 import { type ReactNode, useMemo, useState } from "react"
-import type { BotView } from "../../shared/bots"
 import type {
   BotConnectionsSnapshot,
   ConnectionAttemptView,
@@ -32,6 +31,7 @@ import {
 } from "../ui"
 import type { PillTone } from "../ui/StatusPill"
 import { AccountRow } from "./AccountRow"
+import { type AccountAssignment, ASSIGN_LABEL, signInSubjectOf } from "./assignment"
 import { isLive } from "./attempt-state"
 import { CredentialForm } from "./CredentialForm"
 import { type CredentialTarget, credentialDraftOf, credentialTargetKey } from "./credential-form"
@@ -48,7 +48,7 @@ export interface AccountsGroupProps {
   readonly snapshot: BotConnectionsSnapshot
   readonly connections: ConnectionsFeed
   readonly confirm: FrameSectionProps["confirm"]
-  readonly bot?: BotView
+  readonly assignment?: AccountAssignment
   text(text: ConnectorText): string
 }
 
@@ -170,16 +170,16 @@ export function AccountsGroup({
   snapshot,
   connections,
   confirm,
-  bot,
+  assignment,
   text,
 }: AccountsGroupProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState<Adding | null>(null)
-  const botId = bot === undefined ? {} : { botId: bot.id }
-  const oauth = useSignIn({ provider, connections, snapshot, ...botId })
-  const managed = useManagedSignIn({ provider, connections, snapshot, ...botId })
+  const signIn = signInSubjectOf(assignment)
+  const oauth = useSignIn({ provider, connections, snapshot, ...signIn })
+  const managed = useManagedSignIn({ provider, connections, snapshot, ...signIn })
   const managedFailure =
     managed.detail?.attempt.state.kind === "failed"
       ? managed.detail.attempt.state.reason
@@ -282,7 +282,7 @@ export function AccountsGroup({
   }
   const attempt = attemptOf(provider.method)
   const credential = credentialMethodOf(provider.method)
-  const addable = bot !== undefined || credential !== undefined
+  const addable = assignment !== undefined || credential !== undefined
   return (
     <>
       <Group title={title} tag={tag} marks={{ "data-dshb-connections": provider.id }}>
@@ -296,13 +296,14 @@ export function AccountsGroup({
             text={text}
             connection={connection}
             busy={busy}
-            {...(bot === undefined
+            {...(assignment === undefined
               ? {}
               : {
                   assignment: {
-                    assigned: connection.bots.includes(bot.id),
+                    assigned: assignment.assigned(connection),
+                    label: t(ASSIGN_LABEL[assignment.subject.kind], { account: connection.label }),
                     onChange: (assigned: boolean) =>
-                      void run(() => connections.assign(bot.id, connection.id, assigned)),
+                      void run(() => assignment.assign(connection.id, assigned)),
                   },
                 })}
             rename={(label) => rename(connection, label)}
@@ -389,7 +390,7 @@ export function AccountsGroup({
           target={adding.target}
           initial={credentialDraftOf(provider, adding.target)}
           busy={busy}
-          {...botId}
+          {...signIn}
           text={text}
           onCancel={() => setAdding(null)}
           onSubmit={(request) => void connectWithKey(request)}

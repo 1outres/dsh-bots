@@ -43,8 +43,6 @@ describe("run helpers", () => {
   it("read the run's connection and its email", () => {
     expect(accountEmail(run("ann@example.com"))).toBe("ann@example.com")
     expect(() => accountEmail(run(undefined))).toThrow("the account has no email address")
-    expect(() => connectionOf({} as never)).toThrow(
-      "this tool runs only as one of the bot's accounts",
-    )
+    expect(() => connectionOf({} as never)).toThrow("this tool runs only as one of the accounts")
   })
 })

@@ -1,5 +1,11 @@
 import type { ConnectionStatus, ConnectorConnectionInfo } from "../../shared/connections"
-import type { ConnectorText } from "../../shared/connectors"
+import {
+  botSubject,
+  type ConnectorSubject,
+  type ConnectorText,
+  subjectId,
+  workspaceSubject,
+} from "../../shared/connectors"
 import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
 import {
@@ -11,6 +17,7 @@ import {
   isFirstVersion,
   type RemovalRecord,
   type StoredConnectionRecord,
+  type WorkspaceConnectionGrantRecord,
 } from "./domain"
 import { type AccountIdentity, recordIdentity, sameIdentity } from "./identity"
 
@@ -23,6 +30,7 @@ export interface ConnectionStoreDeps {
   readonly queue: WriteQueue
   connections: BotTable<StoredConnectionRecord>
   grants: BotTable<GrantRecord>
+  workspaceConnectionGrants: BotTable<WorkspaceConnectionGrantRecord>
   clients: BotTable<ClientRecord>
   pendingRemovals: BotTable<RemovalRecord>
   now(): number
@@ -41,11 +49,11 @@ export interface ConnectionStore {
   ): Promise<void>
   rename(connectionId: string, label: string): Promise<ConnectionRecord>
   remove(connectionId: string): Promise<void>
-  assigned(botId: string): readonly ConnectionRecord[]
-  isAssigned(botId: string, connectionId: string): boolean
+  assigned(subject: ConnectorSubject): readonly ConnectionRecord[]
+  isAssigned(subject: ConnectorSubject, connectionId: string): boolean
   botsOf(connectionId: string): readonly string[]
-  assign(botId: string, connectionId: string, assigned: boolean): Promise<void>
-  purgeBots(keep: (botId: string) => boolean): Promise<void>
+  assign(subject: ConnectorSubject, connectionId: string, assigned: boolean): Promise<void>
+  purgeGrants(keep: (subject: ConnectorSubject) => boolean): Promise<void>
   clientId(provider: string): string | undefined
   setClientId(provider: string, clientId: string | undefined): Promise<void>
   removals(): readonly RemovalRecord[]
@@ -86,6 +94,28 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
       .map(([, record]) => currentConnectionRecord(record))
       .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const grants = () => [...deps.grants.entries()].map(([, record]) => record)
+  const workspaceGrants = () =>
+    [...deps.workspaceConnectionGrants.entries()].map(([, record]) => record)
+  const subjectGrants = (): { subject: ConnectorSubject; connectionId: string }[] => [
+    ...grants().map((grant) => ({
+      subject: botSubject(grant.botId),
+      connectionId: grant.connectionId,
+    })),
+    ...workspaceGrants().map((grant) => ({
+      subject: workspaceSubject(grant.workspaceId),
+      connectionId: grant.connectionId,
+    })),
+  ]
+  const grantOf = (subject: ConnectorSubject, connectionId: string) => {
+    const key = grantRecordKey(subjectId(subject), connectionId)
+    return subject.kind === "bot" ? deps.grants.get(key) : deps.workspaceConnectionGrants.get(key)
+  }
+  const dropGrant = (subject: ConnectorSubject, connectionId: string) => {
+    const key = grantRecordKey(subjectId(subject), connectionId)
+    return subject.kind === "bot"
+      ? deps.grants.delete(key)
+      : deps.workspaceConnectionGrants.delete(key)
+  }
   const require = (connectionId: string) => {
     const record = read(connectionId)
     if (record === undefined) throw new Error(`no connection "${connectionId}"`)
@@ -121,45 +151,43 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
     },
     remove(connectionId) {
       return write(async () => {
-        for (const grant of grants()) {
-          if (grant.connectionId === connectionId) {
-            await deps.grants.delete(grantRecordKey(grant.botId, connectionId))
-          }
+        for (const grant of subjectGrants()) {
+          if (grant.connectionId === connectionId) await dropGrant(grant.subject, connectionId)
         }
         await deps.connections.delete(connectionId)
       })
     },
-    assigned(botId) {
-      const ids = new Set(
-        grants()
-          .filter((grant) => grant.botId === botId)
-          .map((grant) => grant.connectionId),
-      )
-      return all().filter((record) => ids.has(record.id))
-    },
-    isAssigned: (botId, connectionId) =>
-      deps.grants.get(grantRecordKey(botId, connectionId)) !== undefined,
+    assigned: (subject) => all().filter((record) => grantOf(subject, record.id) !== undefined),
+    isAssigned: (subject, connectionId) => grantOf(subject, connectionId) !== undefined,
     botsOf: (connectionId) =>
       grants()
         .filter((grant) => grant.connectionId === connectionId)
         .map((grant) => grant.botId),
-    assign(botId, connectionId, assigned) {
+    assign(subject, connectionId, assigned) {
       return write(async () => {
         require(connectionId)
-        const key = grantRecordKey(botId, connectionId)
-        if (assigned) {
-          if (deps.grants.get(key) !== undefined) return
-          await deps.grants.put(key, { botId, connectionId, assignedAt: deps.now() })
+        if (!assigned) {
+          await dropGrant(subject, connectionId)
+          return
+        }
+        if (grantOf(subject, connectionId) !== undefined) return
+        const key = grantRecordKey(subjectId(subject), connectionId)
+        const assignedAt = deps.now()
+        if (subject.kind === "bot") {
+          await deps.grants.put(key, { botId: subject.botId, connectionId, assignedAt })
         } else {
-          await deps.grants.delete(key)
+          await deps.workspaceConnectionGrants.put(key, {
+            workspaceId: subject.workspaceId,
+            connectionId,
+            assignedAt,
+          })
         }
       })
     },
-    purgeBots(keep) {
+    purgeGrants(keep) {
       return write(async () => {
-        for (const grant of grants()) {
-          if (!keep(grant.botId))
-            await deps.grants.delete(grantRecordKey(grant.botId, grant.connectionId))
+        for (const grant of subjectGrants()) {
+          if (!keep(grant.subject)) await dropGrant(grant.subject, grant.connectionId)
         }
       })
     },

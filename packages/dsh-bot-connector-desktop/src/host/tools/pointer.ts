@@ -7,7 +7,6 @@ import {
   SCROLL_DIRECTIONS,
 } from "../agent/protocol"
 import { toModel } from "../frame"
-import type { DesktopSession } from "../session"
 import { between, expectation, pointParameters, resolvePoint } from "./arguments"
 import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 
@@ -42,7 +41,7 @@ export function inputData(run: DesktopRun, result: AgentResult<"input">) {
   }
 }
 
-export function pointerTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopSession>[] {
+export function pointerTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
   const preview = (title: string) => (args: object) => ({ title, fields: argumentFields(args) })
   return [
     desktopTool(

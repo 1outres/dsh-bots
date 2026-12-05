@@ -1,10 +1,11 @@
 import { useState } from "react"
 import {
-  type BotConnectorView,
   CONNECTOR_PERMISSIONS,
   type ConnectorPermission,
   type ConnectorPermissionChange,
+  type ConnectorSubjectKind,
 } from "../../shared/connectors"
+import type { ConnectorShown } from "../connector-shown"
 import {
   accountChange,
   accountLoosening,
@@ -18,7 +19,6 @@ import {
   TOOLS_FILTER_FROM,
   toolRows,
 } from "../connector-tools"
-import type { ConnectorsFeed } from "../connectors-hub"
 import type { MessageKey } from "../i18n"
 import { IconRefresh, IconSearch } from "../icons"
 import type { Translate } from "../types"
@@ -28,19 +28,32 @@ import { failureText } from "./failure-text"
 import { PERMISSION_LABEL } from "./permission-label"
 import type { SettingsSectionProps } from "./sections"
 
-const LOOSENING_TEXT: Readonly<Record<"ask" | "disallow", MessageKey>> = {
-  ask: "connectors.confirm.allow.ask",
-  disallow: "connectors.confirm.allow.disallow",
+export const LOOSENING_TEXT: Readonly<
+  Record<ConnectorSubjectKind, Readonly<Record<"ask" | "disallow", MessageKey>>>
+> = {
+  bot: {
+    ask: "connectors.confirm.allow.ask",
+    disallow: "connectors.confirm.allow.disallow",
+  },
+  workspace: {
+    ask: "workspaceConnectors.confirm.allow.ask",
+    disallow: "workspaceConnectors.confirm.allow.disallow",
+  },
+}
+
+export interface PermissionChanges {
+  setPermission(change: ConnectorPermissionChange): Promise<unknown>
 }
 
 interface ConnectorToolsProps {
   readonly t: Translate
-  readonly view: BotConnectorView
-  readonly feed: Pick<ConnectorsFeed, "setPermission">
+  readonly subject: ConnectorSubjectKind
+  readonly view: ConnectorShown
+  readonly feed: PermissionChanges
   readonly confirm: SettingsSectionProps["confirm"]
 }
 
-export function ConnectorTools({ t, view, feed, confirm }: ConnectorToolsProps) {
+export function ConnectorTools({ t, subject, view, feed, confirm }: ConnectorToolsProps) {
   const rows = toolRows(view)
   const [query, setQuery] = useState("")
   const [pending, setPending] = useState<readonly string[]>([])
@@ -72,7 +85,7 @@ export function ConnectorTools({ t, view, feed, confirm }: ConnectorToolsProps) 
     if (loosening !== undefined) {
       const confirmed = await confirm({
         title: t("connectors.confirm.allow.title", { tool: row.tool.name }),
-        description: t(LOOSENING_TEXT[loosening]),
+        description: t(LOOSENING_TEXT[subject][loosening]),
         confirm: t("connectors.confirm.allow.accept"),
         tone: "danger",
       })

@@ -205,6 +205,12 @@ import type {
   BotWebView,
 } from "../shared/web"
 import type {
+  WorkspaceConnectorChange,
+  WorkspaceConnectorsApi,
+  WorkspaceConnectorsSnapshot,
+  WorkspaceConnectorView,
+} from "../shared/workspace-connectors"
+import type {
   BotWorkspaceGrant,
   BotWorkspaceOptions,
   BotWorkspaceSettings,
@@ -244,6 +250,7 @@ import type { SpacesPanel } from "./spaces/panel"
 import { watchStream } from "./stream"
 import type { VaultPanel } from "./vaults/panel"
 import type { WebPanel } from "./web/panel"
+import type { WorkspaceConnectorPanel } from "./workspace-connectors/panel"
 
 export const BOTS_REMOTE = "bots" satisfies RemoteNamespace
 
@@ -1784,6 +1791,77 @@ export class BotFeedbackRemoteService extends TypertRemoteService implements Bot
   }
 }
 
+export const WORKSPACE_CONNECTORS_REMOTE = "workspaceConnectors" satisfies RemoteNamespace
+
+const WORKSPACE_CONNECTORS = Symbol("workspaceConnectorPanel")
+
+export class WorkspaceConnectorsRemoteService
+  extends TypertRemoteService
+  implements WorkspaceConnectorsApi
+{
+  [WORKSPACE_CONNECTORS]: WorkspaceConnectorPanel
+
+  constructor(ctx: Context, panel: WorkspaceConnectorPanel) {
+    super(ctx, WORKSPACE_CONNECTORS_REMOTE)
+    this[WORKSPACE_CONNECTORS] = panel
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(
+    workspaceId: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<WorkspaceConnectorsSnapshot> {
+    const panel = this[WORKSPACE_CONNECTORS]
+    const caller = this.ctx.invocation?.peer.principal
+    panel.snapshot(caller, workspaceId)
+    yield* watchStream(
+      () => panel.snapshot(caller, workspaceId),
+      (listener) => panel.subscribe(listener),
+      signal,
+    )
+  }
+
+  @Remote
+  configure(
+    workspaceId: string,
+    connectorId: string,
+    change: WorkspaceConnectorChange,
+  ): Promise<WorkspaceConnectorView> {
+    return this[WORKSPACE_CONNECTORS].configure(
+      this.ctx.invocation?.peer.principal,
+      workspaceId,
+      connectorId,
+      change,
+    )
+  }
+
+  @Remote
+  setPermission(
+    workspaceId: string,
+    change: ConnectorPermissionChange,
+  ): Promise<WorkspaceConnectorView> {
+    return this[WORKSPACE_CONNECTORS].setPermission(
+      this.ctx.invocation?.peer.principal,
+      workspaceId,
+      change,
+    )
+  }
+
+  @Remote
+  setGrant(
+    workspaceId: string,
+    connectionId: string,
+    granted: boolean,
+  ): Promise<WorkspaceConnectorsSnapshot> {
+    return this[WORKSPACE_CONNECTORS].setGrant(
+      this.ctx.invocation?.peer.principal,
+      workspaceId,
+      connectionId,
+      granted,
+    )
+  }
+}
+
 export const REMOTE_SERVICES = {
   bots: BotsRemoteService,
   botFiles: BotFilesRemoteService,
@@ -1811,6 +1889,7 @@ export const REMOTE_SERVICES = {
   botGroups: BotGroupsRemoteService,
   botSpaces: BotSpacesRemoteService,
   botFeedback: BotFeedbackRemoteService,
+  workspaceConnectors: WorkspaceConnectorsRemoteService,
 } as const satisfies {
   readonly [Namespace in RemoteNamespace]: new (
     ...args: never[]

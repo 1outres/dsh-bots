@@ -13,6 +13,7 @@ import type {
 } from "../src/contract"
 import { connectorTools } from "../src/contract"
 import type { OAuthFetch } from "../src/host/connections/oauth"
+import { botSubject } from "../src/shared/connectors"
 import type { SecretBytes } from "../src/vault-contract"
 import { connectionsSetup, OWNER } from "./connections-support"
 
@@ -240,12 +241,13 @@ export function fakeBridge(options: FakeBridgeOptions = {}) {
   }
 }
 
-const tools = connectorTools<undefined, MailAccess>()
+const tools = connectorTools<MailAccess>()
 
 export function protonMail(log: string[]): BotConnector<undefined, MailAccess> {
   return {
     id: "pmail",
     name: "Proton Mail",
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "managed", provider: "proton" },
     tools: [
@@ -296,7 +298,7 @@ export function managedSetup(options: FakeBridgeOptions = {}) {
     const begun = await setup.panel.begin(OWNER, {
       provider: "proton",
       services: ["pmail"],
-      botId: "b1",
+      subject: botSubject("b1"),
       ...request,
     })
     return signInAnn(begun.id)

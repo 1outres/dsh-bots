@@ -2,7 +2,7 @@ import { bounded, toolsFor } from "@1outres/dsh-bot-mail"
 import type { OutlineAccess } from "../access"
 import type { PageRequest } from "../outline/client"
 
-export const { tool } = toolsFor<undefined, OutlineAccess>()
+export const { tool } = toolsFor<OutlineAccess>()
 
 export const MARKDOWN = [
   'Text is Outline markdown: CommonMark with tables, "- [ ]" checkboxes, ==highlight==, __underline__, ~~strike~~, $math$,',

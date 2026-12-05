@@ -1,4 +1,8 @@
-import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
+import type {
+  BotConnectorRun,
+  BotConnectorToolDefinition,
+  ConnectorJson,
+} from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession, MailFlag } from "../imap/contract"
 import { json, oneLine, untrusted } from "../kit/text"
@@ -55,8 +59,8 @@ function countOf(snapshot: ConnectorJson | undefined): number {
 
 export function organizingTools<H extends MailAccount>(
   options: MailToolsOptions,
-): BotConnectorToolDefinition<undefined, H>[] {
-  const { tool } = toolsFor<undefined, H>()
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
+  const { tool } = toolsFor<H>()
   const { service, folders } = options
 
   const stableIdOf = (item: MailItem) => {

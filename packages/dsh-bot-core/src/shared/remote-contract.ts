@@ -21,6 +21,7 @@ import type { BotSkillsApi } from "./skills"
 import type { BotSpacesApi } from "./spaces"
 import type { BotVaultsApi } from "./vaults"
 import type { BotWebApi } from "./web"
+import type { WorkspaceConnectorsApi } from "./workspace-connectors"
 import type { BotWorkspacesApi } from "./workspaces"
 
 export const REMOTE_PACKAGE = "@1outres/dsh-bot-core"
@@ -54,6 +55,7 @@ export interface BotCoreApi {
   readonly botGroups: BotGroupsApi
   readonly botSpaces: BotSpacesApi
   readonly botFeedback: BotFeedbackApi
+  readonly workspaceConnectors: WorkspaceConnectorsApi
 }
 
 export type RemoteNamespace = keyof BotCoreApi
@@ -85,6 +87,7 @@ export const REMOTE_NAMESPACES = [
   "botGroups",
   "botSpaces",
   "botFeedback",
+  "workspaceConnectors",
 ] as const satisfies readonly RemoteNamespace[]
 
 export const REMOTE_CONTRACT_CODES = [
@@ -364,6 +367,16 @@ export const REMOTE_METHODS: {
     setWorkspaceEnabled: { parameters: [{ name: "workspaceId" }, { name: "enabled" }] },
     setStatus: { parameters: [{ name: "reportId" }, { name: "status" }] },
     deleteReport: { parameters: [{ name: "reportId" }] },
+  },
+  workspaceConnectors: {
+    watch: { parameters: [{ name: "workspaceId" }], stream: true, cancellable: true },
+    configure: {
+      parameters: [{ name: "workspaceId" }, { name: "connectorId" }, { name: "change" }],
+    },
+    setPermission: { parameters: [{ name: "workspaceId" }, { name: "change" }] },
+    setGrant: {
+      parameters: [{ name: "workspaceId" }, { name: "connectionId" }, { name: "granted" }],
+    },
   },
 }
 

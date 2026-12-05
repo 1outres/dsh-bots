@@ -9,11 +9,11 @@ import { type DraftSnapshot, draftRecheck, draftSnapshotOf } from "../model/draf
 import { previewOf } from "../model/preview"
 import { OUTGOING_ASK_TTL_MS } from "./outgoing-tools"
 
-export interface DraftSendingBackend<A, H> {
+export interface DraftSendingBackend<H> {
   readonly removal: string
-  find(run: BotConnectorRun<A, H>, draftId: string): Promise<DraftSnapshot | undefined>
+  find(run: BotConnectorRun<H>, draftId: string): Promise<DraftSnapshot | undefined>
   send(
-    run: BotConnectorRun<A, H>,
+    run: BotConnectorRun<H>,
     draftId: string,
     shown: DraftSnapshot | undefined,
   ): Promise<BotConnectorResult>
@@ -22,11 +22,11 @@ export interface DraftSendingBackend<A, H> {
 export const SEND_DRAFT_DESCRIPTION =
   "Send a saved draft exactly as it is now (plain text, its attachments, Bcc and reply headers). Refused if the draft changes before approval or has HTML."
 
-export function draftSendingTool<A, H>(
-  backend: DraftSendingBackend<A, H>,
-): BotConnectorToolDefinition<A, H> {
-  const { tool } = toolsFor<A, H>()
-  const shownOf = (run: BotConnectorRun<A, H>) =>
+export function draftSendingTool<H>(
+  backend: DraftSendingBackend<H>,
+): BotConnectorToolDefinition<BotConnectorRun<H>> {
+  const { tool } = toolsFor<H>()
+  const shownOf = (run: BotConnectorRun<H>) =>
     draftSnapshotOf(run.trigger.kind === "approval" ? run.trigger.snapshot : undefined)
   return tool({
     name: "send_draft",

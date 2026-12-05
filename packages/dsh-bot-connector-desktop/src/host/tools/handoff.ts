@@ -1,8 +1,7 @@
 import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import type { ControlChange, ControlReturn, DesktopControl } from "../control"
-import type { DesktopSession } from "../session"
 import { between } from "./arguments"
-import { type DesktopToolDeps, desktopTool } from "./define"
+import { type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 
 export const DEFAULT_HANDOFF_MINUTES = 10
 export const MAX_HANDOFF_MINUTES = 30
@@ -85,7 +84,7 @@ export function outcomeText(outcome: HandoffOutcome): string {
 
 export function handoffTools(
   deps: DesktopToolDeps & Omit<HandoffDeps, "control">,
-): BotConnectorToolDefinition<DesktopSession>[] {
+): BotConnectorToolDefinition<DesktopRun>[] {
   return [
     desktopTool(
       {
@@ -116,7 +115,7 @@ export function handoffTools(
           )
           const outcome = await awaitHandoff(
             { control: deps.control, deadline: deps.deadline, now: deps.now },
-            run.bot.id,
+            run.subject.id,
             reason,
             minutes * 60_000,
             run.signal,

@@ -1,8 +1,8 @@
 import type {
+  BotConnectorBotRun,
   BotConnectorImage,
   BotConnectorImageInput,
   BotConnectorResult,
-  BotConnectorRun,
 } from "@1outres/dsh-bot-core"
 import type { McpCallResult } from "./mcp/protocol"
 
@@ -32,7 +32,7 @@ export function imageOf(block: {
 
 export async function resultOf(
   result: McpCallResult,
-  run: Pick<BotConnectorRun<unknown>, "caller">,
+  run: Pick<BotConnectorBotRun<unknown>, "caller">,
 ): Promise<BotConnectorResult> {
   const texts: string[] = []
   const images: BotConnectorImage[] = []

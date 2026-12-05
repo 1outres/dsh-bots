@@ -38,14 +38,14 @@ interface ForwardToolArguments extends ForwardArguments {
   readonly include_attachments: boolean
 }
 
-export interface OutgoingBackend<A, H> {
+export interface OutgoingBackend<H> {
   readonly serviceId: string
   readonly replyDescription: string
-  readonly sender: OutgoingSender<A, H>
-  original(run: BotConnectorRun<A, H>, messageId: string, withText: boolean): Promise<OriginalFacts>
-  forwarded(run: BotConnectorRun<A, H>, messageId: string): Promise<LoadedAttachment[]>
+  readonly sender: OutgoingSender<H>
+  original(run: BotConnectorRun<H>, messageId: string, withText: boolean): Promise<OriginalFacts>
+  forwarded(run: BotConnectorRun<H>, messageId: string): Promise<LoadedAttachment[]>
   deliver(
-    run: BotConnectorRun<A, H>,
+    run: BotConnectorRun<H>,
     message: Outgoing,
     forwardedFrom?: string,
   ): Promise<BotConnectorResult>
@@ -133,21 +133,17 @@ const FORWARD_BASE = {
   include_attachments: { type: "boolean", required: true },
 } as const
 
-export function outgoingTools<A, H>(
-  backend: OutgoingBackend<A, H>,
-): BotConnectorToolDefinition<A, H>[] {
-  const { tool } = toolsFor<A, H>()
+export function outgoingTools<H>(
+  backend: OutgoingBackend<H>,
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
+  const { tool } = toolsFor<H>()
 
-  const forwardFacts = async (
-    run: BotConnectorRun<A, H>,
-    messageId: string,
-    withFiles: boolean,
-  ) => ({
+  const forwardFacts = async (run: BotConnectorRun<H>, messageId: string, withFiles: boolean) => ({
     original: await backend.original(run, messageId, true),
     attachments: factsOf(withFiles ? await backend.forwarded(run, messageId) : []),
   })
 
-  const sameOriginal = async (run: BotConnectorRun<A, H>, messageId: string) => {
+  const sameOriginal = async (run: BotConnectorRun<H>, messageId: string) => {
     const shown = snapshotOf(run.trigger.kind === "approval" ? run.trigger.snapshot : undefined)
     if (shown.original === undefined) {
       return { proceed: false as const, reason: "the snapshot has no original message" }
@@ -169,7 +165,7 @@ export function outgoingTools<A, H>(
       permission: "ask",
       ask: { ttlMs: OUTGOING_ASK_TTL_MS },
       async snapshot(args: SendToolArguments, run) {
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
+        const loaded = await readFiles(run.files, args.attachments ?? [])
         const chosen = chosenSender(backend.sender, run, args.from)
         const snapshot: MailSnapshot = {
           from: chosen.from,
@@ -189,7 +185,7 @@ export function outgoingTools<A, H>(
           return backend.deliver(run, composeSend(args, facts.from, facts.attachments))
         }
         const chosen = chosenSender(backend.sender, run, args.from)
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
+        const loaded = await readFiles(run.files, args.attachments ?? [])
         return backend.deliver(run, composeSend(args, chosen.from, factsOf(loaded)))
       },
     }),
@@ -202,7 +198,7 @@ export function outgoingTools<A, H>(
       maxResultChars: 256_000,
       async snapshot(args: ReplyToolArguments, run) {
         const original = await backend.original(run, args.message_id, args.quote)
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
+        const loaded = await readFiles(run.files, args.attachments ?? [])
         const chosen = chosenSender(backend.sender, run, args.from, original)
         const snapshot: MailSnapshot = {
           from: chosen.from,
@@ -237,7 +233,7 @@ export function outgoingTools<A, H>(
           )
         }
         const original = await backend.original(run, args.message_id, args.quote)
-        const loaded = await readFiles(run.environment, args.attachments ?? [])
+        const loaded = await readFiles(run.files, args.attachments ?? [])
         const chosen = chosenSender(backend.sender, run, args.from, original)
         return backend.deliver(
           run,

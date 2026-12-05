@@ -1,7 +1,7 @@
 import type { BotConnectorToolDefinition, ConnectorPreviewField } from "@1outres/dsh-bot-core"
 import { oneLine } from "@1outres/dsh-bot-mail"
 import { z } from "zod"
-import { accessOf, type OutlineAccess, type OutlineRun } from "../access"
+import { accessOf, type OutlineRun } from "../access"
 import { editOf, editRequest, editText } from "../model/edits"
 import { type CollectionFacts, collectionFacts, documentFacts } from "../model/facts"
 import { mentionedNames } from "../model/mentions"
@@ -178,7 +178,7 @@ function publishInto(
 
 const shownTarget = (run: OutlineRun): Target | undefined => approvedSnapshot(TargetSchema, run)
 
-export function documentTools(): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+export function documentTools(): BotConnectorToolDefinition<OutlineRun>[] {
   const recheckContent = async (args: { readonly document_id: string }, run: OutlineRun) => {
     const shown = shownSnapshot(TargetSchema, run)
     return sameContent(shown.document, await nowFacts(run, args.document_id))

@@ -20,7 +20,7 @@ import { OverlayFrame, OverlayTitle } from "../ui/OverlayFrame"
 import { PendingEditsContext } from "../ui/pending-edits"
 import { useCompactLayout } from "../ui/viewport"
 import { DiscardConfirm, StepConfirm } from "./confirmations"
-import type { FrameControls, FrameTarget } from "./flow"
+import { type FrameControls, type FrameTarget, parentPage } from "./flow"
 import type { FrameSection, FrameSectionProps, SettingsBadge } from "./sections"
 
 export interface FrameHeading {
@@ -176,7 +176,11 @@ export function SettingsFrame<Props extends FrameSectionProps, Subject>(
               <FramePageView
                 key={section.id}
                 detail={target.detail}
-                back={compact ? null : { label: section.label(t), onBack: () => controls.back() }}
+                back={
+                  compact || parentPage(section, target.detail) !== null
+                    ? null
+                    : { label: section.label(t), onBack: () => controls.back() }
+                }
               >
                 <PendingEditsContext.Provider value={controls.edits}>
                   {props.renderSection(section, { t, page, close, confirm: controls.confirm })}

@@ -35,7 +35,7 @@ export interface MailToolsOptions extends MailOptions {
   readonly newId: () => string
 }
 
-export type MailRun<H extends MailAccount> = BotConnectorRun<undefined, H>
+export type MailRun<H extends MailAccount> = BotConnectorRun<H>
 
 export function accountOf<H extends MailAccount>(run: MailRun<H>): MailAccount {
   return connectionOf(run).access

@@ -7,6 +7,7 @@ import {
   credentialPatternMatches,
   credentialServerPlain,
 } from "../../shared/connections"
+import type { ConnectorSubject } from "../../shared/connectors"
 
 export interface CredentialDraft {
   readonly server: string
@@ -106,7 +107,7 @@ export function credentialRequestOf(
   draft: CredentialDraft,
   provider: string,
   target: CredentialTarget,
-  botId: string | undefined,
+  subject: ConnectorSubject | undefined,
 ): CredentialConnectRequest {
   const values = Object.fromEntries(
     Object.entries(draft.values).filter(([, value]) => value !== ""),
@@ -118,7 +119,7 @@ export function credentialRequestOf(
     values,
     ...plainHttp,
     ...(target.kind === "new" && label !== "" ? { label } : {}),
-    ...(botId === undefined ? {} : { botId }),
+    ...(subject === undefined ? {} : { subject }),
   }
   switch (target.kind) {
     case "new":

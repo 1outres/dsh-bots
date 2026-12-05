@@ -124,6 +124,46 @@ describe("global settings flow", () => {
   })
 })
 
+describe("nested detail pages", () => {
+  const nested: GlobalSettingsSection = {
+    ...section("work", 100),
+    parentOf: (detail) => {
+      const cut = detail.indexOf("/")
+      return cut < 0 ? null : detail.slice(0, cut)
+    },
+  }
+
+  it("go back to the page their section names as their parent, then to the section", () => {
+    const { flow, sections } = setup()
+    sections.register(nested)
+    flow.open("work", "w1/c1")
+    flow.back()
+    expect(flow.target.getSnapshot()).toEqual({ section: "work", detail: "w1", nav: false })
+    flow.back()
+    expect(flow.target.getSnapshot()).toEqual({ section: "work", detail: null, nav: false })
+  })
+
+  it("ask before going back to the parent while an editor holds typed text", () => {
+    const { flow, sections } = setup()
+    sections.register(nested)
+    flow.open("work", "w1/c1")
+    flow.edits.hold()
+    flow.back()
+    expect(flow.guard.getSnapshot().leaving).toBe("move")
+    flow.discard()
+    expect(flow.target.getSnapshot()?.detail).toBe("w1")
+  })
+
+  it("leave the way back of a nested page to their section", () => {
+    const { flow, sections, render } = setup()
+    sections.register(nested)
+    flow.open("work", "w1/c1")
+    expect(render()).not.toContain("data-dshb-page-back")
+    flow.back()
+    expect(render()).toMatch(/data-dshb-page-back=""[^>]*>.*work<\/button>/)
+  })
+})
+
 describe("GlobalSettingsScreen", () => {
   it("draws nothing while closed", () => {
     expect(setup().render()).toBe("")

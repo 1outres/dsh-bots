@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { BotConnector } from "../src/connector-contract"
 import { connectorProblem, createConnectorCatalog } from "../src/host/connectors/catalog"
-import type { SettingsRecord } from "../src/host/connectors/domain"
+import type { SettingsRecord, WorkspaceSettingsRecord } from "../src/host/connectors/domain"
 import { environmentNeeds } from "../src/host/connectors/needs"
 import { createConnectorSettings } from "../src/host/connectors/settings"
 import type { EnvironmentSpecRecord } from "../src/host/environment-spec/domain"
 import { createEnvironmentSpecStore } from "../src/host/environment-spec/store"
+import { botSubject } from "../src/shared/connectors"
 import {
   DEFAULT_BOT_ENVIRONMENT_SPEC,
   environmentCapacityShortfallText,
@@ -22,6 +23,7 @@ const desk: BotConnector = {
   ...mailConnector(),
   id: "desk",
   name: "Desk",
+  subjects: ["bot"],
   sessions: "bot",
   minimumSpec: { memoryMiB: 4096 },
 }
@@ -34,11 +36,13 @@ function setup() {
   const specs = createEnvironmentSpecStore({
     records: memoryTable<EnvironmentSpecRecord>(),
     queue,
-    needs: (botId) => environmentNeeds(catalog.list(), (id) => settings.enabled(botId, id)),
+    needs: (botId) =>
+      environmentNeeds(catalog.list(), (id) => settings.enabled(botSubject(botId), id)),
     now: () => 1,
   })
   const settings = createConnectorSettings({
     records: memoryTable<SettingsRecord>(),
+    workspaceSettings: memoryTable<WorkspaceSettingsRecord>(),
     catalog,
     queue,
     spec: (botId) => specs.get(botId),
@@ -69,16 +73,16 @@ describe("a bot's environment spec", () => {
       origin: "inspected",
       spec: { cpus: 2, memoryMiB: 3072, diskGiB: 10 },
     })
-    await expect(settings.configure("solo", desk, { enabled: true, values: {} })).rejects.toThrow(
-      "Desk needs 4 GiB of memory or more: raise it on the bot's VM page first",
-    )
+    await expect(
+      settings.configure(botSubject("solo"), desk, { enabled: true, values: {} }),
+    ).rejects.toThrow("Desk needs 4 GiB of memory or more: raise it on the bot's VM page first")
     await specs.configure("solo", { cpus: 2, memoryMiB: 4096, diskGiB: 10 }, TEST_CAPACITY)
-    await settings.configure("solo", desk, { enabled: true, values: {} })
+    await settings.configure(botSubject("solo"), desk, { enabled: true, values: {} })
     await expect(
       specs.configure("solo", { cpus: 2, memoryMiB: 3584, diskGiB: 10 }, TEST_CAPACITY),
     ).rejects.toThrow("Desk needs 4 GiB of memory or more")
     await specs.configure("solo", { cpus: 1, memoryMiB: 4096, diskGiB: 12 }, TEST_CAPACITY)
-    await settings.configure("solo", desk, { enabled: false, values: {} })
+    await settings.configure(botSubject("solo"), desk, { enabled: false, values: {} })
     await specs.configure("solo", { cpus: 1, memoryMiB: 2048, diskGiB: 12 }, TEST_CAPACITY)
     expect(specs.get("solo")).toEqual({ cpus: 1, memoryMiB: 2048, diskGiB: 12 })
   })
@@ -87,7 +91,7 @@ describe("a bot's environment spec", () => {
     const { specs, settings } = setup()
     await specs.adopt("b", { origin: "inspected", spec: { cpus: 2, memoryMiB: 4096, diskGiB: 10 } })
     const results = await Promise.allSettled([
-      settings.configure("b", desk, { enabled: true, values: {} }),
+      settings.configure(botSubject("b"), desk, { enabled: true, values: {} }),
       specs.configure("b", { cpus: 2, memoryMiB: 2048, diskGiB: 10 }, TEST_CAPACITY),
     ])
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected"])
@@ -96,10 +100,10 @@ describe("a bot's environment spec", () => {
 
   it("refuses an unread spec's connector, and a spec change before the spec is read", async () => {
     const { specs, settings } = setup()
-    await expect(settings.configure("x", desk, { enabled: true, values: {} })).rejects.toThrow(
-      "the bot's VM spec is read once its environment is ready",
-    )
-    await settings.configure("x", mailConnector(), { enabled: true, values: {} })
+    await expect(
+      settings.configure(botSubject("x"), desk, { enabled: true, values: {} }),
+    ).rejects.toThrow("the bot's VM spec is read once its environment is ready")
+    await settings.configure(botSubject("x"), mailConnector(), { enabled: true, values: {} })
     await expect(specs.configure("x", DEFAULT_BOT_ENVIRONMENT_SPEC, TEST_CAPACITY)).rejects.toThrow(
       "not read yet",
     )

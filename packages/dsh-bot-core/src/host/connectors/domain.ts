@@ -85,12 +85,12 @@ export const permissionRecordSchema = z.object({
 export type PermissionRecord = z.infer<typeof permissionRecordSchema>
 
 export function permissionRecordKey(
-  botId: string,
+  subjectId: string,
   connectorId: string,
   tool: string,
   connectionId?: string,
 ): string {
-  const key = `${botId}:${connectorId}:${tool}`
+  const key = `${subjectId}:${connectorId}:${tool}`
   return connectionId === undefined ? key : `${key}:${connectionId}`
 }
 
@@ -105,9 +105,30 @@ export const settingsRecordSchema = z.object({
 
 export type SettingsRecord = z.infer<typeof settingsRecordSchema>
 
-export function settingsRecordKey(botId: string, connectorId: string): string {
-  return `${botId}:${connectorId}`
+export function settingsRecordKey(subjectId: string, connectorId: string): string {
+  return `${subjectId}:${connectorId}`
 }
+
+export const workspacePermissionRecordSchema = z.object({
+  workspaceId: z.string().min(1),
+  connectorId: z.string().min(1),
+  tool: z.string().min(1),
+  connectionId: z.string().min(1).optional(),
+  permission: z.enum(CONNECTOR_PERMISSIONS),
+  updatedAt: time,
+})
+
+export type WorkspacePermissionRecord = z.infer<typeof workspacePermissionRecordSchema>
+
+export const workspaceSettingsRecordSchema = z.object({
+  workspaceId: z.string().min(1),
+  connectorId: z.string().min(1),
+  enabled: z.boolean(),
+  values: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  updatedAt: time,
+})
+
+export type WorkspaceSettingsRecord = z.infer<typeof workspaceSettingsRecordSchema>
 
 export const permissionChangeSchema = z.strictObject({
   connectorId: z.string().min(1),
@@ -125,5 +146,7 @@ export const CONNECTORS_DOMAIN = {
     actions: { valueSchema: connectorActionSchema },
     permissions: { valueSchema: permissionRecordSchema },
     settings: { valueSchema: settingsRecordSchema },
+    workspace_settings: { valueSchema: workspaceSettingsRecordSchema },
+    workspace_permissions: { valueSchema: workspacePermissionRecordSchema },
   },
 } as const

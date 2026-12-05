@@ -1,37 +1,38 @@
 import { useMemo, useRef, useState } from "react"
 import type { BotConnectorView } from "../../shared/connectors"
 import { type ConnectorEdit, connectorChange } from "../connector-form"
+import type { ConnectorShown } from "../connector-shown"
 import type { ConnectorsFeed } from "../connectors-hub"
 import { createSerialSaves } from "../serial-saves"
 import type { Translate } from "../types"
 import { type CommitResult, commitWith } from "../ui/commit"
 import { failureText } from "./failure-text"
 
-export interface ConnectorSaves {
-  save(edit: ConnectorEdit): Promise<CommitResult>
+export interface ConnectorSaves<Edit> {
+  save(edit: Edit): Promise<CommitResult>
   readonly error: string | null
-  pick(edit: ConnectorEdit): void
+  pick(edit: Edit): void
 }
 
-export function useConnectorSaves(options: {
+export function useConnectorSaves<View extends ConnectorShown, Edit>(options: {
   readonly t: Translate
-  readonly view: BotConnectorView
-  readonly feed: Pick<ConnectorsFeed, "configure">
-}): ConnectorSaves {
-  const { t, view, feed } = options
+  readonly view: View
+  apply(stored: View, edit: Edit): Promise<View>
+}): ConnectorSaves<Edit> {
+  const { t, view } = options
   const [error, setError] = useState<string | null>(null)
-  const latest = useRef(view)
-  latest.current = view
+  const latest = useRef(options)
+  latest.current = options
   const connectorId = view.connector.id
   const saves = useMemo(
     () =>
-      createSerialSaves<BotConnectorView, ConnectorEdit>({
-        current: () => latest.current,
-        apply: (stored, edit) => feed.configure(connectorId, connectorChange(stored, edit)),
+      createSerialSaves<View, Edit>({
+        current: () => latest.current.view,
+        apply: (stored, edit) => latest.current.apply(stored, edit),
       }),
-    [feed, connectorId],
+    [connectorId],
   )
-  const save = async (edit: ConnectorEdit): Promise<CommitResult> => {
+  const save = async (edit: Edit): Promise<CommitResult> => {
     return commitWith(
       () => saves.save(edit),
       (cause) => failureText(t, cause),
@@ -45,4 +46,16 @@ export function useConnectorSaves(options: {
       void save(edit).then((result) => setError(result.ok ? null : result.message))
     },
   }
+}
+
+export function useBotConnectorSaves(
+  t: Translate,
+  view: BotConnectorView,
+  feed: Pick<ConnectorsFeed, "configure">,
+): ConnectorSaves<ConnectorEdit> {
+  return useConnectorSaves<BotConnectorView, ConnectorEdit>({
+    t,
+    view,
+    apply: (stored, edit) => feed.configure(stored.connector.id, connectorChange(stored, edit)),
+  })
 }

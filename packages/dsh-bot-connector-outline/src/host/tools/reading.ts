@@ -1,6 +1,6 @@
 import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
 import { oneLine, untrusted } from "@1outres/dsh-bot-mail"
-import { accessOf, type OutlineAccess, type OutlineRun } from "../access"
+import { accessOf, type OutlineRun } from "../access"
 import { audienceOf, audienceText, documentFacts, stateText } from "../model/facts"
 import { draftPrivacy } from "../model/privacy"
 import { proseMirrorText } from "../model/prosemirror"
@@ -69,7 +69,7 @@ function commentLine(comment: OutlineComment): string {
   return `- ${comment.id} by ${comment.createdBy?.name ?? "someone"} at ${comment.createdAt}${reply}${resolved}${anchor}: ${proseMirrorText(comment.data)}`
 }
 
-export function readingTools(): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+export function readingTools(): BotConnectorToolDefinition<OutlineRun>[] {
   return [
     tool({
       name: "search",

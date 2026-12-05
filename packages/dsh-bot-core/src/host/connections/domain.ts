@@ -125,9 +125,17 @@ export const grantRecordSchema = z.object({
 
 export type GrantRecord = z.infer<typeof grantRecordSchema>
 
-export function grantRecordKey(botId: string, connectionId: string): string {
-  return `${botId}:${connectionId}`
+export function grantRecordKey(subjectId: string, connectionId: string): string {
+  return `${subjectId}:${connectionId}`
 }
+
+export const workspaceConnectionGrantRecordSchema = z.object({
+  workspaceId: z.string().min(1),
+  connectionId: z.string().min(1),
+  assignedAt: time,
+})
+
+export type WorkspaceConnectionGrantRecord = z.infer<typeof workspaceConnectionGrantRecordSchema>
 
 export const clientRecordSchema = z.object({
   provider: z.string().min(1),
@@ -162,5 +170,6 @@ export const CONNECTIONS_DOMAIN = {
     grants: { valueSchema: grantRecordSchema },
     clients: { valueSchema: clientRecordSchema },
     removals: { valueSchema: removalRecordSchema },
+    workspace_grants: { valueSchema: workspaceConnectionGrantRecordSchema },
   },
 } as const

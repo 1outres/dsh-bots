@@ -1,0 +1,15 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `workspaceSettings`,
+    `$_.workspaceSettings`,
+    `$_?.workspaceSettings`,
+    `workspacePermissions`,
+    `$_.workspacePermissions`,
+    `$_?.workspacePermissions`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 102: do not write the connector settings or permissions of Workspaces here; go through the connector settings (host/connectors/settings.ts) and permissions (host/connectors/permissions.ts), which check that the connector is for Workspaces and tell the Workspace tools and the Web UI."
+  )
+}

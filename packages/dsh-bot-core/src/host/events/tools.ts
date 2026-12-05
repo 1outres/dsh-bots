@@ -1,3 +1,4 @@
+import { botSubject } from "../../shared/connectors"
 import type { ConnectorAccounts } from "../connections/accounts"
 import type { ConnectorCatalog } from "../connectors/catalog"
 import type { ConnectorToolReply } from "../connectors/texts"
@@ -30,7 +31,7 @@ export function createConnectorOwnTools(deps: ConnectorOwnToolsDeps): ConnectorO
   }
   return {
     accounts(botId, connectorId) {
-      return deps.accounts.list(botId, connectorOf(connectorId))
+      return deps.accounts.list(botSubject(botId), connectorOf(connectorId))
     },
     eventsList(botId, connectorId, input) {
       const connector = connectorOf(connectorId)
@@ -52,7 +53,7 @@ export function createConnectorOwnTools(deps: ConnectorOwnToolsDeps): ConnectorO
       let events = deps.store.unread(botId, connectorId)
       if (args.account !== undefined) {
         if (typeof args.account !== "string") throw new Error("account must be text")
-        const resolved = deps.accounts.resolve(botId, connector, args.account)
+        const resolved = deps.accounts.resolve(botSubject(botId), connector, args.account)
         if (!resolved.ok) throw new Error(resolved.reason)
         events = events.filter((event) => event.connectionId === resolved.connection.id)
       }

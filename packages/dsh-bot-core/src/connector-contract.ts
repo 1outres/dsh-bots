@@ -9,17 +9,19 @@ import type {
 } from "./shared/connections"
 import type {
   BotCreationOption,
+  ConnectorDefaultPermission,
   ConnectorEventKind,
   ConnectorJson,
   ConnectorPanelIcon,
   ConnectorPanelPresentation,
-  ConnectorPermission,
   ConnectorPreview,
   ConnectorSessions,
   ConnectorSettingField,
   ConnectorSettingValues,
   ConnectorStatus,
+  ConnectorSubjectKind,
   ConnectorText,
+  ConnectorToolFiles,
 } from "./shared/connectors"
 import type { BotEnvironmentMinimum } from "./shared/environment"
 import type { ConnectorSender, SenderRecipient } from "./shared/senders"
@@ -29,23 +31,46 @@ export type * from "./shared/connections"
 export type * from "./shared/connectors"
 export type * from "./shared/senders"
 
-export interface BotConnector<A = undefined, H = OAuthAccess> {
+interface BotConnectorBase<H> {
   readonly id: string
   readonly name: string
   readonly description?: ConnectorText
   readonly sessions: ConnectorSessions
   readonly settings?: readonly ConnectorSettingField[]
-  readonly minimumSpec?: BotEnvironmentMinimum
-  readonly preparation?: BotConnectorPreparation
-  readonly requires?: readonly string[]
   readonly creationOption?: BotCreationOption
-  readonly attachment?: BotConnectorAttachmentSource<A>
   readonly connections?: BotConnectorConnections
   readonly events?: BotConnectorEvents<H>
   readonly senders?: BotConnectorSenderSource<H>
-  readonly tools: readonly BotConnectorToolDefinition<A, H>[]
   readonly panel?: BotConnectorPanel
   readonly status?: BotConnectorStatusSource
+}
+
+export interface BotOnlyConnector<A = undefined, H = OAuthAccess> extends BotConnectorBase<H> {
+  readonly subjects: readonly ["bot"]
+  readonly minimumSpec?: BotEnvironmentMinimum
+  readonly preparation?: BotConnectorPreparation
+  readonly requires?: readonly string[]
+  readonly attachment?: BotConnectorAttachmentSource<A>
+  readonly tools: readonly BotConnectorToolDefinition<BotConnectorBotRun<A, H>>[]
+}
+
+export interface SharedConnector<H = OAuthAccess> extends BotConnectorBase<H> {
+  readonly subjects: readonly ConnectorSubjectKind[]
+  readonly minimumSpec?: never
+  readonly preparation?: never
+  readonly requires?: never
+  readonly attachment?: never
+  readonly tools: readonly BotConnectorToolDefinition<BotConnectorRun<H>>[]
+}
+
+export type BotConnector<A = undefined, H = OAuthAccess> =
+  | BotOnlyConnector<A, H>
+  | SharedConnector<H>
+
+export interface RegisteredConnector
+  extends Omit<BotOnlyConnector<unknown, unknown>, "subjects" | "tools"> {
+  readonly subjects: readonly ConnectorSubjectKind[]
+  readonly tools: readonly BotConnectorToolDefinition<BotConnectorRun<unknown>>[]
 }
 
 export interface BotConnectorPanel {
@@ -63,7 +88,7 @@ export interface BotConnectorStreamDefinition<Up> {
 
 export type BotConnectorStream = BotConnectorStreamDefinition<unknown>
 
-export interface BotConnectorStreamRun<Up> extends BotConnectorContext {
+export interface BotConnectorStreamRun<Up> extends BotConnectorBotContext {
   readonly uplink: AsyncIterable<Up>
 }
 
@@ -321,21 +346,33 @@ export interface ConnectorEvent {
   readonly sender?: ConnectorSender
 }
 
+export type ConnectorRunSubject =
+  | { readonly kind: "bot"; readonly id: string; readonly name: string }
+  | { readonly kind: "workspace"; readonly id: string; readonly title: string }
+
+export type BotRunSubject = Extract<ConnectorRunSubject, { readonly kind: "bot" }>
+
 export interface BotConnectorContext {
-  readonly bot: { readonly id: string; readonly name: string }
+  readonly subject: ConnectorRunSubject
   readonly settings: ConnectorSettingValues
-  readonly environment: BotConnectorEnvironment
+  readonly files: BotConnectorFiles
   readonly signal: AbortSignal
 }
 
+export interface BotConnectorBotContext extends BotConnectorContext {
+  readonly subject: BotRunSubject
+  readonly files: BotConnectorEnvironment
+  readonly environment: BotConnectorEnvironment
+}
+
 export interface BotConnectorPreparation {
-  prepare(context: BotConnectorContext, progress: (step: string) => void): Promise<void>
+  prepare(context: BotConnectorBotContext, progress: (step: string) => void): Promise<void>
   readonly hint?: ConnectorText
-  unprepare?(context: BotConnectorContext): Promise<void>
+  unprepare?(context: BotConnectorBotContext): Promise<void>
 }
 
 export interface BotConnectorAttachmentSource<A> {
-  open(context: BotConnectorContext): Promise<BotConnectorAttachment<A>>
+  open(context: BotConnectorBotContext): Promise<BotConnectorAttachment<A>>
 }
 
 export interface BotConnectorAttachment<A> {
@@ -344,19 +381,26 @@ export interface BotConnectorAttachment<A> {
   dispose(): Promise<void>
 }
 
-export interface BotConnectorEnvironment {
+export interface BotConnectorReadOptions {
+  readonly maxBytes: number
+  readonly signal?: AbortSignal
+}
+
+export interface BotConnectorWriteOptions {
+  readonly mode?: number
+  readonly signal?: AbortSignal
+}
+
+export interface BotConnectorFiles {
   readonly workspace: string
+  readFile(path: string, options: BotConnectorReadOptions): Promise<Uint8Array>
+  writeFile?(path: string, data: Uint8Array, options?: BotConnectorWriteOptions): Promise<void>
+}
+
+export interface BotConnectorEnvironment extends BotConnectorFiles {
   exec(command: BotEnvironmentCommand): Promise<BotEnvironmentCommandResult>
   spawn(process: BotEnvironmentSpawn): Promise<BotEnvironmentProcess>
-  readFile(
-    path: string,
-    options: { readonly maxBytes: number; readonly signal?: AbortSignal },
-  ): Promise<Uint8Array>
-  writeFile(
-    path: string,
-    data: Uint8Array,
-    options?: { readonly mode?: number; readonly signal?: AbortSignal },
-  ): Promise<void>
+  writeFile(path: string, data: Uint8Array, options?: BotConnectorWriteOptions): Promise<void>
 }
 
 export interface BotEnvironmentCommand {
@@ -418,12 +462,19 @@ export type BotConnectorTrigger =
       readonly snapshot?: ConnectorJson
     }
 
-export interface BotConnectorRun<A = undefined, H = OAuthAccess> extends BotConnectorContext {
+export interface BotConnectorRun<H = OAuthAccess> extends BotConnectorContext {
   readonly trigger: BotConnectorTrigger
-  readonly attachment: A
   readonly caller?: BotConnectorCaller
   readonly connection?: BotConnectorConnection<H>
   readonly senders?: BotConnectorSenders
+}
+
+export interface BotConnectorBotRun<A = undefined, H = OAuthAccess>
+  extends BotConnectorRun<H>,
+    BotConnectorBotContext {
+  readonly subject: BotRunSubject
+  readonly files: BotConnectorEnvironment
+  readonly attachment: A
   readonly vault?: BotVaultAccess
 }
 
@@ -470,51 +521,59 @@ export interface BotConnectorJsonSchema {
 
 export type BotConnectorJsonArgs = { readonly [key: string]: ConnectorJson }
 
-export interface BotConnectorToolBase<Args, A, H> {
+export interface BotConnectorToolBase<Args, R> {
   readonly name: string
   readonly description: string
-  readonly permission: ConnectorPermission
+  readonly permission: ConnectorDefaultPermission
   readonly ask?: BotConnectorAskTiming
   readonly exclusive?: string
   readonly readOnly?: boolean
   readonly maxResultChars?: number
   readonly vault?: true
-  snapshot?(args: Args, run: BotConnectorRun<A, H>): Promise<ConnectorJson>
+  readonly files?: ConnectorToolFiles
+  snapshot?(args: Args, run: R): Promise<ConnectorJson>
   preview(args: Args, snapshot: ConnectorJson | undefined): ConnectorPreview
-  recheck?(args: Args, run: BotConnectorRun<A, H>): Promise<BotConnectorRecheck>
-  execute(args: Args, run: BotConnectorRun<A, H>): Promise<BotConnectorResult>
+  recheck?(args: Args, run: R): Promise<BotConnectorRecheck>
+  execute(args: Args, run: R): Promise<BotConnectorResult>
 }
 
 export interface BotConnectorTool<
   S extends ParameterSchemaSpec = ParameterSchemaSpec,
-  A = undefined,
-  H = OAuthAccess,
-> extends BotConnectorToolBase<InferArgs<S>, A, H> {
+  R = BotConnectorRun,
+> extends BotConnectorToolBase<InferArgs<S>, R> {
   readonly parameters: S
   readonly inputSchema?: never
 }
 
-export interface BotConnectorSchemaTool<A = undefined, H = OAuthAccess>
-  extends BotConnectorToolBase<BotConnectorJsonArgs, A, H> {
+export interface BotConnectorSchemaTool<R = BotConnectorRun>
+  extends BotConnectorToolBase<BotConnectorJsonArgs, R> {
   readonly inputSchema: BotConnectorJsonSchema
   readonly parameters?: never
 }
 
-export type BotConnectorToolDefinition<A = undefined, H = OAuthAccess> =
-  | BotConnectorTool<ParameterSchemaSpec, A, H>
-  | BotConnectorSchemaTool<A, H>
+export type BotConnectorToolDefinition<R = BotConnectorRun> =
+  | BotConnectorTool<ParameterSchemaSpec, R>
+  | BotConnectorSchemaTool<R>
 
-export function connectorTools<A = undefined, H = OAuthAccess>() {
+function toolBuilder<R>() {
   return {
     tool<const S extends ParameterSchemaSpec>(
-      tool: BotConnectorTool<S, A, H>,
-    ): BotConnectorToolDefinition<A, H> {
-      return tool as BotConnectorTool<ParameterSchemaSpec, A, H>
+      tool: BotConnectorTool<S, R>,
+    ): BotConnectorToolDefinition<R> {
+      return tool as BotConnectorTool<ParameterSchemaSpec, R>
     },
-    schemaTool(tool: BotConnectorSchemaTool<A, H>): BotConnectorToolDefinition<A, H> {
+    schemaTool(tool: BotConnectorSchemaTool<R>): BotConnectorToolDefinition<R> {
       return tool
     },
   }
+}
+
+export function connectorTools<H = OAuthAccess>() {
+  return toolBuilder<BotConnectorRun<H>>()
+}
+
+export function botConnectorTools<A = undefined, H = OAuthAccess>() {
+  return toolBuilder<BotConnectorBotRun<A, H>>()
 }
 
 export function defineConnectorTool<const S extends ParameterSchemaSpec>(

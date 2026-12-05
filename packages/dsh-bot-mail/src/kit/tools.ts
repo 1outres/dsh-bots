@@ -9,29 +9,29 @@ import type {
 
 export type Parameters = BotConnectorTool["parameters"]
 
-export function toolsFor<A = undefined, H = OAuthAccess>() {
+export function toolsFor<H = OAuthAccess>() {
   return {
     tool<const S extends Parameters>(
-      definition: BotConnectorTool<S, A, H>,
-    ): BotConnectorToolDefinition<A, H> {
-      return definition as BotConnectorToolDefinition<A, H>
+      definition: BotConnectorTool<S, BotConnectorRun<H>>,
+    ): BotConnectorToolDefinition<BotConnectorRun<H>> {
+      return definition as BotConnectorToolDefinition<BotConnectorRun<H>>
     },
   }
 }
 
-export function connectionOf<A, H>(run: BotConnectorRun<A, H>): BotConnectorConnection<H> {
+export function connectionOf<H>(run: BotConnectorRun<H>): BotConnectorConnection<H> {
   const connection = run.connection
-  if (connection === undefined) throw new Error("this tool runs only as one of the bot's accounts")
+  if (connection === undefined) throw new Error("this tool runs only as one of the accounts")
   return connection
 }
 
-export function accountEmail<A, H>(run: BotConnectorRun<A, H>): string {
+export function accountEmail<H>(run: BotConnectorRun<H>): string {
   const email = connectionOf(run).info.account.email
   if (email === undefined) throw new Error("the account has no email address")
   return email
 }
 
-export function sendersOf<A, H>(run: BotConnectorRun<A, H>): BotConnectorSenders {
+export function sendersOf<H>(run: BotConnectorRun<H>): BotConnectorSenders {
   if (run.senders === undefined) throw new Error("the account's sender policy is not available")
   return run.senders
 }

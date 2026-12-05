@@ -1,10 +1,9 @@
 import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import { LAUNCHABLE_APPS } from "../agent/protocol"
-import type { DesktopSession } from "../session"
 import { elementId } from "./arguments"
-import { argumentFields, type DesktopToolDeps, desktopTool } from "./define"
+import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 
-export function windowTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopSession>[] {
+export function windowTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
   return [
     desktopTool(
       {

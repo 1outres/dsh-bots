@@ -2,9 +2,11 @@ import { type BotCreationOptionOffer, validateCreationChoices } from "../../shar
 import {
   BOT_CREATION_OPTIONS,
   type BotCreationOption,
+  botSubject,
   defaultConnectorSettings,
+  sameSubject,
 } from "../../shared/connectors"
-import type { CatalogConnector, ConnectorCatalog } from "./catalog"
+import { type CatalogConnector, type ConnectorCatalog, servesBots } from "./catalog"
 import { environmentNeeds } from "./needs"
 import { requirementOrder } from "./requirements"
 import type { ConnectorSettings } from "./settings"
@@ -22,7 +24,9 @@ export interface CreationConnectors {
 
 export function createCreationConnectors(deps: CreationConnectorsDeps): CreationConnectors {
   const of = (option: BotCreationOption) =>
-    deps.catalog.list().filter((connector) => connector.creationOption === option)
+    deps.catalog
+      .list()
+      .filter((connector) => servesBots(connector) && connector.creationOption === option)
 
   return {
     offer() {
@@ -46,14 +50,14 @@ export function createCreationConnectors(deps: CreationConnectorsDeps): Creation
     async enable(botId, connectors) {
       try {
         for (const connector of requirementOrder(connectors)) {
-          await deps.settings.configure(botId, connector, {
+          await deps.settings.configure(botSubject(botId), connector, {
             enabled: true,
             values: defaultConnectorSettings(connector.settings ?? []),
             ...(connector.events === undefined ? {} : { events: "off" }),
           })
         }
       } catch (error) {
-        await deps.settings.purge((id) => id !== botId)
+        await deps.settings.purge((subject) => !sameSubject(subject, botSubject(botId)))
         throw error
       }
     },

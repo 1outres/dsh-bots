@@ -1,5 +1,6 @@
 import type { BotConnectionProvider } from "../../connector-contract"
 import { connectionLabelProblem } from "../../shared/connections"
+import { botSubject, type ConnectorSubject, workspaceSubject } from "../../shared/connectors"
 import type { ConnectionRecord } from "./domain"
 import type { ConnectionProviders } from "./providers"
 import type { ConnectionServices } from "./services"
@@ -9,14 +10,14 @@ export interface SignInRequestDeps {
   providers: Pick<ConnectionProviders, "get">
   services: ConnectionServices
   store: Pick<ConnectionStore, "get">
-  exists(botId: string): boolean
+  exists(subject: ConnectorSubject): boolean
 }
 
 export interface SignInRequest {
   readonly provider: BotConnectionProvider
   readonly services: readonly string[]
   readonly label?: string
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
   readonly existing?: ConnectionRecord
   readonly extra: Readonly<Record<string, unknown>>
 }
@@ -26,7 +27,7 @@ export interface SignInRequestShape {
   readonly extraKeys: readonly string[]
 }
 
-const KEYS = ["provider", "services", "label", "botId", "connectionId"]
+const KEYS = ["provider", "services", "label", "subject", "connectionId"]
 
 function stringList(input: unknown, what: string): readonly string[] {
   if (
@@ -63,6 +64,46 @@ function useKind(kind: SignInRequestShape["kind"]): string {
       return "it signs in with its own steps: use begin"
     case "credential":
       return "it connects with a key: use connectCredential"
+  }
+}
+
+function onlyKeys(value: Record<string, unknown>, keys: readonly string[], what: string) {
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) throw new Error(`"${key}" is not part of ${what}`)
+  }
+}
+
+function subjectOf(input: unknown): ConnectorSubject {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new Error("the subject must be an object")
+  }
+  const subject = input as Record<string, unknown>
+  switch (subject.kind) {
+    case "bot": {
+      onlyKeys(subject, ["kind", "botId"], "a bot subject")
+      if (typeof subject.botId !== "string" || subject.botId === "") {
+        throw new Error("a bot subject needs its bot id")
+      }
+      return botSubject(subject.botId)
+    }
+    case "workspace": {
+      onlyKeys(subject, ["kind", "workspaceId"], "a Workspace subject")
+      if (typeof subject.workspaceId !== "string" || subject.workspaceId === "") {
+        throw new Error("a Workspace subject needs its Workspace id")
+      }
+      return workspaceSubject(subject.workspaceId)
+    }
+    default:
+      throw new Error('the subject kind must be "bot" or "workspace"')
+  }
+}
+
+function missingSubjectText(subject: ConnectorSubject): string {
+  switch (subject.kind) {
+    case "bot":
+      return "the bot does not exist"
+    case "workspace":
+      return `there is no Workspace "${subject.workspaceId}"`
   }
 }
 
@@ -111,12 +152,10 @@ export function parseSignInRequest(
     if (problem !== undefined) throw new Error(problem)
     label = request.label.trim()
   }
-  let botId: string | undefined
-  if (request.botId !== undefined) {
-    if (typeof request.botId !== "string" || !deps.exists(request.botId)) {
-      throw new Error("the bot does not exist")
-    }
-    botId = request.botId
+  let subject: ConnectorSubject | undefined
+  if (request.subject !== undefined) {
+    subject = subjectOf(request.subject)
+    if (!deps.exists(subject)) throw new Error(missingSubjectText(subject))
   }
   let existing: ConnectionRecord | undefined
   if (request.connectionId !== undefined) {
@@ -129,7 +168,7 @@ export function parseSignInRequest(
     provider,
     services: existing !== undefined && again ? existing.services : asked,
     ...(label === undefined ? {} : { label }),
-    ...(botId === undefined ? {} : { botId }),
+    ...(subject === undefined ? {} : { subject }),
     ...(existing === undefined ? {} : { existing }),
     extra,
   }

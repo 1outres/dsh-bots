@@ -45,9 +45,19 @@ export interface FrameFlow<Target extends FrameTarget> extends FrameControls {
   dispose(): void
 }
 
+export interface FramePlace {
+  readonly id: string
+  parentOf?(detail: string): string | null
+}
+
+export function parentPage(section: FramePlace | undefined, detail: string | null): string | null {
+  if (detail === null || section?.parentOf === undefined) return null
+  return section.parentOf(detail)
+}
+
 export interface FrameFlowOptions<Target extends FrameTarget> {
   readonly store: Store<Target | null>
-  readonly sections: Observable<readonly { readonly id: string }[]>
+  readonly sections: Observable<readonly FramePlace[]>
   readonly noun: string
   sameScreen(a: Target, b: Target): boolean
 }
@@ -162,7 +172,12 @@ export function createFrameFlow<Target extends FrameTarget>(
     },
     select: (section) => move({ section: registered(section), detail: null, nav: false }),
     openDetail: (detail) => move({ detail, nav: false }),
-    back: () => move({ detail: null }),
+    back() {
+      const target = store.getSnapshot()
+      if (target === null) return
+      const section = sections.getSnapshot().find((item) => item.id === target.section)
+      move({ detail: parentPage(section, target.detail) })
+    },
     showNav: () => move({ detail: null, nav: true }),
     close: () => go(null),
     dismiss() {

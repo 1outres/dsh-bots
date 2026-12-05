@@ -35,7 +35,11 @@ export interface AccountRowProps {
   readonly t: Translate
   text(text: ConnectorText): string
   readonly connection: ConnectionView
-  readonly assignment?: { readonly assigned: boolean; onChange(assigned: boolean): void }
+  readonly assignment?: {
+    readonly assigned: boolean
+    readonly label: string
+    onChange(assigned: boolean): void
+  }
   readonly busy: boolean
   rename(label: string): Promise<CommitResult>
   signInAgain(): void
@@ -94,7 +98,7 @@ export function AccountRow(props: AccountRowProps) {
             {assignment !== undefined && (
               <Switch
                 checked={assignment.assigned}
-                label={t("connections.assigned", { account: connection.label })}
+                label={assignment.label}
                 disabled={busy}
                 onChange={assignment.onChange}
                 marks={{ "data-dshb-account-assign": "" }}

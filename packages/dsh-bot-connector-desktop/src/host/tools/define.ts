@@ -1,6 +1,6 @@
 import type {
+  BotConnectorBotRun,
   BotConnectorResult,
-  BotConnectorRun,
   BotConnectorTool,
   BotConnectorToolDefinition,
   ConnectorPreview,
@@ -13,11 +13,11 @@ import type { DesktopSession } from "../session"
 
 export type Parameters = NonNullable<BotConnectorTool["parameters"]>
 export type ArgsOf<S extends Parameters> = Parameters_<
-  BotConnectorTool<S, DesktopSession>["execute"]
+  BotConnectorTool<S, DesktopRun>["execute"]
 >[0]
 type Parameters_<F> = F extends (...args: infer P) => unknown ? P : never
 
-export type DesktopRun = BotConnectorRun<DesktopSession>
+export type DesktopRun = BotConnectorBotRun<DesktopSession>
 
 export type ToolKind = "observe" | "operate"
 
@@ -93,8 +93,8 @@ export function argumentFields(args: object): ConnectorPreview["fields"] {
 export function desktopTool<const S extends Parameters>(
   spec: DesktopToolSpec<S>,
   deps: DesktopToolDeps,
-): BotConnectorToolDefinition<DesktopSession> {
-  const tool: BotConnectorTool<S, DesktopSession> = {
+): BotConnectorToolDefinition<DesktopRun> {
+  const tool: BotConnectorTool<S, DesktopRun> = {
     name: spec.name,
     description: spec.description,
     parameters: spec.parameters,
@@ -105,7 +105,7 @@ export function desktopTool<const S extends Parameters>(
     preview: (args) => spec.preview(args),
     async execute(args, run) {
       const kind = typeof spec.kind === "function" ? spec.kind(args) : spec.kind
-      if (kind === "operate" && deps.control.view(run.bot.id).controller === "human") {
+      if (kind === "operate" && deps.control.view(run.subject.id).controller === "human") {
         throw new Error(
           `${USER_IN_CONTROL}: a person is operating this desktop now. Do not retry in a loop; continue with other work or ask them to hand it back.`,
         )
@@ -116,8 +116,8 @@ export function desktopTool<const S extends Parameters>(
       } catch (error) {
         throw explain(error, run.attachment)
       }
-      return withNotices(result, deps.control.takeNotices(run.bot.id))
+      return withNotices(result, deps.control.takeNotices(run.subject.id))
     },
   }
-  return tool as BotConnectorToolDefinition<DesktopSession>
+  return tool as BotConnectorToolDefinition<DesktopRun>
 }

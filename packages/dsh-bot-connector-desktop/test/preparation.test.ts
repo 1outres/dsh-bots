@@ -48,8 +48,9 @@ function vm(options: {
 }
 
 const context = (environment: ReturnType<typeof vm>["environment"], resolution = "1280x1024") => ({
-  bot: { id: "b1", name: "Bot" },
+  subject: { kind: "bot" as const, id: "b1", name: "Bot" },
   settings: { resolution },
+  files: environment,
   environment,
   signal: new AbortController().signal,
 })

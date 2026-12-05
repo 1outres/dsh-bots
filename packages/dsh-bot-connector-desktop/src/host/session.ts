@@ -22,7 +22,7 @@ export function desktopAttachment(
     async open(context) {
       const user = await readVmUser(context.environment, context.signal)
       const connection = await connectAgent(context.environment, user, context.signal, deps)
-      deps.control.connected(context.bot.id)
+      deps.control.connected(context.subject.id)
       return {
         value: { agent: connection.agent, frames: new FrameMemory() },
         ended: connection.ended,

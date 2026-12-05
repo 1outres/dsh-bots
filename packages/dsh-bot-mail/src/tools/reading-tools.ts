@@ -1,9 +1,9 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession, MailDate, MailSearch } from "../imap/contract"
 import { bounded, json, oneLine, untrusted, withNote } from "../kit/text"
 import { sendersOf, toolsFor } from "../kit/tools"
-import { workspacePath } from "../model/attachments"
+import { workspacePath, writeFileOf } from "../model/attachments"
 import { sizeLabel } from "../model/preview"
 import { headline } from "../model/reading"
 import {
@@ -121,8 +121,8 @@ async function contentsOf(imap: ImapSession, items: readonly MailItem[]): Promis
 
 export function readingTools<H extends MailAccount>(
   options: MailToolsOptions,
-): BotConnectorToolDefinition<undefined, H>[] {
-  const { tool } = toolsFor<undefined, H>()
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
+  const { tool } = toolsFor<H>()
   const { service, folders } = options
   const screened = (run: MailRun<H>, items: readonly MailItem[]) => {
     const screen = sendersOf(run).screen()
@@ -269,6 +269,7 @@ export function readingTools<H extends MailAccount>(
         },
       },
       permission: "allow",
+      files: "write",
       preview: (args) => ({
         title: "Save this attachment?",
         fields: [
@@ -285,8 +286,8 @@ export function readingTools<H extends MailAccount>(
           if (data === undefined) {
             throw new Error(`message ${content.id} has no attachment ${number}`)
           }
-          const path = workspacePath(run.environment, args.path)
-          await run.environment.writeFile(path, data)
+          const path = workspacePath(run.files, args.path)
+          await writeFileOf(run.files, path, data)
           return {
             text: `Saved ${sizeLabel(data.byteLength)} to ${path}.`,
             data: { path, bytes: data.byteLength },

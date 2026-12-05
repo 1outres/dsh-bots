@@ -384,6 +384,7 @@ function fakeContext(options: FakeOptions = {}) {
       },
       botSpaces: {},
       botFeedback: {},
+      workspaceConnectors: {},
     },
     options.mountFailure,
   )
@@ -1072,6 +1073,7 @@ describe("client apply(): bot-core's Remote", () => {
         "botGroups",
         "botSpaces",
         "botFeedback",
+        "workspaceConnectors",
       ]),
     )
 
@@ -1168,6 +1170,7 @@ describe("client apply(): bot-core's Remote", () => {
       "bot-core.vm-host",
       "bot-core.mains",
       "bot-core.connections",
+      "bot-core.workspaces",
       "bot-core.vaults",
       "bot-core.groups",
       "bot-core.spaces",

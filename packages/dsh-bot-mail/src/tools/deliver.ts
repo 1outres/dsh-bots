@@ -38,7 +38,7 @@ async function attachmentsOf<H extends MailAccount>(
       : undefined
   return loadApproved(message.attachments, async (fact) => {
     if (fact.source.kind === "file") {
-      return run.environment.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
+      return run.files.readFile(fact.source.path, { maxBytes: MAX_ATTACHMENT_BYTES })
     }
     if (fact.source.kind === "draft") throw new Error(`${fact.filename} belongs to a draft`)
     if (original === undefined) throw new Error(`${fact.filename} belongs to no forwarded message`)

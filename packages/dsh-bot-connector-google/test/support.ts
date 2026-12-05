@@ -1,4 +1,5 @@
 import type { BotConnectorEnvironment, SenderUnknown } from "@1outres/dsh-bot-core"
+import { botSubject } from "@1outres/dsh-bot-core"
 import { expect } from "vitest"
 import { createFakeGoogle } from "../../../dev/fake-google/server.js"
 import { connectionsSetup, OWNER } from "../../dsh-bot-core/test/connections-support"
@@ -64,7 +65,7 @@ export async function signIn(
     provider: "google",
     services: ["gmail", "gcal"],
     origin: "https://dsh.example",
-    botId: "b1",
+    subject: botSubject("b1"),
     ...request,
   })
   const consent = await fetch(authorization.url)
@@ -88,12 +89,12 @@ export function connectorOf(setup: ReturnType<typeof googleSetup>, id: string) {
 }
 
 export async function ready(setup: ReturnType<typeof googleSetup>) {
-  await setup.settings.configure("b1", connectorOf(setup, "gmail"), {
+  await setup.settings.configure(botSubject("b1"), connectorOf(setup, "gmail"), {
     enabled: true,
     values: {},
     events: "queue",
   })
-  await setup.settings.configure("b1", connectorOf(setup, "gcal"), {
+  await setup.settings.configure(botSubject("b1"), connectorOf(setup, "gcal"), {
     enabled: true,
     values: {},
     events: "queue",

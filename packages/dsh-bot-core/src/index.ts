@@ -78,6 +78,7 @@ import {
   type GrantRecord,
   type RemovalRecord,
   type StoredConnectionRecord,
+  type WorkspaceConnectionGrantRecord,
 } from "./host/connections/domain"
 import { createManagedSignIns } from "./host/connections/managed-signin"
 import { createManagedStatus } from "./host/connections/managed-status"
@@ -101,6 +102,8 @@ import {
   CONNECTORS_DOMAIN,
   type PermissionRecord,
   type SettingsRecord,
+  type WorkspacePermissionRecord,
+  type WorkspaceSettingsRecord,
 } from "./host/connectors/domain"
 import { type ConnectorSubprocess, createConnectorEnvironment } from "./host/connectors/environment"
 import { createExclusiveRuns } from "./host/connectors/exclusive"
@@ -343,6 +346,7 @@ import {
   BotVaultsRemoteService,
   BotWebRemoteService,
   BotWorkspacesRemoteService,
+  WorkspaceConnectorsRemoteService,
 } from "./host/remote"
 import { registerRemoteContract, type TypertRegistry } from "./host/remote-contract"
 import { createCheckRunner } from "./host/schedule/check"
@@ -367,6 +371,7 @@ import {
 import { createSenderPanel } from "./host/senders/panel"
 import { createSenderPolicies } from "./host/senders/policies"
 import { createSenderStore } from "./host/senders/store"
+import type { SessionLink } from "./host/session-root"
 import { createSettingsApprovals } from "./host/settings/approval"
 import { channelAreas } from "./host/settings/areas/channels"
 import { BOT_SETTINGS_PLACE, placeIn } from "./host/settings/areas/common"
@@ -462,13 +467,18 @@ import { openWebSettingsStore } from "./host/web/store"
 import { createWebTester } from "./host/web/tester"
 import { createWebSecretVault } from "./host/web/vault"
 import { createWorkingDirectoryAccess, type EnvironmentFs } from "./host/working-directory"
+import { workspaceConnectorFiles } from "./host/workspace-connectors/files"
+import { createWorkspaceConnectorPanel } from "./host/workspace-connectors/panel"
+import { createWorkspaceConnectorRunner } from "./host/workspace-connectors/runner"
+import { createWorkspaceConnectorSurface } from "./host/workspace-connectors/surface"
+import { registerWorkspaceConnectorTools } from "./host/workspace-connectors/tools"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
 import type { BotEnvironmentServices, BotSessionKind, BotStatusChannel } from "./internal"
 import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
 import type { BotView } from "./shared/bots"
 import { CONNECTION_CALLBACK_PATH, connectionName } from "./shared/connections"
-import type { ConnectorAction } from "./shared/connectors"
+import { botSubject, type ConnectorAction, type ConnectorSubject } from "./shared/connectors"
 import { sameEnvironmentSpec } from "./shared/environment"
 import type { BotInteraction } from "./shared/interactions"
 import type { MainInputLimits } from "./shared/main-input"
@@ -501,13 +511,20 @@ export { BOT_CHARACTERS } from "./shared/avatar"
 export type * from "./shared/bots"
 export type * from "./shared/channels"
 export {
+  botSubject,
   CONNECTOR_ACTION_STATES,
   CONNECTOR_PERMISSIONS,
   CONNECTOR_READINESS_STATES,
   CONNECTOR_SESSIONS,
+  CONNECTOR_SUBJECT_KINDS,
+  CONNECTOR_TOOL_FILES,
   connectorToolName,
+  isConnectorSubjectKind,
   isTerminalActionState,
+  sameSubject,
+  subjectId,
   TERMINAL_ACTION_STATES,
+  workspaceSubject,
 } from "./shared/connectors"
 export type * from "./shared/environment"
 export {
@@ -554,6 +571,7 @@ export {
   DEFAULT_WEB_BACKEND,
   DEFAULT_WEB_SETTINGS,
 } from "./shared/web"
+export type * from "./shared/workspace-connectors"
 
 export const name = "bot-core"
 
@@ -802,6 +820,8 @@ interface ConnectorsDomain {
   table(name: "actions"): BotTable<ConnectorAction>
   table(name: "permissions"): BotTable<PermissionRecord>
   table(name: "settings"): BotTable<SettingsRecord>
+  table(name: "workspace_settings"): BotTable<WorkspaceSettingsRecord>
+  table(name: "workspace_permissions"): BotTable<WorkspacePermissionRecord>
   close(): Promise<void>
 }
 
@@ -898,6 +918,7 @@ interface ConnectionsDomain {
   table(name: "grants"): BotTable<GrantRecord>
   table(name: "clients"): BotTable<ClientRecord>
   table(name: "removals"): BotTable<RemovalRecord>
+  table(name: "workspace_grants"): BotTable<WorkspaceConnectionGrantRecord>
   close(): Promise<void>
 }
 
@@ -1327,6 +1348,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
 
   const botIds = () => [...table.entries()].map(([id]) => id)
   await migrateToolExecutions(table)
+  const workspaceExists = (workspaceId: string) =>
+    services.workspaceRegistry.list().some((workspace) => workspace.id === workspaceId)
+  const subjectExists = (subject: ConnectorSubject) =>
+    subject.kind === "bot"
+      ? table.get(subject.botId) !== undefined
+      : workspaceExists(subject.workspaceId)
 
   const modelsDomain = await storage.open(() => services.storageDomain.open(MODELS_DOMAIN))
   const modelStore = createBotModelStore({
@@ -1360,6 +1387,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const connectorPermissions = createConnectorPermissions({
     queue: storage.queue(),
     records: connectorsDomain.table("permissions"),
+    workspacePermissions: connectorsDomain.table("workspace_permissions"),
     catalog: connectorCatalog,
     now: Date.now,
   })
@@ -1375,6 +1403,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const connectorSettings = createConnectorSettings({
     records: connectorsDomain.table("settings"),
+    workspaceSettings: connectorsDomain.table("workspace_settings"),
     catalog: connectorCatalog,
     queue: botSettingsQueue,
     spec: (botId) => specStore.get(botId),
@@ -1383,7 +1412,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   await connectorSettings.migrateDeliveries()
   const connectorNeeds = (botId: string) =>
     environmentNeeds(connectorCatalog.list(), (connectorId) =>
-      connectorSettings.enabled(botId, connectorId),
+      connectorSettings.enabled(botSubject(botId), connectorId),
     )
   const connectionsDomain = await storage.open(() =>
     services.storageDomain.open(CONNECTIONS_DOMAIN),
@@ -1392,6 +1421,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     queue: storage.queue(),
     connections: connectionsDomain.table("connections"),
     grants: connectionsDomain.table("grants"),
+    workspaceConnectionGrants: connectionsDomain.table("workspace_grants"),
     clients: connectionsDomain.table("clients"),
     pendingRemovals: connectionsDomain.table("removals"),
     now: Date.now,
@@ -2643,8 +2673,24 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   })
   const connectorRuns = createConnectorRuns({
     bot: botOfRecord,
+    workspace(workspaceId) {
+      const workspace = services.workspaceRegistry.list().find((entry) => entry.id === workspaceId)
+      return workspace === undefined ? undefined : { id: workspace.id, title: workspace.title }
+    },
     settings: connectorSettings,
     environment: connectorEnvironment,
+    workspaceFiles: (sessionId) =>
+      workspaceConnectorFiles(
+        {
+          fs: () => hostFs,
+          directory(agentId) {
+            const agent = host.agents.get(agentId)
+            if (agent === undefined) throw new Error(`the session "${agentId}" is not running`)
+            return services.workingDirectory.get(agent.session)
+          },
+        },
+        sessionId,
+      ),
     attachments,
     images: (sessionId, signal) =>
       createRunImages(
@@ -2671,7 +2717,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     bots: botIds,
     exists: (botId) => table.get(botId) !== undefined,
     environment: environmentState,
-    accounts: (botId, connector) => connectorAccounts.problem(botId, connector),
+    accounts: (botId, connector) => connectorAccounts.problem(botSubject(botId), connector),
     context: (botId, connector, signal) => connectorRuns.context(botId, connector, signal),
     now: Date.now,
     later: (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)),
@@ -2707,7 +2753,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       environmentServices.subscribe((botId) => readiness.sync(botId)),
       realizer.subscribe((botId) => readiness.sync(botId)),
       connectorCatalog.subscribe(() => readiness.sync()),
-      connectorSettings.subscribe((botId) => readiness.sync(botId)),
+      connectorSettings.subscribe((subject) => {
+        if (subject.kind === "bot") readiness.sync(subject.botId)
+      }),
       specStore.subscribe(applySpec),
       readiness.subscribe((botId, connectorId) => {
         if (readiness.state(botId, connectorId).state !== "ready") {
@@ -3155,7 +3203,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const eventSubscribers = (connectionId: string, connector: { readonly id: string }) =>
     botIds().filter(
       (botId) =>
-        connectionStore.isAssigned(botId, connectionId) &&
+        connectionStore.isAssigned(botSubject(botId), connectionId) &&
         connectorSettings.delivery(botId, connector.id) !== "off",
     )
   const eventPoller = createEventPoller({
@@ -3194,14 +3242,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       eventStore.prune(
         (botId, connectorId, connectionId) =>
           table.get(botId) !== undefined &&
-          connectionStore.isAssigned(botId, connectionId) &&
+          connectionStore.isAssigned(botSubject(botId), connectionId) &&
           (connectorCatalog.get(connectorId) === undefined ||
             connectorSettings.delivery(botId, connectorId) !== "off"),
       ),
       eventStore.pruneCursors((connectionId) => connectionStore.get(connectionId) !== undefined),
-      connectorPermissions.purge(
-        (botId) => table.get(botId) !== undefined,
-        (botId, connectionId) => connectionStore.isAssigned(botId, connectionId),
+      connectorPermissions.purge(subjectExists, (subject, connectionId) =>
+        connectionStore.isAssigned(subject, connectionId),
       ),
     ]).then((results) => {
       for (const error of unexpectedFailures(results)) {
@@ -3221,10 +3268,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         eventPoller.sync()
         void pruneEvents()
       }),
-      connectorSettings.subscribe((botId) => {
-        eventPoller.sync()
-        eventDelivery.sync(botId)
+      connectorSettings.subscribe((subject) => {
         void pruneEvents()
+        if (subject.kind !== "bot") return
+        eventPoller.sync()
+        eventDelivery.sync(subject.botId)
       }),
       registry.subscribe(() => eventPoller.sync()),
       senderStore.subscribe(() => {
@@ -3242,12 +3290,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     providers: connectionProviders,
     services: connectionServices,
     store: connectionStore,
-    exists: (botId: string) => table.get(botId) !== undefined,
+    exists: subjectExists,
   }
   const completeSignIn = createSignInCompletion({
     store: connectionStore,
     senders: { start: (connectionId) => senderStore.start(connectionId, "connected") },
-    exists: (botId) => table.get(botId) !== undefined,
+    exists: subjectExists,
     newConnectionId: () => `conn-${randomBytes(6).toString("hex")}`,
     now: Date.now,
   })
@@ -4060,10 +4108,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     void Promise.allSettled([
       peerGroups.forgetBots(exists),
       broker.prune(exists),
-      connectorPermissions.purge(exists),
-      connectorSettings.purge(exists),
+      connectorPermissions.purge(subjectExists),
+      connectorSettings.purge(subjectExists),
       specStore.purge(exists),
-      connectionStore.purgeBots(exists),
+      connectionStore.purgeGrants(subjectExists),
       vaultStore.purgeBots(exists),
       outbox.purge(exists),
       scheduleStore.purge(exists),
@@ -4127,7 +4175,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     settings: connectorSettings,
     ledger,
     usableAccounts: (botId, connector) =>
-      connectorAccounts.usable(botId, connector).map((record) => record.id),
+      connectorAccounts.usable(botSubject(botId), connector).map((record) => record.id),
     subscribeAccounts: (listener) => connectionStore.subscribe(listener),
   })
   const connectors = createConnectorsBackend({
@@ -4205,8 +4253,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     store: senderStore,
     bots: botIds,
     sees: (botId, record) =>
-      connectionStore.isAssigned(botId, record.connectionId) &&
-      connectorSettings.enabled(botId, record.connectorId),
+      connectionStore.isAssigned(botSubject(botId), record.connectionId) &&
+      connectorSettings.enabled(botSubject(botId), record.connectorId),
   })
   new BotSendersRemoteService(
     ctx,
@@ -4422,21 +4470,86 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       now: Date.now,
     }),
   )
+  const sessionLink = (sessionId: string): SessionLink | undefined => {
+    const header = host.agents.get(sessionId)?.session.header
+    if (header === undefined) return undefined
+    return header.origin === "subagent"
+      ? { kind: "subagent", parent: header.parentSession }
+      : { kind: "root" }
+  }
   const feedbackDesk = createFeedbackDesk({
     store: feedbackStore,
-    session(sessionId) {
-      const header = host.agents.get(sessionId)?.session.header
-      if (header === undefined) return undefined
-      return header.origin === "subagent"
-        ? { kind: "subagent", parent: header.parentSession }
-        : { kind: "root" }
-    },
+    session: sessionLink,
     workspaceOf: workspaceOfSession,
     bots: feedbackBots,
     maxDepth: MAX_DELEGATION_DEPTH,
     now: Date.now,
   })
   ctx.effect(() => registerFeedbackDesk(host.tools, feedbackDesk), "bot-core: bot_feedback tool")
+
+  const onWorkspaces = (listener: () => void) => {
+    workspaceChanges.add(listener)
+    return () => {
+      workspaceChanges.delete(listener)
+    }
+  }
+  const forgetConnectorWorkspaces = () => {
+    void Promise.allSettled([
+      connectorSettings.purge(subjectExists),
+      connectorPermissions.purge(subjectExists),
+      connectionStore.purgeGrants(subjectExists),
+    ]).then((results) => {
+      for (const error of unexpectedFailures(results)) {
+        warn(`bot-core: could not forget the connectors of removed Workspaces: ${String(error)}`)
+      }
+    })
+  }
+  ctx.effect(
+    () => onWorkspaces(forgetConnectorWorkspaces),
+    "bot-core: connector settings of Workspaces",
+  )
+  forgetConnectorWorkspaces()
+  const workspaceConnectorSurface = createWorkspaceConnectorSurface({
+    catalog: connectorCatalog,
+    settings: connectorSettings,
+    permissions: connectorPermissions,
+    usableAccounts: (subject, connector) =>
+      connectorAccounts.usable(subject, connector).map((record) => record.id),
+    workspaces: () => services.workspaceRegistry.list().map((workspace) => workspace.id),
+    subscribeAccounts: (listener) => connectionStore.subscribe(listener),
+  })
+  const workspaceConnectorRunner = createWorkspaceConnectorRunner({
+    session: sessionLink,
+    workspaceOf: workspaceOfSession,
+    maxDepth: MAX_DELEGATION_DEPTH,
+    surface: workspaceConnectorSurface,
+    catalog: connectorCatalog,
+    permissions: connectorPermissions,
+    accounts: connectorAccounts,
+    runs: connectorRuns,
+    exclusive: createExclusiveRuns(),
+  })
+  ctx.effect(
+    () =>
+      registerWorkspaceConnectorTools(
+        host.tools,
+        workspaceConnectorSurface,
+        workspaceConnectorRunner,
+      ),
+    "bot-core: connector tools of Workspaces",
+  )
+  new WorkspaceConnectorsRemoteService(
+    ctx,
+    createWorkspaceConnectorPanel({
+      catalog: connectorCatalog,
+      settings: connectorSettings,
+      permissions: connectorPermissions,
+      accounts: connectorAccounts,
+      store: connectionStore,
+      workspaces: () => services.workspaceRegistry.list(),
+      onWorkspaces,
+    }),
+  )
 
   const describePrompt = createPromptFacts<LiveAgent>({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,

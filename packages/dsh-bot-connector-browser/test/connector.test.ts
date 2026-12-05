@@ -1,4 +1,4 @@
-import type { BotConnectorImageInput, BotConnectorRun } from "@1outres/dsh-bot-core"
+import type { BotConnectorBotRun, BotConnectorImageInput } from "@1outres/dsh-bot-core"
 import { VAULT_KIT } from "@1outres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { GENERATED_SERVER } from "../src/host/catalog"
@@ -65,8 +65,9 @@ const connector = () =>
   })
 
 const context = (environment: ReturnType<typeof vm>["environment"]) => ({
-  bot: { id: "b1", name: "Bot" },
+  subject: { kind: "bot" as const, id: "b1", name: "Bot" },
   settings: {},
+  files: environment,
   environment,
   signal: new AbortController().signal,
 })
@@ -75,6 +76,7 @@ describe("the browser connector", () => {
   it("requires the desktop, belongs to the workstation option and needs a VM with 3 GiB of memory", () => {
     expect(connector()).toMatchObject({
       id: "browser",
+      subjects: ["bot"],
       sessions: "bot",
       requires: ["desktop"],
       creationOption: "workstation",
@@ -151,13 +153,15 @@ describe("preparing the browser", () => {
 function runOf(
   server: BrowserAttachment,
   admit: string | null = "ok",
-): BotConnectorRun<BrowserAttachment> & { admitted: BotConnectorImageInput[] } {
+): BotConnectorBotRun<BrowserAttachment> & { admitted: BotConnectorImageInput[] } {
   const admitted: BotConnectorImageInput[] = []
+  const { environment } = vm()
   return {
     admitted,
-    bot: { id: "b1", name: "Bot" },
+    subject: { kind: "bot", id: "b1", name: "Bot" },
     settings: {},
-    environment: vm().environment,
+    files: environment,
+    environment,
     signal: new AbortController().signal,
     trigger: { kind: "call" },
     attachment: server,

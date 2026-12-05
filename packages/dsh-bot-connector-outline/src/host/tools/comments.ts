@@ -1,7 +1,7 @@
 import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
 import { oneLine } from "@1outres/dsh-bot-mail"
 import { z } from "zod"
-import { accessOf, type OutlineAccess, type OutlineRun } from "../access"
+import { accessOf, type OutlineRun } from "../access"
 import { stateText } from "../model/facts"
 import { proseMirrorText } from "../model/prosemirror"
 import { documentData } from "../model/text"
@@ -67,7 +67,7 @@ async function commentUnchanged(args: { readonly comment_id: string }, run: Outl
   return sameLocation(shown.document, await nowFacts(run, shown.document.id))
 }
 
-export function commentTools(): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+export function commentTools(): BotConnectorToolDefinition<OutlineRun>[] {
   return [
     tool({
       name: "create_comment",

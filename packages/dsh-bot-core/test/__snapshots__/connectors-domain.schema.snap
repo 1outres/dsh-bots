@@ -103,6 +103,54 @@
         "required": true,
         "type": "number"
       }
+    },
+    "workspace_settings": {
+      "workspaceId": {
+        "required": true,
+        "type": "string"
+      },
+      "connectorId": {
+        "required": true,
+        "type": "string"
+      },
+      "enabled": {
+        "required": true,
+        "type": "boolean"
+      },
+      "values": {
+        "required": true,
+        "type": "{ [key: string]: string | number | boolean }"
+      },
+      "updatedAt": {
+        "required": true,
+        "type": "number"
+      }
+    },
+    "workspace_permissions": {
+      "workspaceId": {
+        "required": true,
+        "type": "string"
+      },
+      "connectorId": {
+        "required": true,
+        "type": "string"
+      },
+      "tool": {
+        "required": true,
+        "type": "string"
+      },
+      "connectionId": {
+        "required": false,
+        "type": "string"
+      },
+      "permission": {
+        "required": true,
+        "type": "\"allow\" | \"ask\" | \"disallow\""
+      },
+      "updatedAt": {
+        "required": true,
+        "type": "number"
+      }
     }
   }
 }

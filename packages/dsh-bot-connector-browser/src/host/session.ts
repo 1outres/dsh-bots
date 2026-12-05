@@ -30,7 +30,7 @@ export function browserAttachment(
         context.signal,
         deps,
       )
-      deps.connections.connected(context.bot.id)
+      deps.connections.connected(context.subject.id)
       const passkeys = passkeySlot({
         environment: context.environment,
         signal: context.signal,

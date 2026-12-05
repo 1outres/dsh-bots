@@ -10,6 +10,7 @@ export const probeDescriptor: ConnectorDescriptor = {
   id: "probe",
   name: "Probe",
   description: { en: "Drives the VM.", ja: "VM を操作する" },
+  subjects: ["bot"],
   sessions: "bot",
   settings: [
     {

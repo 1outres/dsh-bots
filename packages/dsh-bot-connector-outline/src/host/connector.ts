@@ -23,6 +23,7 @@ export function outlineConnector(
       en: "Search and read your Outline wiki as the bot's accounts, and write private drafts and upload files freely; publishing, changing what others see, moving, archiving, deleting and comments ask you first.",
       ja: "ボットの Outline アカウントとして wiki を検索して読み、自分だけの下書きの作成と変更、ファイルの添付は自由に行います。公開、ほかの人に見える文書の変更・移動・アーカイブ・削除、コメントは先に確認します。",
     },
+    subjects: ["bot", "workspace"],
     sessions: "main",
     connections: { kind: "credential", provider: OUTLINE_PROVIDER },
     tools: [

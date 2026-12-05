@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession } from "../imap/contract"
 import { bounded, json, oneLine, untrusted } from "../kit/text"
@@ -46,9 +46,9 @@ const DRAFT_FLAGS = ["\\Draft", "\\Seen"] as const
 
 export function draftTools<H extends MailAccount>(
   options: MailToolsOptions,
-  sender: OutgoingSender<undefined, H>,
-): BotConnectorToolDefinition<undefined, H>[] {
-  const { tool } = toolsFor<undefined, H>()
+  sender: OutgoingSender<H>,
+): BotConnectorToolDefinition<BotConnectorRun<H>>[] {
+  const { tool } = toolsFor<H>()
   const { service, folders } = options
   const parameters = draftParametersOf(
     sender,
@@ -163,7 +163,7 @@ export function draftTools<H extends MailAccount>(
     }
   }
 
-  const sendDraft = draftSendingTool<undefined, H>({
+  const sendDraft = draftSendingTool<H>({
     removal: `The draft is deleted from ${folders.drafts}.`,
     find: (run, id) => {
       const ref = draftRef(id)

@@ -295,7 +295,7 @@ export function createManagedSignIns(deps: ManagedSignInDeps): ManagedSignIns {
           : { connectionId: attempt.view.connectionId }),
         ...(attempt.label === undefined ? {} : { label: attempt.label }),
         suggestedLabel: accountNameOf(turn.account),
-        ...(attempt.view.botId === undefined ? {} : { botId: attempt.view.botId }),
+        ...(attempt.view.subject === undefined ? {} : { subject: attempt.view.subject }),
         services: (previous) =>
           attempt.view.connectionId !== undefined && previous !== undefined
             ? previous.services
@@ -389,7 +389,7 @@ export function createManagedSignIns(deps: ManagedSignInDeps): ManagedSignIns {
           provider: provider.id,
           services: request.services,
           ...(request.existing === undefined ? {} : { connectionId: request.existing.id }),
-          ...(request.botId === undefined ? {} : { botId: request.botId }),
+          ...(request.subject === undefined ? {} : { subject: request.subject }),
           startedAt: now,
           expiresAt: now + ATTEMPT_TTL_MS,
           state: { kind: "step", stepId: first.id },

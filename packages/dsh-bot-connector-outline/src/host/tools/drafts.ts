@@ -1,6 +1,6 @@
 import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import { oneLine } from "@1outres/dsh-bot-mail"
-import { accessOf, type OutlineAccess, type OutlineRun } from "../access"
+import { accessOf, type OutlineRun } from "../access"
 import { editOf, editRequest, editText } from "../model/edits"
 import { documentFacts } from "../model/facts"
 import { draftPrivacy } from "../model/privacy"
@@ -26,7 +26,7 @@ async function writeText(
   }
 }
 
-export function draftTools(): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+export function draftTools(): BotConnectorToolDefinition<OutlineRun>[] {
   return [
     tool({
       name: "create_draft",

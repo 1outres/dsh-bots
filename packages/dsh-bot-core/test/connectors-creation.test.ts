@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest"
 import type { BotConnector } from "../src/connector-contract"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createCreationConnectors } from "../src/host/connectors/creation"
-import { type SettingsRecord, settingsRecordKey } from "../src/host/connectors/domain"
+import {
+  type SettingsRecord,
+  settingsRecordKey,
+  type WorkspaceSettingsRecord,
+} from "../src/host/connectors/domain"
 import { descriptorOf } from "../src/host/connectors/panel"
 import { createConnectorSettings } from "../src/host/connectors/settings"
+import { botSubject } from "../src/shared/connectors"
 import { type BotEnvironmentSpec, DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
 import { memoryTable } from "./channels-support"
 import { mailConnector } from "./connectors-support"
@@ -14,6 +19,7 @@ const desk: BotConnector = {
   ...mailConnector(),
   id: "desk",
   name: "Desk",
+  subjects: ["bot"],
   sessions: "bot",
   creationOption: "workstation",
   minimumSpec: { memoryMiB: 4096 },
@@ -50,6 +56,7 @@ function setup(
   const records = memoryTable<SettingsRecord>()
   const settings = createConnectorSettings({
     records,
+    workspaceSettings: memoryTable<WorkspaceSettingsRecord>(),
     catalog,
     queue: writeQueue(),
     spec: () => spec,
@@ -102,11 +109,14 @@ describe("connectors of creation options", () => {
     if (deskEntry === undefined || webEntry === undefined || mailEntry === undefined) {
       throw new Error("not registered")
     }
-    expect(settings.view("b1", deskEntry)).toEqual({ enabled: true, values: { size: "large" } })
-    expect(settings.view("b1", webEntry)).toEqual({ enabled: true, values: {} })
-    expect(settings.view("b1", mailEntry)).toEqual({ enabled: false, values: {} })
+    expect(settings.view(botSubject("b1"), deskEntry)).toEqual({
+      enabled: true,
+      values: { size: "large" },
+    })
+    expect(settings.view(botSubject("b1"), webEntry)).toEqual({ enabled: true, values: {} })
+    expect(settings.view(botSubject("b1"), mailEntry)).toEqual({ enabled: false, values: {} })
     await creation.enable("b2", creation.select({ workstation: false }))
-    expect(settings.view("b2", deskEntry).enabled).toBe(false)
+    expect(settings.view(botSubject("b2"), deskEntry).enabled).toBe(false)
   })
 
   it("enables a connector of an option after the ones of it it requires", async () => {
@@ -170,7 +180,7 @@ describe("connectors of creation options", () => {
         preparation: { async prepare() {}, hint: { en: " " } },
       }),
     ).toThrow("hint")
-    expect(descriptorOf(desk).preparation).toEqual({ hint: desk.preparation?.hint })
-    expect(descriptorOf(mailConnector()).preparation).toBeUndefined()
+    expect(descriptorOf(desk, "bot").preparation).toEqual({ hint: desk.preparation?.hint })
+    expect(descriptorOf(mailConnector(), "bot").preparation).toBeUndefined()
   })
 })

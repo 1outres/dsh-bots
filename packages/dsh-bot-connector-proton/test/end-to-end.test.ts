@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BotConnector, ConnectorJson } from "@1outres/dsh-bot-core"
+import { botSubject } from "@1outres/dsh-bot-core"
 import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
@@ -168,7 +169,7 @@ describe("the Proton connector against a fake Bridge", () => {
     const begun = await setup.panel.begin(OWNER, {
       provider: "proton",
       services: ["protonmail"],
-      botId: "b1",
+      subject: botSubject("b1"),
     })
     expect(setup.managed.detail(begun.id)).toMatchObject({ live: true, step: { id: "signin" } })
     await setup.panel.submit(OWNER, begun.id, "signin", {
@@ -200,7 +201,7 @@ describe("the Proton connector against a fake Bridge", () => {
       status: "active",
     })
     await setup.senderPolicies.setUnknown(connection?.id ?? "", "allow")
-    await setup.settings.configure("b1", connector as BotConnector<unknown, unknown>, {
+    await setup.settings.configure(botSubject("b1"), connector as BotConnector<unknown, unknown>, {
       enabled: true,
       values: {},
       events: "queue",
@@ -357,7 +358,7 @@ describe("the Proton connector against a fake Bridge", () => {
     const begun = await setup.panel.begin(OWNER, {
       provider: "proton",
       connectionId: id,
-      botId: "b1",
+      subject: botSubject("b1"),
     })
     await setup.panel.submit(OWNER, begun.id, "signin", {
       values: { username: "bot@proton.me", password: "correct horse" },
@@ -395,10 +396,14 @@ describe("the Proton connector against a fake Bridge", () => {
     const first = await setup.panel.begin(OWNER, {
       provider: "proton",
       services: ["protonmail"],
-      botId: "b1",
+      subject: botSubject("b1"),
     })
     await expect(
-      setup.panel.begin(OWNER, { provider: "proton", services: ["protonmail"], botId: "b1" }),
+      setup.panel.begin(OWNER, {
+        provider: "proton",
+        services: ["protonmail"],
+        subject: botSubject("b1"),
+      }),
     ).rejects.toThrow("Another Proton account is signing in now")
     await setup.panel.cancel(OWNER, first.id)
   }, 30_000)

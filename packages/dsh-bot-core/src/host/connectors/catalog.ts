@@ -1,6 +1,6 @@
 import { type JsonSchemaNode, validateJsonSchemaValue } from "@deepseek-ai/dsh-tools"
 import {
-  type BotConnector,
+  type BotConnectorRun,
   type BotConnectorToolDefinition,
   DEFAULT_ASK_TTL_MS,
   DEFAULT_ASK_WAIT_MS,
@@ -8,6 +8,7 @@ import {
   MAX_ASK_TTL_MS,
   MAX_ASK_WAIT_MS,
   MAX_RESULT_CHARS,
+  type RegisteredConnector,
 } from "../../connector-contract"
 import {
   BOT_CREATION_OPTIONS,
@@ -15,12 +16,18 @@ import {
   CONNECTOR_PANEL_PRESENTATIONS,
   CONNECTOR_PERMISSIONS,
   CONNECTOR_SESSIONS,
+  CONNECTOR_SUBJECT_KINDS,
+  CONNECTOR_TOOL_FILES,
   type ConnectorJson,
+  type ConnectorPermission,
+  type ConnectorSubject,
+  type ConnectorSubjectKind,
   connectorSettingsProblem,
   connectorToolName,
   isBotCreationOption,
   isConnectorPanelIcon,
   isConnectorPanelPresentation,
+  isConnectorSubjectKind,
 } from "../../shared/connectors"
 import { BOT_ENVIRONMENT_SPEC_KEYS } from "../../shared/environment"
 import { type ArgumentsCheck, compileArguments } from "./arguments"
@@ -31,11 +38,13 @@ const RESERVED_ID = "connector"
 const MAX_TOOL_NAME = 64
 const EXCLUSIVE = /^[a-z][a-z0-9_-]*$/
 
-export type CatalogConnector = BotConnector<unknown, unknown>
+export type CatalogToolDefinition = BotConnectorToolDefinition<BotConnectorRun<unknown>>
+
+export type CatalogConnector = RegisteredConnector
 
 export interface CatalogTool {
   readonly connector: CatalogConnector
-  readonly tool: BotConnectorToolDefinition<unknown, unknown>
+  readonly tool: CatalogToolDefinition
   readonly name: string
   readonly waitMs: number
   readonly ttlMs: number
@@ -64,7 +73,7 @@ const PROVIDER = /^[a-z][a-z0-9-]*$/
 const isFunction = (value: unknown) => typeof value === "function"
 const nonEmpty = (value: unknown) => typeof value === "string" && value.trim() !== ""
 
-function timingProblem(tool: BotConnectorToolDefinition<unknown, unknown>): string | undefined {
+function timingProblem(tool: CatalogToolDefinition): string | undefined {
   const { ask } = tool
   if (ask === undefined) return undefined
   const waitMs = ask.waitMs ?? DEFAULT_ASK_WAIT_MS
@@ -78,10 +87,28 @@ function timingProblem(tool: BotConnectorToolDefinition<unknown, unknown>): stri
   return undefined
 }
 
-function toolProblem(
-  connectorId: string,
-  tool: BotConnectorToolDefinition<unknown, unknown>,
-): string | undefined {
+function permissionProblem(permission: unknown): string | undefined {
+  if (typeof permission === "string") {
+    return CONNECTOR_PERMISSIONS.includes(permission as ConnectorPermission)
+      ? undefined
+      : `has permission ${JSON.stringify(permission)}, not one of ${CONNECTOR_PERMISSIONS.join(", ")} or an object with bot and workspace`
+  }
+  if (typeof permission !== "object" || permission === null || Array.isArray(permission)) {
+    return `has permission ${JSON.stringify(permission)}, not one of ${CONNECTOR_PERMISSIONS.join(", ")} or an object with bot and workspace`
+  }
+  const given = permission as Readonly<Record<string, unknown>>
+  const key = Object.keys(given).find((name) => name !== "bot" && name !== "workspace")
+  if (key !== undefined) return `has permission with "${key}", which is not bot or workspace`
+  for (const subject of ["bot", "workspace"] as const) {
+    if (!(subject in given)) return `has no permission for ${subject}`
+    if (!CONNECTOR_PERMISSIONS.includes(given[subject] as ConnectorPermission)) {
+      return `has permission ${subject} ${JSON.stringify(given[subject])}, not one of ${CONNECTOR_PERMISSIONS.join(", ")}`
+    }
+  }
+  return undefined
+}
+
+function toolProblem(connectorId: string, tool: CatalogToolDefinition): string | undefined {
   if (typeof tool !== "object" || tool === null) return "is not a tool"
   if (typeof tool.name !== "string" || !ID.test(tool.name)) {
     return "has a name that is not lower-case letters, digits and _, starting with a letter"
@@ -91,9 +118,8 @@ function toolProblem(
     return `makes the tool name "${name}", longer than ${MAX_TOOL_NAME} characters`
   }
   if (!nonEmpty(tool.description)) return "has no description"
-  if (!CONNECTOR_PERMISSIONS.includes(tool.permission)) {
-    return `has permission ${JSON.stringify(tool.permission)}, not one of ${CONNECTOR_PERMISSIONS.join(", ")}`
-  }
+  const permission = permissionProblem(tool.permission)
+  if (permission !== undefined) return permission
   if (!isFunction(tool.preview) || !isFunction(tool.execute)) return "needs preview and execute"
   for (const hook of ["recheck", "snapshot"] as const) {
     if (tool[hook] !== undefined && !isFunction(tool[hook])) {
@@ -120,6 +146,9 @@ function toolProblem(
   if (tool.vault !== undefined && tool.vault !== true) return "has a vault that is not true"
   if (tool.vault === true && tool.snapshot !== undefined) {
     return "fills logins (vault) and has a snapshot; a snapshot runs before the owner decides, so it may not reach the logins"
+  }
+  if (tool.files !== undefined && !CONNECTOR_TOOL_FILES.includes(tool.files)) {
+    return `has files ${JSON.stringify(tool.files)}, which is not ${CONNECTOR_TOOL_FILES.map((value) => JSON.stringify(value)).join(" or ")}`
   }
   const timing = timingProblem(tool)
   if (timing !== undefined) return timing
@@ -257,6 +286,51 @@ function accountsProblem(connector: CatalogConnector): string | undefined {
   return undefined
 }
 
+const BOT_ONLY_PARTS = [
+  "preparation",
+  "attachment",
+  "minimumSpec",
+  "requires",
+  "creationOption",
+] as const
+
+const SUBJECTS_TEXT = CONNECTOR_SUBJECT_KINDS.map((kind) => JSON.stringify(kind)).join(", ")
+
+function subjectsProblem(connector: CatalogConnector): string | undefined {
+  const subjects: unknown = connector.subjects
+  if (!Array.isArray(subjects) || subjects.length === 0) {
+    return `has no subjects: list ${SUBJECTS_TEXT} or both`
+  }
+  const seen = new Set<string>()
+  for (const subject of subjects) {
+    if (!isConnectorSubjectKind(subject)) {
+      return `has the subject ${JSON.stringify(subject)}, which is not ${CONNECTOR_SUBJECT_KINDS.map((kind) => JSON.stringify(kind)).join(" or ")}`
+    }
+    if (seen.has(subject)) return `names the subject ${JSON.stringify(subject)} twice`
+    seen.add(subject)
+  }
+  if (!seen.has("workspace")) return undefined
+  if (connector.connections === undefined) {
+    return "is for Workspaces but has no connections (a Workspace uses accounts)"
+  }
+  const part = BOT_ONLY_PARTS.find((key) => connector[key] !== undefined)
+  return part === undefined ? undefined : `is for Workspaces but has ${part}, which only a bot has`
+}
+
+type ConnectorSubjects = { readonly subjects: readonly ConnectorSubjectKind[] }
+
+export function servesWorkspaces(connector: ConnectorSubjects): boolean {
+  return connector.subjects.includes("workspace")
+}
+
+export function servesBots(connector: ConnectorSubjects): boolean {
+  return connector.subjects.includes("bot")
+}
+
+export function serves(connector: ConnectorSubjects, subject: ConnectorSubject): boolean {
+  return subject.kind === "bot" ? servesBots(connector) : servesWorkspaces(connector)
+}
+
 const STREAM = /^[a-z][a-z0-9_-]*$/
 
 function surfaceProblem(connector: CatalogConnector): string | undefined {
@@ -335,6 +409,8 @@ export function connectorProblem(connector: CatalogConnector): string | undefine
   if (!CONNECTOR_SESSIONS.includes(connector.sessions)) {
     return `${what}: sessions must be one of ${CONNECTOR_SESSIONS.join(", ")}`
   }
+  const subjects = subjectsProblem(connector)
+  if (subjects !== undefined) return `${what} ${subjects}`
   const settings = connectorSettingsProblem(connector.settings ?? [])
   if (settings !== undefined) return `${what}: ${settings}`
   const lifecycle = lifecycleProblem(connector)
@@ -354,6 +430,9 @@ export function connectorProblem(connector: CatalogConnector): string | undefine
     if (names.has(tool.name)) return `${what}: tool "${tool.name}" is declared twice`
     if (reserved.includes(tool.name))
       return `${what}: tool "${tool.name}" is bot-core's own for this connector`
+    if (tool.vault === true && servesWorkspaces(connector)) {
+      return `${what}: tool "${tool.name}" fills logins (vault), which only a bot has, so the connector cannot be for Workspaces`
+    }
     if (connector.connections !== undefined) {
       const { schema } = compileArguments(tool)
       const properties = (schema as { properties?: Record<string, unknown> }).properties ?? {}

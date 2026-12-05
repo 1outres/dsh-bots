@@ -1,5 +1,11 @@
 import { defineConnectorTool } from "../src/connector-contract"
-import type { BotConnector, BotConnectorEnvironment, BotConnectorRun } from "../src/contract"
+import type {
+  BotConnector,
+  BotConnectorEnvironment,
+  BotConnectorFiles,
+  BotConnectorRun,
+  BotOnlyConnector,
+} from "../src/contract"
 import type { OpenedConnection } from "../src/host/connections/access"
 import { createConnectorAccounts } from "../src/host/connections/accounts"
 import type {
@@ -7,6 +13,7 @@ import type {
   ConnectionRecord,
   GrantRecord,
   RemovalRecord,
+  WorkspaceConnectionGrantRecord,
 } from "../src/host/connections/domain"
 import {
   type ConnectionProviders,
@@ -17,7 +24,12 @@ import { createConnectorAttachments } from "../src/host/connectors/attachments"
 import { createConnectorBroker, type PeerTurnMark } from "../src/host/connectors/broker"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createDeadlines } from "../src/host/connectors/deadlines"
-import type { PermissionRecord, SettingsRecord } from "../src/host/connectors/domain"
+import type {
+  PermissionRecord,
+  SettingsRecord,
+  WorkspacePermissionRecord,
+  WorkspaceSettingsRecord,
+} from "../src/host/connectors/domain"
 import { createExclusiveRuns } from "../src/host/connectors/exclusive"
 import { createRunImages, type ImageServices } from "../src/host/connectors/images"
 import { createConnectorLedger } from "../src/host/connectors/ledger"
@@ -42,6 +54,7 @@ import { createSenderPolicies } from "../src/host/senders/policies"
 import { createSenderStore } from "../src/host/senders/store"
 import type { VaultAccessContext, VaultRun } from "../src/host/vaults/access"
 import type { ConnectorAction } from "../src/shared/connectors"
+import { botSubject } from "../src/shared/connectors"
 import { type BotEnvironmentSpec, DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
 import { memoryTable } from "./channels-support"
 import { operationLock, writeQueue } from "./support/storage"
@@ -102,10 +115,11 @@ export async function settle(rounds = 20) {
 export function mailConnector(
   log: string[] = [],
   options: { recheck?: string } = {},
-): BotConnector {
+): BotOnlyConnector {
   return {
     id: "mail",
     name: "Mail",
+    subjects: ["bot"],
     sessions: "main",
     tools: [
       defineConnectorTool({
@@ -166,6 +180,11 @@ export const NO_ENVIRONMENT: BotConnectorEnvironment = {
   writeFile: () => Promise.reject(new Error("no environment")),
 }
 
+export const NO_WORKSPACE_FILES = (sessionId: string): BotConnectorFiles => ({
+  workspace: `/work/${sessionId}`,
+  readFile: () => Promise.reject(new Error("no files in this test")),
+})
+
 export function brokerSetup(
   options: {
     recheck?: string
@@ -176,6 +195,7 @@ export function brokerSetup(
     connection?: (record: ConnectionRecord, signal: AbortSignal) => Promise<OpenedConnection>
     vault?: (context: VaultAccessContext) => VaultRun
     providers?: ConnectionProviders
+    workspaceFiles?: (sessionId: string) => BotConnectorFiles
   } = {},
 ) {
   const clock = manualClock()
@@ -186,9 +206,11 @@ export function brokerSetup(
   const actions = memoryTable<ConnectorAction>()
   for (const [id, action] of options.actions ?? []) actions.rows.set(id, action)
   const records = memoryTable<PermissionRecord>()
+  const workspacePermissions = memoryTable<WorkspacePermissionRecord>()
   const permissions = createConnectorPermissions({
     queue: writeQueue(),
     records,
+    workspacePermissions,
     catalog,
     now: clock.now,
   })
@@ -198,18 +220,26 @@ export function brokerSetup(
     warn: (message) => log.push(`warn ${message}`),
   })
   const settingsRecords = memoryTable<SettingsRecord>()
+  const workspaceSettings = memoryTable<WorkspaceSettingsRecord>()
   const settings = createConnectorSettings({
     records: settingsRecords,
+    workspaceSettings,
     catalog,
     queue: writeQueue(),
     spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
     now: clock.now,
   })
   const attachments = createConnectorAttachments({ warn: (message) => log.push(`warn ${message}`) })
+  const workspaceConnectionGrants = memoryTable<WorkspaceConnectionGrantRecord>()
+  const workspaces = new Map([
+    ["w1", "Notes"],
+    ["w2", "Code"],
+  ])
   const connectionStore = createConnectionStore({
     queue: writeQueue(),
     connections: memoryTable<ConnectionRecord>(),
     grants: memoryTable<GrantRecord>(),
+    workspaceConnectionGrants,
     clients: memoryTable<ClientRecord>(),
     pendingRemovals: memoryTable<RemovalRecord>(),
     now: clock.now,
@@ -244,7 +274,7 @@ export function brokerSetup(
       await eventStore.admit({
         botIds: [...bots].filter(
           (botId) =>
-            connectionStore.isAssigned(botId, release.connectionId) &&
+            connectionStore.isAssigned(botSubject(botId), release.connectionId) &&
             settings.delivery(botId, release.connectorId) !== "off",
         ),
         connectorId: release.connectorId,
@@ -265,8 +295,13 @@ export function brokerSetup(
   let imageIds = 0
   const runs = createConnectorRuns({
     bot: (botId) => (botId === "gone" ? undefined : { id: botId, name: "Mia" }),
+    workspace(workspaceId) {
+      const title = workspaces.get(workspaceId)
+      return title === undefined ? undefined : { id: workspaceId, title }
+    },
     settings,
     environment: () => options.connectorEnvironment ?? NO_ENVIRONMENT,
+    workspaceFiles: (sessionId) => (options.workspaceFiles ?? NO_WORKSPACE_FILES)(sessionId),
     attachments,
     images: (sessionId, signal) =>
       createRunImages(
@@ -302,7 +337,7 @@ export function brokerSetup(
     bots: () => bots,
     exists: (botId) => bots.has(botId),
     environment: options.environment ?? (() => ({ ready: true, generation: "g1" })),
-    accounts: (botId, connector) => accounts.problem(botId, connector),
+    accounts: (botId, connector) => accounts.problem(botSubject(botId), connector),
     context: (botId, connector, signal) => runs.context(botId, connector, signal),
     now: clock.now,
     later: clock.later,
@@ -310,7 +345,9 @@ export function brokerSetup(
   })
   catalog.subscribe(() => readiness.sync())
   connectionStore.subscribe(() => readiness.sync())
-  settings.subscribe((botId) => readiness.sync(botId))
+  settings.subscribe((subject) => {
+    if (subject.kind === "bot") readiness.sync(subject.botId)
+  })
   const statuses = createConnectorStatuses({
     catalog,
     settings,
@@ -334,7 +371,7 @@ export function brokerSetup(
     values = {},
   ) => {
     for (const botId of botIds)
-      await settings.configure(botId, connector, { enabled: true, values })
+      await settings.configure(botSubject(botId), connector, { enabled: true, values })
   }
   let ids = 0
   const peerTurns = new Map<string, PeerTurnMark>()
@@ -384,7 +421,7 @@ export function brokerSetup(
     tokens,
     subscribeAccounts,
     usableAccounts: (botId: string, connector: BotConnector<unknown, unknown>) =>
-      accounts.usable(botId, connector).map((record) => record.id),
+      accounts.usable(botSubject(botId), connector).map((record) => record.id),
     waiting: (botId: string, connectorId: string) => eventStore.unread(botId, connectorId).length,
     own,
     clock,
@@ -398,6 +435,11 @@ export function brokerSetup(
     connector,
     settings,
     settingsRecords,
+    workspaceSettings,
+    workspacePermissions,
+    workspaceConnectionGrants,
+    workspaces,
+    records,
     readiness,
     runs,
     attachments,

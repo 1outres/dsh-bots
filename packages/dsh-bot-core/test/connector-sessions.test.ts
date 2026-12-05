@@ -58,6 +58,7 @@ const calendar = (log: string[] = []): BotConnector => ({
   ...mailConnector(log),
   id: "cal",
   name: "Cal",
+  subjects: ["bot"],
   sessions: "working",
 })
 
@@ -67,6 +68,7 @@ async function sessionsSetup() {
     ...mailConnector(setup.log),
     id: "screen",
     name: "Screen",
+    subjects: ["bot"],
     sessions: "bot",
   }
   for (const connector of [setup.connector, calendar(setup.log), screen]) {

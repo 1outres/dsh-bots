@@ -1,8 +1,7 @@
 import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import { ACT_ACTIONS, BUTTONS } from "../agent/protocol"
-import type { DesktopSession } from "../session"
 import { between, ELEMENT_DESCRIPTION, elementId } from "./arguments"
-import { argumentFields, type DesktopToolDeps, desktopTool } from "./define"
+import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 
 export const TREE_DEFAULTS = { maxNodes: 150, maxDepth: 12, maxText: 80 } as const
 export const FIND_DEFAULTS = { limit: 20, visitBudget: 4_000 } as const
@@ -22,7 +21,7 @@ const FORMAT = {
   description: "text (default): one line per element; json for code that filters.",
 } as const
 
-export function elementTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopSession>[] {
+export function elementTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
   return [
     desktopTool(
       {

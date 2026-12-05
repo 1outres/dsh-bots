@@ -230,7 +230,7 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
           ...(existing === undefined ? {} : { connectionId: existing.id }),
           ...(request.label === undefined ? {} : { label: request.label }),
           suggestedLabel: `${name} (${credentialServerHost(server)})`,
-          ...(request.botId === undefined ? {} : { botId: request.botId }),
+          ...(request.subject === undefined ? {} : { subject: request.subject }),
           services: (previous) =>
             existing !== undefined && previous !== undefined
               ? previous.services

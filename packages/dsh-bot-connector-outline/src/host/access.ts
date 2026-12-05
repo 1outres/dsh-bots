@@ -15,7 +15,7 @@ export interface OutlineAccess {
   readonly uploads: Uploads
 }
 
-export type OutlineRun = BotConnectorRun<undefined, OutlineAccess>
+export type OutlineRun = BotConnectorRun<OutlineAccess>
 
 export function subjectOf(identity: OutlineIdentity): string {
   return `${identity.teamId}:${identity.userId}`

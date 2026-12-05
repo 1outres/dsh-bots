@@ -26,6 +26,7 @@ export function createDesktopConnector(deps: DesktopConnectorDeps): BotConnector
       en: "A desktop in the bot's VM (LibreOffice, Google Chrome, a terminal) that the bot reads through accessibility and operates with input.",
       ja: "ボットの VM のデスクトップ（LibreOffice、Google Chrome、端末）。ボットは画面要素ツリーで読み、入力で操作します。",
     },
+    subjects: ["bot"],
     sessions: "bot",
     minimumSpec: { memoryMiB: DESKTOP_MIN_MEMORY_MIB },
     creationOption: "workstation",

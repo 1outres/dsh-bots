@@ -4,6 +4,7 @@ import type {
   ConnectionAttemptView,
   ConnectionProviderView,
 } from "../../shared/connections"
+import type { ConnectorSubject } from "../../shared/connectors"
 import type { ConnectionsFeed } from "../connections-model"
 import { attemptOf, openSignIn } from "../connections-view"
 
@@ -24,9 +25,9 @@ export function useSignIn(options: {
   readonly provider: ConnectionProviderView
   readonly connections: Pick<ConnectionsFeed, "authorize">
   readonly snapshot: BotConnectionsSnapshot
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
 }): SignIn {
-  const { provider, connections, snapshot, botId } = options
+  const { provider, connections, snapshot, subject } = options
   const [attemptId, setAttemptId] = useState<string | undefined>(undefined)
   const [link, setLink] = useState<string | undefined>(undefined)
   const [starting, setStarting] = useState(false)
@@ -42,7 +43,7 @@ export function useSignIn(options: {
           connections.authorize({
             provider: provider.id,
             origin: window.location.origin,
-            ...(botId === undefined ? {} : { botId }),
+            ...(subject === undefined ? {} : { subject }),
             ...request,
           }),
         )

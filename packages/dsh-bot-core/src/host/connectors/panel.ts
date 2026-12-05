@@ -1,14 +1,17 @@
 import {
   type BotConnectorsSnapshot,
   type BotConnectorView,
+  botSubject,
   type ConnectorConnectionsDescriptor,
   type ConnectorDescriptor,
+  type ConnectorSubjectKind,
   connectorToolName,
+  defaultPermissionFor,
   parseConnectorChange,
 } from "../../shared/connectors"
 import type { BotEnvironmentSpec } from "../../shared/environment"
 import type { ConnectorAccounts } from "../connections/accounts"
-import type { CatalogConnector, ConnectorCatalog } from "./catalog"
+import { type CatalogConnector, type ConnectorCatalog, servesBots } from "./catalog"
 import { permissionChangeSchema } from "./domain"
 import type { ConnectorPermissions } from "./permissions"
 import type { ConnectorReadinessKeeper } from "./readiness"
@@ -59,11 +62,15 @@ function connectionsDescriptorOf(
   }
 }
 
-export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
+export function descriptorOf(
+  connector: CatalogConnector,
+  subject: ConnectorSubjectKind,
+): ConnectorDescriptor {
   return {
     id: connector.id,
     name: connector.name,
     ...(connector.description === undefined ? {} : { description: connector.description }),
+    subjects: [...connector.subjects],
     sessions: connector.sessions,
     settings: connector.settings ?? [],
     minimumSpec: { ...connector.minimumSpec },
@@ -78,7 +85,8 @@ export function descriptorOf(connector: CatalogConnector): ConnectorDescriptor {
       name: tool.name,
       toolName: connectorToolName(connector.id, tool.name),
       description: tool.description,
-      permission: tool.permission,
+      permission: defaultPermissionFor(tool.permission, subject),
+      ...(tool.files === undefined ? {} : { files: tool.files }),
     })),
     ...(connector.connections === undefined
       ? {}
@@ -128,22 +136,23 @@ export function createConnectorPanel(deps: ConnectorPanelDeps): ConnectorPanel {
     const connector = deps.catalog.get(connectorId)
     return connector === undefined
       ? undefined
-      : deps.accounts.of(botId, connector).map((account) => account.connectionId)
+      : deps.accounts.of(botSubject(botId), connector).map((account) => account.connectionId)
   }
   const view = (botId: string, connector: CatalogConnector): BotConnectorView => {
-    const { enabled, values, events } = deps.settings.view(botId, connector)
+    const subject = botSubject(botId)
+    const { enabled, values, events } = deps.settings.view(subject, connector)
     return {
-      connector: descriptorOf(connector),
+      connector: descriptorOf(connector, "bot"),
       enabled,
       values,
       readiness: deps.readiness.state(botId, connector.id),
       permissions: deps.permissions
-        .list(botId, accountIds(botId))
+        .list(subject, accountIds(botId))
         .filter((entry) => entry.connectorId === connector.id),
       status: deps.statuses.read(botId, connector),
       ...(connector.connections === undefined
         ? {}
-        : { accounts: deps.accounts.of(botId, connector) }),
+        : { accounts: deps.accounts.of(subject, connector) }),
       ...(events === undefined
         ? {}
         : { events: { delivery: events, waiting: deps.waiting(botId, connector.id) } }),
@@ -151,7 +160,10 @@ export function createConnectorPanel(deps: ConnectorPanelDeps): ConnectorPanel {
   }
   const views = (botId: string) => {
     requireBot(botId)
-    return deps.catalog.list().map((connector) => view(botId, connector))
+    return deps.catalog
+      .list()
+      .filter(servesBots)
+      .map((connector) => view(botId, connector))
   }
   return {
     views,
@@ -167,7 +179,7 @@ export function createConnectorPanel(deps: ConnectorPanelDeps): ConnectorPanel {
         { settings: connector.settings ?? [], events: connector.events !== undefined },
         input,
       )
-      await deps.settings.configure(botId, connector, change)
+      await deps.settings.configure(botSubject(botId), connector, change)
       return view(botId, connector)
     },
     async setPermission(botId, input) {
@@ -178,11 +190,13 @@ export function createConnectorPanel(deps: ConnectorPanelDeps): ConnectorPanel {
       const { connectionId } = parsed.data
       if (
         connectionId !== undefined &&
-        !deps.accounts.of(botId, connector).some((account) => account.connectionId === connectionId)
+        !deps.accounts
+          .of(botSubject(botId), connector)
+          .some((account) => account.connectionId === connectionId)
       ) {
         throw new Error("that account is not assigned to this bot")
       }
-      await deps.permissions.set(botId, parsed.data)
+      await deps.permissions.set(botSubject(botId), parsed.data)
       return view(botId, connector)
     },
     retry(botId, connectorId) {

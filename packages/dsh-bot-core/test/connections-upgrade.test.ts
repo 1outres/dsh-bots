@@ -7,12 +7,14 @@ import {
   grantRecordKey,
   type RemovalRecord,
   type StoredConnectionRecord,
+  type WorkspaceConnectionGrantRecord,
 } from "../src/host/connections/domain"
 import type { OAuthFetch } from "../src/host/connections/oauth"
 import { createConnectionProviders } from "../src/host/connections/providers"
 import { createConnectionStore, openConnectionStore } from "../src/host/connections/store"
 import { createConnectionTokens } from "../src/host/connections/tokens"
 import { createConnectionVault } from "../src/host/connections/vault"
+import { botSubject } from "../src/shared/connectors"
 import { memoryTable } from "./channels-support"
 import { memoryCredentials } from "./connections-support"
 import { writeQueue } from "./support/storage"
@@ -101,6 +103,7 @@ async function versionOneInstallation(tokenEndpoint: string) {
     queue: writeQueue(),
     connections,
     grants,
+    workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
     clients,
     pendingRemovals: memoryTable<RemovalRecord>(),
     now: () => 3_000,
@@ -149,8 +152,10 @@ describe("connections storage version 3", () => {
     expect(store.byAccount({ at: "provider", provider: "google", subject: "1077" })?.id).toBe(
       VERSION_1_RECORD.id,
     )
-    expect(store.isAssigned("b1", VERSION_1_RECORD.id)).toBe(true)
-    expect(store.assigned("b1").map((record) => record.id)).toEqual([VERSION_1_RECORD.id])
+    expect(store.isAssigned(botSubject("b1"), VERSION_1_RECORD.id)).toBe(true)
+    expect(store.assigned(botSubject("b1")).map((record) => record.id)).toEqual([
+      VERSION_1_RECORD.id,
+    ])
     expect(store.clientId("google")).toBe("client-1")
     expect(await tokens.accessToken(VERSION_1_RECORD.id)).toBe("access-ann")
     expect(endpoint.urls).toEqual([TOKEN_ENDPOINT])
@@ -247,6 +252,7 @@ describe("connections storage version 3", () => {
       grants: memoryTable<GrantRecord>(),
       clients: memoryTable<ClientRecord>(),
       pendingRemovals: memoryTable<RemovalRecord>(),
+      workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
       now: () => 1,
     })
     expect(writes).toEqual([])
@@ -288,6 +294,7 @@ describe("connections storage version 3", () => {
       grants: memoryTable<GrantRecord>(),
       clients: memoryTable<ClientRecord>(),
       pendingRemovals: memoryTable<RemovalRecord>(),
+      workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
       now: () => 1,
     })
     expect(store.get(older.id)?.statusReason).toEqual({ en: "invalid_grant" })
@@ -317,6 +324,7 @@ describe("connections storage version 3", () => {
         grants: memoryTable<GrantRecord>(),
         clients: memoryTable<ClientRecord>(),
         pendingRemovals: memoryTable<RemovalRecord>(),
+        workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
         now: () => 1,
       })
         .list()
@@ -352,6 +360,7 @@ describe("connections storage version 3", () => {
       grants: memoryTable<GrantRecord>(),
       clients: memoryTable<ClientRecord>(),
       pendingRemovals: memoryTable<RemovalRecord>(),
+      workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
       queue: writeQueue(),
       now: () => 1,
     }

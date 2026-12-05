@@ -30,6 +30,7 @@ export interface FrameSection<Props extends FrameSectionProps, Subject> {
   readonly icon: ComponentType<{ size?: number }>
   readonly component: ComponentType<Props>
   badge?(subject: Subject): Observable<SettingsBadge | null>
+  parentOf?(detail: string): string | null
 }
 
 export interface SectionRegistry<Section extends { readonly id: string; readonly order: number }>

@@ -1,16 +1,16 @@
-import type { BotView } from "../../shared/bots"
 import type { BotConnectionsSnapshot, ConnectionProviderView } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
 import { AccountsGroup } from "../accounts/AccountsGroup"
+import type { AccountAssignment } from "../accounts/assignment"
 import { ReadinessRow } from "../accounts/ProviderReadiness"
 import type { ConnectionsFeed } from "../connections-model"
 import type { Translate } from "../types"
 import { Button, Group, PageTitle, Row, StatusPill, Tag } from "../ui"
 import type { SettingsSectionProps } from "./sections"
 
-export interface BotAccountsPageProps {
+export interface AccountsPageProps {
   readonly t: Translate
-  readonly bot: BotView
+  readonly assignment: AccountAssignment
   readonly provider: ConnectionProviderView
   readonly snapshot: BotConnectionsSnapshot
   readonly connections: ConnectionsFeed
@@ -19,7 +19,7 @@ export interface BotAccountsPageProps {
   text(text: ConnectorText): string
 }
 
-function ProviderSetup(props: BotAccountsPageProps) {
+function ProviderSetup(props: AccountsPageProps) {
   const { t, provider } = props
   const { method } = provider
   switch (method.kind) {
@@ -54,7 +54,7 @@ function ProviderSetup(props: BotAccountsPageProps) {
   }
 }
 
-export function BotAccountsPage(props: BotAccountsPageProps) {
+export function AccountsPage(props: AccountsPageProps) {
   const { t, provider } = props
   return (
     <div className="dshb-settings-groups" data-dshb-accounts-page={provider.id}>
@@ -69,7 +69,7 @@ export function BotAccountsPage(props: BotAccountsPageProps) {
         snapshot={props.snapshot}
         connections={props.connections}
         confirm={props.confirm}
-        bot={props.bot}
+        assignment={props.assignment}
         text={props.text}
       />
     </div>

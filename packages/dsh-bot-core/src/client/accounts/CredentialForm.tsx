@@ -6,7 +6,7 @@ import {
   type CredentialMethodView,
   MAX_CONNECTION_LABEL,
 } from "../../shared/connections"
-import type { ConnectorText } from "../../shared/connectors"
+import type { ConnectorSubject, ConnectorText } from "../../shared/connectors"
 import type { Translate } from "../types"
 import {
   Button,
@@ -36,7 +36,7 @@ export interface CredentialFormProps {
   readonly target: CredentialTarget
   readonly initial: CredentialDraft
   readonly busy: boolean
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
   text(text: ConnectorText): string
   onCancel(): void
   onSubmit(request: CredentialConnectRequest): void
@@ -82,7 +82,9 @@ export function CredentialForm(props: CredentialFormProps) {
       <Button
         variant="row"
         disabled={busy || block !== undefined}
-        onClick={() => props.onSubmit(credentialRequestOf(draft, provider.id, target, props.botId))}
+        onClick={() =>
+          props.onSubmit(credentialRequestOf(draft, provider.id, target, props.subject))
+        }
         marks={{ "data-dshb-credential-connect": provider.id }}
       >
         {busy ? t("connections.credential.checking") : t("connections.credential.connect")}

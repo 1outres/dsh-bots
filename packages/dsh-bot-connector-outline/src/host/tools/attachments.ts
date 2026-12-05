@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
 import { mimeTypeOf, oneLine, sizeLabel, workspacePath } from "@1outres/dsh-bot-mail"
 import { accessOf, type OutlineAccess } from "../access"
 import type { OutlineAttachmentUpload } from "../outline/answers"
@@ -33,7 +33,7 @@ export function attachmentMarkdown(
 
 export function attachmentTools(
   options: AttachmentOptions,
-): BotConnectorToolDefinition<undefined, OutlineAccess>[] {
+): BotConnectorToolDefinition<BotConnectorRun<OutlineAccess>>[] {
   return [
     tool({
       name: "upload_attachment",
@@ -54,18 +54,18 @@ export function attachmentTools(
           description: "The media type; default from the file name (image/png, application/pdf…).",
         },
       },
-      permission: "allow",
+      permission: { bot: "allow", workspace: "ask" },
       preview: (args) => ({
         title: "Upload this file to Outline?",
         fields: [{ label: "File", value: args.path }],
       }),
       async execute(args, run) {
-        const path = workspacePath(run.environment, args.path)
+        const path = workspacePath(run.files, args.path)
         const fileName = path.slice(path.lastIndexOf("/") + 1)
         if (fileName === "") throw new Error(`${args.path} is not a file`)
         const name = args.name ?? fileName
         const contentType = args.content_type ?? mimeTypeOf(name)
-        const data = await run.environment.readFile(path, {
+        const data = await run.files.readFile(path, {
           maxBytes: options.maxUploadBytes,
           signal: run.signal,
         })

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 import { connectorStream, defineConnectorTool } from "../src/connector-contract"
-import type { BotConnector, BotConnectorStreamRun } from "../src/contract"
+import type { BotConnector, BotConnectorStreamRun, BotOnlyConnector } from "../src/contract"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createConnectorPanel } from "../src/host/connectors/panel"
 import type { ConnectorStreamRequest } from "../src/host/connectors/streams"
 import {
+  botSubject,
   type ConnectorJson,
   type ConnectorStatus,
   MAX_CONNECTOR_STREAMS,
@@ -48,9 +49,10 @@ function screenConnector(status: {
   listeners: Set<(botId: string) => void>
 }) {
   const seen: unknown[] = []
-  const connector: BotConnector = {
+  const connector: BotOnlyConnector = {
     id: "screen",
     name: "Screen",
+    subjects: ["bot"],
     sessions: "bot",
     tools: [
       defineConnectorTool({
@@ -81,7 +83,7 @@ function screenConnector(status: {
           async *open(
             run: BotConnectorStreamRun<{ readonly say: string }>,
           ): AsyncGenerator<ConnectorJson> {
-            yield { hello: run.bot.id }
+            yield { hello: run.subject.id }
             const aborted = new Promise<void>((resolve) => {
               if (run.signal.aborted) resolve()
               run.signal.addEventListener("abort", () => resolve(), { once: true })
@@ -161,7 +163,7 @@ describe("connector panel streams", () => {
     expect(await refusal({ connectorId: "mail" })).toMatch(/not registered/)
     expect(await refusal({ stream: "other" })).toMatch(/no stream "other"/)
     expect(await refusal({ botId: "b2" })).toMatch(/not ready/)
-    await settings.configure("b1", connector, { enabled: false, values: {} })
+    await settings.configure(botSubject("b1"), connector, { enabled: false, values: {} })
     await settle()
     expect(await refusal({})).toMatch(/not ready/)
   })
@@ -184,7 +186,7 @@ describe("connector panel streams", () => {
     expect(streams.count("b1", "screen")).toBe(2)
     second.abort.abort()
     expect(await second.stream.next()).toEqual({ done: true, value: undefined })
-    await settings.configure("b1", connector, { enabled: false, values: {} })
+    await settings.configure(botSubject("b1"), connector, { enabled: false, values: {} })
     await settle()
     expect(await first.stream.next()).toEqual({ done: true, value: undefined })
     expect(streams.count("b1", "screen")).toBe(0)
@@ -234,7 +236,7 @@ describe("connector status and panel in views", () => {
     const stream = connector.panel?.streams[0]
     if (stream === undefined) throw new Error("no stream")
     const catalog = createConnectorCatalog()
-    const register = (patch: Partial<BotConnector>) => () =>
+    const register = (patch: Partial<BotOnlyConnector>) => () =>
       catalog.register({ ...connector, ...patch })
     const panel = (patch: Partial<NonNullable<BotConnector["panel"]>>) =>
       register({

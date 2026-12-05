@@ -1,5 +1,9 @@
-import type { BotConnectorContext } from "../../connector-contract"
-import type { ConnectorPreparationStage, ConnectorReadiness } from "../../shared/connectors"
+import type { BotConnectorBotContext } from "../../connector-contract"
+import {
+  botSubject,
+  type ConnectorPreparationStage,
+  type ConnectorReadiness,
+} from "../../shared/connectors"
 import { canonicalJson } from "./action"
 import type { CatalogConnector, ConnectorCatalog } from "./catalog"
 import { dependentsOf, requirementState } from "./requirements"
@@ -23,7 +27,7 @@ export interface ConnectorReadinessDeps {
     botId: string,
     connector: CatalogConnector,
     signal: AbortSignal,
-  ): BotConnectorContext | undefined
+  ): BotConnectorBotContext | undefined
   now(): number
   later(ms: number, work: () => void): () => void
   warn(message: string): void
@@ -141,14 +145,14 @@ export function createConnectorReadiness(deps: ConnectorReadinessDeps): Connecto
 
   const wanted = (botId: string, connector: CatalogConnector | undefined) => {
     if (connector === undefined || !deps.exists(botId)) return undefined
-    const view = deps.settings.view(botId, connector)
+    const view = deps.settings.view(botSubject(botId), connector)
     return view.enabled ? view : undefined
   }
 
   const unprepare = (botId: string, connector: CatalogConnector) => {
     const preparation = connector.preparation
     if (preparation?.unprepare === undefined) return
-    const run = (context: BotConnectorContext) => preparation.unprepare?.(context)
+    const run = (context: BotConnectorBotContext) => preparation.unprepare?.(context)
     enqueue(botId, async () => {
       if (closed || wanted(botId, deps.catalog.get(connector.id)) !== undefined) return
       const controller = new AbortController()

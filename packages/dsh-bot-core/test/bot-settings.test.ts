@@ -670,13 +670,14 @@ describe("connector areas", () => {
   it("lets the bot tighten a tool's permission freely and loosen it only with approval", async () => {
     const permissions: unknown[] = []
     const [area] = connectorAreas({
-      connectors: () => [{ id: "mail", name: "Mail" }],
+      connectors: () => [{ id: "mail", name: "Mail", subjects: ["bot"] }],
       panel: {
         views: () => [
           {
             connector: {
               id: "mail",
               name: "Mail",
+              subjects: ["bot"],
               sessions: "main",
               settings: [],
               minimumSpec: {},
@@ -710,6 +711,25 @@ describe("connector areas", () => {
       applied: true,
     })
     expect(permissions).toEqual([{ connectorId: "mail", tool: "send", permission: "disallow" }])
+  })
+
+  it("offers no area for a connector that only Workspaces use", () => {
+    const areas = connectorAreas({
+      connectors: () => [
+        { id: "mail", name: "Mail", subjects: ["bot"] },
+        { id: "notes", name: "Notes", subjects: ["workspace"] },
+      ],
+      panel: {
+        views: () => [],
+        configure: async () => {
+          throw new Error("not configured")
+        },
+        async setPermission() {
+          return {} as never
+        },
+      },
+    })()
+    expect(areas.map((area) => area.id)).toEqual(["connectors.mail"])
   })
 })
 

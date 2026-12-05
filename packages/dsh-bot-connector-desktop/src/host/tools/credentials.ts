@@ -1,6 +1,5 @@
 import type { BotConnectorToolDefinition, BotVaultAccess } from "@1outres/dsh-bot-core"
 import { TYPED_FIELDS } from "../agent/protocol"
-import type { DesktopSession } from "../session"
 import { ELEMENT_DESCRIPTION, elementId } from "./arguments"
 import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 
@@ -11,9 +10,7 @@ function vaultOf(run: DesktopRun): BotVaultAccess {
   return run.vault
 }
 
-export function credentialTools(
-  deps: DesktopToolDeps,
-): BotConnectorToolDefinition<DesktopSession>[] {
+export function credentialTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
   return [
     desktopTool(
       {

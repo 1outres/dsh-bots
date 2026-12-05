@@ -15,6 +15,7 @@ const mailer = (senders: unknown): BotConnector<unknown, unknown> =>
   ({
     id: "acme",
     name: "Acme",
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "managed", provider: "acme" },
     tools: [],
@@ -44,7 +45,10 @@ describe("how a connector says it verifies senders", () => {
       recipients: async () => ({}),
       verification: VERIFICATION,
     })
-    expect(descriptorOf(connector).senders).toEqual({ kind: "email", verification: VERIFICATION })
+    expect(descriptorOf(connector, "bot").senders).toEqual({
+      kind: "email",
+      verification: VERIFICATION,
+    })
   })
 
   it("is said on the sender policy page in the words of the connector, not of Gmail", () => {

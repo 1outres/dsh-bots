@@ -1,8 +1,7 @@
 import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import type { DesktopSession } from "../session"
 import { clipboardTools } from "./clipboard"
 import { credentialTools } from "./credentials"
-import type { DesktopToolDeps } from "./define"
+import type { DesktopRun, DesktopToolDeps } from "./define"
 import { elementTools } from "./elements"
 import { type HandoffDeps, handoffTools } from "./handoff"
 import { keyboardTools } from "./keyboard"
@@ -15,7 +14,7 @@ export type DesktopToolsDeps = DesktopToolDeps & Omit<HandoffDeps, "control">
 
 export function desktopTools(
   deps: DesktopToolsDeps,
-): readonly BotConnectorToolDefinition<DesktopSession>[] {
+): readonly BotConnectorToolDefinition<DesktopRun>[] {
   return [
     ...elementTools(deps),
     ...sheetTools(deps),

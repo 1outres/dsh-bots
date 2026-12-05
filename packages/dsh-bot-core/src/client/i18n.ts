@@ -6,6 +6,7 @@ import { SENDERS_EN, SENDERS_JA } from "./i18n-senders"
 import { SPACES_EN, SPACES_JA } from "./i18n-spaces"
 import { VAULTS_EN, VAULTS_JA } from "./i18n-vaults"
 import { VM_HOST_EN, VM_HOST_JA } from "./i18n-vm-host"
+import { WORKSPACE_CONNECTORS_EN, WORKSPACE_CONNECTORS_JA } from "./i18n-workspace-connectors"
 
 const EN = {
   "format.locale": "en",
@@ -792,6 +793,7 @@ const EN = {
   ...GROUPS_EN,
   ...SPACES_EN,
   ...FEEDBACK_EN,
+  ...WORKSPACE_CONNECTORS_EN,
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof EN
@@ -1587,6 +1589,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   ...GROUPS_JA,
   ...SPACES_JA,
   ...FEEDBACK_JA,
+  ...WORKSPACE_CONNECTORS_JA,
 }
 
 export const en: Readonly<Record<string, string>> = EN

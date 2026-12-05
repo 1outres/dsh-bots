@@ -50,6 +50,7 @@ export async function mountBotCoreRemote(ctx: ClientContext): Promise<RemoteMoun
       botGroups: faceOf(ctx, "botGroups"),
       botSpaces: faceOf(ctx, "botSpaces"),
       botFeedback: faceOf(ctx, "botFeedback"),
+      workspaceConnectors: faceOf(ctx, "workspaceConnectors"),
     }
     return { status: "mounted", remote }
   } catch (error) {

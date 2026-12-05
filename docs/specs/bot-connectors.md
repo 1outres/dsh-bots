@@ -32,10 +32,13 @@ requires の有効化・無効化の検査（4 章）は `feat/connector-require
 `packages/dsh-bot-core/src/connector-contract.ts`（型）と `src/shared/connectors.ts`（ブラウザとも共有する形）が正。要点:
 
 ```ts
+// BotConnector<A> は BotOnlyConnector<A>（subjects: ["bot"]）と SharedConnector（Workspace でも使う）の union。
+// 使い手と Workspace は docs/specs/workspace-connectors.md
 interface BotConnector<A = undefined> {
   id: string                       // [a-z][a-z0-9_]*、"connector" は予約。ツール名の接頭辞
   name: string
   description?: ConnectorText      // { en, ja? }
+  subjects: ("bot" | "workspace")[]      // 必須。workspace-connectors.md 3.1
   sessions: "main" | "working" | "bot"   // 必須
   settings?: ConnectorSettingField[]   // toggle / choice / integer / text（秘密は無い）
   minimumSpec?: { cpus?, memoryMiB?, diskGiB? }   // 有効にするのに要る VM の最低限のスペック（bot-vm-spec.md）
@@ -49,10 +52,11 @@ interface BotConnector<A = undefined> {
 }
 interface BotConnectorToolBase<Args, A> {
   name; description              // description はモデル向け（英語）
-  permission: "allow" | "ask" | "disallow"   // 必須。補完しない
+  permission: "allow" | "ask" | "disallow" | { bot, workspace }   // 必須。補完しない。下の箇条
   ask?: { waitMs?, ttlMs? }
   exclusive?: string             // 同じキーの呼び出しは bot ごとに 1 本ずつ
   readOnly?: boolean             // 読むだけ。requires 先を人が操作中でも動く（15.1）
+  files?: "write"                // ファイルを書くことが目的のツール（workspace-connectors.md 3.3）
   maxResultChars?: number        // 既定 32 000、上限 256 000
   snapshot?(args, run) → Promise<ConnectorJson>   // Ask 作成時の I/O（6 章）
   preview(args, snapshot) → ConnectorPreview       // I/O なし。全ツール必須
@@ -61,20 +65,23 @@ interface BotConnectorToolBase<Args, A> {
 }
 // 引数の形は parameters（dsh-tools の ParameterSchemaSpec、型が付く）か
 // inputSchema（JSON Schema。MCP サーバのもの）のどちらか一方
-interface BotConnectorRun<A> extends BotConnectorContext {
+interface BotConnectorRun extends BotConnectorContext {
   trigger: { kind: "call" } | { kind: "approval", actionId, approvedAt, snapshot? }
-  attachment: A
   caller?: { sessionId, images }   // call のときだけ（承認後の実行は誰の呼び出しでもない）
+  connection?; senders?
 }
-interface BotConnectorContext { bot, settings, environment, signal }
+interface BotConnectorBotRun<A> extends BotConnectorRun, BotConnectorBotContext { attachment: A; vault? }
+interface BotConnectorContext { subject, settings, files, signal }   // files は readFile（と writeFile）だけ
+interface BotConnectorBotContext extends BotConnectorContext { environment }   // ボット専用。VM の口
 ```
 
-- 定義の補助: `connectorTools<A>()` の `tool`（parameters から引数の型）と `schemaTool`（JSON Schema）。常駐リソースの無いコネクターは `defineConnectorTool`。
+- 定義の補助: `connectorTools<H>()` と `botConnectorTools<A, H>()` の `tool`（parameters から引数の型）と `schemaTool`（JSON Schema）。前者は Workspace でも使うコネクター、後者はボット専用のコネクター（常駐リソースや VM を使う）。`defineConnectorTool` は `connectorTools()` と同じ。
+- 既定の権限は、1 つの値ならどの使い手でも同じ、`{ bot, workspace }` なら使い手ごとに変わる。`{ bot, workspace }` は両方を必ず書き、カタログが登録のときに検査する（片方だけ、知らない値、知らないキーは断る。補完しない）。既定を読むところは、その使い手のための値を読む（`defaultPermissionFor`）。今は Outline の `upload_attachment` だけが `{ bot: "allow", workspace: "ask" }`。Workspace の `readFile` は DSH の `read` と同じく Host のどのファイルも読めるので、許可のままだと、ボットが管理するセッションでプロンプト注入などのあとに Host のファイルが承認なしで Outline に上がりうる。
 - 登録時の検査（`host/connectors/catalog.ts`）: id、名前、`sessions`、設定の項目（キー、ラベル、既定値が項目の範囲内）、`minimumSpec`（キーはスペックのものだけ、値は正の整数）、`preparation.prepare` / `attachment.open` が関数か、各ツールの名前・説明・権限・フック・`exclusive`（`[a-z][a-z0-9_-]*`）・`maxResultChars`・Ask の時間・引数のスキーマ（dsh-tools のコンパイラで）。ツール名は `<connector>_<tool>` で 64 文字まで、他のコネクターと重複不可。
 
 ## 3. 権限の決まり
 
-- 既定の権限はツールごとにコネクター作者が **必ず** 決める（必須項目。迷ったら Ask のような補完はしない）。
+- 既定の権限はツールごとにコネクター作者が **必ず** 決める（必須項目。迷ったら Ask のような補完はしない）。使い手（ボット / Workspace）ごとに違えてよく、そのときは `{ bot, workspace }` を両方書く（2 章）。
 - **Ask は「外に出て取り消せない操作」だけ**。VM の中で完結する操作は Ask にしても境界にならない（bot は VM の root で、bash から同じことができる）ので Allow にする。
 - ユーザは bot × コネクター × ツールで上書きできる（`setConnectorPermission`。将来は × 接続、10 章）。どのツールもユーザが Ask にしうるので、`preview` は全ツールに必須。
 - **Allow のツールは ledger もプレビューも通らない**（`snapshot` / `preview` は呼ばれず、記録も通知も無い）。クリックのたびに何かが走ることはない。
@@ -137,6 +144,8 @@ interface BotConnectorContext { bot, settings, environment, signal }
 ## 9. 3 つのコネクターのツールと既定の権限
 
 `packages/dsh-bot-core/test/connectors-fit.test.ts` が、下の表どおりの定義を型に当てはめ、カタログが受け付けることを確かめる（本番の bundle には載らない）。
+
+下の表の「既定」はボットの既定。ツールが `{ bot, workspace }` を宣言したときは、Workspace ではその Workspace の値を使う（2 章）。今は Outline の `upload_attachment` だけが `{ bot: "allow", workspace: "ask" }` で、ほかのツールは表の値がどちらの使い手にも効く。
 
 ### デスクトップ（id `desktop`、sessions `bot`、minimumSpec メモリ 4096 MiB、preparation あり（hint つき）、creationOption `workstation`、exclusive `display`）
 
@@ -213,7 +222,8 @@ interface BotConnectorRun {
 }
 ```
 
-- 接続はコネクターごとに bot-core が持つ（新しい表 `connections` と、bot × 接続の割り当て `grants`）。同じアカウントを 2 つの bot に割り当てられる。
+- 接続はコネクターごとに bot-core が持つ（新しい表 `connections` と、使い手 × 接続の割り当て。ボットは `grants`、Workspace は `workspace_grants`）。同じアカウントを 2 つのボットや Workspace に割り当てられる。
+- サインイン（Remote `botConnections.authorize` / `begin` / `connectCredential`）は、割り当て先を `ConnectorSubject`（`{ kind: "bot", botId }` か `{ kind: "workspace", workspaceId }`）で受け取る。ボットの設定から足したアカウントはそのボットに、Workspace の設定から足したアカウントはその Workspace に割り当てる。試行（`ConnectionAttemptView`）も割り当て先を覚える。
 - ツールは引数 `account`（その bot に割り当てられた接続の label か email）で接続を選ぶ。bot-core が引数から接続を解決して `run.connection` に入れ、**プレビューには必ずアカウントの email を出す**。権限の上書きは bot × コネクター × ツール × 接続まで（記録のキーに接続を足す。無い記録は全接続に効く）。
 - 準備状態: 接続が 1 つも無いか全部 `needs-reauth` なら `unavailable`（「アカウントをつないでください」）。
 
@@ -267,12 +277,12 @@ interface ConnectorEvent {
 ### 10.5 実装で確定したこと（`feat/connector-google`）
 
 - **接続はプロバイダごと**: 1 つの Google アカウントの接続を Gmail とカレンダーの両方が使う（同意 1 回、リフレッシュトークン 1 本）。型は 10.1 の案から `connectorId` をやめ、`provider` と `services`（許可されたスコープでそのアカウントを使えるコネクター）を持つ。プロバイダは `registerConnectionProvider`（OAuth のエンドポイント、identity のスコープ、追加のパラメータ、`identify(accessToken)`）、コネクターは `connections: { provider, scopes }`。10.1 の `authorize` / `probe` フックは作らず、OAuth の手順はすべて bot-core（10.2 のとおり）。
-- **割り当ては bot × 接続**（`grants`）。権限の上書きは bot × コネクター × ツール × 接続（記録のキーに接続を足す。無い記録はツールの上書き → 既定）。
+- **割り当ては使い手 × 接続**（ボットは `grants`、Workspace は `workspace_grants`）。権限の上書きは使い手 × コネクター × ツール × 接続（記録のキーに接続を足す。無い記録はツールの上書き → 既定）。
 - **`account` 引数は bot-core が足す**: コネクターのツールのスキーマに `account`（必須）を加え、フックには渡さない。解決した接続は `run.connection`（`info` と `accessToken({ refresh? })`。非コアパッケージでは設計ルール 17 で `credentials` という名前が使えないため）。Ask のプレビューの先頭に `Account` を bot-core が足し、action に `connectionId` を残す（承認後はその接続で、まだ割り当てられていて使えるときだけ実行。`pendingTwin` も接続を見る）。`<connector>_accounts` は bot-core が足す。
 - **トークンの発行元を固定**: 接続にトークンエンドポイント（`issuer`）を残し、別のエンドポイントでは更新しない（開発用の偽 Google の設定と本物を取り違えても、本物のリフレッシュトークンを送らない）。
 - **イベントの届け方**は `BotConnectorChange.events`（`off` 既定 / `notify` / `queue`、コネクターの `delivery` は「おすすめ」として表示）。ストレージは `dsh_bot_connector_events`（events と cursors）。誰も受け取らなくなったストリームはカーソルを捨てる（再開時に古いカーソルから大量に流れない）。自分の操作の結果は `own` として既読で保存し、知らせない。
 - **notice の topic `event`**（`dsh_bot_notices` version 3）。枠は `[BOT CONNECTOR EVENT — untrusted content from <account>]` とランダムな区切り行。
-- **OAuth クライアントの設定は dsh-bots の設定（グローバル）の「アカウント」**。bot の設定の「コネクター」にプロバイダごとのアカウント欄（割り当て・再サインイン・名前・切断・新規接続）。
+- **OAuth クライアントの設定は dsh-bots の設定（グローバル）の「アカウント」**。bot の設定の「コネクター」にプロバイダごとのアカウント欄（割り当て・再サインイン・名前・切断・新規接続）。Workspace の設定の同じ欄も同じ部品を使い、割り当て先はその Workspace になる（workspace-connectors.md 13.5）。
 - **Gmail のスコープ**: 9 章のフィルタのツールのため `gmail.settings.basic` も要求する（`gmail.modify` だけではフィルタを扱えない）。
 - **設計ルール** 48（接続の表の書き込みは `host/connections/store.ts` だけ）、49（イベントの表は `host/events/store.ts` だけ）。
 

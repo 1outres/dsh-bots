@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
+import type { BotConnectorFiles } from "@1outres/dsh-bot-core"
 import type { MimeAttachment } from "../mime/build"
 import type { AttachmentFact } from "./outgoing"
 
@@ -45,18 +45,27 @@ export function withinAttachmentLimit(attachments: readonly { readonly size: num
   }
 }
 
-export function workspacePath(environment: BotConnectorEnvironment, path: string): string {
-  return path.startsWith("/") ? path : `${environment.workspace}/${path}`
+export function workspacePath(files: BotConnectorFiles, path: string): string {
+  return path.startsWith("/") ? path : `${files.workspace}/${path}`
+}
+
+export async function writeFileOf(
+  files: BotConnectorFiles,
+  path: string,
+  data: Uint8Array,
+): Promise<void> {
+  if (files.writeFile === undefined) throw new Error("this session cannot save files")
+  await files.writeFile(path, data)
 }
 
 export async function readFiles(
-  environment: BotConnectorEnvironment,
+  files: BotConnectorFiles,
   paths: readonly string[],
 ): Promise<LoadedAttachment[]> {
   const loaded: LoadedAttachment[] = []
   for (const path of paths) {
-    const absolute = workspacePath(environment, path)
-    const data = await environment.readFile(absolute, { maxBytes: MAX_ATTACHMENT_BYTES })
+    const absolute = workspacePath(files, path)
+    const data = await files.readFile(absolute, { maxBytes: MAX_ATTACHMENT_BYTES })
     const filename = absolute.slice(absolute.lastIndexOf("/") + 1)
     if (filename === "") throw new Error(`${path} is not a file`)
     loaded.push({

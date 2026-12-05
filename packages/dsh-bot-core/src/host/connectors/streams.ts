@@ -1,4 +1,4 @@
-import type { BotConnectorContext } from "../../connector-contract"
+import type { BotConnectorBotContext } from "../../connector-contract"
 import { type ConnectorJson, MAX_CONNECTOR_STREAMS } from "../../shared/connectors"
 import type { RemoteCaller } from "./approvals"
 import type { CatalogConnector, ConnectorCatalog } from "./catalog"
@@ -12,7 +12,7 @@ export interface ConnectorStreamsDeps {
     botId: string,
     connector: CatalogConnector,
     signal: AbortSignal,
-  ): BotConnectorContext | undefined
+  ): BotConnectorBotContext | undefined
 }
 
 export interface ConnectorStreamRequest {

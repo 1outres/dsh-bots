@@ -7,6 +7,7 @@ import {
   CONNECTOR_PERMISSIONS,
   type ConnectorPermission,
   type ConnectorSettingField,
+  type ConnectorSubjectKind,
   type ConnectorToolPermission,
 } from "../../../shared/connectors"
 import {
@@ -14,12 +15,17 @@ import {
   type BotSettingValueShape,
   settingValue,
 } from "../../../shared/settings"
+import { servesBots } from "../../connectors/catalog"
 import type { ConnectorPanel } from "../../connectors/panel"
 import type { SettingsAreaSource } from "../catalog"
 import { APPLIED, BOT_SETTINGS_PLACE, placeIn, refused } from "./common"
 
 export interface ConnectorAreasDeps {
-  connectors(): readonly { readonly id: string; readonly name: string }[]
+  connectors(): readonly {
+    readonly id: string
+    readonly name: string
+    readonly subjects: readonly ConnectorSubjectKind[]
+  }[]
   panel: Pick<ConnectorPanel, "views" | "configure" | "setPermission">
 }
 
@@ -217,5 +223,9 @@ function connectorArea(
 }
 
 export function connectorAreas(deps: ConnectorAreasDeps): SettingsAreaSource {
-  return () => deps.connectors().map((connector) => connectorArea(connector, deps))
+  return () =>
+    deps
+      .connectors()
+      .filter(servesBots)
+      .map((connector) => connectorArea(connector, deps))
 }

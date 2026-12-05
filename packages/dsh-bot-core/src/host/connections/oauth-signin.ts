@@ -127,7 +127,7 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
         ? {}
         : { connectionId: attempt.view.connectionId }),
       ...(attempt.label === undefined ? {} : { label: attempt.label }),
-      ...(attempt.view.botId === undefined ? {} : { botId: attempt.view.botId }),
+      ...(attempt.view.subject === undefined ? {} : { subject: attempt.view.subject }),
       suggestedLabel: accountNameOf(account),
       services: () => services,
       secrets: {
@@ -177,7 +177,7 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
           provider: provider.id,
           services,
           ...(request.existing === undefined ? {} : { connectionId: request.existing.id }),
-          ...(request.botId === undefined ? {} : { botId: request.botId }),
+          ...(request.subject === undefined ? {} : { subject: request.subject }),
           startedAt: now,
           expiresAt: now + ATTEMPT_TTL_MS,
           state: { kind: "waiting" },

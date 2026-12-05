@@ -4,6 +4,7 @@ import {
   type FeedbackSummary,
   isOpenFeedback,
 } from "../../shared/feedback"
+import { rootSessionOf, type SessionLink } from "../session-root"
 import {
   FeedbackDeskError,
   type FeedbackDeskListArgs,
@@ -32,9 +33,7 @@ import {
 
 export { FeedbackDeskError } from "./desk-args"
 
-export type FeedbackDeskSession =
-  | { readonly kind: "root" }
-  | { readonly kind: "subagent"; readonly parent: string | undefined }
+export type FeedbackDeskSession = SessionLink
 
 export interface FeedbackDeskDeps {
   store: Pick<
@@ -130,20 +129,9 @@ function readText(report: FeedbackReportView): string {
 export function createFeedbackDesk(deps: FeedbackDeskDeps): FeedbackDesk {
   const { store } = deps
 
-  const rootOf = (sessionId: string): string | undefined => {
-    let current = sessionId
-    for (let depth = 0; ; depth += 1) {
-      const session = deps.session(current)
-      if (session === undefined) return undefined
-      if (session.kind === "root") return current
-      if (session.parent === undefined || depth >= deps.maxDepth) return undefined
-      current = session.parent
-    }
-  }
-
   const open = (sessionId: string): boolean => {
     if (!store.featureEnabled()) return false
-    const root = rootOf(sessionId)
+    const root = rootSessionOf(deps, sessionId)
     if (root === undefined) return false
     const workspaceId = deps.workspaceOf(root)
     return workspaceId !== undefined && store.workspaceEnabled(workspaceId)

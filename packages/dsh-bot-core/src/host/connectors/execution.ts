@@ -97,7 +97,7 @@ export async function runConnectorTool(
 export async function takeSnapshot(
   entry: CatalogTool,
   args: ConnectorJson,
-  run: BotConnectorRun<unknown, unknown>,
+  run: BotConnectorRun<unknown>,
 ): Promise<ConnectorJson | undefined> {
   const tool = entry.tool
   if (tool.snapshot === undefined) return undefined

@@ -26,6 +26,13 @@ export type ConnectorPermission = "allow" | "ask" | "disallow"
 
 export const CONNECTOR_PERMISSIONS: readonly ConnectorPermission[] = ["allow", "ask", "disallow"]
 
+export interface ConnectorPermissionDefaults {
+  readonly bot: ConnectorPermission
+  readonly workspace: ConnectorPermission
+}
+
+export type ConnectorDefaultPermission = ConnectorPermission | ConnectorPermissionDefaults
+
 export interface ConnectorPreviewField {
   readonly label: string
   readonly value: string
@@ -213,6 +220,50 @@ export interface BotConnectorActionsApi {
   ): Promise<ConnectorDecisionResult>
 }
 
+export const CONNECTOR_SUBJECT_KINDS = ["bot", "workspace"] as const
+
+export type ConnectorSubjectKind = (typeof CONNECTOR_SUBJECT_KINDS)[number]
+
+export function isConnectorSubjectKind(value: unknown): value is ConnectorSubjectKind {
+  return (CONNECTOR_SUBJECT_KINDS as readonly unknown[]).includes(value)
+}
+
+export function defaultPermissionFor(
+  permission: ConnectorDefaultPermission,
+  kind: ConnectorSubjectKind,
+): ConnectorPermission {
+  return typeof permission === "string" ? permission : permission[kind]
+}
+
+export interface BotSubject {
+  readonly kind: "bot"
+  readonly botId: string
+}
+
+export interface WorkspaceSubject {
+  readonly kind: "workspace"
+  readonly workspaceId: string
+}
+
+export type ConnectorSubject = BotSubject | WorkspaceSubject
+
+export const botSubject = (botId: string): BotSubject => ({ kind: "bot", botId })
+
+export const workspaceSubject = (workspaceId: string): WorkspaceSubject => ({
+  kind: "workspace",
+  workspaceId,
+})
+
+export const subjectId = (subject: ConnectorSubject): string =>
+  subject.kind === "bot" ? subject.botId : subject.workspaceId
+
+export const sameSubject = (left: ConnectorSubject, right: ConnectorSubject): boolean =>
+  left.kind === right.kind && subjectId(left) === subjectId(right)
+
+export const CONNECTOR_TOOL_FILES = ["write"] as const
+
+export type ConnectorToolFiles = (typeof CONNECTOR_TOOL_FILES)[number]
+
 export function connectorToolName(connectorId: string, tool: string): string {
   return `${connectorId}_${tool}`
 }
@@ -337,6 +388,7 @@ export interface ConnectorToolDescriptor {
   readonly toolName: string
   readonly description: string
   readonly permission: ConnectorPermission
+  readonly files?: ConnectorToolFiles
 }
 
 export type ConnectorConnectionsDescriptor =
@@ -411,6 +463,7 @@ export interface ConnectorDescriptor {
   readonly id: string
   readonly name: string
   readonly description?: ConnectorText
+  readonly subjects: readonly ConnectorSubjectKind[]
   readonly sessions: ConnectorSessions
   readonly settings: readonly ConnectorSettingField[]
   readonly minimumSpec: BotEnvironmentMinimum
@@ -755,13 +808,12 @@ export function parseConnectorChange(
   }
   const fields = shape.settings
   let events: ConnectorEventDelivery | undefined
-  if (shape.events) {
+  if (change.events !== undefined) {
+    if (!shape.events) throw new Error("this connector reports no events")
     if (!CONNECTOR_EVENT_DELIVERIES.includes(change.events as ConnectorEventDelivery)) {
       throw new Error(`events must be one of ${CONNECTOR_EVENT_DELIVERIES.join(", ")}`)
     }
     events = change.events as ConnectorEventDelivery
-  } else if (change.events !== undefined) {
-    throw new Error("this connector reports no events")
   }
   if (typeof change.enabled !== "boolean") throw new Error("enabled must be true or false")
   const values = change.values

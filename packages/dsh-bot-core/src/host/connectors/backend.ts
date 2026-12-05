@@ -1,6 +1,6 @@
 import type { BotSessionKind } from "../../internal"
 import type { BotConnectorsBackend } from "../../service"
-import { type ConnectorJson, connectorServes } from "../../shared/connectors"
+import { botSubject, type ConnectorJson, connectorServes } from "../../shared/connectors"
 import type { ConnectorOwnTools } from "../events/tools"
 import type { SessionCaller } from "../prompt/session-kind"
 import type { ConnectorBroker } from "./broker"
@@ -60,9 +60,13 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
     retry: (botId, connectorId) => deps.panel.retry(botId, connectorId),
     onStateChange(listener) {
       const offs = [
-        deps.settings.subscribe((botId) => listener(botId)),
+        deps.settings.subscribe((subject) => {
+          if (subject.kind === "bot") listener(subject.botId)
+        }),
         deps.readiness.subscribe((botId) => listener(botId)),
-        deps.permissions.subscribe((botId) => listener(botId)),
+        deps.permissions.subscribe((subject) => {
+          if (subject.kind === "bot") listener(subject.botId)
+        }),
         deps.statuses.subscribe((botId) => listener(botId)),
       ]
       return () => {
@@ -71,14 +75,14 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
     },
     permissions(botId) {
       requireBot(botId)
-      return deps.permissions.list(botId)
+      return deps.permissions.list(botSubject(botId))
     },
     async setPermission(botId, change) {
       requireBot(botId)
       const parsed = permissionChangeSchema.safeParse(change)
       if (!parsed.success) throw new Error(`invalid permission change: ${issueOf(parsed.error)}`)
-      await deps.permissions.set(botId, parsed.data)
-      return deps.permissions.list(botId)
+      await deps.permissions.set(botSubject(botId), parsed.data)
+      return deps.permissions.list(botSubject(botId))
     },
     actions(botId) {
       requireBot(botId)

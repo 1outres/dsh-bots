@@ -3,6 +3,7 @@ import type {
   BotManagedConnectionProvider,
   SenderUnknown,
 } from "@1outres/dsh-bot-core"
+import { botSubject } from "@1outres/dsh-bot-core"
 import { connectionsSetup, OWNER } from "../../../dsh-bot-core/test/connections-support"
 import { settle } from "../../../dsh-bot-core/test/connectors-support"
 import type { MailAccount, MailboxAccess } from "../../src/access/mailbox"
@@ -95,6 +96,7 @@ export function mailSetup(
   const connector: BotConnector<undefined, MailAccount> = {
     id: SERVICE.id,
     name: SERVICE.name,
+    subjects: ["bot"],
     sessions: "main",
     connections: { kind: "managed", provider: "fake-mail" },
     tools: mailTools<MailAccount>(options),
@@ -117,17 +119,21 @@ export async function signIn(setup: MailSetup, unknown: SenderUnknown = "allow")
   const begun = await setup.panel.begin(OWNER, {
     provider: "fake-mail",
     services: [SERVICE.id],
-    botId: "b1",
+    subject: botSubject("b1"),
   })
   await setup.panel.submit(OWNER, begun.id, "signin", { values: { username: BOT.username } })
   const connection = setup.connectionStore.list()[0]
   if (connection === undefined) throw new Error("the sign-in made no connection")
   await setup.senderPolicies.setUnknown(connection.id, unknown)
-  await setup.settings.configure("b1", setup.connector as BotConnector<unknown, unknown>, {
-    enabled: true,
-    values: {},
-    events: "queue",
-  })
+  await setup.settings.configure(
+    botSubject("b1"),
+    setup.connector as BotConnector<unknown, unknown>,
+    {
+      enabled: true,
+      values: {},
+      events: "queue",
+    },
+  )
   await settle()
   return connection
 }

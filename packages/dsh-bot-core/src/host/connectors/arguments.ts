@@ -4,7 +4,7 @@ import {
   parameterSchemaSpecToJsonSchema,
   validateJsonSchemaValue,
 } from "@deepseek-ai/dsh-tools"
-import type { BotConnectorToolDefinition } from "../../connector-contract"
+import type { CatalogToolDefinition } from "./catalog"
 
 export type ArgumentsCheck = (args: unknown) => readonly string[]
 
@@ -13,9 +13,7 @@ export interface CompiledArguments {
   readonly check: ArgumentsCheck
 }
 
-export function compileArguments(
-  tool: BotConnectorToolDefinition<unknown, unknown>,
-): CompiledArguments {
+export function compileArguments(tool: CatalogToolDefinition): CompiledArguments {
   const { parameters, inputSchema } = tool
   if ((parameters === undefined) === (inputSchema === undefined)) {
     throw new Error("it needs exactly one of parameters and inputSchema")

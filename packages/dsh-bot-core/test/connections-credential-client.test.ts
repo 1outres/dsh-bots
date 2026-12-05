@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { AccountRow } from "../src/client/accounts/AccountRow"
 import { accountsFailureText, disconnectDescriptionOf } from "../src/client/accounts/AccountsGroup"
+import { botAssignment } from "../src/client/accounts/assignment"
 import { CredentialForm } from "../src/client/accounts/CredentialForm"
 import {
   type CredentialDraft,
@@ -17,20 +18,22 @@ import { reconnectLabelOf, statusLabelOf } from "../src/client/accounts/status-l
 import { ConnectionsError, createConnectionsModel } from "../src/client/connections-model"
 import {
   accountsSetupNeeded,
+  assignedToBot,
   providerReady,
   providerStanding,
 } from "../src/client/connections-view"
 import { ConnectionsSettings } from "../src/client/global-settings/ConnectionsSettings"
 import { ONBOARDING_EN, ONBOARDING_JA } from "../src/client/i18n-onboarding"
 import type { RemoteMount } from "../src/client/remote"
-import { BotAccountsPage } from "../src/client/settings/BotAccountsPage"
+import { AccountsPage } from "../src/client/settings/AccountsPage"
 import type {
   BotConnectionsSnapshot,
   ConnectionProviderView,
   CredentialConnectionView,
   CredentialMethodView,
 } from "../src/shared/connections"
-import { bot, t } from "./support/client"
+import { botSubject } from "../src/shared/connectors"
+import { t } from "./support/client"
 import { idleConnections } from "./support/connectors-client"
 
 const notesMethod: CredentialMethodView = {
@@ -137,8 +140,11 @@ describe("credential providers in the accounts settings", () => {
 
   it("count as set up, and leave nothing for the welcome guide to set up", () => {
     expect(providerReady(notes)).toBe(true)
-    expect(providerStanding(snapshot([]), notes, "b1")).toEqual({ kind: "none" })
-    expect(providerStanding(snapshot([ann]), notes, "b1")).toEqual({ kind: "connected", count: 1 })
+    expect(providerStanding(snapshot([]), notes, assignedToBot("b1"))).toEqual({ kind: "none" })
+    expect(providerStanding(snapshot([ann]), notes, assignedToBot("b1"))).toEqual({
+      kind: "connected",
+      count: 1,
+    })
     expect(accountsSetupNeeded([notes])).toBe(false)
     expect(ONBOARDING_EN["welcome.accounts.title"]).toBe("Accounts")
     expect(ONBOARDING_JA["welcome.accounts.title"]).toBe("アカウント")
@@ -175,13 +181,15 @@ describe("credential providers in the accounts settings", () => {
 
   it("count an account whose key must be entered again as one that needs it, not as none", () => {
     const refused = { ...ann, status: "needs-reauth" as const }
-    expect(providerStanding(snapshot([refused]), notes, "b1")).toEqual({
+    expect(providerStanding(snapshot([refused]), notes, assignedToBot("b1"))).toEqual({
       kind: "attention",
       count: 1,
       status: "needs-reauth",
       method: "credential",
     })
-    expect(providerStanding(snapshot([{ ...refused, bots: [] }]), notes, "b1")).toEqual({
+    expect(
+      providerStanding(snapshot([{ ...refused, bots: [] }]), notes, assignedToBot("b1")),
+    ).toEqual({
       kind: "none",
     })
   })
@@ -199,9 +207,9 @@ describe("credential providers in the accounts settings", () => {
     const html = renderToStaticMarkup(
       createElement(SignInSeatsProvider, {
         seats: createSignInSeats(),
-        children: createElement(BotAccountsPage, {
+        children: createElement(AccountsPage, {
           t,
-          bot: bot("b1", "m"),
+          assignment: botAssignment("b1", idleConnections()),
           provider: notes,
           snapshot: snapshot([plain, secure]),
           connections: idleConnections(),
@@ -478,7 +486,7 @@ describe("the credential form", () => {
         },
         "notes",
         { kind: "new" },
-        "b1",
+        botSubject("b1"),
       ),
     ).toEqual({
       provider: "notes",
@@ -487,7 +495,7 @@ describe("the credential form", () => {
       values: { "api-key": "k" },
       plainHttp: true,
       label: "Work",
-      botId: "b1",
+      subject: botSubject("b1"),
     })
     expect(
       credentialRequestOf(

@@ -20,6 +20,7 @@ import { releaseSourceOf } from "../src/host/onboarding/source"
 import type { BotsBackend } from "../src/host/remote"
 import { HOST_REMOTE_CONTRIBUTION, type HostRemoteContribution } from "../src/host/remote-contract"
 import type { SkillPanel } from "../src/host/skills/panel"
+import type { WorkspaceConnectorPanel } from "../src/host/workspace-connectors/panel"
 import * as core from "../src/index"
 import {
   ATTACH_ENVIRONMENT_SERVICES,
@@ -46,6 +47,12 @@ import {
 import type { BotFilesApi } from "../src/shared/files-api"
 import { TEST_ALLOWANCE, TEST_CAPACITY } from "./support/environment"
 import { memoryNotesFs } from "./support/notes-fs"
+import {
+  connection,
+  deskConnector,
+  type WikiCall,
+  wikiConnector,
+} from "./support/workspace-connectors"
 
 const remotes = vi.hoisted(() => [] as BotsBackend[])
 const fileRemotes = vi.hoisted(() => [] as BotFilesApi[])
@@ -56,6 +63,7 @@ const environmentHostPanels = vi.hoisted(() => [] as EnvironmentHostPanel[])
 const skillPanels = vi.hoisted(() => [] as SkillPanel[])
 const notesPanels = vi.hoisted(() => [] as NotesPanel[])
 const feedbackPanels = vi.hoisted(() => [] as FeedbackPanel[])
+const workspaceConnectorPanels = vi.hoisted(() => [] as WorkspaceConnectorPanel[])
 const channelRemotes = vi.hoisted(() => [] as unknown[])
 const starters = vi.hoisted(() => [] as ((botId: string) => Promise<{ sessionId: string }>)[])
 const interactionPanels = vi.hoisted(() => [] as InteractionPanel[])
@@ -100,6 +108,11 @@ vi.mock("../src/host/remote", () => ({
   BotFeedbackRemoteService: class {
     constructor(_ctx: unknown, panel: FeedbackPanel) {
       feedbackPanels.push(panel)
+    }
+  },
+  WorkspaceConnectorsRemoteService: class {
+    constructor(_ctx: unknown, panel: WorkspaceConnectorPanel) {
+      workspaceConnectorPanels.push(panel)
     }
   },
   BotChannelsRemoteService: class {
@@ -2113,6 +2126,138 @@ describe("bot-core apply", () => {
     expect(panel.view(owner).workspaces[0]).toMatchObject({ workspaceId: "w1", enabled: false })
   })
 
+  it("registers Workspace connector tools as Host tools for the Workspaces that turned them on, hidden from bots (real wiring)", async () => {
+    const h = await start(new Map([["a", bot()]]), [], {
+      before: (harness) => {
+        harness.seed("dsh_bot_connections", "connections", "conn-a", connection("conn-a", "ann"))
+      },
+    })
+    await flush()
+    const calls: WikiCall[] = []
+    const rows = (domain: string, table: string) => [
+      ...(h.otherTables.get(`${domain}:${table}`)?.keys() ?? []),
+    ]
+    botOf(h.ctx).registerConnectionProvider({
+      kind: "oauth",
+      id: "acme",
+      name: "Acme",
+      oauth: {
+        authorizationEndpoint: "https://oauth.acme.test/authorize",
+        tokenEndpoint: "https://oauth.acme.test/token",
+        identityScopes: [],
+      },
+      identify: async () => ({ subject: "ann", email: "ann@acme.test" }),
+    })
+    botOf(h.ctx).registerConnector(wikiConnector(calls))
+    botOf(h.ctx).registerConnector(deskConnector())
+    expect([...h.hostTools.keys()].filter((name) => name.includes("_"))).toEqual(
+      expect.arrayContaining(["wiki_search", "wiki_edit", "wiki_purge", "wiki_accounts"]),
+    )
+    expect(h.hostTools.has("wiki_save")).toBe(false)
+    expect(h.hostTools.has("desk_look")).toBe(false)
+    const search = h.hostTools.get("wiki_search")
+    const when = (agentId: string) => search?.options.when?.({ agent: { id: agentId } })
+    h.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: ["dev"] })
+    h.dshWorkspaces.push({ id: "w2", title: "Code", path: "/src/code", sessionIds: [] })
+    const dev = await h.announce(h.agent("dev", "standard", "standard"))
+    await h.announce(
+      h.agent("kid", "standard", "standard", ["read"], {
+        origin: "subagent",
+        parentSession: "dev",
+      }),
+    )
+    const managed = await h.services.sessionController.create({
+      workspaceId: "w1",
+      agentPreset: "standard",
+    })
+    const panel = workspaceConnectorPanels.at(-1) as WorkspaceConnectorPanel
+    const owner = { kind: "owner" }
+    expect(when("dev")).toBe(false)
+    await panel.configure(owner, "w1", "wiki", { enabled: true, values: {} })
+    await panel.setGrant(owner, "w1", "conn-a", true)
+    await panel.setPermission(owner, "w1", {
+      connectorId: "wiki",
+      tool: "edit",
+      permission: "allow",
+      connectionId: "conn-a",
+    })
+    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual(["w1:wiki:edit:conn-a"])
+    expect(when("dev")).toBe(true)
+    expect(when("kid")).toBe(true)
+    expect(when(managed.sessionId)).toBe(true)
+    expect(when("m")).toBe(false)
+    expect(when("nobody")).toBe(false)
+    const reply = await search?.definition.execute({ account: "ann@acme.test", query: "x" }, {
+      agent: dev,
+      signal: new AbortController().signal,
+    } as never)
+    expect(reply?.text).toBe("search ran")
+    expect(calls).toEqual([
+      { tool: "search", subject: "workspace:w1", account: "ann@acme.test", workspace: "/home/me" },
+    ])
+    expect(rows("dsh_bot_connectors", "actions")).toEqual([])
+    expect(rows("dsh_bot_notices", "notices")).toEqual([])
+    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual(["w1:wiki"])
+    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual(["w1:conn-a"])
+    h.globals.push("wiki_search")
+    h.ctx.emit("tools/change" as never)
+    const main = await h.announce(h.agent("m", "bot-a", "bot-a"))
+    expect(when("m")).toBe(false)
+    expect(h.visible(main)).not.toContain("wiki_search")
+    expect(h.denial("wiki_search", main)).toMatch(/Host tool/)
+    const mailer = await h.announce(h.agent("m2", "bot-a", "bot-a", ["read", "wiki_search"]))
+    expect(h.visible(mailer)).toContain("wiki_search")
+    expect(h.denial("wiki_search", mailer)).toBeUndefined()
+    h.dshWorkspaces.splice(0, 1)
+    h.ctx.emit("domain/changed" as never, { domain: "workspace" } as never)
+    await flush()
+    expect(when("dev")).toBe(false)
+    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual([])
+    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual([])
+    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual([])
+  })
+
+  it("forgets the connector records of Workspaces that are gone at start (real wiring)", async () => {
+    const h = await start(new Map([["a", bot()]]), [], {
+      before: (harness) => {
+        harness.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: [] })
+        harness.seed("dsh_bot_connectors", "workspace_settings", "w1:wiki", {
+          workspaceId: "w1",
+          connectorId: "wiki",
+          enabled: true,
+          values: {},
+          updatedAt: 1,
+        })
+        harness.seed("dsh_bot_connectors", "workspace_settings", "gone:wiki", {
+          workspaceId: "gone",
+          connectorId: "wiki",
+          enabled: true,
+          values: {},
+          updatedAt: 1,
+        })
+        harness.seed("dsh_bot_connectors", "workspace_permissions", "gone:wiki:edit", {
+          workspaceId: "gone",
+          connectorId: "wiki",
+          tool: "edit",
+          permission: "allow",
+          updatedAt: 1,
+        })
+        harness.seed("dsh_bot_connections", "workspace_grants", "gone:conn-a", {
+          workspaceId: "gone",
+          connectionId: "conn-a",
+          assignedAt: 1,
+        })
+      },
+    })
+    await flush()
+    const rows = (domain: string, table: string) => [
+      ...(h.otherTables.get(`${domain}:${table}`)?.keys() ?? []),
+    ]
+    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual(["w1:wiki"])
+    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual([])
+    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual([])
+  })
+
   it("isolates an Agent with own-scope tools without failing its mask", async () => {
     const rows = new Map([["a", bot()]])
     const h = await start(rows)
@@ -2626,6 +2771,7 @@ describe("bot-core apply", () => {
       botOf(h.ctx).registerConnector({
         id: "desk",
         name: "Desk",
+        subjects: ["bot"],
         sessions: "bot",
         creationOption: "workstation",
         minimumSpec: { memoryMiB: 4096 },
@@ -2688,6 +2834,7 @@ describe("bot-core apply", () => {
       botOf(h.ctx).registerConnector({
         id: "big",
         name: "Big",
+        subjects: ["bot"],
         sessions: "bot",
         minimumSpec: { memoryMiB: 8192 },
         tools: [
@@ -2782,6 +2929,7 @@ describe("bot-core apply", () => {
       const connector = (id: string, workstation: boolean, memoryMiB: number) => ({
         id,
         name: id,
+        subjects: ["bot"] as const,
         sessions: "bot" as const,
         minimumSpec: { memoryMiB },
         ...(workstation ? { creationOption: "workstation" as const } : {}),

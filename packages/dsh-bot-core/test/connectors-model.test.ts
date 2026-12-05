@@ -4,10 +4,11 @@ import type { BotConnector } from "../src/contract"
 import { advance, type ConnectorActionEvent, canonicalJson } from "../src/host/connectors/action"
 import { connectorProblem, createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createDeadlines } from "../src/host/connectors/deadlines"
-import type { PermissionRecord } from "../src/host/connectors/domain"
+import type { PermissionRecord, WorkspacePermissionRecord } from "../src/host/connectors/domain"
 import { createConnectorPermissions } from "../src/host/connectors/permissions"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import type { ConnectorAction, ConnectorActionState } from "../src/shared/connectors"
+import { botSubject, subjectId } from "../src/shared/connectors"
 import { memoryTable } from "./channels-support"
 import { brokerSetup, mailConnector, manualClock } from "./connectors-support"
 import { writeQueue } from "./support/storage"
@@ -114,6 +115,7 @@ describe("connector catalog", () => {
   const connector = (overrides: Partial<BotConnector> = {}): BotConnector => ({
     id: "mail",
     name: "Mail",
+    subjects: ["bot"],
     sessions: "main",
     tools: [tool()],
     ...overrides,
@@ -163,29 +165,38 @@ describe("connector permissions", () => {
     const permissions = createConnectorPermissions({
       queue: writeQueue(),
       records,
+      workspacePermissions: memoryTable<WorkspacePermissionRecord>(),
       catalog,
       now: () => 7,
     })
     const changes: string[] = []
-    permissions.subscribe((botId) => changes.push(botId))
-    expect(permissions.effective("b", "mail", "send")).toBe("ask")
-    await permissions.set("b", { connectorId: "mail", tool: "send", permission: "allow" })
-    expect(permissions.effective("b", "mail", "send")).toBe("allow")
-    expect(permissions.effective("c", "mail", "send")).toBe("ask")
-    expect(permissions.list("b")[1]).toEqual({
+    permissions.subscribe((subject) => changes.push(subjectId(subject)))
+    expect(permissions.effective(botSubject("b"), "mail", "send")).toBe("ask")
+    await permissions.set(botSubject("b"), {
+      connectorId: "mail",
+      tool: "send",
+      permission: "allow",
+    })
+    expect(permissions.effective(botSubject("b"), "mail", "send")).toBe("allow")
+    expect(permissions.effective(botSubject("c"), "mail", "send")).toBe("ask")
+    expect(permissions.list(botSubject("b"))[1]).toEqual({
       connectorId: "mail",
       tool: "send",
       default: "ask",
       override: "allow",
       effective: "allow",
     })
-    await permissions.set("b", { connectorId: "mail", tool: "send", permission: null })
-    expect(permissions.effective("b", "mail", "send")).toBe("ask")
+    await permissions.set(botSubject("b"), { connectorId: "mail", tool: "send", permission: null })
+    expect(permissions.effective(botSubject("b"), "mail", "send")).toBe("ask")
     await expect(
-      permissions.set("b", { connectorId: "mail", tool: "nope", permission: "allow" }),
+      permissions.set(botSubject("b"), { connectorId: "mail", tool: "nope", permission: "allow" }),
     ).rejects.toThrow(/no registered/)
-    await permissions.set("gone", { connectorId: "mail", tool: "echo", permission: "ask" })
-    await permissions.purge((botId) => botId !== "gone")
+    await permissions.set(botSubject("gone"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "ask",
+    })
+    await permissions.purge((subject) => subjectId(subject) !== "gone")
     expect(records.rows.size).toBe(0)
     expect(changes).toEqual(["b", "b", "gone", "gone"])
   })
@@ -216,11 +227,23 @@ describe("connector tool surface", () => {
     surface.watch("b1", (tools) => seen.push(tools.map((tool) => tool.name)))
     const off = catalog.register(connector)
     await enable(connector, ["b1"])
-    await permissions.set("b1", { connectorId: "mail", tool: "echo", permission: "disallow" })
-    await permissions.set("b1", { connectorId: "mail", tool: "hidden", permission: "allow" })
-    await permissions.set("b2", { connectorId: "mail", tool: "echo", permission: "ask" })
-    await setup.settings.configure("b1", connector, { enabled: false, values: {} })
-    await setup.settings.configure("b1", connector, { enabled: true, values: {} })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "hidden",
+      permission: "allow",
+    })
+    await permissions.set(botSubject("b2"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "ask",
+    })
+    await setup.settings.configure(botSubject("b1"), connector, { enabled: false, values: {} })
+    await setup.settings.configure(botSubject("b1"), connector, { enabled: true, values: {} })
     off()
     expect(seen).toEqual([
       [],

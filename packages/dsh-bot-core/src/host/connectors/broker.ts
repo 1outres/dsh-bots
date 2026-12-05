@@ -2,6 +2,7 @@ import type { BotConnectorTrigger } from "../../connector-contract"
 import type { BotSessionKind } from "../../internal"
 import { connectionName } from "../../shared/connections"
 import {
+  botSubject,
   type ConnectorAction,
   type ConnectorActionState,
   type ConnectorDecision,
@@ -216,7 +217,7 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
       const operated =
         entry.tool.readOnly === true ? undefined : deps.operated(botId, entry.connector)
       if (operated !== undefined) return { ok: false, reason: userInControl(operated, entry) }
-      const prepared = await deps.runs.prepare(botId, entry, trigger, signal, {
+      const prepared = await deps.runs.prepare(botSubject(botId), entry, trigger, signal, {
         kind: "execute",
         ...(callerSessionId === undefined ? {} : { callerSessionId }),
         ...(connection === undefined ? {} : { connection }),
@@ -255,7 +256,11 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
         fail("the action names no account, so it did not run")
         return
       }
-      const pinned = deps.accounts.pinned(action.botId, entry.connector, action.connectionId)
+      const pinned = deps.accounts.pinned(
+        botSubject(action.botId),
+        entry.connector,
+        action.connectionId,
+      )
       if (!pinned.ok) {
         fail(`${pinned.reason}, so it did not run`)
         return
@@ -264,7 +269,7 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
     }
     if (
       deps.permissions.effective(
-        action.botId,
+        botSubject(action.botId),
         action.connectorId,
         action.tool,
         action.connectionId,
@@ -415,11 +420,17 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
     if (action === undefined) {
       let snapshot: ConnectorJson | undefined
       if (entry.tool.snapshot !== undefined) {
-        const prepared = await deps.runs.prepare(call.botId, entry, { kind: "call" }, signal, {
-          kind: "snapshot",
-          callerSessionId: call.sessionId,
-          ...(connection === undefined ? {} : { connection }),
-        })
+        const prepared = await deps.runs.prepare(
+          botSubject(call.botId),
+          entry,
+          { kind: "call" },
+          signal,
+          {
+            kind: "snapshot",
+            callerSessionId: call.sessionId,
+            ...(connection === undefined ? {} : { connection }),
+          },
+        )
         try {
           snapshot = await deps.shield(
             call.botId,
@@ -495,12 +506,12 @@ export function createConnectorBroker(deps: ConnectorBrokerDeps): ConnectorBroke
       if (entry.connector.connections !== undefined) {
         const account = entry.split(call.args).account
         if (account === undefined) throw new Error("invalid arguments: account is missing")
-        const resolved = deps.accounts.resolve(call.botId, entry.connector, account)
+        const resolved = deps.accounts.resolve(botSubject(call.botId), entry.connector, account)
         if (!resolved.ok) throw new Error(resolved.reason)
         connection = resolved.connection
       }
       const permission = deps.permissions.effective(
-        call.botId,
+        botSubject(call.botId),
         call.connectorId,
         call.tool,
         connection?.id,

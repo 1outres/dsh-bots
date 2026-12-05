@@ -15,6 +15,7 @@ import {
   type BotEnvironmentInfo,
   type BotPresetChange,
   type BotSessionOptions,
+  type RegisteredConnector,
 } from "./contract"
 import type { ChannelCatalog } from "./host/channels/catalog"
 import type { ConnectionProviders } from "./host/connections/providers"
@@ -262,8 +263,8 @@ export interface BotManagedSessionsBackend {
 }
 
 export interface BotConnectorsBackend {
-  register(connector: BotConnector<unknown, unknown>): () => void
-  list(): readonly BotConnector<unknown, unknown>[]
+  register(connector: RegisteredConnector): () => void
+  list(): readonly RegisteredConnector[]
   states(botId: string): readonly BotConnectorView[]
   configure(
     botId: string,
@@ -314,10 +315,10 @@ export class BotService extends Service implements Bot {
   }
 
   registerConnector<A, H>(connector: BotConnector<A, H>): () => void {
-    return this[BACKEND].connectors.register(connector as BotConnector<unknown, unknown>)
+    return this[BACKEND].connectors.register(connector as RegisteredConnector)
   }
 
-  connectors(): readonly BotConnector<unknown, unknown>[] {
+  connectors(): readonly RegisteredConnector[] {
     return this[BACKEND].connectors.list()
   }
 

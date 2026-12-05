@@ -48,6 +48,10 @@ import type { BotSkillsApi, BotSkillsView } from "../shared/skills"
 import type { BotSpacesApi, BotSpacesView } from "../shared/spaces"
 import type { BotVaultsApi, BotVaultsSnapshot, BotVaultView } from "../shared/vaults"
 import type { BotWebApi, BotWebView } from "../shared/web"
+import type {
+  WorkspaceConnectorsApi,
+  WorkspaceConnectorsSnapshot,
+} from "../shared/workspace-connectors"
 import type { BotWorkspacesApi, BotWorkspacesSnapshot } from "../shared/workspaces"
 import type {
   DuplexStreamHandle,
@@ -183,6 +187,10 @@ export interface BotFeedbackRemote extends Remoted<Omit<BotFeedbackApi, "watch">
   watch(): StreamHandle<BotFeedbackView>
 }
 
+export interface WorkspaceConnectorsRemote extends Remoted<Omit<WorkspaceConnectorsApi, "watch">> {
+  watch(workspaceId: string): StreamHandle<WorkspaceConnectorsSnapshot>
+}
+
 export interface BotCoreRemote {
   readonly bots: BotsRemote
   readonly botFiles: BotFilesRemote
@@ -210,6 +218,7 @@ export interface BotCoreRemote {
   readonly botGroups: BotGroupsRemote
   readonly botSpaces: BotSpacesRemote
   readonly botFeedback: BotFeedbackRemote
+  readonly workspaceConnectors: WorkspaceConnectorsRemote
 }
 
 export type RemoteMount =

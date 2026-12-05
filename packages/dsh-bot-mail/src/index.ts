@@ -41,6 +41,7 @@ export {
   sha256Of,
   withinAttachmentLimit,
   workspacePath,
+  writeFileOf,
 } from "./model/attachments"
 export {
   approvedDraft,

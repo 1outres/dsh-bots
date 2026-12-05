@@ -1,5 +1,5 @@
 import type {
-  BotConnectorRun,
+  BotConnectorBotRun,
   BotConnectorTool,
   BotConnectorToolDefinition,
   BotCredential,
@@ -31,13 +31,12 @@ export interface VaultToolDeps {
   deadline(ms: number): AbortSignal
 }
 
-type Run = BotConnectorRun<BrowserAttachment>
+type Run = BotConnectorBotRun<BrowserAttachment>
 type Parameters = NonNullable<BotConnectorTool["parameters"]>
 
 const tool = <const S extends Parameters>(
-  definition: BotConnectorTool<S, BrowserAttachment>,
-): BotConnectorToolDefinition<BrowserAttachment> =>
-  definition as BotConnectorToolDefinition<BrowserAttachment>
+  definition: BotConnectorTool<S, Run>,
+): BotConnectorToolDefinition<Run> => definition as BotConnectorToolDefinition<Run>
 
 function vaultOf(run: Run): BotVaultAccess {
   if (run.vault === undefined) throw new Error("this run has no access to the bot's logins")
@@ -126,9 +125,7 @@ async function fill(
   }
 }
 
-export function vaultTools(
-  deps: VaultToolDeps,
-): readonly BotConnectorToolDefinition<BrowserAttachment>[] {
+export function vaultTools(deps: VaultToolDeps): readonly BotConnectorToolDefinition<Run>[] {
   return [
     tool({
       name: "fill_credential",
@@ -161,7 +158,7 @@ export function vaultTools(
         ]),
       async execute(args, run) {
         const text = await fill(deps, run, args)
-        return withReconnection({ text }, deps.connections, run.bot.id)
+        return withReconnection({ text }, deps.connections, run.subject.id)
       },
     }),
     tool({
@@ -179,7 +176,7 @@ export function vaultTools(
         ]),
       async execute(args, run) {
         const text = await offerPasskey(deps, run, args)
-        return withReconnection({ text }, deps.connections, run.bot.id)
+        return withReconnection({ text }, deps.connections, run.subject.id)
       },
     }),
   ]

@@ -1,4 +1,4 @@
-import type { BotConnectorContext, BotConnectorPreparation } from "@1outres/dsh-bot-core"
+import type { BotConnectorBotContext, BotConnectorPreparation } from "@1outres/dsh-bot-core"
 import { type Resolution, resolutionOf } from "../../shared/resolution"
 import { connectAgent } from "../agent/connect"
 import type { RpcClientDeps } from "../agent/rpc"
@@ -73,7 +73,7 @@ const sameSize = (a: Resolution, b: Resolution) => a.width === b.width && a.heig
 
 export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConnectorPreparation {
   const userCtl = (
-    context: BotConnectorContext,
+    context: BotConnectorBotContext,
     user: VmUser,
     args: readonly string[],
     accept?: readonly number[],
@@ -85,7 +85,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
       ...(accept === undefined ? {} : { accept }),
     })
 
-  const readDisplay = async (context: BotConnectorContext, user: VmUser) => {
+  const readDisplay = async (context: BotConnectorBotContext, user: VmUser) => {
     const result = await run(context.environment, ["xdpyinfo", "-display", DISPLAY], {
       signal: context.signal,
       env: displayEnv(user),
@@ -95,7 +95,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   const installPackages = async (
-    context: BotConnectorContext,
+    context: BotConnectorBotContext,
     progress: (step: string) => void,
   ) => {
     const status = await run(
@@ -117,7 +117,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
     )
   }
 
-  const changedUnits = async (context: BotConnectorContext, files: readonly InstalledFile[]) => {
+  const changedUnits = async (context: BotConnectorBotContext, files: readonly InstalledFile[]) => {
     const changed = new Set<string>()
     for (const [unit, targets] of Object.entries(RESTARTED_BY)) {
       for (const target of targets) {
@@ -136,7 +136,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   const installFiles = async (
-    context: BotConnectorContext,
+    context: BotConnectorBotContext,
     user: VmUser,
     files: readonly InstalledFile[],
   ) => {
@@ -172,7 +172,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   const startSession = async (
-    context: BotConnectorContext,
+    context: BotConnectorBotContext,
     user: VmUser,
     resolution: Resolution,
     changed: ReadonlySet<string>,
@@ -201,7 +201,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
     await userCtl(context, user, ["start", UNITS.chrome])
   }
 
-  const check = async (context: BotConnectorContext, user: VmUser, resolution: Resolution) => {
+  const check = async (context: BotConnectorBotContext, user: VmUser, resolution: Resolution) => {
     const size = await readDisplay(context, user)
     if (!sameSize(size, resolution)) {
       throw new Error(

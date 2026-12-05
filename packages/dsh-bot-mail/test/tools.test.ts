@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { botSubject } from "@1outres/dsh-bot-core"
 import { afterEach, describe, expect, it } from "vitest"
 import type { FakeMail } from "../../../dev/fake-mail/index.js"
 import { withImap } from "../src/imap/session"
@@ -863,7 +864,7 @@ describe("sending a saved draft", () => {
   it("sends at once when the owner allowed the tool", async () => {
     const { fake, setup } = await world()
     const connection = setup.connectionStore.list()[0]
-    await setup.permissions.set("b1", {
+    await setup.permissions.set(botSubject("b1"), {
       connectorId: "protonmail",
       tool: "send_draft",
       permission: "allow",

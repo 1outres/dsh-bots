@@ -10,6 +10,7 @@ import {
   WATCH_CONNECTOR_TOOLS,
 } from "../src/internal"
 import BotConnectorTools from "../src/plugins/connectors"
+import { botSubject } from "../src/shared/connectors"
 import { brokerSetup } from "./connectors-support"
 
 async function backendSetup() {
@@ -123,7 +124,11 @@ describe("connectors row", () => {
       { agent: { id: "main-1" }, signal: signal() },
     )
     expect(result).toMatchObject({ data: { status: "done" } })
-    await permissions.set("b1", { connectorId: "mail", tool: "echo", permission: "disallow" })
+    await permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
     expect(registered.has("mail_echo")).toBe(false)
     dispose()
     expect(registered.size).toBe(0)

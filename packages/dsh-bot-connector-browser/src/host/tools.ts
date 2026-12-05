@@ -1,4 +1,5 @@
 import type {
+  BotConnectorBotRun,
   BotConnectorJsonArgs,
   BotConnectorResult,
   BotConnectorSchemaTool,
@@ -55,9 +56,9 @@ export function withReconnection(
 export function browserTools(
   offered: readonly OfferedTool[],
   connections: BrowserConnections,
-): readonly BotConnectorToolDefinition<BrowserAttachment>[] {
-  return offered.map((entry): BotConnectorToolDefinition<BrowserAttachment> => {
-    const tool: BotConnectorSchemaTool<BrowserAttachment> = {
+): readonly BotConnectorToolDefinition<BotConnectorBotRun<BrowserAttachment>>[] {
+  return offered.map((entry): BotConnectorToolDefinition<BotConnectorBotRun<BrowserAttachment>> => {
+    const tool: BotConnectorSchemaTool<BotConnectorBotRun<BrowserAttachment>> = {
       name: entry.name,
       description: entry.upstream.description,
       inputSchema: toolSchema(entry.upstream.inputSchema, entry.upstream.name),
@@ -79,7 +80,7 @@ export function browserTools(
         } catch (error) {
           throw explain(error)
         }
-        return withReconnection(result, connections, run.bot.id)
+        return withReconnection(result, connections, run.subject.id)
       },
     }
     return tool

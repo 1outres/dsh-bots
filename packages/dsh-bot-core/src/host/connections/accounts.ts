@@ -1,5 +1,5 @@
 import { connectionName } from "../../shared/connections"
-import type { BotConnectorAccount, ConnectorJson } from "../../shared/connectors"
+import type { BotConnectorAccount, ConnectorJson, ConnectorSubject } from "../../shared/connectors"
 import type { CatalogConnector } from "../connectors/catalog"
 import type { ConnectionRecord } from "./domain"
 import type { ConnectionProviders } from "./providers"
@@ -11,19 +11,49 @@ export type AccountResolution =
   | { readonly ok: false; readonly reason: string }
 
 export interface ConnectorAccounts {
-  of(botId: string, connector: CatalogConnector): readonly BotConnectorAccount[]
-  usable(botId: string, connector: CatalogConnector): readonly ConnectionRecord[]
-  resolve(botId: string, connector: CatalogConnector, account: string): AccountResolution
-  pinned(botId: string, connector: CatalogConnector, connectionId: string): AccountResolution
-  problem(botId: string, connector: CatalogConnector): string | undefined
+  of(subject: ConnectorSubject, connector: CatalogConnector): readonly BotConnectorAccount[]
+  usable(subject: ConnectorSubject, connector: CatalogConnector): readonly ConnectionRecord[]
+  resolve(
+    subject: ConnectorSubject,
+    connector: CatalogConnector,
+    account: string,
+  ): AccountResolution
+  pinned(
+    subject: ConnectorSubject,
+    connector: CatalogConnector,
+    connectionId: string,
+  ): AccountResolution
+  problem(subject: ConnectorSubject, connector: CatalogConnector): string | undefined
   list(
-    botId: string,
+    subject: ConnectorSubject,
     connector: CatalogConnector,
   ): { readonly text: string; readonly data: ConnectorJson }
 }
 
 const grants = (record: ConnectionRecord, connector: CatalogConnector) =>
   record.services.includes(connector.id)
+
+interface OwnerWords {
+  readonly owner: string
+  readonly Owner: string
+  readonly add: string
+  readonly settings: string
+}
+
+const OWNER_WORDS: Readonly<Record<ConnectorSubject["kind"], OwnerWords>> = {
+  bot: {
+    owner: "this bot",
+    Owner: "This bot",
+    add: "connect",
+    settings: "the bot's Connectors settings",
+  },
+  workspace: {
+    owner: "this Workspace",
+    Owner: "This Workspace",
+    add: "assign",
+    settings: "the Workspace's settings in dsh-bots",
+  },
+}
 
 export interface ConnectorAccountsDeps {
   store: Pick<ConnectionStore, "assigned" | "get" | "isAssigned">
@@ -50,11 +80,11 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
       }
     }
   }
-  const assigned = (botId: string, connector: CatalogConnector) => {
+  const assigned = (subject: ConnectorSubject, connector: CatalogConnector) => {
     const provider = connector.connections?.provider
     return provider === undefined
       ? []
-      : store.assigned(botId).filter((record) => record.provider === provider)
+      : store.assigned(subject).filter((record) => record.provider === provider)
   }
   const check = (record: ConnectionRecord, connector: CatalogConnector): AccountResolution => {
     const name = connectionName(record)
@@ -74,14 +104,14 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
     }
     return { ok: true, connection: record }
   }
-  const names = (botId: string, connector: CatalogConnector) =>
-    assigned(botId, connector)
+  const names = (subject: ConnectorSubject, connector: CatalogConnector) =>
+    assigned(subject, connector)
       .map((record) => connectionName(record))
       .join(", ")
 
   return {
-    of: (botId, connector) =>
-      assigned(botId, connector).map((record) => ({
+    of: (subject, connector) =>
+      assigned(subject, connector).map((record) => ({
         connectionId: record.id,
         label: record.label,
         ...(record.account.email === undefined ? {} : { email: record.account.email }),
@@ -89,15 +119,16 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
         status: record.status,
         granted: grants(record, connector),
       })),
-    usable: (botId, connector) =>
-      assigned(botId, connector).filter((record) => check(record, connector).ok),
-    resolve(botId, connector, account) {
+    usable: (subject, connector) =>
+      assigned(subject, connector).filter((record) => check(record, connector).ok),
+    resolve(subject, connector, account) {
+      const words = OWNER_WORDS[subject.kind]
       const wanted = account.trim().toLowerCase()
-      const mine = assigned(botId, connector)
+      const mine = assigned(subject, connector)
       if (mine.length === 0) {
         return {
           ok: false,
-          reason: `this bot has no ${connector.name} account; the user connects one in the bot's Connectors settings`,
+          reason: `${words.owner} has no ${connector.name} account; the user ${words.add}s one in ${words.settings}`,
         }
       }
       const byEmail = mine.filter((record) => record.account.email?.toLowerCase() === wanted)
@@ -115,40 +146,45 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
       if (match === undefined) {
         return {
           ok: false,
-          reason: `no account "${account}" of this bot; its accounts: ${names(botId, connector)}`,
+          reason: `no account "${account}" of ${words.owner}; its accounts: ${names(subject, connector)}`,
         }
       }
       if (matches.length > 1) {
         return {
           ok: false,
-          reason: `"${account}" names several accounts; use the email: ${names(botId, connector)}`,
+          reason: `"${account}" names several accounts; use the email: ${names(subject, connector)}`,
         }
       }
       return check(match, connector)
     },
-    pinned(botId, connector, connectionId) {
+    pinned(subject, connector, connectionId) {
       const record = store.get(connectionId)
-      if (record === undefined || !store.isAssigned(botId, connectionId)) {
-        return { ok: false, reason: "the account it was made as is no longer assigned to this bot" }
+      if (record === undefined || !store.isAssigned(subject, connectionId)) {
+        return {
+          ok: false,
+          reason: `the account it was made as is no longer assigned to ${OWNER_WORDS[subject.kind].owner}`,
+        }
       }
       return check(record, connector)
     },
-    problem(botId, connector) {
+    problem(subject, connector) {
       if (connector.connections === undefined) return undefined
       const unusable = providerProblem(connector)
       if (unusable !== undefined) return unusable
-      const mine = assigned(botId, connector)
-      if (mine.length === 0) return "connect an account in the bot's Connectors settings"
+      const words = OWNER_WORDS[subject.kind]
+      const mine = assigned(subject, connector)
+      if (mine.length === 0) return `${words.add} an account in ${words.settings}`
       const verdicts = mine.map((record) => check(record, connector))
       if (verdicts.every((verdict) => !verdict.ok)) {
-        return `no account of this bot can be used now: ${verdicts
+        return `no account of ${words.owner} can be used now: ${verdicts
           .map((verdict) => (verdict.ok ? "" : verdict.reason))
           .join("; ")}`
       }
       return undefined
     },
-    list(botId, connector) {
-      const rows = assigned(botId, connector).map((record) => {
+    list(subject, connector) {
+      const words = OWNER_WORDS[subject.kind]
+      const rows = assigned(subject, connector).map((record) => {
         const verdict = check(record, connector)
         return {
           account: record.account.email ?? record.label,
@@ -159,9 +195,9 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
       })
       const text =
         rows.length === 0
-          ? `This bot has no ${connector.name} account. Ask the user to connect one in the bot's Connectors settings.`
+          ? `${words.Owner} has no ${connector.name} account. Ask the user to ${words.add} one in ${words.settings}.`
           : [
-              `${connector.name} accounts of this bot (pass one as "account"):`,
+              `${connector.name} accounts of ${words.owner} (pass one as "account"):`,
               ...rows.map(
                 (row) =>
                   `- ${row.account}${row.label === row.account ? "" : ` ("${row.label}")`}${row.usable ? "" : ` — not usable: ${row.problem}`}`,

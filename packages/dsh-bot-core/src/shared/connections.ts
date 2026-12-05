@@ -1,4 +1,4 @@
-import type { ConnectorText } from "./connectors"
+import type { ConnectorSubject, ConnectorText } from "./connectors"
 
 export type ConnectionStatus = "active" | "needs-reauth" | "revoked" | "error"
 
@@ -169,7 +169,7 @@ export interface ConnectionAttemptView {
   readonly provider: string
   readonly services: readonly string[]
   readonly connectionId?: string
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
   readonly startedAt: number
   readonly expiresAt: number
   readonly state: ConnectionAttemptState
@@ -219,7 +219,7 @@ export interface ConnectionAuthorizeRequest {
   readonly provider: string
   readonly services: readonly string[]
   readonly label?: string
-  readonly botId?: string
+  readonly subject?: ConnectorSubject
   readonly connectionId?: string
   readonly origin: string
 }
@@ -229,13 +229,13 @@ export type ConnectionBeginRequest =
       readonly provider: string
       readonly services: readonly string[]
       readonly label?: string
-      readonly botId?: string
+      readonly subject?: ConnectorSubject
     }
   | {
       readonly provider: string
       readonly connectionId: string
       readonly label?: string
-      readonly botId?: string
+      readonly subject?: ConnectorSubject
     }
 
 export type CredentialConnectRequest =
@@ -246,7 +246,7 @@ export type CredentialConnectRequest =
       readonly values: Readonly<Record<string, string>>
       readonly plainHttp?: true
       readonly label?: string
-      readonly botId?: string
+      readonly subject?: ConnectorSubject
     }
   | {
       readonly provider: string
@@ -254,7 +254,7 @@ export type CredentialConnectRequest =
       readonly values: Readonly<Record<string, string>>
       readonly plainHttp?: true
       readonly label?: string
-      readonly botId?: string
+      readonly subject?: ConnectorSubject
     }
 
 export type CredentialConnectResult =

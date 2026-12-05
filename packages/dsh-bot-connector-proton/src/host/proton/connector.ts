@@ -75,6 +75,7 @@ export function protonConnector(deps: ProtonConnectorDeps): BotConnector<undefin
       en: "Read, file, label and draft email as the bot's Proton accounts, through Proton Mail Bridge on the Host; sending, replying, forwarding and deleting ask you first.",
       ja: "Host で動く Proton Mail Bridge を通して、ボットの Proton アカウントとしてメールを読み、整理し、ラベルを付け、下書きします。送信・返信・転送・削除は先に確認します。",
     },
+    subjects: ["bot", "workspace"],
     sessions: "main",
     connections: { kind: "managed", provider: PROTON_PROVIDER },
     tools: mailTools<MailAccount>(options),

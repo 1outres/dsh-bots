@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { BotConnectionProvider, BotConnector } from "../src/contract"
 import { providerProblem } from "../src/host/connections/providers"
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
+import { botSubject, workspaceSubject } from "../src/shared/connectors"
 import { OWNER } from "./connections-support"
 import { settle } from "./connectors-support"
 import { call, fakeBridge, managedSetup, protonMail, SIGN_IN, VERIFY } from "./managed-support"
@@ -15,7 +16,7 @@ describe("managed sign-in", () => {
     const begun = await setup.panel.begin(OWNER, {
       provider: "proton",
       services: ["pmail"],
-      botId: "b1",
+      subject: botSubject("b1"),
       label: "Work mail",
     })
     expect(begun.state).toEqual({ kind: "step", stepId: "signin" })
@@ -69,7 +70,7 @@ describe("managed sign-in", () => {
       authority: { kind: "managed", reference: { bridgeUserId: "b-user-ann" } },
       status: "active",
     })
-    expect(setup.connectionStore.isAssigned("b1", record?.id ?? "")).toBe(true)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), record?.id ?? "")).toBe(true)
     expect(setup.senderStore.policy(record?.id ?? "")).toMatchObject({ unknown: "ask" })
     expect(setup.bridge.log).toContain("submit signin username|password")
     expect(setup.bridge.log).toContain("submit code |code")
@@ -79,6 +80,16 @@ describe("managed sign-in", () => {
     for (const secret of ["hunter2", "123456", "nope"]) expect(shown).not.toContain(secret)
     expect(setup.credentials.records.size).toBe(0)
     expect(setup.panel.snapshot().connections[0]).toMatchObject({ method: "managed" })
+  })
+
+  it("assigns the account of a sign-in begun in a Workspace's settings to that Workspace", async () => {
+    const setup = managedSetup()
+    const done = await setup.connect({ subject: workspaceSubject("w1") })
+    expect(done.state).toMatchObject({ kind: "connected" })
+    const [record] = setup.connectionStore.list()
+    expect(setup.connectionStore.isAssigned(workspaceSubject("w1"), record?.id ?? "")).toBe(true)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), record?.id ?? "")).toBe(false)
+    expect(setup.panel.snapshot().attempts[0]?.subject).toEqual(workspaceSubject("w1"))
   })
 
   it("ends an attempt the provider refuses, and lets the next one begin", async () => {
@@ -314,7 +325,7 @@ describe("managed connection access", () => {
     })
     expect(setup.connectionStore.list()[0]?.status).toBe("active")
     expect(
-      setup.accounts.list("b1", setup.connector as BotConnector<unknown, unknown>).text,
+      setup.accounts.list(botSubject("b1"), setup.connector as BotConnector<unknown, unknown>).text,
     ).toContain("Proton Mail is not ready: pass is not installed")
   })
 
@@ -326,7 +337,7 @@ describe("managed connection access", () => {
       connections: { kind: "oauth", provider: "proton", scopes: ["mail"] },
     }
     setup.catalog.register(oauthKind)
-    expect(setup.accounts.problem("b1", oauthKind)).toBe(
+    expect(setup.accounts.problem(botSubject("b1"), oauthKind)).toBe(
       "Proton Mail uses oauth accounts, but Proton Mail is a managed provider",
     )
   })
@@ -341,7 +352,7 @@ describe("managed disconnect", () => {
     expect(removal).toEqual({ connectionId: id, revoked: true })
     expect(setup.bridge.log).toContain("remove user-ann")
     expect(setup.connectionStore.list()).toEqual([])
-    expect(setup.connectionStore.isAssigned("b1", id)).toBe(false)
+    expect(setup.connectionStore.isAssigned(botSubject("b1"), id)).toBe(false)
     expect(setup.senderStore.policy(id)).toBeUndefined()
   })
 })

@@ -70,11 +70,12 @@
   "packages/dsh-bot-core/src/host/bad-client-import.ts": ["1:11"],
   "packages/dsh-bot-core/src/host/bad-clock.ts": ["2:26"],
   "packages/dsh-bot-core/src/host/bad-connection-writes.ts": [
-    "10:48",
     "11:48",
     "12:48",
-    "13:49",
-    "14:49"
+    "13:48",
+    "14:49",
+    "15:49",
+    "16:48"
   ],
   "packages/dsh-bot-core/src/host/bad-connector-decisions.ts": ["5:46", "6:46"],
   "packages/dsh-bot-core/src/host/bad-connector-writes.ts": [
@@ -171,6 +172,7 @@
   ],
   "packages/dsh-bot-core/src/host/bad-web-providers.ts": ["9:45", "10:45"],
   "packages/dsh-bot-core/src/host/bad-web-settings-writes.ts": ["7:44", "8:44", "9:44"],
+  "packages/dsh-bot-core/src/host/bad-workspace-connector-writes.ts": ["7:102", "8:102"],
   "packages/dsh-bot-core/src/host/bad-workspace-grant-writes.ts": ["10:56", "11:56"],
   "packages/dsh-bot-core/src/host/bad-workspace-registry.ts": ["8:7", "9:7", "10:7"],
   "packages/dsh-bot-core/src/host/channels/shared-settings.ts": [],
@@ -196,7 +198,9 @@
   "packages/dsh-bot-core/src/host/connectors/attachments.ts": [],
   "packages/dsh-bot-core/src/host/connectors/execution.ts": [],
   "packages/dsh-bot-core/src/host/connectors/ledger.ts": [],
+  "packages/dsh-bot-core/src/host/connectors/permissions.ts": [],
   "packages/dsh-bot-core/src/host/connectors/readiness.ts": [],
+  "packages/dsh-bot-core/src/host/connectors/settings.ts": [],
   "packages/dsh-bot-core/src/host/events/store.ts": [],
   "packages/dsh-bot-core/src/host/good-serial-line.ts": [],
   "packages/dsh-bot-core/src/host/good-storage-open.ts": [],
@@ -246,6 +250,7 @@
   "packages/dsh-bot-core/src/host/vaults/provider-open.ts": [],
   "packages/dsh-bot-core/src/host/vaults/store.ts": [],
   "packages/dsh-bot-core/src/host/web/store.ts": [],
+  "packages/dsh-bot-core/src/host/workspace-connectors/tools.ts": [],
   "packages/dsh-bot-core/src/index.ts": [],
   "packages/dsh-bot-core/src/plugins/bad-service-lookup.ts": ["2:8"],
   "packages/dsh-bot-core/src/plugins/channel.ts": [],

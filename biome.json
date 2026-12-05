@@ -120,7 +120,8 @@
         "!packages/dsh-bot-core/src/plugins/feedback.ts",
         "!packages/dsh-bot-core/src/plugins/spaces.ts",
         "!packages/dsh-bot-core/src/plugins/vaults.ts",
-        "!packages/dsh-bot-core/src/host/feedback/desk-tool.ts"
+        "!packages/dsh-bot-core/src/host/feedback/desk-tool.ts",
+        "!packages/dsh-bot-core/src/host/workspace-connectors/tools.ts"
       ]
     },
     {
@@ -162,6 +163,14 @@
     {
       "path": "./.biome/plugins/101-feedback-store-writes.grit",
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/feedback/store.ts"]
+    },
+    {
+      "path": "./.biome/plugins/102-workspace-connector-writes.grit",
+      "includes": [
+        "packages/dsh-bot-core/src/**",
+        "!packages/dsh-bot-core/src/host/connectors/settings.ts",
+        "!packages/dsh-bot-core/src/host/connectors/permissions.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/85-space-store-writes.grit",

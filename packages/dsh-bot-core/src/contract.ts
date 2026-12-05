@@ -1,6 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis"
 import type { BotChannel } from "./channel-contract"
-import type { BotConnectionProvider, BotConnector } from "./connector-contract"
+import type { BotConnectionProvider, BotConnector, RegisteredConnector } from "./connector-contract"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
 import type { BotView, EnvironmentPhase } from "./shared/bots"
@@ -153,7 +153,7 @@ export interface Bot {
   channels(): readonly BotChannel[]
 
   registerConnector<A, H>(connector: BotConnector<A, H>): () => void
-  connectors(): readonly BotConnector<unknown, unknown>[]
+  connectors(): readonly RegisteredConnector[]
   registerConnectionProvider(provider: BotConnectionProvider): () => void
   connectionProviders(): readonly BotConnectionProvider[]
   connectorStates(botId: string): readonly BotConnectorView[]

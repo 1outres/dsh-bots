@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { CatalogConnector } from "../src/host/connectors/catalog"
-import type { SettingsRecord } from "../src/host/connectors/domain"
+import type { SettingsRecord, WorkspaceSettingsRecord } from "../src/host/connectors/domain"
 import { createConnectorSettings } from "../src/host/connectors/settings"
 import type { EnvironmentFileSystem } from "../src/host/files"
 import {
@@ -21,6 +21,7 @@ import { createHeartbeatArea } from "../src/host/settings/areas/heartbeat"
 import { settingsTurnOf } from "../src/host/settings/authority"
 import { inputPartyOf } from "../src/host/turns/parties"
 import { HEARTBEAT_MD } from "../src/host/workspace-files"
+import { botSubject } from "../src/shared/connectors"
 import {
   DEFAULT_HEARTBEAT,
   type HeartbeatSettings,
@@ -542,13 +543,15 @@ describe("connector event deliveries", () => {
   const withEvents = {
     id: "mail",
     name: "Mail",
+    subjects: ["bot"],
     events: { kinds: [], delivery: "queue", intervalMs: 60_000 },
   } as unknown as CatalogConnector
-  const plain = { id: "desk", name: "Desk" } as unknown as CatalogConnector
+  const plain = { id: "desk", name: "Desk", subjects: ["bot"] } as unknown as CatalogConnector
   const setup = () => {
     const records = memoryTable<SettingsRecord>()
     const settings = createConnectorSettings({
       records,
+      workspaceSettings: memoryTable<WorkspaceSettingsRecord>(),
       catalog: {
         get: (id) => [withEvents, plain].find((connector) => connector.id === id),
         list: () => [withEvents, plain],
@@ -562,11 +565,11 @@ describe("connector event deliveries", () => {
 
   it("start a connector at its own delivery, and store one with every change", async () => {
     const { records, settings } = setup()
-    expect(settings.view("a", withEvents).events).toBe("queue")
-    await settings.configure("a", withEvents, { enabled: true, values: {} })
+    expect(settings.view(botSubject("a"), withEvents).events).toBe("queue")
+    await settings.configure(botSubject("a"), withEvents, { enabled: true, values: {} })
     expect(records.rows.get("a:mail")?.events).toBe("queue")
     expect(settings.delivery("a", "mail")).toBe("queue")
-    await settings.configure("a", plain, { enabled: true, values: {} })
+    await settings.configure(botSubject("a"), plain, { enabled: true, values: {} })
     expect(records.rows.get("a:desk")?.events).toBe("off")
   })
 
@@ -589,7 +592,7 @@ describe("connector event deliveries", () => {
     })
     await settings.migrateDeliveries()
     expect(settings.delivery("a", "mail")).toBe("off")
-    expect(settings.view("a", withEvents).events).toBe("off")
+    expect(settings.view(botSubject("a"), withEvents).events).toBe("off")
     expect(settings.delivery("b", "mail")).toBe("notify")
   })
 })
