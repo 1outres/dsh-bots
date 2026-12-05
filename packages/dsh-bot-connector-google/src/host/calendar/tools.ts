@@ -117,13 +117,60 @@ function guests(list: readonly string[], what: string): calendar_v3.Schema$Event
   return list.map((entry) => ({ email: parseMailbox(entry).address }))
 }
 
-interface ContentArguments {
-  readonly summary?: string
-  readonly description?: string
-  readonly location?: string
+interface TimeArguments {
   readonly start?: string
   readonly end?: string
   readonly time_zone?: string
+}
+
+interface ContentArguments extends TimeArguments {
+  readonly summary?: string
+  readonly description?: string
+  readonly location?: string
+}
+
+type TimeKind = "date" | "dateTime"
+
+const TIME_KIND_TEXT: Readonly<Record<TimeKind, string>> = {
+  date: "all day",
+  dateTime: "timed",
+}
+
+const kindOf = (time: calendar_v3.Schema$EventDateTime): TimeKind =>
+  time.date === undefined || time.date === null ? "dateTime" : "date"
+
+const kindOfEvent = (
+  time: calendar_v3.Schema$EventDateTime | null | undefined,
+): TimeKind | undefined => (time === undefined || time === null ? undefined : kindOf(time))
+
+function timesOf(args: TimeArguments, current: Event | undefined): Pick<Event, "start" | "end"> {
+  const start =
+    args.start === undefined ? undefined : eventTime(args.start, args.time_zone, "start")
+  const end = args.end === undefined ? undefined : eventTime(args.end, args.time_zone, "end")
+  if (start !== undefined && end !== undefined) {
+    if (kindOf(start) !== kindOf(end))
+      throw new Error(
+        `start is ${TIME_KIND_TEXT[kindOf(start)]} but end is ${TIME_KIND_TEXT[kindOf(end)]}: give both all day or both timed`,
+      )
+    return { start, end }
+  }
+  if (start !== undefined) {
+    const kept = kindOfEvent(current?.end)
+    if (kept !== undefined && kept !== kindOf(start))
+      throw new Error(
+        `start is ${TIME_KIND_TEXT[kindOf(start)]} but the event's end is ${TIME_KIND_TEXT[kept]}: give end too`,
+      )
+    return { start }
+  }
+  if (end !== undefined) {
+    const kept = kindOfEvent(current?.start)
+    if (kept !== undefined && kept !== kindOf(end))
+      throw new Error(
+        `end is ${TIME_KIND_TEXT[kindOf(end)]} but the event's start is ${TIME_KIND_TEXT[kept]}: give start too`,
+      )
+    return { end }
+  }
+  return {}
 }
 
 function contentOf(args: ContentArguments): Event {
@@ -131,8 +178,6 @@ function contentOf(args: ContentArguments): Event {
     ...(args.summary === undefined ? {} : { summary: args.summary }),
     ...(args.description === undefined ? {} : { description: args.description }),
     ...(args.location === undefined ? {} : { location: args.location }),
-    ...(args.start === undefined ? {} : { start: eventTime(args.start, args.time_zone, "start") }),
-    ...(args.end === undefined ? {} : { end: eventTime(args.end, args.time_zone, "end") }),
   }
 }
 
@@ -408,7 +453,7 @@ export function calendarTools(google: Google, own: OwnChanges): BotConnectorTool
           const response = await calendar.events.insert({
             calendarId,
             sendUpdates: "none",
-            requestBody: contentOf(args),
+            requestBody: { ...contentOf(args), ...timesOf(args, undefined) },
           })
           mine(run, response.data)
           return { text: `Created event ${response.data.id}.`, data: eventData(response.data) }
@@ -442,7 +487,7 @@ export function calendarTools(google: Google, own: OwnChanges): BotConnectorTool
             calendarId,
             eventId: args.event_id,
             sendUpdates: "none",
-            requestBody: contentOf(args),
+            requestBody: { ...contentOf(args), ...timesOf(args, current) },
           })
           mine(run, response.data)
           return { text: `Changed event ${args.event_id}.`, data: eventData(response.data) }
@@ -481,7 +526,11 @@ export function calendarTools(google: Google, own: OwnChanges): BotConnectorTool
           const response = await calendar.events.insert({
             calendarId,
             sendUpdates: args.send_updates,
-            requestBody: { ...contentOf(args), attendees: guests(args.attendees, "attendees") },
+            requestBody: {
+              ...contentOf(args),
+              ...timesOf(args, undefined),
+              attendees: guests(args.attendees, "attendees"),
+            },
           })
           mine(run, response.data)
           return {
@@ -530,12 +579,17 @@ export function calendarTools(google: Google, own: OwnChanges): BotConnectorTool
       execute: (args, run) =>
         as(run, async (calendar) => {
           const calendarId = args.calendar_id ?? "primary"
+          const current =
+            args.start === undefined && args.end === undefined
+              ? undefined
+              : await getEvent(calendar, calendarId, args.event_id)
           const response = await calendar.events.patch({
             calendarId,
             eventId: args.event_id,
             sendUpdates: args.send_updates,
             requestBody: {
               ...contentOf(args),
+              ...timesOf(args, current),
               ...(args.attendees === undefined
                 ? {}
                 : {

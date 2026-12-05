@@ -242,6 +242,28 @@ export function createFakeGoogle(options = {}) {
     account.events.get(calendarId).set(event.id, next)
     return next
   }
+  const withoutNulls = (time) =>
+    time === undefined || time === null
+      ? time
+      : Object.fromEntries(Object.entries(time).filter(([, value]) => value !== null))
+  const timeProblem = (time, what) =>
+    time !== undefined && time !== null && time.date !== undefined && time.dateTime !== undefined
+      ? `Invalid ${what} time.`
+      : undefined
+  const mergeTime = (before, changes) => {
+    const merged = { ...before }
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete merged[key]
+      else merged[key] = value
+    }
+    return merged
+  }
+  const patchedEvent = (event, changes) => ({
+    ...event,
+    ...changes,
+    ...(changes.start === undefined ? {} : { start: mergeTime(event.start, changes.start) }),
+    ...(changes.end === undefined ? {} : { end: mergeTime(event.end, changes.end) }),
+  })
   const insertEvent = (account, calendarId, body, organizer) => {
     const now = new Date().toISOString()
     return changeEvent(account, calendarId, {
@@ -251,8 +273,8 @@ export function createFakeGoogle(options = {}) {
       summary: body.summary,
       description: body.description,
       location: body.location,
-      start: body.start,
-      end: body.end,
+      start: withoutNulls(body.start),
+      end: withoutNulls(body.end),
       attendees: body.attendees?.map((attendee) => ({
         email: attendee.email,
         responseStatus: attendee.responseStatus ?? "needsAction",
@@ -688,9 +710,11 @@ export function createFakeGoogle(options = {}) {
     if (method === "GET") return json(res, 200, eventResource(account, calendarId, event))
     if (method === "PATCH") {
       const changes = data()
+      const merged = patchedEvent(event, changes)
+      const problem = timeProblem(merged.start, "start") ?? timeProblem(merged.end, "end")
+      if (problem !== undefined) return fail(res, 400, problem)
       const next = changeEvent(account, calendarId, {
-        ...event,
-        ...changes,
+        ...merged,
         ...(changes.attendees === undefined
           ? {}
           : {

@@ -345,6 +345,145 @@ describe("every Calendar tool against the fake Google", () => {
   })
 })
 
+describe("changing an event between all day and a time", () => {
+  const idOf = (reply: { readonly data?: unknown }) =>
+    (reply.data as { result: { id: string } }).result.id
+  const resultOf = (reply: { readonly data?: unknown }) =>
+    (reply.data as { result: { id: string; start: unknown; end: unknown } }).result
+  const requests = (method: string) =>
+    fake.requests.filter((request) => request.method === method && request.path.includes("/events"))
+
+  it("changes an all day event to one with a time and keeps its id", async () => {
+    const { run } = await aliceSetup()
+    const created = await run("gcal", "create_personal_event", {
+      summary: "All day",
+      start: "2026-12-20",
+      end: "2026-12-21",
+    })
+    const id = idOf(created)
+    const changed = await run("gcal", "update_personal_event", {
+      event_id: id,
+      start: "2026-12-20T10:00:00+09:00",
+      end: "2026-12-20T11:00:00+09:00",
+    })
+    expect(resultOf(changed).id).toBe(id)
+    expect(resultOf(changed).start).toEqual({ dateTime: "2026-12-20T10:00:00+09:00" })
+    expect(resultOf(changed).end).toEqual({ dateTime: "2026-12-20T11:00:00+09:00" })
+    const read = (await run("gcal", "get_event", { event_id: id })).data as {
+      result: { id: string; start: unknown; end: unknown }
+    }
+    expect(read.result.id).toBe(id)
+    expect(read.result.start).toEqual({ dateTime: "2026-12-20T10:00:00+09:00" })
+    expect(read.result.end).toEqual({ dateTime: "2026-12-20T11:00:00+09:00" })
+  })
+
+  it("changes an event with a time to an all day event and keeps its id", async () => {
+    const { run } = await aliceSetup()
+    const created = await run("gcal", "create_personal_event", {
+      summary: "Timed",
+      start: "2026-12-20T10:00:00+09:00",
+      end: "2026-12-20T11:00:00+09:00",
+    })
+    const id = idOf(created)
+    const changed = await run("gcal", "update_personal_event", {
+      event_id: id,
+      start: "2026-12-21",
+      end: "2026-12-22",
+    })
+    expect(resultOf(changed).id).toBe(id)
+    expect(resultOf(changed).start).toEqual({ date: "2026-12-21" })
+    expect(resultOf(changed).end).toEqual({ date: "2026-12-22" })
+  })
+
+  it("refuses one side without the other when the kind of the event would change", async () => {
+    const { run } = await aliceSetup()
+    const created = await run("gcal", "create_personal_event", {
+      summary: "All day",
+      start: "2026-12-20",
+      end: "2026-12-21",
+    })
+    const id = idOf(created)
+    const before = requests("PATCH").length
+    await expect(
+      run("gcal", "update_personal_event", {
+        event_id: id,
+        start: "2026-12-20T10:00:00+09:00",
+      }),
+    ).rejects.toThrow("start is timed but the event's end is all day: give end too")
+    await expect(
+      run("gcal", "update_personal_event", {
+        event_id: id,
+        end: "2026-12-21T10:00:00+09:00",
+      }),
+    ).rejects.toThrow("end is timed but the event's start is all day: give start too")
+    expect(requests("PATCH")).toHaveLength(before)
+    const read = (await run("gcal", "get_event", { event_id: id })).data as {
+      result: { start: unknown; end: unknown }
+    }
+    expect(read.result.start).toEqual({ date: "2026-12-20" })
+    expect(read.result.end).toEqual({ date: "2026-12-21" })
+  })
+
+  it("refuses a new event whose start and end are of different kinds", async () => {
+    const { run } = await aliceSetup()
+    const before = requests("POST").length
+    await expect(
+      run("gcal", "create_personal_event", {
+        summary: "Mixed",
+        start: "2026-12-20",
+        end: "2026-12-20T11:00:00+09:00",
+      }),
+    ).rejects.toThrow("start is all day but end is timed: give both all day or both timed")
+    expect(requests("POST")).toHaveLength(before)
+  })
+
+  it("refuses one side through the approved tool when the kind of the event would change", async () => {
+    const { run, decide } = await aliceSetup()
+    const created = await run("gcal", "create_personal_event", {
+      summary: "All day",
+      start: "2026-12-20",
+      end: "2026-12-21",
+    })
+    const id = idOf(created)
+    const changed = await decide("gcal", "update_event", {
+      event_id: id,
+      start: "2026-12-20T10:00:00+09:00",
+      send_updates: "none",
+    })
+    expect(changed.done?.status).toMatchObject({
+      state: "failed",
+      reason: "start is timed but the event's end is all day: give end too",
+    })
+    const read = (await run("gcal", "get_event", { event_id: id })).data as {
+      result: { start: unknown; end: unknown }
+    }
+    expect(read.result.start).toEqual({ date: "2026-12-20" })
+    expect(read.result.end).toEqual({ date: "2026-12-21" })
+  })
+
+  it("changes an all day event to one with a time through the approved tool too", async () => {
+    const { run, decide } = await aliceSetup()
+    const created = await run("gcal", "create_personal_event", {
+      summary: "All day",
+      start: "2026-12-20",
+      end: "2026-12-21",
+    })
+    const id = idOf(created)
+    const changed = await decide("gcal", "update_event", {
+      event_id: id,
+      start: "2026-12-20T10:00:00+09:00",
+      end: "2026-12-20T11:00:00+09:00",
+      send_updates: "none",
+    })
+    expect(changed.done?.status.state).toBe("succeeded")
+    const read = (await run("gcal", "get_event", { event_id: id })).data as {
+      result: { id: string; start: unknown }
+    }
+    expect(read.result.id).toBe(id)
+    expect(read.result.start).toEqual({ dateTime: "2026-12-20T10:00:00+09:00" })
+  })
+})
+
 describe("the action a channel's approvers see", () => {
   it("names the tool, starts its preview with the account and keeps every field short enough for a card", async () => {
     const { setup, decide } = await aliceSetup()
