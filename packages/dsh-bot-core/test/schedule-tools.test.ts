@@ -386,6 +386,7 @@ describe("schedule check", () => {
           stderr: { readFrom: () => ({ text: " warn \n" }) },
         },
         done: Promise.resolve({ exitCode, signal: null }),
+        terminate: () => {},
       }
     },
   })

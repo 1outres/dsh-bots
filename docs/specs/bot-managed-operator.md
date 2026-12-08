@@ -130,6 +130,10 @@ interface BotPrincipal {
 - 保存しただけのファイル（スクリーンショットやレポート）がほしいときは、子に `present` を頼むよう Main に伝える（`session_start` の instruction の説明、`session_fetch` の説明、system prompt の「Sessions you manage」）。
 - ボットの環境の `inbox/sessions/<session_id>/` に書き、そのパスを返す。Main はそのあと自分の `present` でチャネルに送ったり、画像を読んだりできる。
 - target `workspace` の `present` のファイルは Host のパスにある。bot-core は DSH の `fs`（Host）で、presented として記録されたパスだけを読む。
+- 大きなファイルも受け取れる。全体をメモリに載せず、Host が 4 MiB ずつ読み、ボットの環境の `sh` の標準入力へ背圧を待ちながら書く。上限は `sessions.fetch.maxBytes`（既定 1 GiB、最大 4 GiB）で、チャネルの受信の上限とは別。
+- 書き始める前に VM の保存先の空きを `df` で確かめる。足りなければ理由を返し、何も書かない。
+- 転送しながら Host で sha256 を計算し、VM 側が `.partial` の一時ファイルについて出した sha256 とバイト数と照合する。一致したときだけ空いている名前へ `mv` する。一致しなければ一時ファイルを消して失敗にし、結果には sha256 を含める。
+- 全体の時間ではなく、進まない時間で打ち切る（60 秒 1 バイトも進まなければ止める）。中断・失敗のときは一時ファイルを残さない。
 
 ## 6. 操作
 
@@ -336,9 +340,15 @@ interface BotPrincipal {
 - 取れるもの: そのセッション（または子）のログの `user/message`、`assistant/message`、`tool/result` にある画像とファイル、と `deliverables/presented` のファイル。ほかの ID は「attachment か present したファイルではない」で失敗する。
 - present したファイルの ID は `presented-<イベントの seq>-<何番目か（1 から）>`。`session_read` の Presented files に出す。
 - 読み方: 画像は DSH の `attachments.readImage`、ファイルは `attachments.readFileStream`。present したファイルは記録された絶対パスだけを読む。DSH は present のときにシンボリックリンクを解いたパスを記録するので、そのパスが今は通常のファイルでなければ（リンクに差し替えられたなど）読まずに失敗する。target `bot`（とその子）はボットの環境の fs、target `workspace`（とその子）は Host の `fs`（bot-core が `fs` を inject する）。
-- 大きさの上限は `channels.attachments.maxFileBytes`（チャネルの受信と同じ、既定 25 MiB）。わかっている大きさで先に確かめ、読みながらも確かめる。超えたら何も書かずに失敗する。
+- 読み方はストリーム。presented は `fs.readByteRange`（4 MiB ずつ）、file の添付は `attachments.readFileStream`、画像は `attachments.readImage`（1 つのチャンクとして同じ道に流す）。全体を 1 つの `Uint8Array` にしない。
+- presented は読み終えたあとにもう一度 `stat` し、開始時の `version` と比べる。違っていれば（読み終えるまでの差し替え）`changed while it was read` で失敗し、`.partial` を残さない。
+- 大きさの上限は `sessions.fetch.maxBytes`（チャネルの受信とは別、既定 1 GiB、最大 4 GiB）。わかっている大きさ（presented は `stat`、file は添付の `bytes`、画像は読み終えた大きさ）で先に確かめ、読みながらも確かめる。宣言より多い・少ないときは「changed while it was read」で失敗する。
+- 空き容量: 書き始める前に VM で `df -Pk` を見て、必要な MiB より空きが少なければ `the inbox needs N MiB but only M MiB is free` で断る。
+- sha256: Host は転送しながらハッシュを計算する（`sha256()` を注入）。VM のスクリプトは `.partial.<id>` に書き、`sha256sum` と `wc -c` を `<sha256> <bytes>` の 1 行で返す。Host が自分の値と照合し、一致したときだけ別の `sh` で空いている名前へ `mv` する。一致しなければ `rm` して失敗にする。結果の文と data に sha256 を出す。
+- VM 側のスクリプトは 4 つ（空き容量、受け取り、確定、破棄）。一時ファイルの名前は Host が作って渡すので、中断・失敗のときは Host が新しい時間制限の `sh` で消せる。
+- 時間切れ: 全体 60 秒ではなく、最後に 1 バイト動いてから `SESSION_FETCH_STALL_MS`（60 秒）で打ち切る。`operatorReads.signal` の中断は今までどおり効く。
 - 書き先は `<workspace>/.inbox/sessions/<管理中のセッションの ID>/`（仕様の `inbox/` は実際には `.inbox/`）。名前はチャネルの受信と同じく整え、同じ名前があれば `名前 (2).拡張子` のように空いている名前にする。
-  名前の無い画像は `<attachmentId>.<拡張子>`。返すのは保存したパス、名前、バイト数。
+  名前の無い画像は `<attachmentId>.<拡張子>`。返すのは保存したパス、名前、バイト数、sha256。
 
 ### 16.6 通知（§8）
 
@@ -353,7 +363,7 @@ interface BotPrincipal {
 ### 16.8 場所
 
 - `host/managed/`: `observed.ts`（DSH の投影の形）、`activity.ts`（今していること）、`stats.ts`（数字）、`queue.ts`、`subagents.ts`、`deliverables.ts`（添付と present の ID）、`head.ts`（頭の部分の文）、`reading.ts`（読む元をまとめる）。
-- `host/operator/`: `descendants.ts`（覚えた子孫）、`fetch.ts`（session_fetch）。`host/channels/inbox-shell.ts` に空いている名前で保存する `createShellFileSaver` を足した。
+- `host/operator/`: `descendants.ts`（覚えた子孫）、`fetch.ts`（session_fetch）、`inbox.ts`（VM のスクリプトと、ストリームで受け取る口）、`progress.ts`（進まない時間の見張り）。`host/channels/inbox-shell.ts` はチャネルの受信のための `createShellInboxWriter` だけを持つ。`sh` の起動と書き込みは `host/shell-process.ts` に分け、チャネルの受信と session_fetch で共有する。
 
 ## 17. 実装で確定したこと（フェーズ 3）
 

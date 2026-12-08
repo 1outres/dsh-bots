@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import type { EnvironmentFileSystem } from "../src/host/files"
+import type { AttachmentRef } from "../src/host/managed/deliverables"
 import type { RelayRecord } from "../src/host/managed/domain"
 import {
   createBotAccessPolicy,
@@ -12,6 +14,12 @@ import type { OperatorAttachment, OperatorMessage } from "../src/host/operator/c
 import { createKnownDescendants } from "../src/host/operator/descendants"
 import type { DshInvokeRequest, DshPeer } from "../src/host/operator/dsh"
 import { createSessionFetch, type FetchPlace } from "../src/host/operator/fetch"
+import type {
+  InboxDigest,
+  InboxFinish,
+  InboxUploadRequest,
+  SessionInbox,
+} from "../src/host/operator/inbox"
 import { createBotPeers } from "../src/host/operator/peers"
 import { botPrincipal, botPrincipalOf } from "../src/host/operator/principal"
 import { createSessionOps } from "../src/host/operator/session-ops"
@@ -560,6 +568,7 @@ describe("reading attachments from the bot's workspace", () => {
 describe("fetching a session's file into the bot's inbox", () => {
   const hostFiles: Record<string, Uint8Array> = {
     "/host/out/report.pdf": new Uint8Array([1, 2, 3]),
+    "/host/out/ten.bin": new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
     "/host/out/big.bin": new Uint8Array(200),
     "/host/out/link.pdf": new Uint8Array([1]),
   }
@@ -574,49 +583,126 @@ describe("fetching a session's file into the bot's inbox", () => {
       hostFiles[target] === undefined
         ? undefined
         : { version: "1", type: "file", size: hostFiles[target].byteLength },
-    readBytes: async (target: string) => hostFiles[target] as Uint8Array,
+    readByteRange: async (target: string, range: { offset: number; length: number }) =>
+      (hostFiles[target] as Uint8Array).slice(range.offset, range.offset + range.length),
+    readBytes: async () => {
+      throw new Error("the whole file must not be read")
+    },
   } as unknown as EnvironmentFileSystem
-  const setup = (options: { readonly inbox?: boolean } = {}) => {
-    const saved: string[] = []
-    const reads: string[] = []
-    const fetch = createSessionFetch({
-      async readImage(ref) {
-        reads.push(`image ${String(ref.attachmentId)}`)
-        return new Uint8Array([9, 9])
-      },
-      async *readFile(ref) {
-        reads.push(`file ${String(ref.attachmentId)}`)
-        yield new Uint8Array(60)
-        yield new Uint8Array(60)
-      },
-      fsOf: (place: FetchPlace) => (place.kind === "host" ? hostFs : undefined),
-      inboxOf: () =>
-        options.inbox === false
-          ? undefined
-          : {
-              root: "/w/.inbox",
-              async save(folder, name, data) {
-                saved.push(`${folder} ${name} ${data.byteLength}`)
-                return `${folder}/${name}`
-              },
-            },
-      maxBytes: 100,
-      signal: () => new AbortController().signal,
-    })
-    return { fetch, saved, reads }
+
+  interface Uploaded {
+    request: InboxUploadRequest
+    chunks: Uint8Array[]
+    finished?: InboxDigest
+    discarded: number
   }
 
-  it("saves an image or a file of the log under the session's folder", async () => {
+  const digestOf = (data: Uint8Array) => createHash("sha256").update(data).digest("hex")
+
+  const setup = (
+    options: {
+      readonly finish?: (expected: InboxDigest, request: InboxUploadRequest) => InboxFinish
+      readonly inbox?: false
+      readonly maxBytes?: number
+      readonly chunkBytes?: number
+      readonly stallMs?: number
+      readonly signal?: AbortSignal
+      readonly readFile?: (ref: AttachmentRef, signal: AbortSignal) => AsyncIterable<Uint8Array>
+      readonly readImage?: (ref: AttachmentRef, signal: AbortSignal) => Promise<Uint8Array>
+      readonly fs?: EnvironmentFileSystem
+    } = {},
+  ) => {
+    const uploads: Uploaded[] = []
+    const inbox: SessionInbox = {
+      root: "/w/.inbox",
+      async upload(request) {
+        const entry: Uploaded = { request, chunks: [], discarded: 0 }
+        uploads.push(entry)
+        return {
+          async write(chunk) {
+            entry.chunks.push(chunk)
+          },
+          async finish(expected) {
+            entry.finished = expected
+            return (
+              options.finish?.(expected, request) ?? {
+                kind: "saved",
+                path: `${request.folder}/${request.name}`,
+              }
+            )
+          },
+          async discard() {
+            entry.discarded += 1
+          },
+        }
+      },
+    }
+    const fetch = createSessionFetch({
+      readImage:
+        options.readImage ??
+        (async () => {
+          return new Uint8Array([9, 9])
+        }),
+      readFile:
+        options.readFile ??
+        async function* () {
+          yield new Uint8Array(60)
+          yield new Uint8Array(60)
+        },
+      fsOf: (place: FetchPlace) => (place.kind === "host" ? (options.fs ?? hostFs) : undefined),
+      inboxOf: () => (options.inbox === false ? undefined : inbox),
+      maxBytes: options.maxBytes ?? 100,
+      chunkBytes: options.chunkBytes ?? 4,
+      stallMs: options.stallMs ?? 60_000,
+      later: (ms, work) => {
+        const timer = setTimeout(work, ms)
+        return () => clearTimeout(timer)
+      },
+      sha256() {
+        const hash = createHash("sha256")
+        return {
+          update: (chunk) => {
+            hash.update(chunk)
+          },
+          digest: () => hash.digest("hex"),
+        }
+      },
+      signal: () => options.signal ?? new AbortController().signal,
+    })
+    return { fetch, uploads }
+  }
+
+  const presented = (path: string) => ({
+    kind: "presented" as const,
+    file: { id: "presented-4-1", path, name: path.slice(path.lastIndexOf("/") + 1), turn: 1 },
+  })
+
+  it("reads a presented file in parts and says what it saved", async () => {
     const h = setup()
     await expect(
       h.fetch.fetch({
         botId: "a",
-        sessionId: "s1",
-        place: { kind: "bot", botId: "a" },
-        source: { kind: "image", ref: { attachmentId: "img1" }, name: "../shot.png", bytes: 2 },
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: presented("/host/out/ten.bin"),
       }),
-    ).resolves.toEqual({ path: "/w/.inbox/sessions/s1/shot.png", name: "shot.png", bytes: 2 })
-    expect(h.saved).toEqual(["/w/.inbox/sessions/s1 shot.png 2"])
+    ).resolves.toEqual({
+      path: "/w/.inbox/sessions/ws1/ten.bin",
+      name: "ten.bin",
+      bytes: 10,
+      sha256: digestOf(hostFiles["/host/out/ten.bin"] as Uint8Array),
+    })
+    expect(h.uploads[0]?.request).toEqual({
+      folder: "/w/.inbox/sessions/ws1",
+      name: "ten.bin",
+      bytes: 10,
+    })
+    expect(h.uploads[0]?.chunks.map((chunk) => chunk.byteLength)).toEqual([4, 4, 2])
+    expect(h.uploads[0]?.finished).toEqual({
+      bytes: 10,
+      sha256: digestOf(hostFiles["/host/out/ten.bin"] as Uint8Array),
+    })
+    expect(h.uploads[0]?.discarded).toBe(0)
   })
 
   it("reads a presented file only at its recorded path, on the Host for a Workspace", async () => {
@@ -626,21 +712,15 @@ describe("fetching a session's file into the bot's inbox", () => {
         botId: "a",
         sessionId: "ws1",
         place: { kind: "host" },
-        source: {
-          kind: "presented",
-          file: { id: "presented-4-1", path: "/host/out/report.pdf", name: "report.pdf", turn: 1 },
-        },
+        source: presented("/host/out/report.pdf"),
       }),
-    ).resolves.toEqual({ path: "/w/.inbox/sessions/ws1/report.pdf", name: "report.pdf", bytes: 3 })
+    ).resolves.toMatchObject({ path: "/w/.inbox/sessions/ws1/report.pdf", bytes: 3 })
     await expect(
       h.fetch.fetch({
         botId: "a",
         sessionId: "s1",
         place: { kind: "bot", botId: "a" },
-        source: {
-          kind: "presented",
-          file: { id: "presented-4-1", path: "/host/out/report.pdf", name: "report.pdf", turn: 1 },
-        },
+        source: presented("/host/out/report.pdf"),
       }),
     ).rejects.toThrow("the files of this session cannot be read now")
     await expect(
@@ -648,15 +728,68 @@ describe("fetching a session's file into the bot's inbox", () => {
         botId: "a",
         sessionId: "ws1",
         place: { kind: "host" },
-        source: {
-          kind: "presented",
-          file: { id: "presented-4-2", path: "/host/out/link.pdf", name: "link.pdf", turn: 1 },
-        },
+        source: presented("/host/out/link.pdf"),
       }),
     ).rejects.toThrow('session_fetch: no regular file at "/host/out/link.pdf"')
   })
 
-  it("fails on a file larger than the limit, before or while reading it", async () => {
+  it("stops and cleans up when a presented file is replaced while it is read", async () => {
+    let stats = 0
+    const versioned = {
+      ...hostFs,
+      stat: async (target: string) => {
+        const data = hostFiles[target]
+        if (data === undefined) return undefined
+        stats += 1
+        return { version: stats === 1 ? "1" : "2", type: "file", size: data.byteLength }
+      },
+    } as unknown as EnvironmentFileSystem
+    const h = setup({ fs: versioned })
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: presented("/host/out/ten.bin"),
+      }),
+    ).rejects.toThrow('session_fetch: "ten.bin" changed while it was read')
+    expect(h.uploads[0]?.discarded).toBe(1)
+    expect(h.uploads[0]?.finished).toBeUndefined()
+  })
+
+  it("streams a file of the log as the attachment reader gives it", async () => {
+    const h = setup({ maxBytes: 1000 })
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 120 },
+      }),
+    ).resolves.toMatchObject({ path: "/w/.inbox/sessions/s1/r.bin", bytes: 120 })
+    expect(h.uploads[0]?.chunks.map((chunk) => chunk.byteLength)).toEqual([60, 60])
+    expect(h.uploads[0]?.finished?.sha256).toBe(digestOf(new Uint8Array(120)))
+  })
+
+  it("sends an image it read as one part", async () => {
+    const h = setup()
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "image", ref: { attachmentId: "img1" }, name: "../shot.png", bytes: 2 },
+      }),
+    ).resolves.toEqual({
+      path: "/w/.inbox/sessions/s1/shot.png",
+      name: "shot.png",
+      bytes: 2,
+      sha256: digestOf(new Uint8Array([9, 9])),
+    })
+    expect(h.uploads[0]?.chunks.map((chunk) => chunk.byteLength)).toEqual([2])
+  })
+
+  it("refuses a file larger than the limit before reading it", async () => {
     const h = setup()
     await expect(
       h.fetch.fetch({
@@ -666,7 +799,85 @@ describe("fetching a session's file into the bot's inbox", () => {
         source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 101 },
       }),
     ).rejects.toThrow('session_fetch: "r.bin" has 101 B, more than the 100 B limit')
-    expect(h.reads).toEqual([])
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "image", ref: { attachmentId: "i1" }, name: "big.png", bytes: 101 },
+      }),
+    ).rejects.toThrow('session_fetch: "big.png" has 101 B, more than the 100 B limit')
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "ws1",
+        place: { kind: "host" },
+        source: presented("/host/out/big.bin"),
+      }),
+    ).rejects.toThrow('session_fetch: "big.bin" has 200 B, more than the 100 B limit')
+    expect(h.uploads).toEqual([])
+  })
+
+  it("stops and cleans up when the source does not give the size it announced", async () => {
+    const grown = setup({
+      readFile: async function* () {
+        yield new Uint8Array(6)
+        yield new Uint8Array(6)
+      },
+    })
+    await expect(
+      grown.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 10 },
+      }),
+    ).rejects.toThrow('session_fetch: "r.bin" changed while it was read')
+    expect(grown.uploads[0]?.discarded).toBe(1)
+    expect(grown.uploads[0]?.finished).toBeUndefined()
+
+    const short = setup({
+      readFile: async function* () {
+        yield new Uint8Array(5)
+      },
+    })
+    await expect(
+      short.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 10 },
+      }),
+    ).rejects.toThrow('session_fetch: "r.bin" changed while it was read')
+    expect(short.uploads[0]?.discarded).toBe(1)
+  })
+
+  it("stops and cleans up when the copy in the bot's environment differs", async () => {
+    const h = setup({
+      maxBytes: 1000,
+      finish: () => ({
+        kind: "mismatch",
+        actual: { bytes: 120, sha256: "f".repeat(64) },
+      }),
+    })
+    await expect(
+      h.fetch.fetch({
+        botId: "a",
+        sessionId: "s1",
+        place: { kind: "bot", botId: "a" },
+        source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 120 },
+      }),
+    ).rejects.toThrow('session_fetch: "r.bin" did not arrive intact')
+    expect(h.uploads[0]?.discarded).toBe(1)
+  })
+
+  it("stops and cleans up when nothing moves for the stall time", async () => {
+    const h = setup({
+      stallMs: 20,
+      readFile: async function* () {
+        await new Promise(() => {})
+      },
+    })
     await expect(
       h.fetch.fetch({
         botId: "a",
@@ -674,19 +885,28 @@ describe("fetching a session's file into the bot's inbox", () => {
         place: { kind: "bot", botId: "a" },
         source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 10 },
       }),
-    ).rejects.toThrow('session_fetch: "r.bin" has more than the 100 B limit')
-    await expect(
-      h.fetch.fetch({
-        botId: "a",
-        sessionId: "ws1",
-        place: { kind: "host" },
-        source: {
-          kind: "presented",
-          file: { id: "presented-4-2", path: "/host/out/big.bin", name: "big.bin", turn: 1 },
-        },
-      }),
-    ).rejects.toThrow('session_fetch: "big.bin" has 200 B, more than the 100 B limit')
-    expect(h.saved).toEqual([])
+    ).rejects.toThrow("session_fetch: no data moved")
+    expect(h.uploads[0]?.discarded).toBe(1)
+  })
+
+  it("stops on the operator's abort and cleans up", async () => {
+    const controller = new AbortController()
+    const h = setup({
+      signal: controller.signal,
+      readFile: async function* () {
+        await new Promise(() => {})
+      },
+    })
+    const running = h.fetch.fetch({
+      botId: "a",
+      sessionId: "s1",
+      place: { kind: "bot", botId: "a" },
+      source: { kind: "file", ref: { attachmentId: "f1" }, name: "r.bin", bytes: 10 },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    controller.abort(new Error("the session is closed"))
+    await expect(running).rejects.toThrow("the session is closed")
+    expect(h.uploads[0]?.discarded).toBe(1)
   })
 
   it("fails when the bot's environment cannot take files", async () => {

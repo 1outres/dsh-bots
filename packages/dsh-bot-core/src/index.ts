@@ -41,7 +41,6 @@ import {
 } from "./host/channels/inbound"
 import { INBOX_DIRECTORY } from "./host/channels/inbox"
 import {
-  createShellFileSaver,
   createShellInboxWriter,
   type EnvironmentWriteSubprocess,
 } from "./host/channels/inbox-shell"
@@ -275,6 +274,7 @@ import type {
   DshPeer,
 } from "./host/operator/dsh"
 import { createSessionFetch } from "./host/operator/fetch"
+import { createShellInboxUploader } from "./host/operator/inbox"
 import { createBotPeers } from "./host/operator/peers"
 import type { BotPrincipal } from "./host/operator/principal"
 import { createSessionOps } from "./host/operator/session-ops"
@@ -642,6 +642,9 @@ const MAX_TIMER_MS = 2147483647
 const MAX_DELEGATION_DEPTH = 32
 const MAX_SSH_PAYLOAD_BYTES = 32 * 1024 * 1024
 const MAX_CHANNEL_FILE_BYTES = 512 * 1024 * 1024
+const MAX_SESSION_FETCH_BYTES = 4 * 1024 * 1024 * 1024
+const SESSION_FETCH_CHUNK_BYTES = 4 * 1024 * 1024
+const SESSION_FETCH_STALL_MS = 60_000
 const PRESENTED_READ_MS = 60_000
 
 const OPERATOR_READ_MS = 60_000
@@ -658,6 +661,10 @@ const RELEASES_RETRY = { firstMs: 60_000, maxMs: 60 * 60_000 } as const
 export const DEFAULT_CHANNEL_LIMITS = {
   attachments: { maxCount: 10, maxFileBytes: 25 * 1024 * 1024, maxMessageBytes: 50 * 1024 * 1024 },
   files: { maxBytes: 25 * 1024 * 1024 },
+} as const
+
+export const DEFAULT_SESSION_LIMITS = {
+  fetch: { maxBytes: 1024 * 1024 * 1024 },
 } as const
 
 export const Config = z.object({
@@ -753,6 +760,22 @@ export const Config = z.object({
     .description(
       "Caps of the botFiles Remote, which reads a bot session's files in the bot's environment.",
     ),
+  sessions: z
+    .object({
+      fetch: z
+        .object({
+          maxBytes: z
+            .natural()
+            .min(1)
+            .max(MAX_SESSION_FETCH_BYTES)
+            .default(DEFAULT_SESSION_LIMITS.fetch.maxBytes)
+            .description(
+              "Largest file session_fetch saves in a bot's inbox; larger ones are refused.",
+            ),
+        })
+        .description("What a bot's Main session may fetch from a session it manages."),
+    })
+    .description("Limits of the sessions a bot's Main session manages."),
   channels: z
     .object({
       attachments: z
@@ -3942,11 +3965,27 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       const subprocess = environmentOf(botId)?.subprocess
       const workspace = environments.current()?.workspace
       if (subprocess === undefined || workspace === undefined) return undefined
-      const saver = createShellFileSaver(subprocess as EnvironmentWriteSubprocess, workspace)
-      return { root: `${workspace}/${INBOX_DIRECTORY}`, save: saver.save }
+      const uploader = createShellInboxUploader(
+        subprocess as EnvironmentWriteSubprocess,
+        workspace,
+        randomUUID,
+      )
+      return { root: `${workspace}/${INBOX_DIRECTORY}`, upload: uploader.upload }
     },
-    maxBytes: config.channels.attachments.maxFileBytes,
-    signal: () => AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+    maxBytes: config.sessions.fetch.maxBytes,
+    chunkBytes: SESSION_FETCH_CHUNK_BYTES,
+    stallMs: SESSION_FETCH_STALL_MS,
+    later: (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)),
+    sha256() {
+      const hash = createHash("sha256")
+      return {
+        update: (chunk) => {
+          hash.update(chunk)
+        },
+        digest: () => hash.digest("hex"),
+      }
+    },
+    signal: () => operatorReads.signal,
   })
   const managedTools = createManagedTools({
     refusal: mainSessionRefusal("this tool", SESSION_TOOL_SESSIONS),

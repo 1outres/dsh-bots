@@ -965,6 +965,21 @@ describe("bot-core Config", () => {
       search: { ...DEFAULT_FILES_LIMITS.search, ripgrep: "/opt/rg" },
     })
   })
+
+  it("caps what one session fetch saves apart from what a channel receives", () => {
+    const config = core.Config({})
+    expect(config.sessions.fetch.maxBytes).toBe(1024 * 1024 * 1024)
+    expect(config.channels.attachments.maxFileBytes).toBe(25 * 1024 * 1024)
+    const changed = core.Config({
+      sessions: { fetch: { maxBytes: 42 } },
+      channels: { attachments: { maxFileBytes: 1000 } },
+    })
+    expect(changed.sessions.fetch.maxBytes).toBe(42)
+    expect(changed.channels.attachments.maxFileBytes).toBe(1000)
+    expect(() =>
+      core.Config({ sessions: { fetch: { maxBytes: 4 * 1024 * 1024 * 1024 + 1 } } }),
+    ).toThrow()
+  })
 })
 
 const RUNNING = releaseSourceOf(

@@ -1,5 +1,6 @@
 export const INBOX_DIRECTORY = ".inbox"
 export const MAX_FILE_NAME_BYTES = 120
+export const MAX_FOLDER_ATTEMPTS = 99
 const MAX_EXTENSION_LENGTH = 16
 const FALLBACK_NAME = "file"
 
@@ -49,6 +50,11 @@ export function distinctNames(names: readonly string[]): string[] {
     taken.add(candidate)
     return candidate
   })
+}
+
+export function splitFileName(name: string): readonly [string, string] {
+  const dot = name.lastIndexOf(".")
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""]
 }
 
 const pad = (value: number) => String(value).padStart(2, "0")

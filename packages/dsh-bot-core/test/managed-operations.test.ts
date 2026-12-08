@@ -259,7 +259,7 @@ describe("operating managed sessions", () => {
       forks,
       commands: ["compact"],
       sources: fake.sources,
-      fetch: async () => ({ path: "/x", name: "x", bytes: 0 }),
+      fetch: async () => ({ path: "/x", name: "x", bytes: 0, sha256: "0".repeat(64) }),
       now: () => 0,
       activity: (sessionId) => (running.has(sessionId) ? "running" : "idle"),
       interactions: () => [],

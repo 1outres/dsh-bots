@@ -710,7 +710,12 @@ describe("session tools", () => {
       sources: fake.sources,
       async fetch(request) {
         fetched.push(request)
-        return { path: "/w/.inbox/sessions/s2/report.pdf", name: "report.pdf", bytes: 3 }
+        return {
+          path: "/w/.inbox/sessions/s2/report.pdf",
+          name: "report.pdf",
+          bytes: 3,
+          sha256: "a".repeat(64),
+        }
       },
       now: () => 20_000,
       activity: (sessionId) => (sessionId === "s1" || sessionId === "c1" ? "running" : "idle"),
@@ -1371,7 +1376,17 @@ describe("session tools", () => {
       session_id: "s2",
       attachment_id: "presented-4-1",
     })
-    expect(saved.text).toBe('Saved "report.pdf" (3 B) at /w/.inbox/sessions/s2/report.pdf.')
+    expect(saved.text).toBe(
+      'Saved "report.pdf" (3 B, sha256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) at /w/.inbox/sessions/s2/report.pdf.',
+    )
+    expect(saved.data).toEqual({
+      fetched: {
+        path: "/w/.inbox/sessions/s2/report.pdf",
+        name: "report.pdf",
+        bytes: 3,
+        sha256: "a".repeat(64),
+      },
+    })
     await h.call("session_fetch", { session_id: "s2", attachment_id: "f1" })
     expect(h.fetched).toEqual([
       {
@@ -1622,7 +1637,7 @@ describe("session tools in Workspaces", () => {
       forks: { during: (_botId, fork) => fork() },
       commands: ["compact"],
       sources: fake.sources,
-      fetch: async () => ({ path: "/x", name: "x", bytes: 0 }),
+      fetch: async () => ({ path: "/x", name: "x", bytes: 0, sha256: "0".repeat(64) }),
       now: () => 0,
       activity: () => "idle",
       interactions: () => [],

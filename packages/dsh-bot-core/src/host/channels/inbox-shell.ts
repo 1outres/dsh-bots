@@ -1,40 +1,15 @@
+import {
+  endingOf,
+  type ShellProcess,
+  type ShellSubprocess,
+  shellFailure,
+  spawnShell,
+} from "../shell-process"
 import type { InboxWriter } from "./inbox"
+import { MAX_FOLDER_ATTEMPTS } from "./inbox"
 
-export interface EnvironmentWriteProcess {
-  readonly stdin:
-    | {
-        end(data?: Uint8Array): unknown
-        on(event: "error", listener: (error: Error) => void): unknown
-      }
-    | undefined
-  readonly collected: {
-    readonly stdout?: {
-      readFrom(offset: number): { readonly text: string; readonly lossy?: boolean }
-    }
-    readonly stderr?: {
-      readFrom(offset: number): { readonly text: string; readonly lossy?: boolean }
-    }
-  }
-  readonly done: Promise<{ readonly exitCode: number | null; readonly signal: string | null }>
-}
-
-export interface EnvironmentWriteSubprocess {
-  spawn(spec: {
-    argv: readonly string[]
-    cwd: string
-    stdio: {
-      stdin: "pipe" | "ignore"
-      stdout: { maxBytes: number }
-      stderr: { maxBytes: number }
-    }
-    graceMs: number
-    signal: AbortSignal
-  }): EnvironmentWriteProcess
-}
-
-const OUTPUT_BYTES = 16 * 1024
-const GRACE_MS = 2000
-export const MAX_FOLDER_ATTEMPTS = 99
+export type EnvironmentWriteProcess = ShellProcess
+export type EnvironmentWriteSubprocess = ShellSubprocess
 
 const CREATE_FOLDER = [
   "set -eu",
@@ -61,33 +36,6 @@ const WRITE_FILE = [
   'printf %s "$dir/$name"',
 ].join("\n")
 
-const SAVE_FILE = [
-  "set -eu",
-  "dir=$1 stem=$2 ext=$3",
-  'mkdir -p -- "$dir"',
-  'tmp=$(mktemp -- "$dir/.partial.XXXXXX")',
-  "trap 'rm -f -- \"$tmp\"' EXIT",
-  'cat > "$tmp"',
-  'name="$stem$ext" n=1',
-  'while [ -e "$dir/$name" ] || [ -L "$dir/$name" ]; do',
-  "  n=$((n + 1))",
-  `  if [ "$n" -gt ${MAX_FOLDER_ATTEMPTS} ]; then echo "no free file name for $stem$ext" >&2; exit 1; fi`,
-  '  name="$stem ($n)$ext"',
-  "done",
-  'mv -- "$tmp" "$dir/$name"',
-  "trap - EXIT",
-  'printf %s "$dir/$name"',
-].join("\n")
-
-export interface FileSaver {
-  save(folder: string, name: string, data: Uint8Array, signal: AbortSignal): Promise<string>
-}
-
-function splitName(name: string): readonly [string, string] {
-  const dot = name.lastIndexOf(".")
-  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""]
-}
-
 function shellRunner(subprocess: EnvironmentWriteSubprocess, cwd: string) {
   return async (
     script: string,
@@ -96,43 +44,20 @@ function shellRunner(subprocess: EnvironmentWriteSubprocess, cwd: string) {
     signal: AbortSignal,
   ) => {
     signal.throwIfAborted()
-    const handle = subprocess.spawn({
-      argv: ["sh", "-c", script, "sh", ...args],
-      cwd,
-      stdio: {
-        stdin: data === undefined ? "ignore" : "pipe",
-        stdout: { maxBytes: OUTPUT_BYTES },
-        stderr: { maxBytes: OUTPUT_BYTES },
-      },
-      graceMs: GRACE_MS,
+    const handle = spawnShell(subprocess, cwd, script, args, {
+      stdin: data !== undefined,
       signal,
     })
     if (data !== undefined) {
       const stdin = handle.stdin
       if (stdin === undefined) throw new Error("the environment gave the writer no stdin")
-      stdin.on("error", () => {})
       stdin.end(data)
     }
-    const exit = await handle.done
-    const stdout = handle.collected.stdout?.readFrom(0).text ?? ""
-    if (exit.exitCode !== 0) {
-      const stderr = handle.collected.stderr?.readFrom(0).text.trim() ?? ""
-      const status = exit.signal === null ? `exit ${exit.exitCode}` : exit.signal
-      throw new Error(stderr.length > 0 ? `${stderr} (${status})` : `the writer failed (${status})`)
-    }
-    if (stdout.length === 0) throw new Error("the writer named no path")
-    return stdout
-  }
-}
-
-export function createShellFileSaver(
-  subprocess: EnvironmentWriteSubprocess,
-  cwd: string,
-): FileSaver {
-  const run = shellRunner(subprocess, cwd)
-  return {
-    save: (folder, name, data, signal) =>
-      run(SAVE_FILE, [folder, ...splitName(name)], data, signal),
+    const ending = endingOf(handle, await handle.done)
+    const failure = shellFailure(ending)
+    if (failure !== undefined) throw failure
+    if (ending.stdout.length === 0) throw new Error("the writer named no path")
+    return ending.stdout
   }
 }
 

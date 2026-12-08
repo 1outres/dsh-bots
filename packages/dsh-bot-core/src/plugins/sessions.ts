@@ -164,7 +164,7 @@ export const SESSION_TOOLS: {
   },
   session_fetch: {
     description:
-      "Save a file of a session you manage into your workspace (in .inbox/sessions/<session id>/) and get its path: an image or a file attached to one of its messages, or a file it presented, by the attachment id session_read shows. Then you can look at it or present it. Nothing else of the session's machine can be fetched: for a file the session only saved (such as a screenshot or a report), ask it to present the file, then fetch it by its presented-… id.",
+      "Save a file of a session you manage into your workspace (in .inbox/sessions/<session id>/) and get its path and sha256: an image or a file attached to one of its messages, or a file it presented, by the attachment id session_read shows. Big files are sent in parts, and the copy is checked against the sha256 you get. Then you can look at it or present it. Nothing else of the session's machine can be fetched: for a file the session only saved (such as a screenshot or a report), ask it to present the file, then fetch it by its presented-… id.",
     parameters: {
       session_id: SESSION_ID,
       subagent: SUBAGENT,

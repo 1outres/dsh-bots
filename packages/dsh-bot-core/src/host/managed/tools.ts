@@ -630,7 +630,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       source,
     })
     return {
-      text: `Saved "${fetched.name}" (${formatBytes(fetched.bytes)}) at ${fetched.path}.`,
+      text: `Saved "${fetched.name}" (${formatBytes(fetched.bytes)}, sha256 ${fetched.sha256}) at ${fetched.path}.`,
       data: { fetched },
     }
   }
