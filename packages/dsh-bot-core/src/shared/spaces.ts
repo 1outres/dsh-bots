@@ -103,6 +103,15 @@ export const SPACE_LIMITS = {
   requestBytes: 96 * KIB,
 } as const
 
+export const SPACE_SANDBOX_TOKENS = [
+  "allow-scripts",
+  "allow-forms",
+  "allow-popups",
+  "allow-popups-to-escape-sandbox",
+] as const
+
+export const SPACE_SANDBOX = SPACE_SANDBOX_TOKENS.join(" ")
+
 export const SPACE_SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 export const SPACE_KV_KEY = /^[A-Za-z0-9._:/-]{1,128}$/

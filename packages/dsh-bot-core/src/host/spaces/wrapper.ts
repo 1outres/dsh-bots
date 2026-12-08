@@ -1,4 +1,4 @@
-import { contentPathOf } from "../../shared/spaces"
+import { contentPathOf, SPACE_SANDBOX } from "../../shared/spaces"
 import { escapeHtml, type WrapperTexts } from "./texts"
 
 export const WRAPPER_SCRIPT = [
@@ -51,7 +51,7 @@ export function wrapperHtml(page: WrapperPage): string {
     `<img alt="" src="${escapeHtml(page.avatarDataUrl)}">`,
     `<div><strong>${escapeHtml(page.title)}</strong>${escapeHtml(page.texts.banner(page.botName))}</div>`,
     "</header>",
-    `<iframe id="space" title="${escapeHtml(page.title)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="${contentPathOf(page.token)}"></iframe>`,
+    `<iframe id="space" title="${escapeHtml(page.title)}" sandbox="${SPACE_SANDBOX}" referrerpolicy="no-referrer" src="${contentPathOf(page.token)}"></iframe>`,
     `<p id="gone" hidden>${escapeHtml(page.texts.gone)}</p>`,
     `<script>${WRAPPER_SCRIPT}</script>`,
     "</body>",

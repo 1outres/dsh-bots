@@ -11,6 +11,7 @@ import {
 } from "../src/host/spaces/headers"
 import { WRAPPER_TEXTS } from "../src/host/spaces/texts"
 import { WRAPPER_SCRIPT, wrapperHtml } from "../src/host/spaces/wrapper"
+import { SPACE_SANDBOX } from "../src/shared/spaces"
 
 const TOKEN = "A".repeat(43)
 
@@ -26,12 +27,14 @@ describe("Space headers", () => {
   it("confines the content to its own path, never 'self'", () => {
     const policy = contentPolicy("dsh.example", TOKEN)
     const base = `dsh.example/bot-spaces/s/${TOKEN}/`
-    expect(policy).toContain("sandbox allow-scripts allow-forms;")
+    expect(policy).toContain(`sandbox ${SPACE_SANDBOX};`)
     expect(policy).toContain(`default-src ${base};`)
     expect(policy).toContain(`connect-src ${base}_dsh/;`)
     expect(policy).toContain(`form-action ${base}_dsh/;`)
     expect(policy).toContain("frame-ancestors 'self'")
     expect(policy).not.toContain("allow-same-origin")
+    expect(policy).not.toContain("allow-top-navigation")
+    expect(policy).not.toContain("allow-modals")
     expect(policy.replace("frame-ancestors 'self'", "")).not.toContain("'self'")
   })
 
@@ -75,6 +78,6 @@ describe("Space headers", () => {
     })
     expect(html).toContain(`<script>${WRAPPER_SCRIPT}</script>`)
     expect(html).toContain("&lt;Mia&gt; が作ったページです")
-    expect(html).toContain('sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"')
+    expect(html).toContain(`sandbox="${SPACE_SANDBOX}" referrerpolicy="no-referrer"`)
   })
 })

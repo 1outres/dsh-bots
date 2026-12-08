@@ -233,7 +233,7 @@ interface BotChannel {
 Space の中身（`/bot-spaces/s/<token>/…` のすべて）には次の CSP を付ける（`<base>` は `<host>/bot-spaces/s/<token>/`）:
 
 ```text
-sandbox allow-scripts allow-forms;
+sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox;
 default-src <base>;
 script-src <base> 'unsafe-inline';
 style-src <base> 'unsafe-inline';
@@ -247,10 +247,10 @@ frame-ancestors 'self'
 
 - `<host>` は要求の `Host` ヘッダ（スキームを書かないホストの source。https のページでは https だけ、http のページでは http と https に一致する）。プロキシの後ろでも、ブラウザが見ている名前で書ける（プロキシが `Host` をそのまま渡す前提。DSH の `trustedHosts` もこの前提に立つ）。渡さない構成では、ページのサブリソースがすべて CSP で拒否される（下の「DSH の前に置くプロキシ」）。代わりの値は使わない。`Host` が無い・解釈できない要求は 400。
 - `'self'` は使わない。不透明オリジンの文書でも Chromium では文書の URL のオリジンに一致したが（「確かめたこと」2）、それでは DSH の同じオリジンのすべてのパス（他の Space、`/api`）が入る。パスで絞った source なら自分の Space だけになる。
-- `allow-same-origin` を付けないので文書は不透明オリジン（`origin` は `null`）。DSH の `localStorage`、クッキー、`/api`（DSH の fence は `Origin: null` を拒否する）に触れない。`allow-popups`、`allow-top-navigation`、`allow-modals` も付けない。
+- `allow-same-origin` を付けないので文書は不透明オリジン（`origin` は `null`）。DSH の `localStorage`、クッキー、`/api`（DSH の fence は `Origin: null` を拒否する）に触れない。リンクを新しいタブで開けるように `allow-popups` と `allow-popups-to-escape-sandbox` を付ける。開いたタブは sandbox の外で動く。`allow-top-navigation`、`allow-modals` は付けない。
 - `frame-ancestors 'self'`: GUI（同じオリジン）とラッパーページだけが iframe にできる。ほかのサイトには埋め込めない。
 - ページの文書の要求には `Sec-Fetch-Dest: iframe` を求める（`document` などは 404）。Space の中身は必ず GUI かラッパーページの iframe の中で開かれ、ラッパーの帯（5.4）を外して直接は開けない。`Sec-Fetch-Dest` を送らないブラウザでは開けない（代わりの判定はしない）。
-- 外へ送れないこと: `connect-src` と `form-action` は自分の `_dsh/` だけ、サブリソースも自分の Space だけ。例外は自分の iframe のナビゲーション（「12. 分かっている制限」）。
+- 外へ送れないこと: `connect-src` と `form-action` は自分の `_dsh/` だけ、サブリソースも自分の Space だけ。例外は自分の iframe のナビゲーションと、クリックで開く新しいタブ（「12. 分かっている制限」）。
 
 **ページの API の CORS**: 不透明オリジンからの fetch は `Origin: null`、`Sec-Fetch-Site: cross-site` で届き、クッキーは付かない（「確かめたこと」2）。`_dsh/` の応答にはすべて `Access-Control-Allow-Origin: *` を付ける（資格情報を使わないので `*`）。`space.js`、失敗の応答、405、`Host` が使えないときの 400 も同じ。`<script src>` で読む `space.js` にはこのヘッダは要らないが、ページが `fetch("_dsh/space.js")` で読むときは、これが無いと CORS で失敗する（「確かめたこと」5）。POST は `Content-Type: application/json` だけを受け、preflight（OPTIONS）に `Access-Control-Allow-Methods: GET, POST`、`Access-Control-Allow-Headers: content-type`、`Access-Control-Max-Age: 600` で答える。権限はトークンだけで決まるので Origin は見ない。
 
@@ -264,7 +264,7 @@ frame-ancestors 'self'
 チャネルに送るリンク（`link`、`public`）は `/bot-spaces/v/<token>/` を指す。ここは bot-core が作る固定のページで、ボットの書いたものは入らない:
 
 - 上端に固定の帯: ボットのアバター（Host で描いた PNG。docs/specs/bot-channel-profile.md と同じ描き方）、「<ボット名> が作ったページです。DeepSeek Harness の画面ではありません。パスワードや鍵を入力しないでください」、Space の名前。帯は閉じられない。言語は `Accept-Language` の先頭が `ja` なら日本語、ほかは英語。
-- 帯の下を iframe（`sandbox="allow-scripts allow-forms"`、`referrerpolicy="no-referrer"`、`src` は `/bot-spaces/s/<token>/`）が占める。
+- 帯の下を iframe（`sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"`、`referrerpolicy="no-referrer"`、`src` は `/bot-spaces/s/<token>/`）が占める。
 - ラッパー自身の CSP: `default-src 'none'; frame-src <host>/bot-spaces/s/<token>/; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-…'`（下の固定スクリプトだけ）`; connect-src <host>/bot-spaces/v/<token>/_wrap/; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`。
 - 固定スクリプトは `_wrap/live` を聞き、版が変わったら iframe を読み直す。Space が消えた・トークンが無効になったら iframe を外し「このページは開けなくなりました」を出す。
 - DSH と同じホスト名に並ぶので、帯で DSH の画面と見分けられるようにする（フィッシング対策）。帯は Space の中身からは消せない（別の文書で、中身は `frame-ancestors` と `Sec-Fetch-Dest` で直接開けない）。
@@ -388,7 +388,7 @@ declare const space: SpaceRuntime
 - **ピン留めした Space だけ** を root の `sidebar.panellist` に出す。id は `bot-core.space.<botId>.<slug>`、`label` は Space の名前、アイコンはボットのアバター（`client/Avatar.tsx`、パネル行の大きさ）。order は 100 + ボットの並び × 100 + Space の作成順（ボットごとにまとまる）。
 - Space の本体は root の `main` keyed slot に **同じ id**（`key`）で登録する。ピン留めしていない Space もツリーから開けるよう `main` には登録する（パネルリストには出さない）。
 - 登録は実行時に増減する: `botSpaces.watch()` の一覧から、Space が増えたら register、消えたら dispose（ピン留めの切り替えではパネルリストの登録だけ）。DSH の layout は `main` の登録が消えると選択を会話に戻す（`retainMainPanels`）。
-- パネルの中身（`client/spaces/SpacePanel.tsx`）: 1 行のヘッダー（DSH の会話ヘッダーの寸法。24 px のアバター、ボット名 / Space 名、版の番号を `meta`、公開範囲の `StatusPill`（Owner only / Public）、右に pin のボタン、「新しいタブで開く」、`…` メニュー（リンク、公開、削除））、その下を全部 iframe（`sandbox="allow-scripts allow-forms"`、`referrerpolicy="no-referrer"`、`src` は `botSpaces.frame` が返す相対 URL）。
+- パネルの中身（`client/spaces/SpacePanel.tsx`）: 1 行のヘッダー（DSH の会話ヘッダーの寸法。24 px のアバター、ボット名 / Space 名、版の番号を `meta`、公開範囲の `StatusPill`（Owner only / Public）、右に pin のボタン、「新しいタブで開く」、`…` メニュー（リンク、公開、削除））、その下を全部 iframe（`sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"`、`referrerpolicy="no-referrer"`、`src` は `botSpaces.frame` が返す相対 URL）。
   - `frame` のトークンはパネルを開くたびに取り、期限の 10 分前に取り直す（そのとき iframe を読み直す）。
   - 版が変わったら（watch の `revision`）iframe を読み直す。
   - まだ publish していない Space は `EmptyState`（「まだ公開された版がありません」）。
@@ -493,6 +493,7 @@ interface BotSpacesView {
 ## 12. 分かっている制限
 
 - **ナビゲーション**: CSP にはナビゲーションを止める指示が無く、sandbox もフレーム自身の移動は止めない。ページの JS が `location = "https://…?data"` で自分の iframe を外へ移せば、そのとき見えていたデータは外に出る。ボットがそう書かない限り起きない。トークンは `Referrer-Policy: no-referrer` で Referer に載らない。
+- **ポップアップ**: リンクを開けるようにしたので、ページはクリックのあと新しいタブで外の URL を開ける。その URL にデータを載せれば、そのとき見えていたデータは外に出る。ボットがそう書かない限り起きない。開いたタブは sandbox の外で動く。
 - **リンクは鍵**: `link` と `public` のトークンを知る人は誰でも開ける。チャネルの履歴に残れば、そのチャネルを読める人も開ける。期限と取り消しで対処する。
 - **ライブ反映は publish のとき**: ボットが VM のファイルを書き換えただけでは変わらない（`space_publish` で変わる）。
 - **ブラウザ**: `Sec-Fetch-Dest` を送らないブラウザでは開けない。Chromium は `Sec-Fetch-*` を信頼できるオリジン（https、loopback）にしか送らないので、**LAN のアドレスに平文の HTTP で立てた DSH では、ページ（iframe の中身）が開けない**（ラッパーの帯は出る）。https（プロキシ越しを含む）か loopback で使う。CSP と CORS の振る舞いは、Firefox でも Chromium と同じだった（「確かめたこと」5。https は loopback で自己署名の証明書を使って確かめ、実際のプロキシ越しでは確かめていない）。Safari では確かめていない。

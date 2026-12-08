@@ -1,4 +1,4 @@
-import { contentPathOf, SPACE_LIMITS, wrapperPathOf } from "../../shared/spaces"
+import { contentPathOf, SPACE_LIMITS, SPACE_SANDBOX, wrapperPathOf } from "../../shared/spaces"
 
 export type SpaceHeaders = Readonly<Record<string, string>>
 
@@ -27,7 +27,7 @@ export const contentSource = (host: string, token: string) => `${host}${contentP
 export function contentPolicy(host: string, token: string): string {
   const base = contentSource(host, token)
   return [
-    "sandbox allow-scripts allow-forms",
+    `sandbox ${SPACE_SANDBOX}`,
     `default-src ${base}`,
     `script-src ${base} 'unsafe-inline'`,
     `style-src ${base} 'unsafe-inline'`,

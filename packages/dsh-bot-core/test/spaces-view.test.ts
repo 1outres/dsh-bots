@@ -21,7 +21,7 @@ import {
 } from "../src/client/spaces/model"
 import { parseSpaceDetail, spaceDetailOf } from "../src/client/spaces/pages"
 import { reconcileSpaceSlots } from "../src/client/spaces/registrar"
-import { SPACE_FRAME_SANDBOX, SpaceFrameView } from "../src/client/spaces/SpacePanel"
+import { SpaceFrameView } from "../src/client/spaces/SpacePanel"
 import {
   deriveBotNodes,
   flattenTree,
@@ -30,7 +30,7 @@ import {
   type TreeView,
   treeKeyAction,
 } from "../src/client/tree"
-import type { BotSpaceFrame } from "../src/shared/spaces"
+import { type BotSpaceFrame, SPACE_SANDBOX } from "../src/shared/spaces"
 import { bot, t, value } from "./support/client"
 import { fakeSpacesFace, idleFlows, spacesReady, spaceView } from "./support/spaces-client"
 
@@ -258,8 +258,10 @@ describe("SpaceFrameView", () => {
   it("sandboxes the iframe without same-origin and sends no referrer", () => {
     const html = render({ status: "ready", url: "/bot-spaces/s/TOKEN/", load: 1 })
     expect(html).toContain('src="/bot-spaces/s/TOKEN/"')
-    expect(html).toContain(`sandbox="${SPACE_FRAME_SANDBOX}"`)
-    expect(SPACE_FRAME_SANDBOX).toBe("allow-scripts allow-forms")
+    expect(html).toContain(`sandbox="${SPACE_SANDBOX}"`)
+    expect(SPACE_SANDBOX).toBe(
+      "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox",
+    )
     expect(html).toContain('referrerPolicy="no-referrer"')
     expect(html).not.toContain("allow-same-origin")
   })

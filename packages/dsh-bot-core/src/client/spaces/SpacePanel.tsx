@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import type { BotView } from "../../shared/bots"
-import type { BotSpaceView } from "../../shared/spaces"
+import { type BotSpaceView, SPACE_SANDBOX } from "../../shared/spaces"
 import { Avatar } from "../Avatar"
 import { useObservable } from "../hooks"
 import { IconExternal, IconPin, IconPinOff, IconSpace } from "../icons"
@@ -21,8 +21,6 @@ export interface SpacePanelFace {
   readonly spaces: SpacesFace
   readonly spaceId: string
 }
-
-export const SPACE_FRAME_SANDBOX = "allow-scripts allow-forms"
 
 export function SpacePanel(props: SpacePanelFace & { readonly t: Translate }) {
   const { t, spaces, spaceId } = props
@@ -219,7 +217,7 @@ export function SpaceFrameView(props: {
           className="dshb-space-frame"
           title={space.title}
           src={state.url}
-          sandbox={SPACE_FRAME_SANDBOX}
+          sandbox={SPACE_SANDBOX}
           referrerPolicy="no-referrer"
           data-dshb-space-frame={state.load}
         />
