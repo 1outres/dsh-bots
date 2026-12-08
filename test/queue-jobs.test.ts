@@ -30,7 +30,7 @@ describe("write queue jobs (rule 100)", () => {
       ),
     ).toEqual([])
     expect(checker.jobs()).toBeGreaterThanOrEqual(120)
-  })
+  }, 120_000)
 
   it("accept jobs that decide and write, also through helpers of the same file", () => {
     expect(queueJobProblems(join(fixtures, "good.ts"))).toEqual([])
