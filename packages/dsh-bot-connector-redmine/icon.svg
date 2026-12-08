@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Redmine for bots</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#15803D"/>
+  <rect x="15" y="14" width="34" height="36" rx="5" fill="#FFFFFF"/>
+  <path d="M23 24h18M23 32h18M23 40h11" stroke="#15803D" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="45" cy="45" r="8" fill="#FDE68A"/>
+  <path d="M41.5 45l2.5 2.5 4.5-5" stroke="#15803D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

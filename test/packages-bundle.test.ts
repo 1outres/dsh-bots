@@ -116,7 +116,7 @@ describe("the mail library's entry points", () => {
     expect(PROTOCOL_PACKAGES.filter((name) => imports.has(name))).toEqual(PROTOCOL_PACKAGES)
   })
 
-  it.each(["dsh-bot-connector-google", "dsh-bot-connector-outline"])(
+  it.each(["dsh-bot-connector-google", "dsh-bot-connector-outline", "dsh-bot-connector-redmine"])(
     "let %s load only the main entry",
     async (name) => {
       const entry = join(root, "packages", name, "src", "index.ts")

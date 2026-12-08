@@ -21,3 +21,5 @@
       name: "@1outres/dsh-bot-connector-proton"
     - id: bot-connector-outline
       name: "@1outres/dsh-bot-connector-outline"
+    - id: bot-connector-redmine
+      name: "@1outres/dsh-bot-connector-redmine"

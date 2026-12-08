@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Redmine for bots",
+    "description": "Lets each bot search and read the Redmine issues, projects, time entries and wiki pages you connect with an API key, and upload files. Writes happen only after you approve them. Connect accounts in dsh-bots settings or in the bot's Connectors settings."
+  }
+}

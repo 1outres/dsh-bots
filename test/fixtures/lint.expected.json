@@ -43,6 +43,8 @@
   "packages/dsh-bot-connector-proton/src/host/bridge/install.ts": [],
   "packages/dsh-bot-connector-proton/src/host/bridge/process.ts": [],
   "packages/dsh-bot-connector-proton/src/host/bridge/signature.ts": [],
+  "packages/dsh-bot-connector-redmine/src/host/lookup.ts": ["2:8"],
+  "packages/dsh-bot-connector-redmine/src/index.ts": [],
   "packages/dsh-bot-core/src/bad-augment.ts": ["1:22"],
   "packages/dsh-bot-core/src/client/avatar-data.ts": [],
   "packages/dsh-bot-core/src/client/bad-document-body.ts": ["2:31"],
