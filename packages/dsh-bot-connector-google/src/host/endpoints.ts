@@ -5,6 +5,8 @@ export interface GoogleEndpoints {
   readonly userinfo: string
   readonly gmailRoot: string
   readonly calendarRoot: string
+  readonly driveRoot: string
+  readonly sheetsRoot: string
   readonly development: boolean
 }
 
@@ -15,6 +17,8 @@ export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
   userinfo: "https://openidconnect.googleapis.com/v1/userinfo",
   gmailRoot: "https://gmail.googleapis.com/",
   calendarRoot: "https://www.googleapis.com/",
+  driveRoot: "https://www.googleapis.com/",
+  sheetsRoot: "https://sheets.googleapis.com/",
   development: false,
 }
 
@@ -34,6 +38,8 @@ export function developmentEndpoints(origin: string): GoogleEndpoints {
     userinfo: `${base}/v1/userinfo`,
     gmailRoot: `${base}/`,
     calendarRoot: `${base}/`,
+    driveRoot: `${base}/`,
+    sheetsRoot: `${base}/`,
     development: true,
   }
 }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
+import { createFakeDrive } from "./drive.js"
 import { parseMime } from "./mime.js"
 
 const b64url = (data) => Buffer.from(data).toString("base64url")
@@ -12,6 +13,7 @@ export function createFakeGoogle(options = {}) {
   }
   const accessTokenSeconds = options.accessTokenSeconds ?? 3600
   const accounts = new Map()
+  const drive = createFakeDrive({ accountOf: (email) => accounts.get(email) })
   const codes = new Map()
   const refreshTokens = new Map()
   const accessTokens = new Map()
@@ -431,6 +433,10 @@ export function createFakeGoogle(options = {}) {
       return json(res, 200, {})
     }
     if (path.startsWith("/_admin/")) return admin(path, method, data(), url, res)
+    const earlyUpload = /^\/upload\/drive\/v3\/(.*)$/.exec(path)
+    if (earlyUpload && method === "PUT") {
+      return drive.handleUpload(undefined, earlyUpload[1], method, body, req, url, res, json, fail)
+    }
 
     const account = accountOf(req)
     if (account === undefined)
@@ -447,6 +453,16 @@ export function createFakeGoogle(options = {}) {
     if (gmail) return gmailApi(account, gmail[2], method, body, req, url, res, data)
     const calendar = /^\/calendar\/v3\/(.*)$/.exec(path)
     if (calendar) return calendarApi(account, calendar[1], method, data, url, res)
+    const driveRoute = /^\/drive\/v3\/(.*)$/.exec(path)
+    if (driveRoute) {
+      return drive.handle(account, driveRoute[1], method, body, req, url, res, json, fail)
+    }
+    const uploadRoute = /^\/upload\/drive\/v3\/(.*)$/.exec(path)
+    if (uploadRoute) {
+      return drive.handleUpload(account, uploadRoute[1], method, body, req, url, res, json, fail)
+    }
+    const sheetsRoute = /^\/v4\/spreadsheets\/(.*)$/.exec(path)
+    if (sheetsRoute) return drive.sheets(account, sheetsRoute[1], url, res, json, fail)
     return fail(res, 404, `no route ${method} ${path}`)
   }
 
@@ -822,6 +838,30 @@ export function createFakeGoogle(options = {}) {
       const draft = { id: id("r"), message }
       account.drafts.set(draft.id, draft)
       return { id: draft.id, messageId: message.id, threadId: message.threadId }
+    },
+    driveFile: (email, spec) => {
+      const account = accounts.get(email)
+      if (account === undefined) throw new Error(`no account ${email}`)
+      return drive.createFile(account, spec)
+    },
+    driveShare: (fileId, permission) => drive.share(fileId, permission),
+    driveRename: (fileId, name) => drive.rename(fileId, name),
+    driveRoot: (email) => {
+      const account = accounts.get(email)
+      if (account === undefined) throw new Error(`no account ${email}`)
+      return drive.root(account)
+    },
+    driveCreate: (email, name) => {
+      const account = accounts.get(email)
+      if (account === undefined) throw new Error(`no account ${email}`)
+      return drive.createDrive(account, name)
+    },
+    driveFiles: (email) => {
+      const account = accounts.get(email)
+      if (account === undefined) throw new Error(`no account ${email}`)
+      return [...drive.files.values()]
+        .filter((file) => drive.visible(account, file))
+        .map((file) => drive.resource(account, file))
     },
     insertEvent: (email, body, organizer) => {
       const account = accounts.get(email)

@@ -4,13 +4,13 @@
 
 ## 目的
 
-ボットに足しているコネクター（Outline、Proton Mail、Gmail、カレンダー）を、オーナーが DSH の Workspace で使う普通のセッションでも使えるようにする。
+ボットに足しているコネクター（Outline、Proton Mail、Gmail、カレンダー、Google ドライブ）を、オーナーが DSH の Workspace で使う普通のセッションでも使えるようにする。
 オーナーが「このセッションで Wiki を調べたい」「メールを読みたい」と思ったときに、ボットを経由せずにそのセッションから直接使えるようにする。
 
 ## ユーザと決めたこと（2026-12-05）
 
 - 使えるようにする単位は DSH の Workspace。オーナーが Workspace ごとに選ぶ。
-- 対象は、アカウントの接続（`connections`）を持つコネクター。今は Outline、Proton Mail、Gmail、カレンダー。
+- 対象は、アカウントの接続（`connections`）を持つコネクター。今は Outline、Proton Mail、Gmail、カレンダー、Google ドライブ。
 - 読むだけのツールで足りる。承認がいる操作もできればうれしい。
 - 承認がいる操作は、ボットの承認のトレイ（11 章の Web のトレイ、Discord のカード）には出さない。そのセッションの中で、DSH の普通の承認カードで決める。
 - ボットが管理する Workspace のセッションにも出す。オーナーがボットにその Workspace を許可した時点で、その Workspace で使えるツールをボットが使えるようになるのは当然のこととする。
@@ -50,7 +50,7 @@ interface BotConnector {
 }
 ```
 
-- 必須項目にする（設計ルールどおり、既定で補わない）。今のコネクターには全部書く: デスクトップ・ブラウザは `["bot"]`、Outline・Proton・Gmail・カレンダーは `["bot", "workspace"]`。
+- 必須項目にする（設計ルールどおり、既定で補わない）。今のコネクターには全部書く: デスクトップ・ブラウザは `["bot"]`、Outline・Proton・Gmail・カレンダー・Google ドライブは `["bot", "workspace"]`。
 - `"workspace"` を含めてよいのは、`connections` を持ち、`preparation`・`attachment`・`minimumSpec`・`requires` を持たないコネクターだけ。カタログが登録のときに検査して断る。
 - `"workspace"` を含むコネクターは、ログインを使うツール（`vault: true`）も持てない。`run.vault` はボット専用だから（3.2）。これもカタログが断る。
 - `sessions`（`main` / `working` / `bot`）はボットの中のどのセッションに出すかの指定のまま。Workspace には効かない（5 章）。
@@ -211,12 +211,12 @@ interface BotConnectorFiles {
 
 - `BotConnector<A, H>` は 2 つの型の union にした。
   - `BotOnlyConnector<A, H>`: `subjects: ["bot"]`。`preparation`・`attachment`・`minimumSpec`・`requires` を持てる。ツールは `BotConnectorBotRun<A, H>` を受け取る。作るときは `botConnectorTools<A, H>()`。デスクトップとブラウザがこれ。
-  - `SharedConnector<H>`: `subjects` は `"bot"` と `"workspace"` の組み合わせ。ボット専用の項目は `never`。ツールは `BotConnectorRun<H>` を受け取る。作るときは `connectorTools<H>()`（`defineConnectorTool` も同じ）。Outline・Proton・Gmail・カレンダーがこれ。
+  - `SharedConnector<H>`: `subjects` は `"bot"` と `"workspace"` の組み合わせ。ボット専用の項目は `never`。ツールは `BotConnectorRun<H>` を受け取る。作るときは `connectorTools<H>()`（`defineConnectorTool` も同じ）。Outline・Proton・Gmail・カレンダー・Google ドライブがこれ。
 - `RegisteredConnector` は、登録された後のコネクターを 1 つの形で扱うための型。カタログと `bot.connectors()` が使う。
 - 実行の文脈: `BotConnectorContext` は `{ subject, settings, files, signal }`。ボット専用の `BotConnectorBotContext` は `subject` をボットに絞り、`environment`（VM の口）を足す。準備・常駐リソース・パネルの stream はこちらを受け取る。`BotConnectorRun<H>` は `trigger`・`caller`・`connection`・`senders` を足し、`BotConnectorBotRun<A, H>` はさらに `attachment`・`vault` を足す。
 - `BotConnectorFiles` の `readFile`・`writeFile` は `signal` も受け取る（VM の口と同じ）。ボットでは `files` と `environment` は同じ VM の口。
 - ツールの `files: "write"` はカタログが検査し、`ConnectorToolDescriptor.files` として Web UI にも渡す。`ConnectorDescriptor` には `subjects` を足した。
-- bot-mail は `writeFileOf(files, path, data)` を足した。`files.writeFile` が無いと「this session cannot save files」で断る。添付を保存する `get_attachment`（Gmail と bot-mail の共通ツール）は `files: "write"`。
+- bot-mail は `writeFileOf(files, path, data)` を足した。`files.writeFile` が無いと「this session cannot save files」で断る。添付を保存する `get_attachment`（Gmail と bot-mail の共通ツール）と、Google ドライブのファイルを保存する `gdrive_save_file` は `files: "write"`。
 
 ### 13.3 Host の部品
 

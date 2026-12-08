@@ -182,6 +182,16 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 | trash / untrash / delete_draft / delete_label / create_filter / delete_filter                                                                                                                    | Ask   | respond                                                                                                                        | Ask   |
 | events_list / events_ack（届け方 queue のとき。10 章）                                                                                                                                           | Allow | events_list / events_ack                                                                                                       | Allow |
 
+### Google ドライブ（id `gdrive`、sessions `working`、subjects `["bot", "workspace"]`）（minimumSpec なし、preparation なし。接続は 10 章の Google）
+
+| Google ドライブのツール                                                                                                                                                                                        | 既定                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| accounts / search / list_folder / get_file / read_file / read_spreadsheet / list_drives / list_permissions / save_file / create_folder / create_document / copy_file / update_private_file / move_private_file | Allow                       |
+| upload_file（VM のファイルを Google に出すため、Workspace では Ask）                                                                                                                                           | bot: Allow / workspace: Ask |
+| update_file / move_file / trash_file / untrash_file / share_file / update_permission / remove_permission                                                                                                       | Ask                         |
+
+ツール名は `gdrive_<name>`。承認の線引き（オーナーだけが見られるファイルは許可なし、ほかの人も見られるファイル・共有・ゴミ箱は確認）と、Google の形式の中身を変えないことは `bot-connector-gdrive.md` にある。
+
 ## 10. Gmail / カレンダーのために後で足すもの（確定した設計）
 
 型と実装は Gmail コネクターと一緒に入れる（理由は末尾）。いずれも今のコントラクトへの **追加** で、デスクトップ / ブラウザのコネクターは変わらない。

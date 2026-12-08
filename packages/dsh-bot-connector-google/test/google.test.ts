@@ -28,13 +28,16 @@ describe("Google sign-in", () => {
       provider: "google",
       label: "alice@example.com",
       account: { email: "alice@example.com", displayName: "Alice Example" },
-      services: ["gmail", "gcal"],
+      services: ["gmail", "gcal", "gdrive"],
       status: "active",
     })
     expect(connection?.authority).toMatchObject({ kind: "oauth" })
     expect(
       connection?.authority.kind === "oauth" ? connection.authority.grantedScopes : [],
     ).toContain("https://www.googleapis.com/auth/gmail.modify")
+    expect(
+      connection?.authority.kind === "oauth" ? connection.authority.grantedScopes : [],
+    ).toContain("https://www.googleapis.com/auth/drive")
     expect(JSON.stringify(setup.panel.snapshot())).not.toMatch(/1\/\/refresh-|fake-secret/)
     await ready(setup)
     expect(setup.readiness.state("b1", "gmail").state).toBe("ready")

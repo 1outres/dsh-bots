@@ -25,6 +25,53 @@ export interface FakeGoogle {
     readonly query: string
   }[]
   readonly accounts: Map<string, FakeAccount>
+  driveFile(
+    email: string,
+    spec: {
+      readonly name: string
+      readonly mimeType?: string
+      readonly content?: string | Uint8Array
+      readonly text?: string
+      readonly sheets?: readonly {
+        readonly title: string
+        readonly values: readonly (readonly string[])[]
+      }[]
+      readonly parents?: readonly string[]
+      readonly driveId?: string
+      readonly unknown?: boolean
+      readonly missingParents?: boolean
+    },
+  ): { readonly id: string }
+  driveShare(
+    fileId: string,
+    permission: {
+      readonly type: string
+      readonly role: string
+      readonly emailAddress?: string
+      readonly domain?: string
+      readonly displayName?: string
+    },
+  ): { readonly id: string }
+  driveRename(fileId: string, name: string): void
+  driveRoot(email: string): {
+    readonly id: string
+    readonly name: string
+    readonly mimeType: string
+    readonly parents?: readonly string[]
+  }
+  driveCreate(email: string, name: string): { readonly id: string; readonly name: string }
+  driveFiles(email: string): readonly {
+    readonly id: string
+    readonly name: string
+    readonly mimeType: string
+    readonly size?: string
+    readonly version: string
+    readonly ownedByMe: boolean
+    readonly shared: boolean
+    readonly trashed: boolean
+    readonly parents: readonly string[]
+    readonly driveId?: string
+  }[]
   deliver(
     email: string,
     message: {

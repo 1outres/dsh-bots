@@ -10,3 +10,5 @@ export const CALENDAR_SCOPES = [
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/calendar.freebusy",
 ] as const
+
+export const DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive"] as const

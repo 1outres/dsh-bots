@@ -5,7 +5,8 @@ import { createFakeGoogle } from "../../../dev/fake-google/server.js"
 import { connectionsSetup, OWNER } from "../../dsh-bot-core/test/connections-support"
 import { settle } from "../../dsh-bot-core/test/connectors-support"
 import { createOwnChanges } from "../src/host/calendar/own"
-import { calendarConnector, gmailConnector } from "../src/host/connectors"
+import { calendarConnector, driveConnector, gmailConnector } from "../src/host/connectors"
+import type { DriveLimits } from "../src/host/drive/limits"
 import { developmentEndpoints } from "../src/host/endpoints"
 import { createGoogle } from "../src/host/google"
 import { googleProvider } from "../src/host/provider"
@@ -26,9 +27,12 @@ export function memoryEnvironment(): BotConnectorEnvironment & { files: Map<stri
     workspace: "/home/bot/workspace",
     exec: () => Promise.reject(new Error("no exec here")),
     spawn: () => Promise.reject(new Error("no spawn here")),
-    async readFile(path) {
+    async readFile(path, options) {
       const data = files.get(path)
       if (data === undefined) throw new Error(`no such file ${path}`)
+      if (data.byteLength > options.maxBytes) {
+        throw new Error(`${path} is larger than ${options.maxBytes} bytes`)
+      }
       return data
     },
     async writeFile(path, data) {
@@ -37,14 +41,27 @@ export function memoryEnvironment(): BotConnectorEnvironment & { files: Map<stri
   }
 }
 
-export function googleSetup() {
+export const DRIVE_LIMITS: DriveLimits = {
+  maxDownloadBytes: 50 * 1024 * 1024,
+  maxUploadBytes: 50 * 1024 * 1024,
+}
+
+export interface GoogleSetupOptions {
+  readonly limits?: DriveLimits
+}
+
+export function googleSetup(options: GoogleSetupOptions = {}) {
   const endpoints = developmentEndpoints(world.origin)
   const google = createGoogle(endpoints)
   const own = createOwnChanges(Date.now, 60_000)
   const environment = memoryEnvironment()
   const setup = connectionsSetup({
     providers: [googleProvider(endpoints, (url, init) => fetch(url, init))],
-    connectors: [gmailConnector(google), calendarConnector(google, own)],
+    connectors: [
+      gmailConnector(google),
+      calendarConnector(google, own),
+      driveConnector(google, options.limits ?? DRIVE_LIMITS),
+    ],
     fetch: (url, init) => fetch(url, init),
     environment,
   })
@@ -63,7 +80,7 @@ export async function signIn(
   })
   const authorization = await setup.panel.authorize(OWNER, {
     provider: "google",
-    services: ["gmail", "gcal"],
+    services: ["gmail", "gcal", "gdrive"],
     origin: "https://dsh.example",
     subject: botSubject("b1"),
     ...request,
@@ -98,6 +115,10 @@ export async function ready(setup: ReturnType<typeof googleSetup>) {
     enabled: true,
     values: {},
     events: "queue",
+  })
+  await setup.settings.configure(botSubject("b1"), connectorOf(setup, "gdrive"), {
+    enabled: true,
+    values: {},
   })
   await settle()
 }

@@ -1,7 +1,10 @@
 import type { BotConnectorConnection } from "@1outres/dsh-bot-core"
 import { calendar_v3 } from "@googleapis/calendar"
+import { drive_v3 } from "@googleapis/drive"
 import { gmail_v1 } from "@googleapis/gmail"
+import { sheets_v4 } from "@googleapis/sheets"
 import { OAuth2Client } from "google-auth-library"
+import { createDriveTransfer, type DriveTransfer } from "./drive/transfer"
 import type { GoogleEndpoints } from "./endpoints"
 
 export type HttpFetch = (
@@ -13,6 +16,9 @@ export interface GoogleApis {
   readonly gmail: gmail_v1.Gmail
   readonly calendar: calendar_v3.Calendar
   readonly gmailUpload: { readonly rootUrl: string }
+  readonly drive: drive_v3.Drive
+  readonly sheets: sheets_v4.Sheets
+  readonly driveTransfer: DriveTransfer
 }
 
 export class GoogleApiError extends Error {
@@ -20,6 +26,7 @@ export class GoogleApiError extends Error {
   constructor(
     readonly status: number | undefined,
     message: string,
+    readonly reason?: string,
   ) {
     super(message)
   }
@@ -31,6 +38,20 @@ export function googleStatus(error: unknown): number | undefined {
     (error as { status?: unknown; response?: { status?: unknown } } | null)?.response?.status ??
     (error as { status?: unknown } | null)?.status
   return typeof status === "number" ? status : undefined
+}
+
+function reasonCodeOf(error: unknown): string | undefined {
+  const errors = (
+    error as {
+      response?: { data?: { error?: { errors?: readonly { reason?: unknown }[] } } }
+    } | null
+  )?.response?.data?.error?.errors
+  const reason = Array.isArray(errors) ? errors[0]?.reason : undefined
+  return typeof reason === "string" && reason !== "" ? reason : undefined
+}
+
+export function googleReason(error: unknown): string | undefined {
+  return error instanceof GoogleApiError ? error.reason : reasonCodeOf(error)
 }
 
 function reasonOf(error: unknown): string {
@@ -54,6 +75,12 @@ export function createGoogle(endpoints: GoogleEndpoints): Google {
       gmail: new gmail_v1.Gmail({ auth, rootUrl: endpoints.gmailRoot }),
       calendar: new calendar_v3.Calendar({ auth, rootUrl: endpoints.calendarRoot }),
       gmailUpload: { rootUrl: endpoints.gmailRoot },
+      drive: new drive_v3.Drive({ auth, rootUrl: endpoints.driveRoot }),
+      sheets: new sheets_v4.Sheets({ auth, rootUrl: endpoints.sheetsRoot }),
+      driveTransfer: createDriveTransfer({
+        rootUrl: endpoints.driveRoot,
+        token: async () => token,
+      }),
     }
   }
   return {
@@ -73,6 +100,7 @@ export function createGoogle(endpoints: GoogleEndpoints): Google {
         throw new GoogleApiError(
           status,
           status === undefined ? reasonOf(error) : `Google answered ${status}: ${reasonOf(error)}`,
+          reasonCodeOf(error),
         )
       }
     },

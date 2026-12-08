@@ -335,9 +335,15 @@ importers:
       '@googleapis/calendar':
         specifier: ^20.2.0
         version: 20.2.0
+      '@googleapis/drive':
+        specifier: ^27.1.0
+        version: 27.1.0
       '@googleapis/gmail':
         specifier: ^22.1.0
         version: 22.1.0
+      '@googleapis/sheets':
+        specifier: ^18.1.3
+        version: 18.1.3
       google-auth-library:
         specifier: ^11.3.4
         version: 11.3.4
@@ -1700,8 +1706,16 @@ packages:
     resolution: {integrity: sha512-w5z+D0z3RlikxjT311ykEcWQpPFN5CJPbA8QkISGIPfA8D2tbyFoFYLBwXZQwq8u+twZdpp1FnboSiLY/bjLcA==}
     engines: {node: '>=22.0.0'}
 
+  '@googleapis/drive@27.1.0':
+    resolution: {integrity: sha512-z+CMvbc9vBE/M3C2GtYI4JVUre/BWkr5UM1z/Qtun+NTVWmd8KKM+ZGAOj5Jv8XWjPEwmV438HlX8Kc3pz8qiw==}
+    engines: {node: '>=22.0.0'}
+
   '@googleapis/gmail@22.1.0':
     resolution: {integrity: sha512-UAvJaEFxWTHaGPZCAnsObwJ717ZgjJRKUpzqQPtxkL1gPV4SyoWgXJp3EjD0oyEYaAJDS+KdvHt/rRiFYHz4bw==}
+    engines: {node: '>=22.0.0'}
+
+  '@googleapis/sheets@18.1.3':
+    resolution: {integrity: sha512-UKjzBEzTFHe6ysPSL8mVMApbG5k8kXHZ/yWf7XR3qWb+GZGtsWAtDnCh4XVbLLWwUJfeU/9BcKkslpTQw10y3w==}
     engines: {node: '>=22.0.0'}
 
   '@grpc/grpc-js@1.14.7':
@@ -4447,7 +4461,19 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@googleapis/drive@27.1.0':
+    dependencies:
+      googleapis-common: 9.3.1
+    transitivePeerDependencies:
+      - supports-color
+
   '@googleapis/gmail@22.1.0':
+    dependencies:
+      googleapis-common: 9.3.1
+    transitivePeerDependencies:
+      - supports-color
+
+  '@googleapis/sheets@18.1.3':
     dependencies:
       googleapis-common: 9.3.1
     transitivePeerDependencies:

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { brokerSetup } from "../../dsh-bot-core/test/connectors-support"
 import { createOwnChanges } from "../src/host/calendar/own"
-import { calendarConnector, gmailConnector } from "../src/host/connectors"
+import { calendarConnector, driveConnector, gmailConnector } from "../src/host/connectors"
 import { GOOGLE_ENDPOINTS } from "../src/host/endpoints"
 import { createGoogle } from "../src/host/google"
-import { CALENDAR_SCOPES, GMAIL_SCOPES } from "../src/host/scopes"
+import { CALENDAR_SCOPES, DRIVE_SCOPES, GMAIL_SCOPES } from "../src/host/scopes"
+import { DRIVE_LIMITS } from "./support"
 
 const google = createGoogle(GOOGLE_ENDPOINTS)
 
@@ -38,6 +39,32 @@ const SPEC = {
       "delete_filter",
     ],
   },
+  gdrive: {
+    allow: [
+      "search",
+      "list_folder",
+      "get_file",
+      "read_file",
+      "read_spreadsheet",
+      "list_drives",
+      "list_permissions",
+      "save_file",
+      "create_folder",
+      "create_document",
+      "copy_file",
+      "update_private_file",
+      "move_private_file",
+    ],
+    ask: [
+      "update_file",
+      "move_file",
+      "trash_file",
+      "untrash_file",
+      "share_file",
+      "update_permission",
+      "remove_permission",
+    ],
+  },
   gcal: {
     allow: [
       "list_calendars",
@@ -58,6 +85,7 @@ describe("the Google connectors", () => {
     const connectors = [
       gmailConnector(google),
       calendarConnector(google, createOwnChanges(Date.now, 1)),
+      driveConnector(google, DRIVE_LIMITS),
     ]
     for (const connector of connectors) catalog.register(connector)
     for (const connector of connectors) {
@@ -70,7 +98,7 @@ describe("the Google connectors", () => {
       expect(byPermission("allow")).toEqual([...spec.allow].sort())
       expect(byPermission("ask")).toEqual([...spec.ask].sort())
       expect(byPermission("disallow")).toEqual([])
-      expect(connector.sessions).toBe(connector.id === "gcal" ? "working" : "main")
+      expect(connector.sessions).toBe(connector.id === "gmail" ? "main" : "working")
       expect(connector.minimumSpec).toBeUndefined()
       expect(connector.preparation).toBeUndefined()
     }
@@ -99,6 +127,55 @@ describe("the Google connectors", () => {
     for (const tool of ["update_event", "delete_event", "respond"]) {
       expect(catalog.tool("gcal", tool)?.tool.snapshot).toBeTypeOf("function")
     }
+    for (const tool of [
+      "update_file",
+      "move_file",
+      "trash_file",
+      "untrash_file",
+      "share_file",
+      "update_permission",
+      "remove_permission",
+    ]) {
+      expect(catalog.tool("gdrive", tool)?.tool.snapshot).toBeTypeOf("function")
+      expect(catalog.tool("gdrive", tool)?.tool.recheck).toBeTypeOf("function")
+    }
+  })
+
+  it("share one Google account between Gmail, Calendar and Drive", () => {
+    const drive = driveConnector(google, DRIVE_LIMITS)
+    expect(drive.id).toBe("gdrive")
+    expect(drive.name).toBe("Google Drive")
+    expect(drive.subjects).toEqual(["bot", "workspace"])
+    expect(drive.sessions).toBe("working")
+    expect(drive.connections).toEqual({
+      kind: "oauth",
+      provider: "google",
+      scopes: [...DRIVE_SCOPES],
+    })
+    expect([...DRIVE_SCOPES]).toEqual(["https://www.googleapis.com/auth/drive"])
+  })
+
+  it("write files only where a bot may, and ask a Workspace before it uploads", () => {
+    const { catalog } = brokerSetup()
+    catalog.register(driveConnector(google, DRIVE_LIMITS))
+    const save = catalog.tool("gdrive", "save_file")?.tool
+    expect(save?.files).toBe("write")
+    expect(save?.readOnly).toBeUndefined()
+    const upload = catalog.tool("gdrive", "upload_file")?.tool
+    expect(upload?.permission).toEqual({ bot: "allow", workspace: "ask" })
+    expect(upload?.files).toBeUndefined()
+    for (const name of [
+      "search",
+      "list_folder",
+      "get_file",
+      "read_file",
+      "read_spreadsheet",
+      "list_drives",
+      "list_permissions",
+    ]) {
+      expect(catalog.tool("gdrive", name)?.tool.readOnly).toBe(true)
+    }
+    expect(catalog.tool("gdrive", "save_file")?.tool.readOnly).toBeUndefined()
   })
 
   it("give Gmail no From parameter, because Gmail does not use send-as", () => {
