@@ -99,7 +99,7 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
             <Row {...props} row={row} format={format} days={days} />
           </Fragment>
         ))}
-        {state.replying && <Typing t={t} bot={props.bot} />}
+        {state.running !== undefined && <Typing t={t} bot={props.bot} />}
         {state.reconnecting && (
           <p className="dshb-mv-status" role="status">
             {t("mainView.reconnecting")}

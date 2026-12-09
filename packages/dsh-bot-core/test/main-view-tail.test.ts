@@ -48,6 +48,7 @@ const reply = (id: string): MainTimelineItem => ({
   id,
   text: id,
   interrupted: false,
+  undelivered: [],
 })
 
 describe("nearTail", () => {

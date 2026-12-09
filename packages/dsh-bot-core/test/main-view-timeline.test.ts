@@ -396,17 +396,21 @@ describe("createMainView", () => {
     view.sessionEvent("a", current.turnStart(1))
     view.sessionEvent("a", current.user("u1", [{ type: "text", text: "second" }]))
     const replying = (await next).value as MainTimelineFrame
-    expect(replying).toMatchObject({ kind: "next", replying: true })
+    expect(replying).toMatchObject({
+      kind: "next",
+      running: { sessionId: "a", turn: 1, silent: false },
+    })
 
     const reply = stream.next()
     view.sessionEvent("a", current.assistant("r", [{ type: "text", text: "ok" }]))
     view.sessionEvent("a", current.turnEnd(1))
     const frames: MainTimelineFrame[] = [(await reply).value as MainTimelineFrame]
-    if (frames[0]?.replying === true) frames.push((await stream.next()).value as MainTimelineFrame)
+    if (frames[0]?.running !== undefined)
+      frames.push((await stream.next()).value as MainTimelineFrame)
     expect(frames.flatMap((frame) => texts(frame.items))).toEqual(
       texts(replying.items).includes("second") ? ["reply"] : ["second", "reply"],
     )
-    expect(frames.at(-1)?.replying).toBe(false)
+    expect(frames.at(-1)?.running).toBeUndefined()
 
     mains.splice(0, 1, { sessionId: "a", endedAt: 99_999 }, { sessionId: "b" })
     const rotated = stream.next()

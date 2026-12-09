@@ -8,7 +8,7 @@ import {
 } from "../../shared/main-view"
 import type { LoggedEvent, SessionLog } from "../conversations/history"
 import type { BotMainRecord } from "../registry"
-import { foldEvent, replyingOf, type TimelineFold, timelineOf } from "./timeline"
+import { foldEvent, runningOf, sameRunning, type TimelineFold, timelineOf } from "./timeline"
 
 export interface MainImageRef {
   readonly attachmentId: string
@@ -69,7 +69,8 @@ export function createMainView(deps: MainViewDeps): MainView {
     if (event.seq <= live.cursor) return
     live.cursor = event.seq
     const folded = foldEvent(live.fold, event)
-    const changed = folded.items.length > 0 || replyingOf(folded.fold) !== replyingOf(live.fold)
+    const changed =
+      folded.items.length > 0 || !sameRunning(runningOf(folded.fold), runningOf(live.fold))
     live.fold = folded.fold
     live.items.push(...folded.items)
     if (changed) for (const listener of [...live.listeners]) listener()
@@ -221,13 +222,14 @@ export function createMainView(deps: MainViewDeps): MainView {
           signal,
         )
         let sent = live.items.length
-        let replying = replyingOf(live.fold)
+        let running = runningOf(live.fold)
         yield {
           kind: "start",
           mainSessionId: mainId,
           items: [...page.items, ...tail],
           ...(page.earlier === undefined ? {} : { earlier: page.earlier }),
-          replying,
+          ...(running === undefined ? {} : { running }),
+          pending: [],
         }
         while (!signal.aborted) {
           await wake.next()
@@ -246,10 +248,17 @@ export function createMainView(deps: MainViewDeps): MainView {
             items.push(...live.items)
           }
           sent = live.items.length
-          const now = replyingOf(live.fold)
-          if (items.length === 0 && now === replying && !rotated) continue
-          replying = now
-          yield { kind: "next", mainSessionId: mainId, items, replying }
+          const now = runningOf(live.fold)
+          if (items.length === 0 && sameRunning(now, running) && !rotated) continue
+          running = now
+          yield {
+            kind: "next",
+            mainSessionId: mainId,
+            items,
+            updated: [],
+            ...(running === undefined ? {} : { running }),
+            pending: [],
+          }
         }
       } finally {
         wake.dispose()

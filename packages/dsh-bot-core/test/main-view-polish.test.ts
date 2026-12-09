@@ -20,7 +20,7 @@ const draw = (items: MainTimelineItem[]) =>
           kind: "start",
           mainSessionId: "m",
           items,
-          replying: false,
+          pending: [],
         }),
       ),
       images: { load: () => new Promise<string>(() => {}), dispose() {} },
@@ -50,6 +50,7 @@ const reply = (text: string): MainTimelineItem => ({
   at: AT,
   text,
   interrupted: false,
+  undelivered: [],
 })
 
 const stopped = (by: "user" | "system"): MainTimelineItem => ({

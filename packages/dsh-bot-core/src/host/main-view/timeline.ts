@@ -1,6 +1,7 @@
 import type { BotTurnState } from "../../channel-contract"
 import type {
   MainPresentedFile,
+  MainRunningTurn,
   MainTimelineFile,
   MainTimelineImage,
   MainTimelineItem,
@@ -20,6 +21,7 @@ type TurnKind = "pending" | "shown" | "maintenance"
 
 interface RunningTurn {
   readonly turn: number
+  readonly startedAt: number
   readonly kind: TurnKind
   readonly silent: boolean
   readonly silencers: readonly string[]
@@ -38,7 +40,22 @@ export interface Folded {
 
 export const emptyFold = (sessionId: string): TimelineFold => ({ sessionId, running: undefined })
 
-export const replyingOf = (fold: TimelineFold): boolean => fold.running?.kind === "shown"
+export function runningOf(fold: TimelineFold): MainRunningTurn | undefined {
+  const running = fold.running
+  if (running?.kind !== "shown") return undefined
+  return {
+    sessionId: fold.sessionId,
+    turn: running.turn,
+    startedAt: running.startedAt,
+    silent: running.silent,
+  }
+}
+
+export const sameRunning = (a: MainRunningTurn | undefined, b: MainRunningTurn | undefined) =>
+  a?.sessionId === b?.sessionId &&
+  a?.turn === b?.turn &&
+  a?.startedAt === b?.startedAt &&
+  a?.silent === b?.silent
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null
@@ -194,6 +211,7 @@ function replyItemOf(
     at: event.time,
     text: reply.text,
     interrupted: reply.interrupted,
+    undelivered: [],
   }
 }
 
@@ -300,6 +318,7 @@ export function foldEvent(fold: TimelineFold, event: LoggedEvent): Folded {
         : {
             fold: withRunning(fold, {
               turn,
+              startedAt: event.time,
               kind: "pending",
               silent: false,
               silencers: [],

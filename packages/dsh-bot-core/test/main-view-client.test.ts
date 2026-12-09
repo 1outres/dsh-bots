@@ -64,6 +64,7 @@ const reply = (id: string, at: number, seq = at): MainBotReply => ({
   at,
   text: `**reply** ${id}`,
   interrupted: false,
+  undelivered: [],
 })
 
 const start = (
@@ -74,8 +75,10 @@ const start = (
   mainSessionId: "m",
   items,
   ...(earlier === undefined ? {} : { earlier }),
-  replying: false,
+  pending: [],
 })
+
+const RUNNING = { sessionId: "m", turn: 1, startedAt: 1, silent: false }
 
 describe("timeline state", () => {
   it("starts over on a start frame and appends new items on next", () => {
@@ -88,9 +91,11 @@ describe("timeline state", () => {
       kind: "next",
       mainSessionId: "new",
       items: [person("a", 1), reply("b", 2)],
-      replying: true,
+      updated: [],
+      running: RUNNING,
+      pending: [],
     })
-    expect(next).toMatchObject({ mainSessionId: "new", replying: true })
+    expect(next).toMatchObject({ mainSessionId: "new", running: RUNNING })
     if (next.status !== "ready") throw new Error("not ready")
     expect(next.items.map((item) => item.id)).toEqual(["a", "b"])
     expect(applyFrame(next, start([reply("c", 3)]))).toMatchObject({
@@ -100,12 +105,10 @@ describe("timeline state", () => {
   })
 
   it("keeps the items while reconnecting, and fails only without any", () => {
-    const ready = applyFrame(LOADING_TIMELINE, { ...start([person("a", 1)]), replying: true })
-    expect(streamLost(ready, "gone")).toMatchObject({
-      status: "ready",
-      reconnecting: true,
-      replying: false,
-    })
+    const ready = applyFrame(LOADING_TIMELINE, { ...start([person("a", 1)]), running: RUNNING })
+    const lost = streamLost(ready, "gone")
+    expect(lost).toMatchObject({ status: "ready", reconnecting: true })
+    expect(lost).not.toHaveProperty("running")
     expect(streamLost(LOADING_TIMELINE, undefined)).toBe(LOADING_TIMELINE)
     expect(streamLost(LOADING_TIMELINE, "gone")).toEqual({ status: "failed", message: "gone" })
   })
@@ -287,7 +290,7 @@ describe("MainTimeline", () => {
             outcome: { kind: "failed", message: "boom" },
           },
         ]),
-        replying: true,
+        running: RUNNING,
       }),
     )
     expect(html).toContain('data-dshb-main-view-beginning=""')
@@ -324,7 +327,6 @@ describe("MainTimeline", () => {
             ],
           },
         ]),
-        replying: false,
       }),
     )
     expect(html).toContain('data-dshb-presented-image=""')

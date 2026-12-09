@@ -1,4 +1,6 @@
 import type {
+  MainPendingMessage,
+  MainRunningTurn,
   MainTimelineCursor,
   MainTimelineFrame,
   MainTimelineItem,
@@ -18,7 +20,8 @@ export type TimelineState =
       readonly mainSessionId: string
       readonly items: readonly MainTimelineItem[]
       readonly earlier: EarlierState
-      readonly replying: boolean
+      readonly running?: MainRunningTurn
+      readonly pending: readonly MainPendingMessage[]
       readonly reconnecting: boolean
     }
   | { readonly status: "failed"; readonly message: string }
@@ -40,23 +43,32 @@ export function applyFrame(state: TimelineState, frame: MainTimelineFrame): Time
       mainSessionId: frame.mainSessionId,
       items: frame.items,
       earlier: frame.kind === "start" ? earlierOf(frame.earlier) : { kind: "none" },
-      replying: frame.replying,
+      ...(frame.running === undefined ? {} : { running: frame.running }),
+      pending: frame.pending,
       reconnecting: false,
     }
   }
   const known = new Set(state.items.map((item) => item.id))
   const added = frame.items.filter((item) => !known.has(item.id))
+  const updated = new Map(frame.updated.map((item) => [item.id, item]))
+  const current =
+    updated.size === 0 ? state.items : state.items.map((item) => updated.get(item.id) ?? item)
+  const { running: _, ...rest } = state
   return {
-    ...state,
+    ...rest,
     mainSessionId: frame.mainSessionId,
-    items: added.length === 0 ? state.items : [...state.items, ...added],
-    replying: frame.replying,
+    items: added.length === 0 ? current : [...current, ...added],
+    ...(frame.running === undefined ? {} : { running: frame.running }),
+    pending: frame.pending,
     reconnecting: false,
   }
 }
 
 export function streamLost(state: TimelineState, message: string | undefined): TimelineState {
-  if (state.status === "ready") return { ...state, reconnecting: true, replying: false }
+  if (state.status === "ready") {
+    const { running: _, ...rest } = state
+    return { ...rest, reconnecting: true }
+  }
   return message === undefined ? state : { status: "failed", message }
 }
 

@@ -1,3 +1,5 @@
+import type { ConnectorActionView } from "./connectors"
+
 export interface MainTimelinePosition {
   readonly sessionId: string
   readonly seq: number
@@ -49,10 +51,17 @@ export interface MainPersonMessage extends MainTimelineEntry {
   readonly files: readonly MainTimelineFile[]
 }
 
+export interface MainUndelivered {
+  readonly channel: string
+  readonly message: string
+  readonly at: number
+}
+
 export interface MainBotReply extends MainTimelineEntry {
   readonly kind: "reply"
   readonly text: string
   readonly interrupted: boolean
+  readonly undelivered: readonly MainUndelivered[]
 }
 
 export interface MainPresentedFiles extends MainTimelineEntry {
@@ -67,13 +76,111 @@ export interface MainTurnOutcome extends MainTimelineEntry {
     | { readonly kind: "stopped"; readonly by: "user" | "system" }
 }
 
+export const MAIN_NOTICE_KINDS = [
+  "schedule",
+  "connector",
+  "connector-event",
+  "heartbeat",
+  "session",
+  "space",
+  "peer",
+  "file",
+  "notes",
+  "skills",
+] as const
+
+export type MainNoticeKind = (typeof MAIN_NOTICE_KINDS)[number]
+
+export interface MainNotice extends MainTimelineEntry {
+  readonly kind: "notice"
+  readonly notice: MainNoticeKind
+  readonly summary: string
+}
+
+export interface MainQuestionOption {
+  readonly label: string
+  readonly description?: string
+}
+
+export interface MainQuestionPrompt {
+  readonly id: string
+  readonly header?: string
+  readonly question: string
+  readonly options: readonly MainQuestionOption[]
+  readonly multiSelect: boolean
+}
+
+export interface MainBotQuestion extends MainTimelineEntry {
+  readonly kind: "question"
+  readonly callId: string
+  readonly questions: readonly MainQuestionPrompt[]
+}
+
+export interface MainQuestionAnswerPart {
+  readonly id: string
+  readonly selected: readonly string[]
+  readonly custom?: string
+}
+
+export type MainAnswerOutcome =
+  | {
+      readonly kind: "answered"
+      readonly answers: readonly MainQuestionAnswerPart[]
+      readonly author?: MainMessageAuthor
+    }
+  | { readonly kind: "unanswered"; readonly message: string }
+
+export interface MainQuestionAnswer extends MainTimelineEntry {
+  readonly kind: "answer"
+  readonly callId: string
+  readonly outcome: MainAnswerOutcome
+}
+
+export interface MainApproval extends MainTimelineEntry {
+  readonly kind: "approval"
+  readonly action: ConnectorActionView
+}
+
+export interface MainTurnActivity extends MainTimelineEntry {
+  readonly kind: "activity"
+  readonly turn: number
+  readonly startedAt: number
+  readonly endedAt: number
+  readonly toolCalls: number
+}
+
 export type MainTimelineItem =
   | MainPersonMessage
   | MainBotReply
   | MainPresentedFiles
   | MainTurnOutcome
+  | MainNotice
+  | MainBotQuestion
+  | MainQuestionAnswer
+  | MainApproval
+  | MainTurnActivity
 
 export type MainTimelineCursor = MainTimelinePosition
+
+export interface MainRunningTurn {
+  readonly sessionId: string
+  readonly turn: number
+  readonly startedAt: number
+  readonly silent: boolean
+}
+
+export type MainPendingMode = "steer" | "queue"
+
+export interface MainPendingMessage {
+  readonly id: string
+  readonly sessionId: string
+  readonly at: number
+  readonly mode: MainPendingMode
+  readonly author: MainMessageAuthor
+  readonly text: string
+  readonly images: readonly MainTimelineImage[]
+  readonly files: readonly MainTimelineFile[]
+}
 
 export type MainTimelineFrame =
   | {
@@ -81,13 +188,16 @@ export type MainTimelineFrame =
       readonly mainSessionId: string
       readonly items: readonly MainTimelineItem[]
       readonly earlier?: MainTimelineCursor
-      readonly replying: boolean
+      readonly running?: MainRunningTurn
+      readonly pending: readonly MainPendingMessage[]
     }
   | {
       readonly kind: "next"
       readonly mainSessionId: string
       readonly items: readonly MainTimelineItem[]
-      readonly replying: boolean
+      readonly updated: readonly MainTimelineItem[]
+      readonly running?: MainRunningTurn
+      readonly pending: readonly MainPendingMessage[]
     }
 
 export interface MainTimelinePage {

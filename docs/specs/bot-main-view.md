@@ -1,12 +1,13 @@
 # ボットの Main ビュー 仕様
 
-状態: `feat/main-view` で実装。
+状態: `feat/main-view` で実装。第 2 版（§7〜§11、Web UI で出す情報を広げる）は `feat/main-view-v2-*` で実装する。
 
 ## 目的
 
 ボットの Main セッションを開いたときの会話カラムに、DSH 標準の Chat ビュー（ツール呼び出し、thinking、notice、ツール結果がすべて見える）ではなく、
-**ボットのチャネル（Discord など）で見える程度の情報量** だけを出す。見た目は Discord を真似ず、DSH / dsh-bots のデザインに馴染むチャット UI にする。
-DSH 標準の Chat ビューは、シェルのメニューバーの「セッションログ」パネルからいつでも見られる。
+**オーナーがボットとの会話を追える** チャット UI を出す。見た目は Discord を真似ず、DSH / dsh-bots のデザインに馴染ませる。
+第 1 版はチャネル（Discord など）で見える情報だけを出した。第 2 版では、Web UI のオーナーに役立つものを足す: 返事を待つ間の進み具合とその中身、書いている途中の返信、まだ読まれていないメッセージ、ボットの質問とその答え、ボットが動き出したきっかけ、承認待ちのアクション、チャネルに届かなかった返信。
+reasoning やツールの結果そのものは、進み具合を展開したときだけ出す。DSH 標準の Chat ビューは、シェルのメニューバーの「セッションログ」パネルからいつでも見られる。
 
 ## 1. 範囲
 
@@ -28,12 +29,12 @@ DSH 標準の Chat ビューは、シェルのメニューバーの「セッシ�
 | 提示されたファイル `presented` | `deliverables/presented`                 | パスと説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ターンの結果 `turn`            | `turn/end`                               | 失敗（理由）と停止だけ（`endedTurnOf`）。完了は出さない                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-出さないもの: reasoning、ツール呼び出しと結果、notice（コネクター・スケジュール・イベントなど bot-core の `source`）とシステムの指示（最初のあいさつの指示など）、コンテキストのメッセージ。
+第 2 版で足す項目は §7。出さないもの: reasoning とツール呼び出しと結果（進み具合の展開だけで出す、§8）、システムの指示（最初のあいさつの指示 `bot`、記憶の書き出し `bot-main`）、コンテキストのメッセージ。
 
 - **メンテナンスのターン**: ターンの最初に足された user メッセージの `source.kind` が `bot-main`（`host/mains/turns.ts` の記憶の書き出し）なら、そのターンの返信・ファイル・結果は出さない。
 - **`stay_silent`**: ターン中の `stay_silent` の呼び出しの結果が成功（`isError` でない）になった後の返信とファイルは出さない（チャネルで withheld されるもの）。呼び出しと同じメッセージの text はチャネルにも出ているので出す。
-- **notice のターン**: notice 自体は出さず、その返信は出す（チャネルと同じ）。
-- **入力中**（`replying`）: チャネルが見るターン（最初のメッセージでメンテナンスでないと分かったもの）が走っている間。
+- **notice のターン**: その返信は出す（チャネルと同じ）。notice 自体は第 2 版で小さな行として出す（§7）。
+- **実行中のターン**（`running`）: チャネルが見るターン（最初のメッセージでメンテナンスでないと分かったもの）が走っている間。ターン番号、始まった時刻（`turn/start` の `time`）、`stay_silent` が成功したか（`silent`）を持つ（§8）。
 - 過去の Main は、新しい Main に替わった時刻（`retiredMain.endedAt`）より後のイベントを読まない（復元して書いたものは Main の会話ではない）。
 
 ## 3. コントラクト（`shared/main-view.ts`、Remote `botMainView`）
@@ -45,13 +46,20 @@ interface BotMainViewApi {
   image(botId, sessionId, attachmentId, signal?): Promise<MainTimelineImageData>
 }
 type MainTimelineFrame =
-  | { kind: "start"; mainSessionId; items; earlier?: MainTimelineCursor; replying }
-  | { kind: "next"; mainSessionId; items; replying }
+  | {
+      kind: "start"
+      mainSessionId
+      items
+      earlier?: MainTimelineCursor
+      running?: MainRunningTurn
+      pending
+    }
+  | { kind: "next"; mainSessionId; items; updated; running?: MainRunningTurn; pending }
 ```
 
 - 項目（`MainTimelineItem`）は `{ id, sessionId, seq, at }` と種類ごとの中身。`sessionId` と `seq` が、ボットの Main の並び（古い順、`BotRegistry.mainsOf`）の中での位置。
 - `watch` の最初のフレーム `start` は新しい方から最大 `MAIN_TIMELINE_PAGE`（40）件。今の Main に足りなければ過去の Main からも埋める。
-  以後の `next` はそのストリームで送った後に足された項目だけ。ローテーションで Main が替わると、同じストリームが新しい Main の項目を続けて送る（区切りは無い）。
+  以後の `next` の `items` はそのストリームで送った後に足された項目だけ。`updated` は送った後に中身が変わった項目（同じ `id`。承認の状態、届かなかったチャネル）で、クライアントは持っていれば置き換え、持っていなければ捨てる。`running` と `pending` は毎回その時点の全体。ローテーションで Main が替わると、同じストリームが新しい Main の項目を続けて送る（区切りは無い）。
 - `page` はカーソルより前の項目を最大 40 件、Main をまたいで返す。`earlier` が無ければ一番古いところまで読んだ。カーソルがボットの Main でなければ断る。
 - `image` はボットの Main の人のメッセージにある画像だけを、DSH の `attachments.readImage` で読んで base64 で返す。
 - ライブの Main は `watch` されている間だけ Host のメモリに項目を持つ（`host/main-view/panel.ts`）。読み始めにセッションログ（`sessionQuery`、設計ルール 55 のとおり `index.ts` で配線）を読み、
@@ -87,6 +95,64 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 
 ## 6. 制約
 
-- 「入力中」は、ターンの最初のメッセージが足されてから出る（メンテナンスかどうかが分かってから）。DSH の `turn/start` から数百ミリ秒遅れる。
-- チャネルでだけ起きること（チャネルへの配信の失敗、質問のカードなど）はログに無いので出さない。
+- 「入力中」（進み具合の行）は、ターンの最初のメッセージが足されてから出る（メンテナンスかどうかが分かってから）。DSH の `turn/start` から数百ミリ秒遅れる。経過時間は `turn/start` から数える。
 - 画像はページの間ブラウザに URL として残る（attachment は内容で決まる id なので一度だけ読む）。
+
+## 7. 第 2 版で足す項目（`host/main-view/timeline.ts` と `panel.ts`）
+
+契約は `shared/main-view.ts`。ログから作れるものは `foldEvent` で作る（保存されたログもライブも同じ関数）。ログに無いもの（承認の状態、答えた人、届かなかったチャネル）は Host の記録から `panel.ts` が足し、変わったら `updated` で送り直す。
+メンテナンスのターンと `stay_silent` の後に出さない規則（§2）は、ボットの側の項目（`question`、`approval`、`activity`）にも同じく当てはめる。人の側の項目（`answer`、`pending`）と `notice` は、`person` と同じく常に出す。
+
+| 項目                    | 元になるもの                                                                 | 規則                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| notice `notice`         | `user/message`（`surfaceOp: "append"`）で `source.form === "notice"`         | `source.kind` が `bot-schedule` → `schedule`、`bot-connector` → `connector`、`bot-connector-event` → `connector-event`、`bot-heartbeat` → `heartbeat`、`bot-session` → `session`、`bot-space` → `space`、`bot-peer` / `bot-peer-status` / `bot-peer-session` → `peer`、`bot-file` → `file`、`bot-notes` → `notes`、`bot-skills` → `skills`。本文の代わりに `source.summary`。`bot`（最初のあいさつ）と `bot-main`（メンテナンス）は出さない。表に無い kind は出さない（足すときはこの表と `MAIN_NOTICE_KINDS` を一緒に直す） |
+| ボットの質問 `question` | `tool/call` で `name === "ask_user_question"`                                | 引数の `questions`（`id`、`header`、`question`、`options[].label/description`、`multi_select`）。`id` は `<sessionId>#question-<callId>`                                                                                                                                                                                                                                                                                                                                                                                     |
+| 質問の答え `answer`     | 同じ `callId` の `tool/result`                                               | 成功なら結果の JSON の `answers`（`id`、`selected`、`custom`）を `answered`。エラーなら `unanswered`（結果の文）。答えた人 `author` は Host の記録（§9）から足す。記録が無ければ `author` を持たない（「誰が答えたかは分からない」として描く）                                                                                                                                                                                                                                                                               |
+| 承認 `approval`         | コネクターのツールの `tool/result` の `meta.actionId`（broker が載せる、§9） | 位置はその `tool/result`。中身はコネクターの台帳（`ledger`）の `ConnectorActionView`。台帳が変わったら `updated` で送り直す。台帳に無くなった action の項目は、最後に送った中身のまま                                                                                                                                                                                                                                                                                                                                        |
+| ターンの作業 `activity` | `turn/start`〜`turn/end` の `tool/call` の数                                 | チャネルが見るターンでツールを 1 回以上呼んだとき、`turn/end` で 1 つ出す（`turn`、`startedAt`、`endedAt`、`toolCalls`）。`stay_silent` の呼び出しも数える                                                                                                                                                                                                                                                                                                                                                                   |
+| 返信の `undelivered`    | Host の配信の記録（docs/specs/bot-reply-routing.md §4）                      | 返信を届けられなかったチャネル（表示名、理由、時刻）。届いたものは出さない。記録が増えたら `updated` で返信を送り直す                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+### まだ読まれていないメッセージ `pending`
+
+- `agent/inbox/spliced` を畳む（DSH の `steering-history.ts` と同じく、`target` ごとの配列に `start`・`removedCount`・`inserted` の splice を当てる）。`target` が `next-step` なら `mode: "steer"`、`next-turn` なら `"queue"`。
+- `source.kind === "user"` のものだけを `MainPendingMessage` にする（作者・本文・画像・ファイルの作り方は `person` と同じ）。notice は出さない。
+- 同じ `id` の `user/message` が足されたら（読まれた）、または splice で取り除かれたら消える。ボットの停止で `next-step` から `next-turn` に移ったものは、移った先の `mode` になる。
+- `pending` はフレームごとに全体を送る。`image` は `pending` の画像も読める。
+- Main では DSH の QueueDock（`conversation.input.dock` の DSH の項目）を出さない。`pending` が同じものを出すため。dock のほかの項目（ゴールなど）は残す（docs/specs/bot-main-composer.md §1）。
+
+## 8. 実行中のターン（進み具合とストリーミング）
+
+- Host は `running`（`sessionId`、`turn`、`startedAt`、`silent`）だけを送る。ターンの中身と書いている途中の文は、クライアントが DSH の `useChat`（`conversation.content` Factory の `views` 位置に渡るセッション標準キット）から、今開いている Main のものを読む。Remote では送らない。
+- **進み具合の行**（今の 3 つの点の置き換え）: アバター、ツールの大まかな種類の文（「Web を検索しています」など）、経過時間（1 秒ごと。DSH の `formatRunDuration` と同じく 60 秒から分、60 分から時。接続が切れている間は止める）。ツールの種類は、`useChat` の走っているツール呼び出し（無ければそのターンの最後のもの。`run_code` は走っている `subCalls`）から決める。
+  - 種類は DSH の `classifyTool`（`dsh-client-ui-tool` の `tool-call-model.ts`。`search`、`read`、`bash`、`write`、`edit`、`code`、`others`）を写し（`client/upstream.ts` で sha256 を追う）、bot-core の種類を足す: コネクターのツール（`<connectorId>_<tool>`、カタログの名前で「〇〇を使っています」）、`web_search` / `web_fetch`（Web）、`session_*`（セッション）、`note_*`（ノート）、`schedule*`（スケジュール）、`ask_user_question`（質問を待っています）。どれにも当たらなければ「作業しています」。文は bot-core の i18n に持つ（DSH の表題は名詞なので使わない）。
+  - ツールを呼んでいない間は「考えています」、返信を書いている間は「書いています」。
+- **展開**: 進み具合の行は押すと開き、そのターンの中身（reasoning、ツール呼び出しとその引数・結果、途中の text）を DSH の Chat と同じ並びと見た目で描く。DSH の部品は使えない（スロットの宣言の規則と export の範囲。調査は lead の記録）ので、マークアップと寸法を `dsh-client-ui-chat` と `dsh-client-ui-tool` から写し、写した元は `client/upstream.ts` に登録する。データは `useChat` の `locations.getTurn(turn)` と `nodes`。
+- **ターンの作業 `activity`**: ターンが終わると進み具合の行は消え、ボットのグループの末尾に小さな一行「ツール 5 回 · 1 分 12 秒」が残る。これも押すと同じ形で開く。`useChat` にそのターンのノードが無いとき（過去の Main、まだ読んでいない古いターン）は開けない（ボタンにしない）。
+- **ストリーミング**: `useChat` の `legacy.partial` のうち、`running.turn` のもので、`running.silent` が false の間だけ、text のブロックをボットの返信の形（Markdown）で末尾に出す。同じメッセージの `reply` 項目が届いたら置き換わる。メンテナンスのターンでは `running` が無いので出ない。`stay_silent` の成功の後のメッセージは `silent` が true なので出ない（チャネルと同じ）。
+
+## 9. Host の記録（ログに無いもの）
+
+- **答えた人**: 質問に答えが付いたとき（`InteractionBoard` の `BotAnswerOrigin`）、ボットごとに `{ sessionId, callId, via, channelId? }` を bot-core の storage に残す（件数は最後の 200 件）。`answer` の `author` は、`via: "web"` なら `{ kind: "web" }`、`channel` ならチャネルの表示名と、答えた人（分かる範囲）。
+- **承認の位置**: コネクターの broker は、承認を待つことになった呼び出しの結果の `meta` に `actionId` を載せる（`presentationMeta` を宣言する）。
+- **届かなかった返信**: docs/specs/bot-reply-routing.md §4。
+
+## 10. Client（第 2 版）
+
+| 項目          | 描き方                                                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notice`      | 日付の行に近い、中央寄せの小さな一行（種類のアイコンと「スケジュール · 朝の報告」のような種類名と `summary`、時刻）。グループを切る                                                                           |
+| `question`    | ボットのグループの中のカード（DSH の QuestionComposer の答えた後の見た目に合わせる）: 見出し、質問、選択肢（選べない表示）。答える操作は今どおり Interaction composer                                         |
+| `answer`      | 人の吹き出し（右寄せ）。作者の行は `author`（無ければ名前を出さず「答え」）。本文は質問ごとに「見出し: 選んだもの、自由記述」。`unanswered` はアバターの列に揃えた小さな一行                                  |
+| `approval`    | ボットのグループの中のカード: コネクター名、表題（preview）、状態のピル。`pending` の間は Actions パネルと同じ「拒否」「許可」（同じ決定の API）。決まったら誰がどこで決めたか                                |
+| `activity`    | §8                                                                                                                                                                                                            |
+| `undelivered` | その返信の下に、赤の小さな一行「Discord に届きませんでした」（理由はツールチップと、押すと開く詳細）。複数なら並べる                                                                                          |
+| `pending`     | 末尾（進み具合の行より下）に、人の吹き出しを淡くしたもの（不透明度を下げ、破線の縁）。作者の行に「次のステップで読みます」（steer）/「このターンの後で読みます」（queue）。読まれたら普通の `person` に替わる |
+
+- 自分が Web UI から送った `pending`（`author.kind === "web"`）が新しく出たときも、末尾へ移る（§4 の追従と同じ）。
+- 文言は i18n（en と ja）。
+
+## 11. 第 2 版の制約
+
+- 書いている途中の文と展開の中身は、今開いている Main のものだけ（`useChat` は開いているセッションのもの）。過去の Main では `activity` を開けない。
+- 途中の文はログに残らないので、ページを開き直すと、そのターンの途中からしか出ない。
+- 答えた人の記録より前の答えは、作者無しで出る。
