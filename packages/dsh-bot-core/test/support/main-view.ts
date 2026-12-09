@@ -70,7 +70,7 @@ export interface LogBuilder {
   turnStart(turn: number): LoggedEvent
   turnEnd(turn: number, reason?: unknown): LoggedEvent
   user(id: string, content: unknown[], source?: Record<string, unknown>): LoggedEvent
-  notice(id: string, kind: string, summary: string, text?: string): LoggedEvent
+  notice(id: string, kind: string, summary: string, text?: string, detail?: unknown): LoggedEvent
   context(id: string): LoggedEvent
   assistant(id: string, content: unknown[], turn?: number): LoggedEvent
   call(callId: string, name: string, args: unknown, turn?: number): LoggedEvent
@@ -105,14 +105,14 @@ export function logBuilder(): LogBuilder {
     turnEnd: (turn, reason = { kind: "completed" }) => push("turn/end", { turn, reason }),
     user: (id, content, source = { kind: "user" }) =>
       push("user/message", { id, role: "user", content, source }, "append"),
-    notice: (id, kind, summary, text = "background") =>
+    notice: (id, kind, summary, text = "background", detail) =>
       push(
         "user/message",
         {
           id,
           role: "user",
           content: [{ type: "text", text }],
-          source: { kind, form: "notice", summary },
+          source: { kind, form: "notice", summary, ...(detail === undefined ? {} : { detail }) },
         },
         "append",
       ),

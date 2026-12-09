@@ -1,5 +1,6 @@
 import type { ConnectorJson } from "../../shared/connectors"
 import type { ConnectorToolReply } from "../connectors/texts"
+import type { NoticeContent } from "../notices/outbox"
 import { oneLine } from "../one-line"
 import type { EventRecord } from "./domain"
 
@@ -34,10 +35,7 @@ function block(group: EventGroup, nonce: string): string {
   ].join("\n")
 }
 
-export function eventNotice(
-  groups: readonly EventGroup[],
-  nonce: string,
-): { readonly text: string; readonly summary: string } {
+export function eventNotice(groups: readonly EventGroup[], nonce: string): NoticeContent {
   const count = groups.reduce((total, group) => total + group.events.length, 0)
   const names = [...new Set(groups.map((group) => group.connector.name))].join(", ")
   const summaryText = `${count} new ${names} event(s)`
@@ -53,6 +51,11 @@ export function eventNotice(
     ].join("\n\n"),
     summary:
       summaryText.length <= MAX_SUMMARY ? summaryText : `${summaryText.slice(0, MAX_SUMMARY - 1)}…`,
+    detail: {
+      kind: "connector-event",
+      connectors: [...new Set(groups.map((group) => group.connector.name))],
+      count,
+    },
   }
 }
 

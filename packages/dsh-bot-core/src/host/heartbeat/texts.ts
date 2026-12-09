@@ -1,3 +1,4 @@
+import type { NoticeContent } from "../notices/outbox"
 import { formatLocal } from "../schedule/timing"
 import type { HeartbeatTasks, HeartbeatWaiting } from "./decide"
 import { HEARTBEAT_FILE, MAX_HEARTBEAT_BYTES } from "./file"
@@ -52,10 +53,7 @@ function summaryOf(input: HeartbeatNoticeInput): string {
   return `Heartbeat: ${parts.join(", ")}`
 }
 
-export function heartbeatNotice(input: HeartbeatNoticeInput): {
-  readonly text: string
-  readonly summary: string
-} {
+export function heartbeatNotice(input: HeartbeatNoticeInput): NoticeContent {
   return {
     text: [
       `[heartbeat] ${formatLocal(input.at, input.timezone)}`,
@@ -65,5 +63,10 @@ export function heartbeatNotice(input: HeartbeatNoticeInput): {
       ...instructions(input),
     ].join("\n"),
     summary: summaryOf(input),
+    detail: {
+      kind: "heartbeat",
+      events: input.waiting.reduce((total, entry) => total + entry.count, 0),
+      file: input.tasks !== undefined,
+    },
   }
 }

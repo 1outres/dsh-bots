@@ -52,6 +52,11 @@ export function peerMessageNotice(notice: PeerMessageNotice): NoticeContent {
   return {
     text: [head, ...quote, message.text].join("\n"),
     summary: `${message.replyTo === undefined ? "Message" : "Reply"} from ${headerName(notice.fromName)}`,
+    detail: {
+      kind: "peer",
+      stage: message.replyTo === undefined ? "message" : "reply",
+      name: headerName(notice.fromName),
+    },
   }
 }
 
@@ -93,6 +98,7 @@ export function undeliveredNotice(items: readonly UndeliveredItem[]): NoticeCont
     return {
       text: `[peer] Your message ${first.messageId} to ${headerName(first.toName)} ${singleReason(first)}`,
       summary: `Message to ${headerName(first.toName)} not delivered`,
+      detail: { kind: "peer", stage: "undelivered", name: headerName(first.toName) },
     }
   }
   return {
@@ -103,6 +109,7 @@ export function undeliveredNotice(items: readonly UndeliveredItem[]): NoticeCont
       ),
     ].join("\n"),
     summary: `${items.length} peer messages not delivered`,
+    detail: { kind: "peer-undelivered", count: items.length },
   }
 }
 
@@ -116,6 +123,7 @@ export function pairPausedNotice(
   return {
     text: `[peer] Messages between you and ${other} are paused until ${clockTime(until, timezone)} (${count} messages in ${minutes(PEER_LIMITS.pair.windowMs)}). Do not work around it; tell your owner if the work needs it.`,
     summary: `Messages with ${other} paused`,
+    detail: { kind: "peer", stage: "pair-paused", name: other },
   }
 }
 
@@ -124,6 +132,7 @@ export function groupPausedNotice(groupName: string, count: number): NoticeConte
   return {
     text: `[peer] Messages in the group "${group}" are paused: ${count} messages in ${minutes(PEER_LIMITS.group.windowMs)}. Your owner can resume them in the Web UI.`,
     summary: `Messages in ${group} paused`,
+    detail: { kind: "peer", stage: "group-paused", name: group },
   }
 }
 

@@ -1,11 +1,9 @@
+import type { NoticeContent } from "../notices/outbox"
 import type { FileDelivery } from "./outlets"
 import type { PresentedFile } from "./presented"
 import type { PresentedFileResult, PresentedReport } from "./presented-delivery"
 
-export interface PresentedNotice {
-  readonly text: string
-  readonly summary: string
-}
+export type PresentedNotice = NoticeContent
 
 const GUIDANCE =
   "They still show in the Web UI. Only a regular file inside your workspace and within a channel's size limit can be sent. " +
@@ -41,6 +39,7 @@ function noticeOf(lines: readonly string[]): PresentedNotice {
   return {
     text: [`${subject} did not reach a chat channel:`, ...lines, GUIDANCE].join("\n"),
     summary: `${subject} did not reach a chat channel`,
+    detail: { kind: "file", count },
   }
 }
 

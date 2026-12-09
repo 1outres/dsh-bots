@@ -89,21 +89,37 @@ describe("isOwnMessage", () => {
 })
 
 describe("scrolledTo", () => {
-  it("starts following at the end, and marks what is on screen as seen", () => {
-    const away: TailState = { following: false, seenId: "a", lastId: "c" }
-    expect(scrolledTo(away, true)).toEqual({ following: true, seenId: "c", lastId: "c" })
+  const view = (scrollTop: number, scrollHeight = 1000) => ({
+    scrollHeight,
+    scrollTop,
+    clientHeight: 500,
   })
 
-  it("stops following when the reader leaves the end, and keeps what was seen", () => {
+  it("starts following at the end, and marks what is on screen as seen", () => {
+    const away: TailState = { following: false, seenId: "a", lastId: "c" }
+    expect(scrolledTo(away, 100, view(500))).toEqual({ following: true, seenId: "c", lastId: "c" })
+  })
+
+  it("stops following when the reader scrolls up away from the end, and keeps what was seen", () => {
     const at: TailState = { following: true, seenId: "c", lastId: "c" }
-    expect(scrolledTo(at, false)).toEqual({ following: false, seenId: "c", lastId: "c" })
+    expect(scrolledTo(at, 500, view(200))).toEqual({ following: false, seenId: "c", lastId: "c" })
+  })
+
+  it("keeps following when the content grew under a still reader", () => {
+    const at: TailState = { following: true, seenId: "c", lastId: "c" }
+    expect(scrolledTo(at, 500, view(500, 1276))).toBe(at)
+  })
+
+  it("keeps following when the position moved down but the end moved further", () => {
+    const at: TailState = { following: true, seenId: "c", lastId: "c" }
+    expect(scrolledTo(at, 100, view(300, 1276))).toBe(at)
   })
 
   it("returns the same state when nothing changes", () => {
     const at: TailState = { following: true, seenId: "c", lastId: "c" }
     const away: TailState = { following: false, seenId: "a", lastId: "c" }
-    expect(scrolledTo(at, true)).toBe(at)
-    expect(scrolledTo(away, false)).toBe(away)
+    expect(scrolledTo(at, 400, view(500))).toBe(at)
+    expect(scrolledTo(away, 500, view(200))).toBe(away)
   })
 })
 

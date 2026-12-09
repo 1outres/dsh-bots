@@ -1,6 +1,7 @@
 import type { PostToolDecision, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import type { BotChannelStatus } from "./shared/channels"
 import type { ConnectorReadiness } from "./shared/connectors"
+import type { MainNoticeDetail } from "./shared/main-view"
 import type { BotSessionKind } from "./shared/sessions"
 import type { BotWebStatus } from "./shared/web"
 
@@ -347,6 +348,7 @@ export interface NoteStepRequest {
 export interface NoteMentionNotice {
   readonly text: string
   readonly summary: string
+  readonly detail: Extract<MainNoticeDetail, { readonly kind: "notes" }>
 }
 
 export type PrepareNotes = (

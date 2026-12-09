@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type { MainTurnActivity } from "../../shared/main-view"
 import type { UseTurnChat } from "../dsh/chat"
@@ -16,6 +16,17 @@ export interface ActivityLineProps {
   readonly item: MainTurnActivity
   readonly sessionId: string
   readonly useChat: UseTurnChat
+  readonly trailing?: ReactNode
+}
+
+function ActivityRow(props: { readonly trailing: ReactNode; readonly children: ReactNode }) {
+  if (props.trailing === undefined) return props.children
+  return (
+    <div className="dshb-mv-activity-row">
+      {props.children}
+      {props.trailing}
+    </div>
+  )
 }
 
 function ActivityText({ t, format, item }: Pick<ActivityLineProps, "t" | "format" | "item">) {
@@ -35,9 +46,11 @@ export function ActivityLine(props: ActivityLineProps) {
       {props.sessionId === item.sessionId ? (
         <OpenableActivity {...props} />
       ) : (
-        <div className="dshb-mv-activity-head">
-          <ActivityText {...props} />
-        </div>
+        <ActivityRow trailing={props.trailing}>
+          <div className="dshb-mv-activity-head">
+            <ActivityText {...props} />
+          </div>
+        </ActivityRow>
       )}
     </div>
   )
@@ -49,26 +62,30 @@ function OpenableActivity(props: ActivityLineProps) {
   const loaded = useTurnData(useChat, item.turn, "tool-call").length > 0
   if (!loaded) {
     return (
-      <div className="dshb-mv-activity-head">
-        <ActivityText {...props} />
-      </div>
+      <ActivityRow trailing={props.trailing}>
+        <div className="dshb-mv-activity-head">
+          <ActivityText {...props} />
+        </div>
+      </ActivityRow>
     )
   }
   const label = open ? "mainView.progress.hide" : "mainView.progress.show"
   return (
     <>
-      <button
-        type="button"
-        className="dshb-mv-activity-head"
-        aria-expanded={open}
-        aria-label={t(label, { name: bot.name })}
-        onClick={() => setOpen(!open)}
-      >
-        <ActivityText {...props} />
-        <span className="dshb-mv-chevron" aria-hidden="true">
-          <IconChevronDown size={14} />
-        </span>
-      </button>
+      <ActivityRow trailing={props.trailing}>
+        <button
+          type="button"
+          className="dshb-mv-activity-head"
+          aria-expanded={open}
+          aria-label={t(label, { name: bot.name })}
+          onClick={() => setOpen(!open)}
+        >
+          <ActivityText {...props} />
+          <span className="dshb-mv-chevron" aria-hidden="true">
+            <IconChevronDown size={14} />
+          </span>
+        </button>
+      </ActivityRow>
       {open && <ProcessView t={t} useChat={useChat} turn={item.turn} />}
     </>
   )

@@ -1,6 +1,7 @@
 import type { BotSessionKind } from "../../internal"
 import type { ConnectorAction, ConnectorJson, ConnectorSessions } from "../../shared/connectors"
 import { connectorToolName } from "../../shared/connectors"
+import type { MainConnectorOutcome, MainNoticeDetail } from "../../shared/main-view"
 import type { ToolOutput } from "./execution"
 import type { ImageRef } from "./images"
 
@@ -120,11 +121,26 @@ export function endedReply(action: ConnectorAction, caller: BotSessionKind): Con
 export interface ConnectorNotice {
   readonly text: string
   readonly summary: string
+  readonly detail: Extract<MainNoticeDetail, { readonly kind: "connector" }>
 }
 
-function summary(action: ConnectorAction, outcome: string): string {
-  const line = `${nameOf(action)} ${outcome}: ${action.preview.title}`
-  return line.length <= MAX_SUMMARY ? line : `${line.slice(0, MAX_SUMMARY - 1)}…`
+const OUTCOME_LINES: { readonly [Outcome in MainConnectorOutcome]: string } = {
+  ran: "approved and ran",
+  failed: "approved, failed",
+  interrupted: "interrupted",
+  rejected: "rejected",
+  expired: "expired",
+}
+
+function summaryOf(
+  action: ConnectorAction,
+  outcome: MainConnectorOutcome,
+): Pick<ConnectorNotice, "summary" | "detail"> {
+  const line = `${nameOf(action)} ${OUTCOME_LINES[outcome]}: ${action.preview.title}`
+  return {
+    summary: line.length <= MAX_SUMMARY ? line : `${line.slice(0, MAX_SUMMARY - 1)}…`,
+    detail: { kind: "connector", tool: nameOf(action), title: action.preview.title, outcome },
+  }
 }
 
 export function endedNotice(action: ConnectorAction): ConnectorNotice | undefined {
@@ -139,7 +155,7 @@ export function endedNotice(action: ConnectorAction): ConnectorNotice | undefine
           resultText(status.text, status.result) || "It returned nothing.",
           "Continue the work that waited for it, and tell the user how it went.",
         ),
-        summary: summary(action, "approved and ran"),
+        ...summaryOf(action, "ran"),
       }
     case "failed":
       return {
@@ -148,7 +164,7 @@ export function endedNotice(action: ConnectorAction): ConnectorNotice | undefine
           status.reason,
           "Tell the user. Call the tool again only if the user asks.",
         ),
-        summary: summary(action, "approved, failed"),
+        ...summaryOf(action, "failed"),
       }
     case "interrupted":
       return {
@@ -156,7 +172,7 @@ export function endedNotice(action: ConnectorAction): ConnectorNotice | undefine
           "The user approved it, but DeepSeek Harness stopped while it ran, so it is unknown whether it took effect. It was not run again.",
           "Tell the user so they can check, and do not run it again unless they ask.",
         ),
-        summary: summary(action, "interrupted"),
+        ...summaryOf(action, "interrupted"),
       }
     case "rejected":
       return {
@@ -164,7 +180,7 @@ export function endedNotice(action: ConnectorAction): ConnectorNotice | undefine
           "The user rejected it. It did not run.",
           "Do not try it again unless the user asks; tell them you will not do it.",
         ),
-        summary: summary(action, "rejected"),
+        ...summaryOf(action, "rejected"),
       }
     case "expired":
       return {
@@ -172,7 +188,7 @@ export function endedNotice(action: ConnectorAction): ConnectorNotice | undefine
           `Nobody decided it before ${iso(action.expiresAt)}, so it expired. It did not run.`,
           "Tell the user; call the tool again only if they still want it.",
         ),
-        summary: summary(action, "expired"),
+        ...summaryOf(action, "expired"),
       }
     default:
       return undefined

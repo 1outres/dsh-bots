@@ -443,7 +443,15 @@ describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
     )
     const decision = await h.preStep(h.agentOf("session-main", bot), "明日は渋谷で会おう")
     expect(decision.kind === "enter" && decision.messages.map((message) => message.source)).toEqual(
-      [{ kind: "user" }, { kind: "bot-notes", form: "notice", summary: "Notes mentioned: 渋谷" }],
+      [
+        { kind: "user" },
+        {
+          kind: "bot-notes",
+          form: "notice",
+          summary: "Notes mentioned: 渋谷",
+          detail: { kind: "notes", titles: ["渋谷"] },
+        },
+      ],
     )
     const notice = decision.kind === "enter" ? decision.messages[1] : undefined
     expect(notice?.content).toEqual([

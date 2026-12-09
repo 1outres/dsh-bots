@@ -379,7 +379,7 @@ describe("the notice of a managed session", () => {
       summary: "turn completed",
       createdAt: 1,
     }
-    expect(NOTICES_DOMAIN.version).toBe(9)
+    expect(NOTICES_DOMAIN.version).toBe(10)
     expect(NOTICES_DOMAIN.compatibleVersions).toContain(8)
     expect(noticeRecordSchema.parse(old)).toEqual(old)
     const { outbox, main, delivery } = setup([["n1", old]])

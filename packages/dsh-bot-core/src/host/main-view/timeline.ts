@@ -25,6 +25,7 @@ import { formatBytes } from "../channels/inbound"
 import { PRESENTED_EVENT } from "../channels/presented"
 import { silencerCallsOf } from "../channels/stay-silent"
 import type { LoggedEvent, SessionLog } from "../conversations/history"
+import { parseNoticeDetail } from "../notices/detail"
 import { personTextOf } from "./origin"
 
 const MAINTENANCE_SOURCE = "bot-main"
@@ -253,9 +254,17 @@ function noticeItem(
   if (stringOf(message.source.form) !== "notice") return undefined
   const source = stringOf(message.source.kind)
   const notice = source === undefined ? undefined : NOTICE_KIND_OF_SOURCE.get(source)
-  const summary = stringOf(message.source.summary)?.trim()
-  if (notice === undefined || summary === undefined || summary === "") return undefined
-  return { kind: "notice", id, sessionId, seq: event.seq, at: event.time, notice, summary }
+  if (notice === undefined) return undefined
+  const detail = parseNoticeDetail(message.source.detail)
+  return {
+    kind: "notice",
+    id,
+    sessionId,
+    seq: event.seq,
+    at: event.time,
+    notice,
+    ...(detail === undefined ? {} : { detail }),
+  }
 }
 
 function optionsOf(value: unknown): readonly MainQuestionOption[] | undefined {

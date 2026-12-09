@@ -1,3 +1,4 @@
+import type { MainNoticeDetail, MainScheduleStage } from "../../shared/main-view"
 import type { RunFailure, RunTrigger, ScheduleMode } from "./domain"
 import { formatLocal, formatSpan } from "./timing"
 
@@ -21,7 +22,14 @@ export interface CheckOutput {
 export interface ScheduleNotice {
   readonly text: string
   readonly summary: string
+  readonly detail: Extract<MainNoticeDetail, { readonly kind: "schedule" }>
 }
+
+const detailOf = (run: NoticeRun, stage: MainScheduleStage): ScheduleNotice["detail"] => ({
+  kind: "schedule",
+  name: run.name,
+  stage,
+})
 
 const REPLY =
   "Reply to the user as usual; if there is nothing worth telling them, end the turn with stay_silent (text in the same message is not delivered; earlier text already was)."
@@ -60,6 +68,7 @@ export function separatePrompt(
       "The schedule tool can update or delete this job (no id needed).",
     ].join("\n"),
     summary: `Schedule "${run.name}": separate run`,
+    detail: detailOf(run, "separate-run"),
   }
 }
 
@@ -80,6 +89,7 @@ export function runNotice(
       REPLY,
     ].join("\n"),
     summary: `Schedule "${run.name}": run`,
+    detail: detailOf(run, "run"),
   }
 }
 
@@ -100,6 +110,7 @@ export function resultNotice(
       REPLY,
     ].join("\n"),
     summary: `Schedule "${run.name}": result`,
+    detail: detailOf(run, "result"),
   }
 }
 
@@ -134,6 +145,7 @@ export function failureNotice(
       REPLY,
     ].join("\n"),
     summary: `Schedule "${run.name}": failed`,
+    detail: detailOf(run, "failed"),
   }
 }
 
@@ -146,6 +158,7 @@ export function emptyNotice(run: NoticeRun, outcome: "quiet" | "nothing"): Sched
   return {
     text: [header(run), EMPTY_LINES[outcome]].join("\n"),
     summary: `Schedule "${run.name}": ${outcome}`,
+    detail: detailOf(run, outcome),
   }
 }
 
@@ -164,5 +177,6 @@ export function recoveryNotice(
       REPLY,
     ].join("\n"),
     summary: `Schedule "${run.name}": recovered`,
+    detail: detailOf(run, "recovered"),
   }
 }

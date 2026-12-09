@@ -1,3 +1,4 @@
+import type { MainNoticeDetail } from "../../shared/main-view"
 import type { BotTable } from "../registry"
 import type { WriteQueue } from "../storage/lifetime"
 import {
@@ -11,10 +12,7 @@ import {
 export interface NoticeOutboxDeps {
   readonly queue: WriteQueue
   notices: BotTable<NoticeRecord>
-  shield(
-    botId: string,
-    notice: { readonly text: string; readonly summary: string },
-  ): Promise<{ readonly text: string; readonly summary: string }>
+  shield(botId: string, notice: NoticeContent): Promise<NoticeContent>
   newId(): string
   now(): number
 }
@@ -26,6 +24,7 @@ export interface NoticeEntry extends NoticeRecord {
 export interface NoticeContent {
   readonly text: string
   readonly summary: string
+  readonly detail?: MainNoticeDetail
 }
 
 export interface PeerNoticeOrigin {
@@ -149,6 +148,7 @@ export function createNoticeOutbox(deps: NoticeOutboxDeps): NoticeOutbox {
         messageId: deps.newId(),
         text: shielded.text,
         summary: shielded.summary,
+        ...(shielded.detail === undefined ? {} : { detail: shielded.detail }),
         ...optionsFields(options),
         createdAt: deps.now(),
       },

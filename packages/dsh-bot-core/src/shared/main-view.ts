@@ -91,10 +91,75 @@ export const MAIN_NOTICE_KINDS = [
 
 export type MainNoticeKind = (typeof MAIN_NOTICE_KINDS)[number]
 
+export const MAIN_SCHEDULE_STAGES = [
+  "run",
+  "separate-run",
+  "result",
+  "failed",
+  "quiet",
+  "nothing",
+  "recovered",
+] as const
+
+export type MainScheduleStage = (typeof MAIN_SCHEDULE_STAGES)[number]
+
+export const MAIN_CONNECTOR_OUTCOMES = [
+  "ran",
+  "failed",
+  "interrupted",
+  "rejected",
+  "expired",
+] as const
+
+export type MainConnectorOutcome = (typeof MAIN_CONNECTOR_OUTCOMES)[number]
+
+export const MAIN_SESSION_STAGES = [
+  "completed",
+  "failed",
+  "cancelled",
+  "goal-complete",
+  "goal-blocked",
+  "waiting",
+  "released",
+] as const
+
+export type MainSessionStage = (typeof MAIN_SESSION_STAGES)[number]
+
+export const MAIN_PEER_STAGES = [
+  "message",
+  "reply",
+  "undelivered",
+  "pair-paused",
+  "group-paused",
+] as const
+
+export type MainPeerStage = (typeof MAIN_PEER_STAGES)[number]
+
+export type MainNoticeDetail =
+  | { readonly kind: "schedule"; readonly name: string; readonly stage: MainScheduleStage }
+  | {
+      readonly kind: "connector"
+      readonly tool: string
+      readonly title: string
+      readonly outcome: MainConnectorOutcome
+    }
+  | {
+      readonly kind: "connector-event"
+      readonly connectors: readonly string[]
+      readonly count: number
+    }
+  | { readonly kind: "heartbeat"; readonly events: number; readonly file: boolean }
+  | { readonly kind: "session"; readonly label?: string; readonly stage: MainSessionStage }
+  | { readonly kind: "space"; readonly title: string; readonly count: number }
+  | { readonly kind: "peer"; readonly stage: MainPeerStage; readonly name: string }
+  | { readonly kind: "peer-undelivered"; readonly count: number }
+  | { readonly kind: "file"; readonly count: number }
+  | { readonly kind: "notes"; readonly titles: readonly string[] }
+
 export interface MainNotice extends MainTimelineEntry {
   readonly kind: "notice"
   readonly notice: MainNoticeKind
-  readonly summary: string
+  readonly detail?: MainNoticeDetail
 }
 
 export interface MainQuestionOption {

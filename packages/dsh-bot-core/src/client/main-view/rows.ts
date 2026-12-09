@@ -120,3 +120,22 @@ export function timelineRows(
   if (streaming !== undefined) addBot(streaming)
   return rows
 }
+
+export type BotBlock =
+  | { readonly kind: "reply"; readonly reply: MainBotReply; readonly activity?: MainTurnActivity }
+  | { readonly kind: "entry"; readonly entry: BotEntry }
+
+export function botBlocks(entries: readonly BotEntry[]): readonly BotBlock[] {
+  const blocks: BotBlock[] = []
+  for (const entry of entries) {
+    const last = blocks.at(-1)
+    if (entry.kind === "activity" && last?.kind === "reply" && last.activity === undefined) {
+      blocks[blocks.length - 1] = { ...last, activity: entry }
+    } else if (entry.kind === "reply") {
+      blocks.push({ kind: "reply", reply: entry })
+    } else {
+      blocks.push({ kind: "entry", entry })
+    }
+  }
+  return blocks
+}

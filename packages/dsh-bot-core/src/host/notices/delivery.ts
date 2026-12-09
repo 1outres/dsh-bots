@@ -1,3 +1,4 @@
+import type { MainNoticeDetail } from "../../shared/main-view"
 import { storageClosed } from "../storage/lifetime"
 import type { NoticeTopic } from "./domain"
 import type { NoticeEntry, NoticeOutbox } from "./outbox"
@@ -49,6 +50,7 @@ export interface NoticeMessage {
     readonly kind: NoticeSourceKind
     readonly form: "notice"
     readonly summary: string
+    readonly detail?: MainNoticeDetail
     readonly peerMessages?: readonly string[]
   }
 }
@@ -108,6 +110,7 @@ export function noticeMessage(entry: NoticeEntry): NoticeMessage {
       kind: NOTICE_SOURCES[entry.topic],
       form: "notice",
       summary: entry.summary,
+      ...(entry.detail === undefined ? {} : { detail: entry.detail }),
       ...(entry.peerMessages === undefined
         ? {}
         : { peerMessages: Object.freeze([...entry.peerMessages]) }),

@@ -9,6 +9,7 @@ import {
   spaceIdOf,
 } from "../../shared/spaces"
 import type { NoticeSpace } from "../notices/domain"
+import type { NoticeContent } from "../notices/outbox"
 import { storageClosed } from "../storage/lifetime"
 import { jsonBytes } from "./store"
 import { type SpaceEventEntry, spaceEventNotice } from "./texts"
@@ -38,11 +39,7 @@ export function parseSpaceEvent(input: unknown): SpaceEventInput {
 }
 
 export interface SpaceEventsDeps {
-  enqueue(
-    botId: string,
-    notice: { readonly text: string; readonly summary: string },
-    space: NoticeSpace,
-  ): Promise<void>
+  enqueue(botId: string, notice: NoticeContent, space: NoticeSpace): Promise<void>
   withdraw(matches: (space: NoticeSpace) => boolean): Promise<number>
   pending(spaceId: string): number
   newNonce(): string

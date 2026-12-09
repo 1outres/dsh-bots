@@ -1,5 +1,6 @@
 export const MAIN_VIEW_CSS = `
 .dshb-mv {
+  --dshb-mv-tail-clearance: 44px;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -398,6 +399,8 @@ button.dshb-mv-progress-head:focus-visible, button.dshb-mv-activity-head:focus-v
 .dshb-mv-progress-text { animation: dshb-mv-pulse 1.8s ease-in-out infinite; }
 .dshb-mv-progress-time { color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
 .dshb-mv-activity { margin-top: 2px; }
+.dshb-mv-activity-row { display: flex; align-items: center; gap: 4px; }
+.dshb-mv-activity-row .dshb-mv-actions { margin-top: 0; }
 .dshb-mv-activity-head { min-height: 24px; color: var(--dsw-alias-label-tertiary); width: fit-content; max-width: 100%; }
 .dshb-mv-activity-head .dshb-mv-chevron { margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) {
@@ -539,6 +542,7 @@ button.dshb-mv-progress-head:focus-visible, button.dshb-mv-activity-head:focus-v
 @media (max-width: 640px) {
   .dshb-mv { padding: 16px 16px 24px; }
   .dshb-mv-message { max-width: 88%; }
+  .dshb-mv-notice { padding: 0 var(--dshb-mv-tail-clearance); }
 }
 .dshb-session-log {
   position: relative;

@@ -8,6 +8,7 @@ import type {
 import { SPACE_LIMITS, spaceIdOf } from "../../shared/spaces"
 import type { OwnerApprovals } from "../interactions/owner-approval"
 import type { NoticeSpace } from "../notices/domain"
+import type { NoticeContent } from "../notices/outbox"
 import type { BotTable } from "../registry"
 import type { OperationLock, WriteQueue } from "../storage/lifetime"
 import { createSpaceAccess, type SpaceAccess } from "./access"
@@ -49,11 +50,7 @@ export interface BotSpacesDeps {
   avatar(botId: string): Promise<string>
   advertisedUrl(): string | undefined
   readonly notices: {
-    enqueue(
-      botId: string,
-      notice: { readonly text: string; readonly summary: string },
-      space: NoticeSpace,
-    ): Promise<void>
+    enqueue(botId: string, notice: NoticeContent, space: NoticeSpace): Promise<void>
     withdraw(matches: (space: NoticeSpace) => boolean): Promise<number>
     pending(spaceId: string): number
   }

@@ -31,7 +31,7 @@ export interface BotNotesDeps<A extends KindAgent> {
   kind: SessionKindDeps
   placeOf(botId: string, token: string): NotesPlace | undefined
   tools: NoteTools
-  shield(botId: string, text: string): Promise<string>
+  shield<T>(botId: string, value: T): Promise<T>
   peerTurn(agentId: string): boolean
 }
 
@@ -179,6 +179,10 @@ export function createBotNotes<A extends KindAgent>(deps: BotNotesDeps<A>): BotN
             botId,
             summary.length > SUMMARY_MAX ? `${summary.slice(0, SUMMARY_MAX - 1)}…` : summary,
           ),
+          detail: await deps.shield(botId, {
+            kind: "notes" as const,
+            titles: mentions.map((mention) => mention.text),
+          }),
         }
       } catch {
         return undefined

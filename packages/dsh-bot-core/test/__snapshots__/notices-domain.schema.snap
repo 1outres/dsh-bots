@@ -1,6 +1,6 @@
 {
   "name": "dsh_bot_notices",
-  "version": 9,
+  "version": 10,
   "tables": {
     "notices": {
       "botId": {
@@ -22,6 +22,10 @@
       "summary": {
         "required": true,
         "type": "string"
+      },
+      "detail": {
+        "required": false,
+        "type": "{ kind: \"schedule\"; name: string; stage: \"run\" | \"separate-run\" | \"result\" | \"failed\" | \"quiet\" | \"nothing\" | \"recovered\" } | { kind: \"connector\"; tool: string; title: string; outcome: \"ran\" | \"failed\" | \"interrupted\" | \"rejected\" | \"expired\" } | { kind: \"connector-event\"; connectors: string[]; count: number } | { kind: \"heartbeat\"; events: number; file: boolean } | { kind: \"session\"; label?: string; stage: \"completed\" | \"failed\" | \"cancelled\" | \"goal-complete\" | \"goal-blocked\" | \"waiting\" | \"released\" } | { kind: \"space\"; title: string; count: number } | { kind: \"peer\"; stage: \"message\" | \"reply\" | \"undelivered\" | \"pair-paused\" | \"group-paused\"; name: string } | { kind: \"peer-undelivered\"; count: number } | { kind: \"file\"; count: number } | { kind: \"notes\"; titles: string[] }"
       },
       "peerMessages": {
         "required": false,

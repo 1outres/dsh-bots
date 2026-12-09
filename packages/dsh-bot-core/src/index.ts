@@ -508,6 +508,7 @@ import { botSubject, type ConnectorAction, type ConnectorSubject } from "./share
 import { sameEnvironmentSpec } from "./shared/environment"
 import type { BotInteraction } from "./shared/interactions"
 import type { MainInputLimits } from "./shared/main-input"
+import type { MainNoticeDetail } from "./shared/main-view"
 import { effectiveMainRotation } from "./shared/mains"
 import type { BotManagedSession } from "./shared/managed-sessions"
 import type { BotModelSelection } from "./shared/models"
@@ -623,28 +624,60 @@ export const inject = [
 
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
-    bot: { kind: "bot"; form: "notice"; summary: string }
-    "bot-connector": { kind: "bot-connector"; form: "notice"; summary: string }
-    "bot-schedule": { kind: "bot-schedule"; form: "notice"; summary: string }
-    "bot-skills": { kind: "bot-skills"; form: "notice"; summary: string }
-    "bot-notes": { kind: "bot-notes"; form: "notice"; summary: string }
-    "bot-connector-event": { kind: "bot-connector-event"; form: "notice"; summary: string }
-    "bot-main": { kind: "bot-main"; form: "notice"; summary: string }
-    "bot-file": { kind: "bot-file"; form: "notice"; summary: string }
-    "bot-session": { kind: "bot-session"; form: "notice"; summary: string }
-    "bot-heartbeat": { kind: "bot-heartbeat"; form: "notice"; summary: string }
-    "bot-space": { kind: "bot-space"; form: "notice"; summary: string }
+    bot: { kind: "bot"; form: "notice"; summary: string; detail?: MainNoticeDetail }
+    "bot-connector": {
+      kind: "bot-connector"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
+    "bot-schedule": {
+      kind: "bot-schedule"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
+    "bot-skills": { kind: "bot-skills"; form: "notice"; summary: string; detail?: MainNoticeDetail }
+    "bot-notes": { kind: "bot-notes"; form: "notice"; summary: string; detail?: MainNoticeDetail }
+    "bot-connector-event": {
+      kind: "bot-connector-event"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
+    "bot-main": { kind: "bot-main"; form: "notice"; summary: string; detail?: MainNoticeDetail }
+    "bot-file": { kind: "bot-file"; form: "notice"; summary: string; detail?: MainNoticeDetail }
+    "bot-session": {
+      kind: "bot-session"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
+    "bot-heartbeat": {
+      kind: "bot-heartbeat"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
+    "bot-space": { kind: "bot-space"; form: "notice"; summary: string; detail?: MainNoticeDetail }
     "bot-peer": {
       kind: "bot-peer"
       form: "notice"
       summary: string
+      detail?: MainNoticeDetail
       peerMessages: readonly string[]
     }
-    "bot-peer-status": { kind: "bot-peer-status"; form: "notice"; summary: string }
+    "bot-peer-status": {
+      kind: "bot-peer-status"
+      form: "notice"
+      summary: string
+      detail?: MainNoticeDetail
+    }
     "bot-peer-session": {
       kind: "bot-peer-session"
       form: "notice"
       summary: string
+      detail?: MainNoticeDetail
       peerMessages: readonly string[]
     }
     "working-directory": { kind: "working-directory" }

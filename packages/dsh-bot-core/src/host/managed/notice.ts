@@ -1,5 +1,6 @@
 import type { BotTurnState } from "../../channel-contract"
 import type { BotInteractionKind } from "../../shared/interactions"
+import type { MainNoticeDetail, MainSessionStage } from "../../shared/main-view"
 import type { BotManagedAnswerer, BotManagedSession } from "../../shared/managed-sessions"
 import { counted } from "../plural"
 
@@ -27,6 +28,7 @@ export type SessionNoticeEvent =
 export interface SessionNotice {
   readonly text: string
   readonly summary: string
+  readonly detail: Extract<MainNoticeDetail, { readonly kind: "session" }>
 }
 
 const SUMMARY_MAX = 120
@@ -103,11 +105,34 @@ function what(event: SessionNoticeEvent): string {
   }
 }
 
+function stageOf(event: SessionNoticeEvent): MainSessionStage {
+  switch (event.kind) {
+    case "turn":
+      return event.goal === undefined || event.turn.phase !== "completed"
+        ? event.turn.phase
+        : `goal-${event.goal.phase}`
+    case "goal":
+      return `goal-${event.goal.phase}`
+    case "waiting":
+      return "waiting"
+    case "released":
+      return "released"
+  }
+}
+
 export function sessionNotice(
   session: BotManagedSession,
   event: SessionNoticeEvent,
 ): SessionNotice {
   const line = `${subject(session)} — ${what(event)}`
   const summary = line.length > SUMMARY_MAX ? `${line.slice(0, SUMMARY_MAX - 1)}…` : line
-  return { text: `[session] ${line}`, summary }
+  return {
+    text: `[session] ${line}`,
+    summary,
+    detail: {
+      kind: "session",
+      ...(session.label === undefined ? {} : { label: oneLine(session.label) }),
+      stage: stageOf(event),
+    },
+  }
 }

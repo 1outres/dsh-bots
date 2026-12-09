@@ -15,6 +15,7 @@ import {
 import type { LocaleFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { MessageTime } from "./message-parts"
+import { noticeText } from "./notice-text"
 
 const ICON_SIZE = 14
 
@@ -50,6 +51,7 @@ export function NoticeLine(props: {
   readonly item: MainNotice
 }) {
   const { t, format, item } = props
+  const text = item.detail === undefined ? undefined : noticeText(t, format, item.detail)
   return (
     <p className="dshb-mv-notice" data-notice={item.notice} data-dshb-main-view-item={item.id}>
       <span className="dshb-mv-notice-icon" aria-hidden="true">
@@ -57,8 +59,12 @@ export function NoticeLine(props: {
       </span>
       <span className="dshb-mv-notice-text">
         <span className="dshb-mv-notice-kind">{t(LABELS[item.notice])}</span>
-        <span className="dshb-mv-flow-sep" aria-hidden="true" />
-        <span className="dshb-mv-notice-summary">{item.summary}</span>
+        {text !== undefined && (
+          <>
+            <span className="dshb-mv-flow-sep" aria-hidden="true" />
+            <span className="dshb-mv-notice-summary">{text}</span>
+          </>
+        )}
       </span>
       <MessageTime format={format} at={item.at} />
     </p>

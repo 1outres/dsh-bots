@@ -208,7 +208,12 @@ export default class BotNotes {
       if (notice === undefined) return decision
       const message = createUserMessage({
         content: [{ type: "text", text: notice.text }],
-        source: { kind: "bot-notes", form: "notice", summary: notice.summary },
+        source: {
+          kind: "bot-notes",
+          form: "notice",
+          summary: notice.summary,
+          detail: notice.detail,
+        },
       })
       const claimed = decision.messages.map((entry) => payload.messages.includes(entry))
       const after = claimed.lastIndexOf(true) + 1

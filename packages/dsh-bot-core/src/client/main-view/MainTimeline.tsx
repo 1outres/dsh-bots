@@ -6,6 +6,7 @@ import type {
   MainMessageAuthor,
   MainPersonMessage,
   MainPresentedFile,
+  MainTurnActivity,
   MainTurnOutcome,
 } from "../../shared/main-view"
 import { Avatar } from "../Avatar"
@@ -35,7 +36,14 @@ import { PendingMessage } from "./PendingMessage"
 import { ProgressRow } from "./ProgressRow"
 import type { PresentedImages } from "./presented-images"
 import { QuestionCard } from "./QuestionCard"
-import { type BotEntry, STREAMING_ID, type TimelineRow, timelineRows } from "./rows"
+import {
+  type BotBlock,
+  type BotEntry,
+  botBlocks,
+  STREAMING_ID,
+  type TimelineRow,
+  timelineRows,
+} from "./rows"
 import type { EarlierState, ReadyTimeline } from "./state"
 import { tailEntries } from "./tail"
 import type { ConnectorName } from "./tool-kind"
@@ -314,39 +322,66 @@ function BotGroup(
           <span className="dshb-mv-name">{bot.name}</span>
           <MessageTime format={format} at={props.at} />
         </header>
-        {props.entries.map((entry) => (
-          <BotEntryView key={entry.id} {...props} entry={entry} />
+        {botBlocks(props.entries).map((block) => (
+          <BotBlockView key={blockId(block)} {...props} block={block} />
         ))}
       </div>
     </section>
   )
 }
 
+const blockId = (block: BotBlock) => (block.kind === "reply" ? block.reply.id : block.entry.id)
+
 function Reply(
-  props: RowProps & { readonly id: string; readonly text: string; readonly children?: ReactNode },
+  props: RowProps & {
+    readonly id: string
+    readonly text: string
+    readonly activity?: MainTurnActivity
+    readonly children?: ReactNode
+  },
 ) {
-  const { t } = props
+  const { t, bot, format, activity } = props
+  const actions = <MessageActions t={t} text={props.text} side="start" />
   return (
     <div className="dshb-mv-reply" data-dshb-main-view-item={props.id}>
       <div className="dshb-mv-markdown">
         <MarkdownView source={props.text} code={(code) => <CodeBlockView t={t} code={code} />} />
       </div>
-      <MessageActions t={t} text={props.text} side="start" />
+      {activity === undefined && actions}
       {props.children}
+      {activity !== undefined && (
+        <ActivityLine
+          t={t}
+          bot={bot}
+          format={format}
+          item={activity}
+          sessionId={props.sessionId}
+          useChat={props.useChat}
+          trailing={actions}
+        />
+      )}
     </div>
   )
 }
 
+function BotBlockView(props: RowProps & { readonly block: BotBlock }) {
+  const { t, format, block } = props
+  if (block.kind === "entry") return <BotEntryView {...props} entry={block.entry} />
+  const { reply } = block
+  return (
+    <Reply {...props} id={reply.id} text={reply.text} {...activityOf(block)}>
+      {reply.interrupted && <p className="dshb-mv-note">{t("mainView.interrupted")}</p>}
+      <UndeliveredLines t={t} format={format} entries={reply.undelivered} />
+    </Reply>
+  )
+}
+
+const activityOf = (block: Extract<BotBlock, { readonly kind: "reply" }>) =>
+  block.activity === undefined ? {} : { activity: block.activity }
+
 function BotEntryView(props: RowProps & { readonly entry: BotEntry }) {
   const { t, bot, format, entry } = props
   switch (entry.kind) {
-    case "reply":
-      return (
-        <Reply {...props} id={entry.id} text={entry.text}>
-          {entry.interrupted && <p className="dshb-mv-note">{t("mainView.interrupted")}</p>}
-          <UndeliveredLines t={t} format={format} entries={entry.undelivered} />
-        </Reply>
-      )
     case "streaming":
       return <Reply {...props} id={entry.id} text={entry.text} />
     case "presented":

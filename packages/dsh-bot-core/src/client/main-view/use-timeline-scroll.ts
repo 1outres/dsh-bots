@@ -4,7 +4,6 @@ import {
   followedTail,
   INITIAL_TAIL,
   itemsSettled,
-  nearTail,
   scrolledTo,
   type TailEntry,
   type TailState,
@@ -26,6 +25,11 @@ export interface TimelineScroll {
   returnToTail(): void
 }
 
+function pinned(scroller: HTMLElement, top: { current: number }): void {
+  scroller.scrollTop = scroller.scrollHeight
+  top.current = scroller.scrollTop
+}
+
 function scrollerOf(element: HTMLElement | null): HTMLElement | null {
   return element?.closest<HTMLElement>("[data-conversation-scroll]") ?? null
 }
@@ -34,6 +38,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
   const { entries, earlier, loadEarlier } = options
   const root = useRef<HTMLDivElement>(null)
   const tailRef = useRef<TailState>(INITIAL_TAIL)
+  const top = useRef(0)
   const measured = useRef<{ first?: string; height: number }>({ height: 0 })
   const [tail, setTail] = useState<TailState>(INITIAL_TAIL)
 
@@ -45,8 +50,10 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
   useEffect(() => {
     const scroller = scrollerOf(root.current)
     if (scroller === null) return
+    top.current = scroller.scrollTop
     const onScroll = () => {
-      commit(scrolledTo(tailRef.current, nearTail(scroller)))
+      commit(scrolledTo(tailRef.current, top.current, scroller))
+      top.current = scroller.scrollTop
       if (scroller.scrollTop < EARLIER_SLACK_PX) loadEarlier()
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -58,12 +65,21 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     const scroller = scrollerOf(content)
     if (content === null || scroller === null) return
     const observer = new ResizeObserver(() => {
-      if (tailRef.current.following) scroller.scrollTop = scroller.scrollHeight
+      if (tailRef.current.following) pinned(scroller, top)
       measured.current = { ...measured.current, height: scroller.scrollHeight }
     })
+    const observeSiblings = () => {
+      for (const child of scroller.children) observer.observe(child)
+    }
+    const siblings = new MutationObserver(observeSiblings)
     observer.observe(content)
     observer.observe(scroller)
-    return () => observer.disconnect()
+    observeSiblings()
+    siblings.observe(scroller, { childList: true })
+    return () => {
+      siblings.disconnect()
+      observer.disconnect()
+    }
   }, [])
 
   const first = entries[0]?.id
@@ -73,10 +89,11 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     const previous = measured.current
     const settled = itemsSettled(tailRef.current, entries)
     if (settled.pin) {
-      scroller.scrollTop = scroller.scrollHeight
+      pinned(scroller, top)
     } else if (previous.first !== undefined && previous.first !== first) {
       scroller.scrollTop += scroller.scrollHeight - previous.height
     }
+    top.current = scroller.scrollTop
     measured.current = { ...(first === undefined ? {} : { first }), height: scroller.scrollHeight }
     commit(settled.tail)
     if (scroller.scrollTop < EARLIER_SLACK_PX && earlier.kind === "more") loadEarlier()
@@ -85,7 +102,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
   const returnToTail = useCallback(() => {
     const scroller = scrollerOf(root.current)
     if (scroller === null) return
-    scroller.scrollTop = scroller.scrollHeight
+    pinned(scroller, top)
     commit(followedTail(tailRef.current))
   }, [commit])
 

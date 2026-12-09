@@ -9,10 +9,14 @@ const shown = (items: readonly { readonly kind: string }[]) => items.map((item) 
 const read = (log: ReturnType<typeof logBuilder>) => timelineOf("s", log.log())
 
 describe("notice items", () => {
-  it("shows a notice as its kind and summary, not as the text the bot read", () => {
+  it("shows a notice as its kind and structured detail, not as the text the bot read or its summary", () => {
     const log = logBuilder()
     log.turnStart(1)
-    log.notice("n1", "bot-schedule", "Morning report", "A schedule ran.")
+    log.notice("n1", "bot-schedule", 'Schedule "Morning report": run', "A schedule ran.", {
+      kind: "schedule",
+      name: "Morning report",
+      stage: "run",
+    })
     log.assistant("a1", [{ type: "text", text: "Here it is." }])
     log.turnEnd(1)
     const items = read(log).items
@@ -23,7 +27,7 @@ describe("notice items", () => {
       seq: 2,
       at: 1002,
       notice: "schedule",
-      summary: "Morning report",
+      detail: { kind: "schedule", name: "Morning report", stage: "run" },
     })
     expect(shown(items)).toEqual(["notice", "reply"])
   })
@@ -71,12 +75,28 @@ describe("notice items", () => {
     expect(shown(read(log).items)).toEqual(["notice", "person", "notice"])
   })
 
-  it("leaves out a notice without a summary", () => {
+  it("shows a notice that carries no detail by its kind alone, never by its summary", () => {
     const log = logBuilder()
     log.turnStart(1)
-    log.user("n", [{ type: "text", text: "x" }], { kind: "bot-schedule", form: "notice" })
+    log.notice("n", "bot-skills", "Skill review: 3 changes")
     log.turnEnd(1)
-    expect(read(log).items).toEqual([])
+    expect(read(log).items).toEqual([
+      { kind: "notice", id: "n", sessionId: "s", seq: 2, at: 1002, notice: "skills" },
+    ])
+  })
+
+  it("drops a detail that does not match the contract", () => {
+    const log = logBuilder()
+    log.turnStart(1)
+    log.notice("n", "bot-schedule", "Schedule", "x", {
+      kind: "schedule",
+      name: "A",
+      stage: "bogus",
+    })
+    log.turnEnd(1)
+    expect(read(log).items).toEqual([
+      { kind: "notice", id: "n", sessionId: "s", seq: 2, at: 1002, notice: "schedule" },
+    ])
   })
 })
 

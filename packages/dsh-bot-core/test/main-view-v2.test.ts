@@ -113,7 +113,7 @@ describe("timelineRows of the second version", () => {
         { ...base, kind: "reply", id: "r", text: "x", interrupted: false, undelivered: [] },
         question,
         approval({ state: "pending" }),
-        { ...base, kind: "notice", id: "n", notice: "heartbeat", summary: "beat" },
+        { ...base, kind: "notice", id: "n", notice: "heartbeat" },
         { ...base, kind: "activity", id: "t", turn: 1, startedAt: AT, endedAt: AT, toolCalls: 2 },
       ],
       day,
@@ -163,13 +163,25 @@ describe("answerAuthorLine", () => {
 })
 
 describe("MainTimeline of the second version", () => {
-  it("draws a notice as a small centred line with its kind and summary", () => {
+  it("draws a notice as a small centred line with its kind and a sentence of its detail", () => {
     const html = draw([
-      { ...base, kind: "notice", id: "n", notice: "schedule", summary: "Morning report" },
+      {
+        ...base,
+        kind: "notice",
+        id: "n",
+        notice: "schedule",
+        detail: { kind: "schedule", name: "Morning report", stage: "run" },
+      },
     ])
     expect(html).toContain('data-notice="schedule"')
     expect(html).toContain("mainView.notice.schedule")
-    expect(html).toContain("Morning report")
+    expect(html).toContain("mainView.noticeText.schedule.run")
+  })
+
+  it("draws a notice without a detail as its kind alone", () => {
+    const html = draw([{ ...base, kind: "notice", id: "n", notice: "skills" }])
+    expect(html).toContain("mainView.notice.skills")
+    expect(html).not.toContain("dshb-mv-notice-summary")
   })
 
   it("draws a question as a card whose options cannot be chosen", () => {

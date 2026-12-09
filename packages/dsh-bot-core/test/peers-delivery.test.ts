@@ -440,6 +440,7 @@ describe("delivery and withdrawal", () => {
         notice: {
           text: `[peer] Your message ${toPico.sent} to Pico was not delivered: Pico left the group "Research".`,
           summary: "Message to Pico not delivered",
+          detail: { kind: "peer", stage: "undelivered", name: "Pico" },
         },
       }),
     ])

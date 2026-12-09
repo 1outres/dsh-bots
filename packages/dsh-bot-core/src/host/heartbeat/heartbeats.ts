@@ -4,6 +4,7 @@ import type {
   HeartbeatSettings,
   HeartbeatStatus,
 } from "../../shared/heartbeat"
+import type { NoticeContent } from "../notices/outbox"
 import { storageClosed } from "../storage/lifetime"
 import { decideBeat, type HeartbeatFileRead, type HeartbeatWaiting } from "./decide"
 import { heartbeatNotice } from "./texts"
@@ -16,7 +17,7 @@ export interface HeartbeatsDeps {
   idle(botId: string): boolean
   waiting(botId: string): readonly HeartbeatWaiting[]
   read(botId: string): Promise<HeartbeatFileRead>
-  enqueue(botId: string, notice: { readonly text: string; readonly summary: string }): Promise<void>
+  enqueue(botId: string, notice: NoticeContent): Promise<void>
   now(): number
   later(ms: number, work: () => void): () => void
   readonly maxDelayMs: number

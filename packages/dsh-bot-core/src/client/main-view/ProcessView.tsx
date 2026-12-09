@@ -78,7 +78,9 @@ function ReasoningRow(props: {
         <span className="dshb-mv-flow-icon">
           <IconModel size={14} />
         </span>
-        <span className="dshb-mv-flow-title">{t("mainView.process.thinking")}</span>
+        <span className="dshb-mv-flow-title">
+          {t(props.running ? "mainView.process.thinking" : "mainView.process.thought")}
+        </span>
       </summary>
       <div className="dshb-mv-think">{props.text}</div>
     </details>

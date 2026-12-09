@@ -1,4 +1,5 @@
 import type { ConnectorEventDelivery } from "../../shared/connections"
+import type { NoticeContent } from "../notices/outbox"
 import { storageClosed } from "../storage/lifetime"
 import type { EventRecord } from "./domain"
 import type { EventStore } from "./store"
@@ -9,7 +10,7 @@ export interface EventDeliveryDeps {
   delivery(botId: string, connectorId: string): ConnectorEventDelivery
   connectors(): readonly { readonly id: string; readonly name: string }[]
   account(connectionId: string): string
-  enqueue(botId: string, notice: { readonly text: string; readonly summary: string }): Promise<void>
+  enqueue(botId: string, notice: NoticeContent): Promise<void>
   newNonce(): string
   later(ms: number, work: () => void): () => void
   readonly batchMs: number

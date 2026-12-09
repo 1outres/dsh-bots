@@ -12,6 +12,7 @@ import {
   type SpaceRecord,
   type SpaceViewer,
 } from "../../shared/spaces"
+import type { NoticeContent } from "../notices/outbox"
 
 export const SPACE_TOOL_NAMES = [
   "space_create",
@@ -204,7 +205,7 @@ export function spaceEventNotice(
   visitors: boolean,
   events: readonly SpaceEventEntry[],
   nonce: string,
-): { readonly text: string; readonly summary: string } {
+): NoticeContent {
   const title = withoutControls(space.title)
   const viewers = [...new Set(events.map((event) => event.viewer))].join(" / ")
   const shown = events.slice(0, 20)
@@ -231,6 +232,7 @@ export function spaceEventNotice(
   return {
     text,
     summary: summary.length <= MAX_SUMMARY ? summary : `${summary.slice(0, MAX_SUMMARY - 1)}…`,
+    detail: { kind: "space", title, count: events.length },
   }
 }
 

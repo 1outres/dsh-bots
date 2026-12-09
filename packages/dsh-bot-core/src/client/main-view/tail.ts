@@ -57,8 +57,15 @@ export function followedTail(tail: TailState): TailState {
   return { following: true, seenId: tail.lastId, lastId: tail.lastId }
 }
 
-export function scrolledTo(tail: TailState, near: boolean): TailState {
-  if (!near) return tail.following ? { ...tail, following: false } : tail
+export function scrolledTo(
+  tail: TailState,
+  previousTop: number,
+  metrics: ScrollMetrics,
+): TailState {
+  if (!nearTail(metrics)) {
+    const movedUp = metrics.scrollTop < previousTop
+    return tail.following && movedUp ? { ...tail, following: false } : tail
+  }
   return tail.following && tail.seenId === tail.lastId ? tail : followedTail(tail)
 }
 
