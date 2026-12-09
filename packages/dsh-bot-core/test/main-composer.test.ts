@@ -219,7 +219,7 @@ describe("Main composer failure text", () => {
       message: 'The file "big.bin" (143 MiB) is larger than 25 MiB.',
       values: { name: "big.bin", bytes: 143 * 1024 * 1024, limit: 25 * 1024 * 1024 },
     }
-    expect(failureText(english, tooLarge)).toBe("big.bin is 150 MB, over the 26 MB limit.")
+    expect(failureText(english, tooLarge)).toBe("big.bin is 143 MiB, over the 25 MiB limit.")
     expect(failureText(english, tooLarge)).not.toContain("larger than")
     expect(
       failureText(english, {
@@ -227,7 +227,7 @@ describe("Main composer failure text", () => {
         message: "The images together are larger than 25 MiB.",
         values: { bytes: 40 * 1024 * 1024, limit: 25 * 1024 * 1024 },
       }),
-    ).toBe("The files are 42 MB together, over the 26 MB limit.")
+    ).toBe("The files are 40 MiB together, over the 25 MiB limit.")
   })
 
   it("says how many files fit and which file could not be read", () => {
@@ -268,7 +268,7 @@ describe("Main composer failure text", () => {
         message: "The file ... is larger than 25 MiB.",
         values: { name: "big.bin", bytes: 143 * 1024 * 1024, limit: 25 * 1024 * 1024 },
       }),
-    ).toBe("big.bin は 150 MB で、上限の 26 MB を超えています。")
+    ).toBe("big.bin は 143 MiB で、上限の 25 MiB を超えています。")
     expect(
       failureText(japanese, {
         code: "rejected",

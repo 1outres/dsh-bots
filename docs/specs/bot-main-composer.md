@@ -102,7 +102,7 @@ interface MainInputFailure {
 | `client/main-input/draft.ts`         | 下書き（本文・添付とその状態）の純粋な遷移、`sendableOf`                                                                                                                      |
 | `client/main-input/state.ts`         | 入力欄の状態（接続・下書き・送信中・停止中・お知らせ）の純粋な遷移、`availabilityOf`、`actionsOf`（主ボタンと、実行中に下書きがあるときの停止ボタン）                         |
 | `client/main-input/draft-texts.ts`   | 下書きの本文をボットごとにブラウザ（localStorage、`dsh-bots:main-drafts`）へ保存・復元する（`persistent-value.ts`）。添付は保存しない                                         |
-| `client/main-input/size.ts`          | 添付の大きさの表示（B / KB / MB / GB）                                                                                                                                        |
+| `shared/bytes.ts`                    | 大きさの表示（B / KiB / MiB / GiB）。Host の上限と同じ 1024 区切りで、Host の文と client の文で共有する                                                                       |
 | `client/main-input/keys.ts`          | Enter の判定 `keyIntent`（IME の変換中 `isComposing` / keyCode 229 では送らない。Shift / Alt / Ctrl / Meta + Enter は改行）                                                   |
 | `client/main-input/uploads.ts`       | `stage` → `append` の分割送信、途中で断られたら `discard`（後片付けの失敗で元のエラーを置き換えない）                                                                         |
 | `client/main-input/failure-text.ts`  | 失敗のコードと値から、表示する文を i18n で組む（Host の英語の `message` は使わない）。通信の失敗は短い一文                                                                    |

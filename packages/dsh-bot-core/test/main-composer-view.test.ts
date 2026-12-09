@@ -127,7 +127,7 @@ describe("Main composer buttons", () => {
 describe("Main composer failed attachments", () => {
   it("writes the reason on screen in the user's language, with a retry button", () => {
     const html = render(failing(TOO_LARGE, true))
-    expect(html).toContain("big.zip is 3 KB, over the 1 KB limit.")
+    expect(html).toContain("big.zip is 2.9 KiB, over the 1000 B limit.")
     expect(html).not.toContain("larger than")
     expect(html).toContain("dshb-mc-retry")
   })
@@ -140,7 +140,7 @@ describe("Main composer failed attachments", () => {
 
   it("offers no retry when it cannot help", () => {
     const html = render(failing(TOO_LARGE, false))
-    expect(html).toContain("big.zip is 3 KB, over the 1 KB limit.")
+    expect(html).toContain("big.zip is 2.9 KiB, over the 1000 B limit.")
     expect(html).not.toContain("dshb-mc-retry")
   })
 })

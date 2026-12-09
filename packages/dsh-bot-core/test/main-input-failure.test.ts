@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { sizeLabel } from "../src/client/main-input/size"
+import { formatBytes } from "../src/shared/bytes"
 import { isRetryableFailure, type MainInputFailureCode } from "../src/shared/main-input"
 
 describe("which upload failures can be tried again", () => {
@@ -30,12 +30,13 @@ describe("which upload failures can be tried again", () => {
 })
 
 describe("attachment size label", () => {
-  it("shows bytes, then kilo, mega and gigabytes", () => {
-    expect(sizeLabel(0)).toBe("0 B")
-    expect(sizeLabel(999)).toBe("999 B")
-    expect(sizeLabel(1500)).toBe("1.5 KB")
-    expect(sizeLabel(12_400)).toBe("12 KB")
-    expect(sizeLabel(3_200_000)).toBe("3.2 MB")
-    expect(sizeLabel(5_000_000_000)).toBe("5 GB")
+  it("counts in steps of 1024, like the limits the Host sets", () => {
+    expect(formatBytes(0)).toBe("0 B")
+    expect(formatBytes(1023)).toBe("1023 B")
+    expect(formatBytes(1536)).toBe("1.5 KiB")
+    expect(formatBytes(12_400)).toBe("12 KiB")
+    expect(formatBytes(25 * 1024 * 1024)).toBe("25 MiB")
+    expect(formatBytes(30_000_000)).toBe("29 MiB")
+    expect(formatBytes(5 * 1024 ** 3)).toBe("5.0 GiB")
   })
 })

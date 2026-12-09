@@ -4,6 +4,7 @@ import type {
   BotInboundAttachment,
   BotInboundMessage,
 } from "../../channel-contract"
+import { formatBytes } from "../../shared/bytes"
 import { distinctNames, type InboxWriter, inboxFolderName, sanitizeFileName } from "./inbox"
 
 export interface ImageLimits {
@@ -66,18 +67,6 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 function essenceOf(mediaType: string | undefined): string | undefined {
   const essence = mediaType?.split(";")[0]?.trim().toLowerCase()
   return essence === undefined || essence === "" ? undefined : essence
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ["KiB", "MiB", "GiB"]
-  let value = bytes / 1024
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`
 }
 
 export function planAttachments<A extends AttachmentFacts>(

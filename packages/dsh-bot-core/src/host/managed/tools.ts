@@ -7,6 +7,7 @@ import {
   type SessionToolRequest,
   type SessionToolResponse,
 } from "../../internal"
+import { formatBytes } from "../../shared/bytes"
 import type {
   BotAnswerResult,
   BotInteraction,
@@ -20,7 +21,6 @@ import {
 } from "../../shared/managed-sessions"
 import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
-import { formatBytes } from "../channels/inbound"
 import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
 import type { OperatorAttachment, OperatorImage, OperatorRoute } from "../operator/contract"
 import type { FetchedFile, FetchRequest } from "../operator/fetch"

@@ -1,5 +1,5 @@
+import { formatBytes } from "../../shared/bytes"
 import type { BotInteraction } from "../../shared/interactions"
-import { formatBytes } from "../channels/inbound"
 import { firstPage, OVERVIEW_CHARS, PAGE_CHARS, type TextPage } from "../paging/pages"
 import { pageText, type ReadOn } from "../paging/texts"
 import { counted } from "../plural"

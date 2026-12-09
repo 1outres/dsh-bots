@@ -1,4 +1,5 @@
 import type { BotTurnState } from "../../channel-contract"
+import { formatBytes } from "../../shared/bytes"
 import type {
   MainAnswerOutcome,
   MainBotQuestion,
@@ -21,7 +22,6 @@ import type {
 } from "../../shared/main-view"
 import { type AssistantBlock, endedTurnOf, replyOf, type TurnEndReason } from "../channels/feed"
 import { type HeldQueue, offered, settled, spokenOf } from "../channels/held-queue"
-import { formatBytes } from "../channels/inbound"
 import { PRESENTED_EVENT } from "../channels/presented"
 import { silencerCallsOf } from "../channels/stay-silent"
 import type { LoggedEvent, SessionLog } from "../conversations/history"

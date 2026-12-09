@@ -1,4 +1,4 @@
-import { formatBytes } from "../channels/inbound"
+import { formatBytes } from "../../shared/bytes"
 import { sanitizeFileName } from "../channels/inbox"
 import type { EnvironmentFileSystem, FileTarget } from "../files"
 import type { AttachmentRef, FetchSource } from "../managed/deliverables"

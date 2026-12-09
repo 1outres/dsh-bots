@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { formatBytes } from "../../shared/bytes"
 import { useObservable } from "../hooks"
 import { IconClose, IconPlus, Spinner } from "../icons"
 import type { Translate } from "../types"
@@ -15,7 +16,6 @@ import { type DraftAttachment, isImage } from "./draft"
 import { problemText } from "./failure-text"
 import { keyIntent } from "./keys"
 import type { MainComposerModel } from "./model"
-import { sizeLabel } from "./size"
 import { actionsOf, availabilityOf, type ComposerState, sendDisabled } from "./state"
 
 export interface MainComposerFace {
@@ -338,7 +338,7 @@ function AttachmentChip(props: {
       ) : (
         <span className="dshb-mc-chip-text">
           <span className="dshb-mc-chip-name">{attachment.name}</span>
-          <span className="dshb-mc-chip-meta">{state ?? sizeLabel(attachment.bytes)}</span>
+          <span className="dshb-mc-chip-meta">{state ?? formatBytes(attachment.bytes)}</span>
         </span>
       )}
       {props.removable && (

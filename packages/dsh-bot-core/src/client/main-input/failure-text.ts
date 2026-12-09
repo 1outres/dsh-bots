@@ -1,8 +1,8 @@
+import { formatBytes } from "../../shared/bytes"
 import type { MainInputFailure } from "../../shared/main-input"
 import type { MessageKey } from "../i18n"
 import type { Translate } from "../types"
 import type { UploadProblem } from "./draft"
-import { sizeLabel } from "./size"
 
 type PlainCode =
   | "not-owner"
@@ -32,13 +32,13 @@ export function failureText(t: Translate, failure: MainInputFailure): string {
     case "too-large":
       return t("mainComposer.failure.too-large", {
         name: failure.values.name,
-        size: sizeLabel(failure.values.bytes),
-        limit: sizeLabel(failure.values.limit),
+        size: formatBytes(failure.values.bytes),
+        limit: formatBytes(failure.values.limit),
       })
     case "too-large-total":
       return t("mainComposer.failure.too-large-total", {
-        size: sizeLabel(failure.values.bytes),
-        limit: sizeLabel(failure.values.limit),
+        size: formatBytes(failure.values.bytes),
+        limit: formatBytes(failure.values.limit),
       })
     case "too-many-attachments":
       return t("mainComposer.failure.too-many-attachments", { limit: failure.values.limit })
