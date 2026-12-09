@@ -30,11 +30,6 @@ export type Resolved =
   | { readonly ok: true; readonly attachments: readonly BotInboundAttachment[] }
   | { readonly ok: false; readonly failure: MainInputFailure }
 
-const failure = (code: MainInputFailure["code"], message: string): MainInputFailure => ({
-  code,
-  message,
-})
-
 const quote = (value: string) => JSON.stringify(value)
 
 export const isComplete = (attachment: StagedAttachment) => attachment.received === attachment.bytes
@@ -70,7 +65,14 @@ export function stageIn(
   if (!Number.isSafeInteger(request.bytes) || request.bytes < 0) {
     return {
       state,
-      result: { staged: false, failure: failure("unreadable", "The file's size is not valid.") },
+      result: {
+        staged: false,
+        failure: {
+          code: "unreadable",
+          message: "The file's size is not valid.",
+          values: { name: request.name },
+        },
+      },
     }
   }
   const staged = state.get(botId) ?? []
@@ -106,24 +108,41 @@ export function appendIn(
 ): { readonly state: StagingState; readonly result: MainAppendResult } {
   const staged = state.get(botId) ?? []
   const attachment = staged.find((entry) => entry.id === attachmentId)
-  const refuse = (code: MainInputFailure["code"], message: string) => ({
+  const refused = (failure: MainInputFailure) => ({
     state,
-    result: { appended: false, failure: failure(code, message) } as const,
+    result: { appended: false, failure } as const,
   })
   if (attachment === undefined) {
-    return refuse("unknown-attachment", "The attachment is no longer staged. Add it again.")
+    return refused({
+      code: "unknown-attachment",
+      message: "The attachment is no longer staged. Add it again.",
+      values: {},
+    })
   }
   if (data.byteLength > rules.chunkBytes) {
-    return refuse("too-large", `A chunk is larger than ${rules.chunkBytes} bytes.`)
+    return refused({
+      code: "too-large",
+      message: `A chunk is larger than ${rules.chunkBytes} bytes.`,
+      values: { name: attachment.name, bytes: data.byteLength, limit: rules.chunkBytes },
+    })
   }
   if (offset !== attachment.received) {
-    return refuse(
-      "incomplete-attachment",
-      `${quote(attachment.name)} expected bytes from ${attachment.received}, not ${offset}.`,
-    )
+    return refused({
+      code: "incomplete-attachment",
+      message: `${quote(attachment.name)} expected bytes from ${attachment.received}, not ${offset}.`,
+      values: { name: attachment.name },
+    })
   }
   if (attachment.received + data.byteLength > attachment.bytes) {
-    return refuse("too-large", `${quote(attachment.name)} is larger than it said it was.`)
+    return refused({
+      code: "too-large",
+      message: `${quote(attachment.name)} is larger than it said it was.`,
+      values: {
+        name: attachment.name,
+        bytes: attachment.received + data.byteLength,
+        limit: attachment.bytes,
+      },
+    })
   }
   const grown: StagedAttachment = {
     ...attachment,
@@ -170,7 +189,14 @@ export function resolveIn(
   attachmentIds: readonly string[],
 ): Resolved {
   if (new Set(attachmentIds).size !== attachmentIds.length) {
-    return { ok: false, failure: failure("unknown-attachment", "An attachment is listed twice.") }
+    return {
+      ok: false,
+      failure: {
+        code: "unknown-attachment",
+        message: "An attachment is listed twice.",
+        values: {},
+      },
+    }
   }
   const staged = state.get(botId) ?? []
   const attachments: BotInboundAttachment[] = []
@@ -179,16 +205,21 @@ export function resolveIn(
     if (attachment === undefined) {
       return {
         ok: false,
-        failure: failure("unknown-attachment", "An attachment is no longer staged. Add it again."),
+        failure: {
+          code: "unknown-attachment",
+          message: "An attachment is no longer staged. Add it again.",
+          values: {},
+        },
       }
     }
     if (!isComplete(attachment)) {
       return {
         ok: false,
-        failure: failure(
-          "incomplete-attachment",
-          `${quote(attachment.name)} has not finished uploading.`,
-        ),
+        failure: {
+          code: "incomplete-attachment",
+          message: `${quote(attachment.name)} has not finished uploading.`,
+          values: { name: attachment.name },
+        },
       }
     }
     const data = joined(attachment.chunks, attachment.bytes)

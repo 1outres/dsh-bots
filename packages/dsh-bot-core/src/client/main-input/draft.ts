@@ -4,10 +4,14 @@ import {
   type MainInputSubmission,
 } from "../../shared/main-input"
 
+export type UploadProblem =
+  | { readonly kind: "host"; readonly failure: MainInputFailure }
+  | { readonly kind: "connection" }
+
 export type DraftAttachmentStatus =
   | { readonly kind: "uploading"; readonly sent: number }
   | { readonly kind: "ready"; readonly attachmentId: string }
-  | { readonly kind: "failed"; readonly message: string; readonly retryable: boolean }
+  | { readonly kind: "failed"; readonly problem: UploadProblem; readonly retryable: boolean }
 
 export interface DraftAttachment {
   readonly key: string
@@ -49,18 +53,18 @@ export const uploadProgressed = (draft: MainDraft, key: string, sent: number): M
 export const uploadStaged = (draft: MainDraft, key: string, attachmentId: string): MainDraft =>
   updated(draft, key, { kind: "ready", attachmentId })
 
-export interface UploadProblem {
-  readonly message: string
-  readonly retryable: boolean
-}
+export const retryableOf = (problem: UploadProblem): boolean =>
+  problem.kind === "connection" ? true : isRetryableFailure(problem.failure.code)
 
-export const problemOf = (failure: MainInputFailure): UploadProblem => ({
-  message: failure.message,
-  retryable: isRetryableFailure(failure.code),
+export const hostProblem = (failure: MainInputFailure): UploadProblem => ({
+  kind: "host",
+  failure,
 })
 
+export const connectionProblem: UploadProblem = { kind: "connection" }
+
 export const uploadFailed = (draft: MainDraft, key: string, problem: UploadProblem): MainDraft =>
-  updated(draft, key, { kind: "failed", ...problem })
+  updated(draft, key, { kind: "failed", problem, retryable: retryableOf(problem) })
 
 export const uploadRestarted = (draft: MainDraft, key: string): MainDraft =>
   updated(draft, key, { kind: "uploading", sent: 0 })

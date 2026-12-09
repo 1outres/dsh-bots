@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
+import { en, ja } from "../src/client/i18n"
 import type { MainInputClient } from "../src/client/main-input/client"
 import {
   EMPTY_DRAFT,
+  hostProblem,
   sendableOf,
   uploadFailed,
   uploadStaged,
@@ -9,6 +11,11 @@ import {
   withText,
 } from "../src/client/main-input/draft"
 import type { DraftTextStore } from "../src/client/main-input/draft-texts"
+import {
+  connectionFailureText,
+  failureText,
+  problemText,
+} from "../src/client/main-input/failure-text"
 import { keyIntent } from "../src/client/main-input/keys"
 import { createMainComposerModel } from "../src/client/main-input/model"
 import {
@@ -16,6 +23,7 @@ import {
   availabilityOf,
   connectionLost,
   INITIAL_COMPOSER,
+  sendDisabled,
   stateReceived,
 } from "../src/client/main-input/state"
 import { base64Of, type UploadSource, uploadAttachment } from "../src/client/main-input/uploads"
@@ -23,10 +31,11 @@ import { createStore } from "../src/client/observable"
 import type { BotsState } from "../src/client/session-classification"
 import { showsCurrentMain } from "../src/client/wiring/main-composer"
 import type {
-  MainInputFailureCode,
+  MainInputFailure,
   MainInputState,
   MainInputSubmission,
 } from "../src/shared/main-input"
+import { translateWith } from "./support/client"
 
 const KEY = {
   key: "Enter",
@@ -56,6 +65,12 @@ const file = (name: string, text: string, type = "text/plain"): UploadSource => 
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const tooLargeInHost: MainInputFailure = {
+  code: "too-large",
+  message: 'The file "n" (3 B) is larger than 2 B.',
+  values: { name: "n", bytes: 3, limit: 2 },
+}
 
 describe("Main composer keys", () => {
   it("sends on a plain Enter only", () => {
@@ -94,7 +109,11 @@ describe("Main composer draft", () => {
       ok: true,
       submission: { text: "", attachments: ["s1", "s2"] },
     })
-    expect(sendableOf(uploadFailed(staged, "y", { message: "no", retryable: false }))).toEqual({
+    expect(sendableOf(uploadFailed(staged, "y", hostProblem(tooLargeInHost)))).toEqual({
+      ok: false,
+      reason: "failed",
+    })
+    expect(sendableOf(uploadFailed(staged, "y", { kind: "connection" }))).toEqual({
       ok: false,
       reason: "failed",
     })
@@ -114,7 +133,7 @@ describe("Main composer state", () => {
     const running = stateReceived(INITIAL_COMPOSER, { ...STATE, activity: "running" })
     const drafted = { ...running, draft: withText(EMPTY_DRAFT, "next") }
     expect(actionsOf(drafted, false)).toEqual({
-      primary: { kind: "send", enabled: true },
+      primary: { kind: "send", readiness: "ready" },
       stop: { enabled: true },
     })
     expect(actionsOf({ ...drafted, stopping: true }, false).stop).toEqual({ enabled: false })
@@ -129,18 +148,49 @@ describe("Main composer state", () => {
       ]),
     }
     expect(actionsOf(withFile, false)).toEqual({
-      primary: { kind: "send", enabled: false },
+      primary: { kind: "send", readiness: "uploading" },
       stop: { enabled: true },
     })
   })
 
   it("has no Stop while the Main is idle", () => {
     const idle = stateReceived(INITIAL_COMPOSER, STATE)
-    expect(actionsOf(idle, false)).toEqual({ primary: { kind: "send", enabled: false } })
+    expect(actionsOf(idle, false)).toEqual({ primary: { kind: "send", readiness: "empty" } })
     expect(actionsOf({ ...idle, draft: withText(EMPTY_DRAFT, "x") }, true)).toEqual({
-      primary: { kind: "send", enabled: false },
+      primary: { kind: "send", readiness: "locked" },
     })
     expect(actionsOf({ ...idle, sending: true }, false)).toEqual({ primary: { kind: "sending" } })
+  })
+
+  it("keeps Send pressable while a file uploads or fails, so a press can explain", () => {
+    const idle = stateReceived(INITIAL_COMPOSER, STATE)
+    const uploading = {
+      ...idle,
+      draft: withAttachments(EMPTY_DRAFT, [
+        { key: "x", name: "x", mediaType: "", bytes: 1, status: { kind: "uploading", sent: 0 } },
+      ]),
+    }
+    expect(actionsOf(uploading, false)).toEqual({
+      primary: { kind: "send", readiness: "uploading" },
+    })
+    const failed = {
+      ...idle,
+      draft: withAttachments(EMPTY_DRAFT, [
+        {
+          key: "x",
+          name: "x",
+          mediaType: "",
+          bytes: 1,
+          status: { kind: "failed", problem: { kind: "connection" }, retryable: true } as const,
+        },
+      ]),
+    }
+    expect(actionsOf(failed, false)).toEqual({ primary: { kind: "send", readiness: "failed" } })
+    expect(sendDisabled("ready")).toBe(false)
+    expect(sendDisabled("uploading")).toBe(false)
+    expect(sendDisabled("failed")).toBe(false)
+    expect(sendDisabled("empty")).toBe(true)
+    expect(sendDisabled("locked")).toBe(true)
   })
 
   it("is unavailable while connecting, without a Main, and after a failure", () => {
@@ -156,6 +206,82 @@ describe("Main composer state", () => {
       kind: "unavailable",
       reason: "failed",
     })
+  })
+})
+
+describe("Main composer failure text", () => {
+  const english = translateWith(en)
+  const japanese = translateWith(ja)
+
+  it("builds the reason from the code and its values, not from the Host's message", () => {
+    const tooLarge: MainInputFailure = {
+      code: "too-large",
+      message: 'The file "big.bin" (143 MiB) is larger than 25 MiB.',
+      values: { name: "big.bin", bytes: 143 * 1024 * 1024, limit: 25 * 1024 * 1024 },
+    }
+    expect(failureText(english, tooLarge)).toBe("big.bin is 150 MB, over the 26 MB limit.")
+    expect(failureText(english, tooLarge)).not.toContain("larger than")
+    expect(
+      failureText(english, {
+        code: "too-large-total",
+        message: "The images together are larger than 25 MiB.",
+        values: { bytes: 40 * 1024 * 1024, limit: 25 * 1024 * 1024 },
+      }),
+    ).toBe("The files are 42 MB together, over the 26 MB limit.")
+  })
+
+  it("says how many files fit and which file could not be read", () => {
+    expect(
+      failureText(english, {
+        code: "too-many-attachments",
+        message: "At most 10 attachments fit in one message.",
+        values: { limit: 10 },
+      }),
+    ).toBe("You can attach up to 10 files.")
+    expect(
+      failureText(english, {
+        code: "too-many-images",
+        message: "At most 4 images fit in one message.",
+        values: { limit: 4 },
+      }),
+    ).toBe("You can attach up to 4 images.")
+    expect(
+      failureText(english, {
+        code: "unreadable",
+        message: '"x.pdf" could not be read: EBUSY',
+        values: { name: "x.pdf" },
+      }),
+    ).toBe("x.pdf could not be read.")
+    expect(
+      failureText(english, {
+        code: "incomplete-attachment",
+        message: '"x.pdf" has not finished uploading.',
+        values: { name: "x.pdf" },
+      }),
+    ).toBe("x.pdf has not finished uploading.")
+  })
+
+  it("speaks the user's language and keeps plain codes short", () => {
+    expect(
+      failureText(japanese, {
+        code: "too-large",
+        message: "The file ... is larger than 25 MiB.",
+        values: { name: "big.bin", bytes: 143 * 1024 * 1024, limit: 25 * 1024 * 1024 },
+      }),
+    ).toBe("big.bin は 150 MB で、上限の 26 MB を超えています。")
+    expect(
+      failureText(japanese, {
+        code: "rejected",
+        message: "Model does not support image input.",
+        values: {},
+      }),
+    ).toBe("ボットがメッセージを受け取れませんでした。もう一度試してください。")
+  })
+
+  it("says a lost connection in one short sentence", () => {
+    expect(connectionFailureText(english)).toBe("The connection failed. Try again.")
+    expect(problemText(english, { kind: "connection" })).toBe("The connection failed. Try again.")
+    expect(problemText(english, hostProblem(tooLargeInHost))).toBe("n is 3 B, over the 2 B limit.")
   })
 })
 
@@ -207,7 +333,7 @@ describe("Main composer uploads", () => {
     const outcome = await uploadAttachment(
       {
         stage: async () => ({ staged: true, attachmentId: "s1" }),
-        append: async () => ({ appended: false, failure: { code: "too-large", message: "big" } }),
+        append: async () => ({ appended: false, failure: tooLargeInHost }),
         discard: async (_botId, id) => {
           discarded.push(id)
           return true
@@ -222,8 +348,31 @@ describe("Main composer uploads", () => {
         progress: () => {},
       },
     )
-    expect(outcome).toEqual({ ok: false, failure: { code: "too-large", message: "big" } })
+    expect(outcome).toEqual({ ok: false, failure: tooLargeInHost })
     expect(discarded).toEqual(["s1"])
+  })
+
+  it("keeps the upload's own error when the cleanup cannot reach the Host", async () => {
+    const outcome = uploadAttachment(
+      {
+        stage: async () => ({ staged: true, attachmentId: "s1" }),
+        append: async () => {
+          throw new Error("Failed to fetch")
+        },
+        discard: async () => {
+          throw new Error("client api: botMainInput/discard failed: Failed to fetch")
+        },
+      },
+      {
+        botId: "a",
+        draft: "d1",
+        file: file("n", "abc"),
+        chunkBytes: 4,
+        signal: new AbortController().signal,
+        progress: () => {},
+      },
+    )
+    await expect(outcome).rejects.toThrow("Failed to fetch")
   })
 })
 
@@ -232,20 +381,30 @@ function fakeClient() {
   const discarded: string[] = []
   const stopped: string[] = []
   let stage = 0
-  let answer: "sent" | "refused" = "sent"
-  const stageFailures: (MainInputFailureCode | "network")[] = []
+  let answer: MainInputFailure | undefined
+  const stageFailures: (MainInputFailure | "network")[] = []
   const staged: { draft: string; name: string }[] = []
   const states: ((state: MainInputState) => void)[] = []
+  const losses: ((error: unknown) => void)[] = []
+  let gate: Promise<void> | undefined
+  let openGate: (() => void) | undefined
   const client: MainInputClient = {
     generation: createStore<object | undefined>({}),
     async watch() {
       return () => {
         const queue: MainInputState[] = []
-        let wake: (() => void) | undefined
+        let wake: ((state: MainInputState) => void) | undefined
+        let fail: ((error: unknown) => void) | undefined
         states.push((state) => {
-          queue.push(state)
-          wake?.()
+          if (wake === undefined) {
+            queue.push(state)
+            return
+          }
+          const resolve = wake
+          wake = undefined
+          resolve(state)
         })
+        losses.push((error) => fail?.(error))
         return {
           dispose() {},
           async *[Symbol.asyncIterator]() {
@@ -255,8 +414,9 @@ function fakeClient() {
                 yield next
                 continue
               }
-              await new Promise<void>((resolve) => {
+              yield await new Promise<MainInputState>((resolve, reject) => {
                 wake = resolve
+                fail = reject
               })
             }
           },
@@ -265,11 +425,10 @@ function fakeClient() {
     },
     async stage(_botId, request) {
       staged.push({ draft: request.draft, name: request.name })
+      if (gate !== undefined) await gate
       const failure = stageFailures.shift()
       if (failure === "network") throw new Error("offline")
-      if (failure !== undefined) {
-        return { staged: false, failure: { code: failure, message: `refused: ${failure}` } }
-      }
+      if (failure !== undefined) return { staged: false, failure }
       return { staged: true, attachmentId: `s${++stage}` }
     },
     append: async (_botId, _id, offset, data) => ({
@@ -283,9 +442,9 @@ function fakeClient() {
     },
     async send(_botId, submission) {
       sent.push(submission)
-      return answer === "sent"
+      return answer === undefined
         ? { sent: true, sessionId: "m1", mode: "queue" }
-        : { sent: false, failure: { code: "rejected", message: "refused" } }
+        : { sent: false, failure: answer }
     },
     async stop(botId) {
       stopped.push(botId)
@@ -298,25 +457,67 @@ function fakeClient() {
     discarded,
     stopped,
     staged,
-    failStage: (failure: MainInputFailureCode | "network") => {
+    failStage: (failure: MainInputFailure | "network") => {
       stageFailures.push(failure)
+    },
+    refuse: (failure: MainInputFailure) => {
+      answer = failure
     },
     push: (state: MainInputState) => {
       for (const push of states) push(state)
     },
-    refuse: () => {
-      answer = "refused"
+    lose: () => {
+      for (const loss of losses) loss(new Error("offline"))
+    },
+    holdStage: () => {
+      gate = new Promise<void>((resolve) => {
+        openGate = resolve
+      })
+    },
+    releaseStage: () => {
+      gate = undefined
+      openGate?.()
     },
   }
 }
+
+const enTexts = translateWith(en)
 
 const TEXTS = {
   notReady: () => "not ready",
   uploading: () => "uploading",
   failedAttachment: () => "failed",
+  failure: (failure: MainInputFailure) => failureText(enTexts, failure),
+  connectionFailure: () => connectionFailureText(enTexts),
 }
 const PREVIEWS = { create: () => undefined, revoke: () => {} }
 const NO_DRAFTS: DraftTextStore = { textOf: () => "", save: () => {} }
+
+const open = async (drafts: DraftTextStore = NO_DRAFTS) => {
+  const fake = fakeClient()
+  let drafted = 0
+  const model = createMainComposerModel(
+    {
+      client: fake.client,
+      texts: TEXTS,
+      previews: PREVIEWS,
+      drafts,
+      newDraftId: () => `d${++drafted}`,
+    },
+    "a",
+  )
+  model.subscribe(() => {})
+  await settle()
+  fake.push(STATE)
+  await settle()
+  return { fake, model }
+}
+
+const only = (model: ReturnType<typeof createMainComposerModel>) => {
+  const [attachment] = model.getSnapshot().draft.attachments
+  if (attachment === undefined) throw new Error("no attachment")
+  return attachment
+}
 
 describe("Main composer model", () => {
   it("keeps the draft while nobody watches, and sends it with its staged files", async () => {
@@ -355,28 +556,31 @@ describe("Main composer model", () => {
   })
 
   it("keeps the draft and shows why when the Host refuses it", async () => {
-    const fake = fakeClient()
-    const model = createMainComposerModel(
-      {
-        client: fake.client,
-        texts: TEXTS,
-        previews: PREVIEWS,
-        drafts: NO_DRAFTS,
-        newDraftId: () => "d1",
-      },
-      "a",
-    )
-    model.subscribe(() => {})
-    await settle()
-    fake.push(STATE)
-    await settle()
-    fake.refuse()
+    const { fake, model } = await open()
+    fake.refuse({ code: "rejected", message: "refused", values: {} })
     model.setText("x")
     expect(await model.send()).toBe(false)
-    expect(model.getSnapshot()).toMatchObject({ notice: "refused", sending: false })
+    expect(model.getSnapshot()).toMatchObject({
+      notice: "The bot did not take the message. Try again.",
+      sending: false,
+    })
     expect(model.getSnapshot().draft.text).toBe("x")
     model.setText("xy")
     expect(model.getSnapshot().notice).toBeUndefined()
+  })
+
+  it("keeps the draft and says the connection failed when the send throws", async () => {
+    const { fake, model } = await open()
+    fake.client.send = async () => {
+      throw new Error("Failed to fetch")
+    }
+    model.setText("x")
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot()).toMatchObject({
+      notice: "The connection failed. Try again.",
+      sending: false,
+    })
+    expect(model.getSnapshot().draft.text).toBe("x")
   })
 
   it("discards a removed staged file and refuses files before the Host answers", async () => {
@@ -407,59 +611,54 @@ describe("Main composer model", () => {
   })
 
   it("stops the running turn", async () => {
-    const fake = fakeClient()
-    const model = createMainComposerModel(
-      {
-        client: fake.client,
-        texts: TEXTS,
-        previews: PREVIEWS,
-        drafts: NO_DRAFTS,
-        newDraftId: () => "d1",
-      },
-      "a",
-    )
+    const { fake, model } = await open()
     model.stop()
     await settle()
     expect(fake.stopped).toEqual(["a"])
     expect(model.getSnapshot().stopping).toBe(false)
   })
+
+  it("explains why it does not send while a file uploads or has failed", async () => {
+    const { fake, model } = await open()
+    fake.holdStage()
+    model.addFiles([file("n.txt", "abc")])
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot().notice).toBe("uploading")
+    fake.releaseStage()
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({ kind: "ready", attachmentId: "s1" })
+
+    fake.failStage({ code: "save-failed", message: "The files could not be saved.", values: {} })
+    model.addFiles([file("m.txt", "abc")])
+    await settle()
+    await settle()
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot().notice).toBe("failed")
+  })
 })
 
 describe("Main composer failed attachments", () => {
-  const open = async (drafts: DraftTextStore = NO_DRAFTS) => {
-    const fake = fakeClient()
-    let drafted = 0
-    const model = createMainComposerModel(
-      {
-        client: fake.client,
-        texts: TEXTS,
-        previews: PREVIEWS,
-        drafts,
-        newDraftId: () => `d${++drafted}`,
-      },
-      "a",
-    )
-    model.subscribe(() => {})
-    await settle()
-    fake.push(STATE)
-    await settle()
-    return { fake, model }
-  }
-  const only = (model: ReturnType<typeof createMainComposerModel>) => {
-    const [attachment] = model.getSnapshot().draft.attachments
-    if (attachment === undefined) throw new Error("no attachment")
-    return attachment
-  }
-
-  it("keeps the Host's reason and tries again into the same draft when it can help", async () => {
+  it("keeps the Host's failure and its code, and tries again into the same draft", async () => {
     const { fake, model } = await open()
-    fake.failStage("environment-unavailable")
+    fake.failStage({
+      code: "environment-unavailable",
+      message: "The bot's environment cannot take files right now.",
+      values: {},
+    })
     model.addFiles([file("n.txt", "abc")])
     await settle()
     await settle()
     expect(only(model).status).toEqual({
       kind: "failed",
-      message: "refused: environment-unavailable",
+      problem: {
+        kind: "host",
+        failure: {
+          code: "environment-unavailable",
+          message: "The bot's environment cannot take files right now.",
+          values: {},
+        },
+      },
       retryable: true,
     })
     model.retryAttachment(only(model).key)
@@ -473,18 +672,30 @@ describe("Main composer failed attachments", () => {
     ])
   })
 
-  it("treats a lost connection as something to retry", async () => {
+  it("treats a lost connection as something to retry, and tries it again while reconnecting", async () => {
     const { fake, model } = await open()
     fake.failStage("network")
     model.addFiles([file("n.txt", "abc")])
     await settle()
     await settle()
-    expect(only(model).status).toEqual({ kind: "failed", message: "offline", retryable: true })
+    expect(only(model).status).toEqual({
+      kind: "failed",
+      problem: { kind: "connection" },
+      retryable: true,
+    })
+    fake.lose()
+    await settle()
+    expect(model.getSnapshot().connection).toMatchObject({ status: "reconnecting" })
+    model.retryAttachment(only(model).key)
+    expect(only(model).status).toEqual({ kind: "uploading", sent: 0 })
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({ kind: "ready", attachmentId: "s1" })
   })
 
   it("does not retry a file over the limits", async () => {
     const { fake, model } = await open()
-    fake.failStage("too-large")
+    fake.failStage(tooLargeInHost)
     model.addFiles([file("n.txt", "abc")])
     await settle()
     await settle()
@@ -496,18 +707,17 @@ describe("Main composer failed attachments", () => {
     expect(only(model).status.kind).toBe("failed")
   })
 
-  it("asks to wait while the bot cannot take files, and leaves the file failed", async () => {
+  it("discards the staged data of a file removed while it uploads", async () => {
     const { fake, model } = await open()
-    fake.failStage("save-failed")
+    fake.holdStage()
     model.addFiles([file("n.txt", "abc")])
+    const key = only(model).key
+    model.removeAttachment(key)
+    fake.releaseStage()
     await settle()
     await settle()
-    const { mainSessionId: _, ...noMain } = STATE
-    fake.push(noMain)
-    await settle()
-    model.retryAttachment(only(model).key)
-    expect(model.getSnapshot().notice).toBe("not ready")
-    expect(only(model).status.kind).toBe("failed")
+    expect(fake.discarded).toEqual(["s1"])
+    expect(model.getSnapshot().draft.attachments).toEqual([])
   })
 })
 
@@ -518,22 +728,8 @@ describe("Main composer draft text", () => {
       textOf: (botId) => (botId === "a" ? "from last time" : ""),
       save: (botId, text) => saved.push([botId, text]),
     }
-    const fake = fakeClient()
-    const model = createMainComposerModel(
-      {
-        client: fake.client,
-        texts: TEXTS,
-        previews: PREVIEWS,
-        drafts,
-        newDraftId: () => "d1",
-      },
-      "a",
-    )
+    const { model } = await open(drafts)
     expect(model.getSnapshot().draft.text).toBe("from last time")
-    model.subscribe(() => {})
-    await settle()
-    fake.push(STATE)
-    await settle()
     model.setText("from last time, more")
     expect(saved).toEqual([["a", "from last time, more"]])
     expect(await model.send()).toBe(true)
@@ -557,7 +753,7 @@ describe("Main composer draft text", () => {
     await settle()
     fake.push(STATE)
     await settle()
-    fake.refuse()
+    fake.refuse({ code: "rejected", message: "refused", values: {} })
     model.setText("x")
     expect(await model.send()).toBe(false)
     expect(saved).toEqual([["a", "x"]])

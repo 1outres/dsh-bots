@@ -55,9 +55,14 @@ export function webAttachmentCapability(limits: MainInputLimits): BotAttachmentC
 const NOT_OWNER: MainInputFailure = {
   code: "not-owner",
   message: "Only the owner of this DeepSeek Harness writes to a bot's Main session.",
+  values: {},
 }
 
-const UNKNOWN_BOT: MainInputFailure = { code: "unknown-bot", message: "The bot is not listed." }
+const UNKNOWN_BOT: MainInputFailure = {
+  code: "unknown-bot",
+  message: "The bot is not listed.",
+  values: {},
+}
 
 class MainInputRefusal extends Error {
   constructor(readonly failure: MainInputFailure) {

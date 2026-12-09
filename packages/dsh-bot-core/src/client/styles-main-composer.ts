@@ -192,10 +192,6 @@ export const MAIN_COMPOSER_CSS = `
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.dshb-mc-failure-name {
-  margin-right: 6px;
-  font-weight: 500;
-}
 .dshb-mc-retry {
   flex: none;
   min-height: 32px;

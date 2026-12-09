@@ -1,13 +1,21 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from "vitest"
-import { EMPTY_DRAFT, withAttachments, withText } from "../src/client/main-input/draft"
+import { en } from "../src/client/i18n"
+import {
+  EMPTY_DRAFT,
+  type UploadProblem,
+  withAttachments,
+  withText,
+} from "../src/client/main-input/draft"
 import { MainComposer } from "../src/client/main-input/MainComposer"
 import type { MainComposerModel } from "../src/client/main-input/model"
 import { type ComposerState, INITIAL_COMPOSER, stateReceived } from "../src/client/main-input/state"
 import { createStore } from "../src/client/observable"
 import type { MainInputState } from "../src/shared/main-input"
-import { t } from "./support/client"
+import { translateWith } from "./support/client"
+
+const t = translateWith(en)
 
 const RUNNING: MainInputState = {
   botId: "a",
@@ -15,6 +23,8 @@ const RUNNING: MainInputState = {
   activity: "running",
   limits: { maxCount: 10, maxFileBytes: 100, maxMessageBytes: 200, chunkBytes: 4 },
 }
+
+const IDLE: MainInputState = { ...RUNNING, activity: "idle" }
 
 let errors: MockInstance<typeof console.error>
 
@@ -46,6 +56,34 @@ function render(composer: ComposerState): string {
 }
 
 const running = stateReceived(INITIAL_COMPOSER, RUNNING)
+const idle = stateReceived(INITIAL_COMPOSER, IDLE)
+
+const sendButton = (html: string): string => {
+  const action = html.indexOf('data-action="send"')
+  return html.slice(html.lastIndexOf("<button", action), html.indexOf(">", action) + 1)
+}
+
+const failing = (problem: UploadProblem, retryable: boolean): ComposerState => ({
+  ...idle,
+  draft: withAttachments(EMPTY_DRAFT, [
+    {
+      key: "k",
+      name: "big.zip",
+      mediaType: "application/zip",
+      bytes: 3000,
+      status: { kind: "failed", problem, retryable },
+    },
+  ]),
+})
+
+const TOO_LARGE: UploadProblem = {
+  kind: "host",
+  failure: {
+    code: "too-large",
+    message: 'The file "big.zip" (3 KB) is larger than 1 KB.',
+    values: { name: "big.zip", bytes: 3000, limit: 1000 },
+  },
+}
 
 describe("Main composer buttons", () => {
   it("shows Stop beside Send while a draft is written during a run", () => {
@@ -61,32 +99,48 @@ describe("Main composer buttons", () => {
     expect(html).toContain('class="dshb-mc-primary"')
     expect(html).toContain('data-action="stop"')
   })
-})
 
-describe("Main composer failed attachments", () => {
-  const failed = (retryable: boolean) =>
-    render({
-      ...stateReceived(INITIAL_COMPOSER, { ...RUNNING, activity: "idle" }),
+  it("keeps Send disabled while there is nothing to send", () => {
+    expect(sendButton(render(idle))).toContain("disabled")
+  })
+
+  it("keeps Send pressable while a file uploads or has failed, so a press can explain", () => {
+    const uploading = render({
+      ...idle,
       draft: withAttachments(EMPTY_DRAFT, [
         {
           key: "k",
           name: "big.zip",
           mediaType: "application/zip",
           bytes: 3000,
-          status: { kind: "failed", message: "It is too large.", retryable },
+          status: { kind: "uploading", sent: 1 },
         },
       ]),
     })
+    expect(sendButton(uploading)).not.toContain("disabled")
+    expect(sendButton(uploading)).toContain('data-readiness="uploading"')
+    expect(sendButton(render(failing(TOO_LARGE, true)))).not.toContain("disabled")
+    expect(sendButton(render(failing(TOO_LARGE, true)))).toContain('data-readiness="failed"')
+  })
+})
 
-  it("writes the reason on screen, with a retry button when trying again can help", () => {
-    const html = failed(true)
-    expect(html).toContain("It is too large.")
+describe("Main composer failed attachments", () => {
+  it("writes the reason on screen in the user's language, with a retry button", () => {
+    const html = render(failing(TOO_LARGE, true))
+    expect(html).toContain("big.zip is 3 KB, over the 1 KB limit.")
+    expect(html).not.toContain("larger than")
+    expect(html).toContain("dshb-mc-retry")
+  })
+
+  it("says a lost connection in one short sentence", () => {
+    const html = render(failing({ kind: "connection" }, true))
+    expect(html).toContain("The connection failed. Try again.")
     expect(html).toContain("dshb-mc-retry")
   })
 
   it("offers no retry when it cannot help", () => {
-    const html = failed(false)
-    expect(html).toContain("It is too large.")
+    const html = render(failing(TOO_LARGE, false))
+    expect(html).toContain("big.zip is 3 KB, over the 1 KB limit.")
     expect(html).not.toContain("dshb-mc-retry")
   })
 })

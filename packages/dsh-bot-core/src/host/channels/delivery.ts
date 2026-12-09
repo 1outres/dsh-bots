@@ -53,7 +53,7 @@ const CLOSED = "The connection is closing."
 
 const closed = (): BotDeliveryResult => ({
   delivered: false,
-  failure: { code: "closed", message: CLOSED },
+  failure: { code: "closed", message: CLOSED, values: {} },
 })
 
 export function deliverToMain(
@@ -68,7 +68,11 @@ export function deliverToMain(
     if (sessionId === undefined) {
       return {
         delivered: false,
-        failure: { code: "no-main-session", message: "The bot has no Main session yet." },
+        failure: {
+          code: "no-main-session",
+          message: "The bot has no Main session yet.",
+          values: {},
+        },
       }
     }
     const content = await deps.shield(botId, sessionId, request.content)
@@ -89,7 +93,10 @@ export function deliverToMain(
     } catch (error) {
       deps.origins.forget(botId, requestId)
       if (signal.aborted) return closed()
-      return { delivered: false, failure: { code: "rejected", message: messageOf(error) } }
+      return {
+        delivered: false,
+        failure: { code: "rejected", message: messageOf(error), values: {} },
+      }
     }
     return {
       delivered: true,

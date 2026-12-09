@@ -1,5 +1,5 @@
 import type { MainInputState } from "../../shared/main-input"
-import { EMPTY_DRAFT, type MainDraft, sendableOf } from "./draft"
+import { EMPTY_DRAFT, type MainDraft, type Sendable, sendableOf } from "./draft"
 
 export type ComposerConnection =
   | { readonly status: "loading" }
@@ -76,10 +76,15 @@ export function availabilityOf(composer: ComposerState): ComposerAvailability {
   }
 }
 
+export type SendReadiness = "ready" | "empty" | "locked" | "uploading" | "failed"
+
 export type PrimaryAction =
-  | { readonly kind: "send"; readonly enabled: boolean }
+  | { readonly kind: "send"; readonly readiness: SendReadiness }
   | { readonly kind: "stop"; readonly enabled: boolean }
   | { readonly kind: "sending" }
+
+export const sendDisabled = (readiness: SendReadiness): boolean =>
+  readiness === "empty" || readiness === "locked"
 
 export interface StopAction {
   readonly enabled: boolean
@@ -88,6 +93,12 @@ export interface StopAction {
 export interface ComposerActions {
   readonly primary: PrimaryAction
   readonly stop?: StopAction
+}
+
+function readinessOf(locked: boolean, sendable: Sendable): SendReadiness {
+  if (locked) return "locked"
+  if (sendable.ok) return "ready"
+  return sendable.reason
 }
 
 export function actionsOf(composer: ComposerState, locked: boolean): ComposerActions {
@@ -102,7 +113,7 @@ export function actionsOf(composer: ComposerState, locked: boolean): ComposerAct
   }
   const primary: PrimaryAction = {
     kind: "send",
-    enabled: !locked && availability.kind === "ready" && sendable.ok,
+    readiness: readinessOf(locked, sendable),
   }
   return running ? { primary, stop } : { primary }
 }

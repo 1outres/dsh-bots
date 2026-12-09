@@ -58,8 +58,7 @@ export type AttachmentPlan<A extends AttachmentFacts> =
   | { readonly ok: true; readonly planned: readonly Planned<A>[] }
   | { readonly ok: false; readonly failure: BotDeliveryFailure }
 
-const refuse = (code: BotDeliveryFailure["code"], message: string) =>
-  ({ ok: false, failure: { code, message } }) as const
+const refused = (failure: BotDeliveryFailure) => ({ ok: false, failure }) as const
 
 const quote = (value: string) => JSON.stringify(value)
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -88,10 +87,14 @@ export function planAttachments<A extends AttachmentFacts>(
 ): AttachmentPlan<A> {
   if (attachments.length === 0) return { ok: true, planned: [] }
   if (capability === undefined)
-    return refuse("too-many-attachments", "This channel passes no attachments.")
+    return refused({ code: "rejected", message: "This channel passes no attachments.", values: {} })
   const maxCount = Math.min(capability.maxCount, deps.limits.maxCount)
   if (attachments.length > maxCount) {
-    return refuse("too-many-attachments", `At most ${maxCount} attachments fit in one message.`)
+    return refused({
+      code: "too-many-attachments",
+      message: `At most ${maxCount} attachments fit in one message.`,
+      values: { limit: maxCount },
+    })
   }
   const images = deps.imageLimits()
   const imageTypes = new Set(images?.mediaTypes ?? [])
@@ -107,34 +110,42 @@ export function planAttachments<A extends AttachmentFacts>(
   for (const entry of planned) {
     if (entry.attachment.bytes > entry.limit) {
       const what = entry.image === undefined ? "file" : "image"
-      return refuse(
-        "too-large",
-        `The ${what} ${quote(entry.attachment.name)} (${formatBytes(entry.attachment.bytes)}) is larger than ${formatBytes(entry.limit)}.`,
-      )
+      return refused({
+        code: "too-large",
+        message: `The ${what} ${quote(entry.attachment.name)} (${formatBytes(entry.attachment.bytes)}) is larger than ${formatBytes(entry.limit)}.`,
+        values: {
+          name: entry.attachment.name,
+          bytes: entry.attachment.bytes,
+          limit: entry.limit,
+        },
+      })
     }
   }
   const pictured = planned.filter((entry) => entry.image !== undefined)
   if (images !== undefined && pictured.length > 0) {
     if (pictured.length > images.maxImagesPerMessage) {
-      return refuse(
-        "too-many-attachments",
-        `At most ${images.maxImagesPerMessage} images fit in one message.`,
-      )
+      return refused({
+        code: "too-many-images",
+        message: `At most ${images.maxImagesPerMessage} images fit in one message.`,
+        values: { limit: images.maxImagesPerMessage },
+      })
     }
     const imageBytes = pictured.reduce((sum, entry) => sum + entry.attachment.bytes, 0)
     if (imageBytes > images.maxMessageImageBytes) {
-      return refuse(
-        "too-large",
-        `The images together are larger than ${formatBytes(images.maxMessageImageBytes)}.`,
-      )
+      return refused({
+        code: "too-large-total",
+        message: `The images together are larger than ${formatBytes(images.maxMessageImageBytes)}.`,
+        values: { bytes: imageBytes, limit: images.maxMessageImageBytes },
+      })
     }
   }
   const total = planned.reduce((sum, entry) => sum + entry.attachment.bytes, 0)
   if (total > deps.limits.maxMessageBytes) {
-    return refuse(
-      "too-large",
-      `The attachments together are larger than ${formatBytes(deps.limits.maxMessageBytes)}.`,
-    )
+    return refused({
+      code: "too-large-total",
+      message: `The attachments together are larger than ${formatBytes(deps.limits.maxMessageBytes)}.`,
+      values: { bytes: total, limit: deps.limits.maxMessageBytes },
+    })
   }
   return { ok: true, planned }
 }
@@ -168,14 +179,22 @@ export async function composePrompt(
   const { message } = request
   const text = message.text.trim()
   if (text.length === 0 && message.attachments.length === 0) {
-    return refuse("empty", "The message has no text and no attachment.")
+    return refused({
+      code: "empty",
+      message: "The message has no text and no attachment.",
+      values: {},
+    })
   }
   const outcome = planAttachments(deps, request.capability, message.attachments)
   if (!outcome.ok) return outcome
   const { planned } = outcome
   const inbox = planned.length === 0 ? undefined : deps.inboxOf(request.botId)
   if (planned.length > 0 && inbox === undefined) {
-    return refuse("environment-unavailable", "The bot's environment cannot take files right now.")
+    return refused({
+      code: "environment-unavailable",
+      message: "The bot's environment cannot take files right now.",
+      values: {},
+    })
   }
 
   const read = new Map<Planned, Uint8Array>()
@@ -187,10 +206,11 @@ export async function composePrompt(
       read.set(entry, data)
     } catch (error) {
       signal.throwIfAborted()
-      return refuse(
-        "unreadable",
-        `${quote(entry.attachment.name)} could not be read: ${messageOf(error)}`,
-      )
+      return refused({
+        code: "unreadable",
+        message: `${quote(entry.attachment.name)} could not be read: ${messageOf(error)}`,
+        values: { name: entry.attachment.name },
+      })
     }
   }
   const actual = planAttachments(
@@ -219,10 +239,11 @@ export async function composePrompt(
       }
     } catch (error) {
       signal.throwIfAborted()
-      return refuse(
-        "save-failed",
-        `The files could not be saved in the bot's workspace: ${messageOf(error)}`,
-      )
+      return refused({
+        code: "save-failed",
+        message: `The files could not be saved in the bot's workspace: ${messageOf(error)}`,
+        values: {},
+      })
     }
   }
 

@@ -272,7 +272,11 @@ describe("Discord bridge: inbound", () => {
 
   it("reacts with a warning and replies with the reason when the message was not delivered", async () => {
     const { link, calls, dm } = setup({ language: "ja" })
-    link.refuse({ code: "too-large", message: 'The file "a.zip" (30 MiB) is larger than 25 MiB.' })
+    link.refuse({
+      code: "too-large",
+      message: 'The file "a.zip" (30 MiB) is larger than 25 MiB.',
+      values: { name: "a.zip", bytes: 31_457_280, limit: 26_214_400 },
+    })
     dm()
     await settle()
     expect(without(calls, "commands")).toEqual([

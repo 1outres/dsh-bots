@@ -26,20 +26,62 @@ export interface MainInputState {
   readonly limits: MainInputLimits
 }
 
-export type MainInputFailureCode =
-  | "not-owner"
-  | "unknown-bot"
-  | "no-main-session"
+export type BotInputFailureCode =
   | "closed"
   | "empty"
+  | "no-main-session"
   | "too-many-attachments"
+  | "too-many-images"
   | "too-large"
-  | "unknown-attachment"
-  | "incomplete-attachment"
+  | "too-large-total"
   | "unreadable"
   | "environment-unavailable"
   | "save-failed"
   | "rejected"
+
+export type MainInputFailureCode =
+  | BotInputFailureCode
+  | "not-owner"
+  | "unknown-bot"
+  | "unknown-attachment"
+  | "incomplete-attachment"
+
+export interface BotInputFailureValues {
+  readonly closed: Record<never, never>
+  readonly empty: Record<never, never>
+  readonly "no-main-session": Record<never, never>
+  readonly "too-many-attachments": { readonly limit: number }
+  readonly "too-many-images": { readonly limit: number }
+  readonly "too-large": { readonly name: string; readonly bytes: number; readonly limit: number }
+  readonly "too-large-total": { readonly bytes: number; readonly limit: number }
+  readonly unreadable: { readonly name: string }
+  readonly "environment-unavailable": Record<never, never>
+  readonly "save-failed": Record<never, never>
+  readonly rejected: Record<never, never>
+}
+
+export type MainInputFailureValues = BotInputFailureValues & {
+  readonly "not-owner": Record<never, never>
+  readonly "unknown-bot": Record<never, never>
+  readonly "unknown-attachment": Record<never, never>
+  readonly "incomplete-attachment": { readonly name: string }
+}
+
+export type BotInputFailure = {
+  readonly [Code in BotInputFailureCode]: {
+    readonly code: Code
+    readonly message: string
+    readonly values: BotInputFailureValues[Code]
+  }
+}[BotInputFailureCode]
+
+export type MainInputFailure = {
+  readonly [Code in MainInputFailureCode]: {
+    readonly code: Code
+    readonly message: string
+    readonly values: MainInputFailureValues[Code]
+  }
+}[MainInputFailureCode]
 
 const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
   "not-owner": false,
@@ -48,7 +90,9 @@ const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
   closed: false,
   empty: false,
   "too-many-attachments": false,
+  "too-many-images": false,
   "too-large": false,
+  "too-large-total": false,
   "unknown-attachment": true,
   "incomplete-attachment": true,
   unreadable: false,
@@ -58,11 +102,6 @@ const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
 }
 
 export const isRetryableFailure = (code: MainInputFailureCode): boolean => RETRYABLE_FAILURE[code]
-
-export interface MainInputFailure {
-  readonly code: MainInputFailureCode
-  readonly message: string
-}
 
 export interface MainStageRequest {
   readonly draft: string

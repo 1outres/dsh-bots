@@ -177,13 +177,13 @@ describe("composePrompt", () => {
       ["count", [1, 2, 3, 4].map((n) => attachment(`${n}.txt`, 1)), "too-many-attachments"],
       ["file", [attachment("big.zip", 401)], "too-large"],
       ["image", [attachment("big.png", 301, "image/png")], "too-large"],
+      ["images", [1, 2, 3].map((n) => attachment(`${n}.png`, 1, "image/png")), "too-many-images"],
       [
-        "images",
-        [1, 2, 3].map((n) => attachment(`${n}.png`, 1, "image/png")),
-        "too-many-attachments",
+        "image bytes",
+        [1, 2].map((n) => attachment(`${n}.png`, 260, "image/png")),
+        "too-large-total",
       ],
-      ["image bytes", [1, 2].map((n) => attachment(`${n}.png`, 260, "image/png")), "too-large"],
-      ["message", [1, 2].map((n) => attachment(`${n}.bin`, 360)), "too-large"],
+      ["message", [1, 2].map((n) => attachment(`${n}.bin`, 360)), "too-large-total"],
     ]
     for (const [, attachments, code] of cases) {
       const result = await setup().compose("x", attachments)
@@ -192,13 +192,17 @@ describe("composePrompt", () => {
     }
     expect(await setup().compose("x", [attachment("big.png", 301, "image/png")])).toEqual({
       ok: false,
-      failure: { code: "too-large", message: 'The image "big.png" (301 B) is larger than 300 B.' },
+      failure: {
+        code: "too-large",
+        message: 'The image "big.png" (301 B) is larger than 300 B.',
+        values: { name: "big.png", bytes: 301, limit: 300 },
+      },
     })
     expect(
       await setup().compose("x", [attachment("a", 1)], { capability: undefined }),
     ).toMatchObject({
       ok: false,
-      failure: { code: "too-many-attachments" },
+      failure: { code: "rejected" },
     })
   })
 
@@ -206,7 +210,11 @@ describe("composePrompt", () => {
     expect(await setup().compose(" ", [])).toMatchObject({ ok: false, failure: { code: "empty" } })
     expect(await setup().compose("x", [attachment("a.txt", 1, undefined, "HTTP 404")])).toEqual({
       ok: false,
-      failure: { code: "unreadable", message: '"a.txt" could not be read: HTTP 404' },
+      failure: {
+        code: "unreadable",
+        message: '"a.txt" could not be read: HTTP 404',
+        values: { name: "a.txt" },
+      },
     })
     expect(await setup({ inbox: false }).compose("x", [attachment("a.txt", 1)])).toMatchObject({
       ok: false,
@@ -226,7 +234,10 @@ describe("composePrompt", () => {
       ...attachment(`${n}.bin`, 1),
       read: async () => new Uint8Array(360),
     }))
-    expect(await compose("x", liars)).toMatchObject({ ok: false, failure: { code: "too-large" } })
+    expect(await compose("x", liars)).toMatchObject({
+      ok: false,
+      failure: { code: "too-large-total" },
+    })
     expect(writes).toEqual([])
   })
 

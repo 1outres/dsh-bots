@@ -46,10 +46,17 @@ interface MainInputState {
 type MainSendResult =
   | { sent: true; sessionId; mode: "queue" | "steer" }
   | { sent: false; failure: MainInputFailure }
+interface MainInputFailure {
+  code: MainInputFailureCode
+  message: string
+  values: MainInputFailureValues[code]
+}
 ```
 
 - 呼び出し元は DSH のオーナー（`invocation.peer.principal.kind === "owner"`）だけ。それ以外は `not-owner`（`watch` は失敗する）。リストに無いボットは `unknown-bot`。
 - 失敗のコード `MainInputFailureCode` はチャネルの `BotDeliveryFailureCode` に `not-owner` / `unknown-bot` / `unknown-attachment` / `incomplete-attachment` を足したもの。
+  添付の断りはさらに `too-large`（1 つのファイル。名前・大きさ・上限）、`too-large-total`（画像だけ、または添付全体の合計。合計と上限）、`too-many-images`（1 通の画像の枚数。上限）に分ける。
+- 失敗はコードと値（`values`）で返す。値はファイル名・大きさ・上限・個数の上限。`message` は Host の英語の説明で、チャネルはそのまま表示する。Web のクライアントは表示せず、コードと値から自分の言語で文を組む（§5）。
 - `watch` は Main が替わったとき（レジストリの変更）と Main の Agent の `agent/status` で流れる。
 
 ### 添付の受け渡し（ステージング）
@@ -97,15 +104,20 @@ type MainSendResult =
 | `client/main-input/draft-texts.ts`   | 下書きの本文をボットごとにブラウザ（localStorage、`dsh-bots:main-drafts`）へ保存・復元する（`persistent-value.ts`）。添付は保存しない                                         |
 | `client/main-input/size.ts`          | 添付の大きさの表示（B / KB / MB / GB）                                                                                                                                        |
 | `client/main-input/keys.ts`          | Enter の判定 `keyIntent`（IME の変換中 `isComposing` / keyCode 229 では送らない。Shift / Alt / Ctrl / Meta + Enter は改行）                                                   |
-| `client/main-input/uploads.ts`       | `stage` → `append` の分割送信、途中で断られたら `discard`                                                                                                                     |
+| `client/main-input/uploads.ts`       | `stage` → `append` の分割送信、途中で断られたら `discard`（後片付けの失敗で元のエラーを置き換えない）                                                                         |
+| `client/main-input/failure-text.ts`  | 失敗のコードと値から、表示する文を i18n で組む（Host の英語の `message` は使わない）。通信の失敗は短い一文                                                                    |
 | `client/main-input/model.ts`         | ボットごとのモデル。購読がある間だけ `watch` を追う（`followStream` で再接続）                                                                                                |
 | `client/main-input/MainComposer.tsx` | 描画                                                                                                                                                                          |
 | `client/wiring/main-composer.ts`     | `conversation.composer.bar` を `BOT_SESSION_PRIORITY` で、現在の Main を表示している間だけ登録（`createSlotRegistration`、登録先 `mainComposer`。断られたら Bots の欄に出す） |
 
 - **下書き** はボットごと（その時点の Main ごと）にプラグインが読み込まれている間持つ。セッションを切り替えても戻ってくれば残っている。ローテーションで Main が替わっても同じボットの下書き。本文だけはボットごとにブラウザに保存し、ページを再読み込みしても戻る（送れたら消す）。添付は Host のメモリにあるので保存せず、再読み込みで消える。
-- **送信**: Enter（IME の確定は除く）か送信ボタン。添付がアップロード中・失敗のままなら送らずにお知らせを出す。送信中は本文を読み取り専用にし、ボタンは回転。届いたら下書きを空にする。断られたら下書きを残して理由をお知らせに出す（本文を変えると消える）。
+- **送信**: Enter（IME の確定は除く）か送信ボタン。押したら必ずモデルに渡し、送れないときは理由をお知らせに出す（添付がアップロード中、失敗した添付があるなど）。送信中は本文を読み取り専用にし、ボタンは回転。届いたら下書きを空にする。断られたら下書きを残して理由をお知らせに出す（本文を変えると消える）。
+  Enter は送信ボタンが無効でもモデルに渡すので、理由は必ず出る。
+- **送信ボタンの見た目**: 無効にするのは「送るものが無い」「入力欄が使えない（接続中・Main が無い・Factory の blocked）」ときだけ。添付がアップロード中・失敗のときは有効なままにし、押したら理由を出す（無効にすると押しても何も起きず、理由を伝えられないため）。
+- **失敗の理由**: クライアントがコードと値から自分の言語で組む（`failure-text.ts`）。1 つのファイルが大きすぎるときは「{name} は {size} で、上限の {limit} を超えています。」、合計は「添付の合計が…」、枚数は「添付は {limit} 個までです。」「画像は {limit} 枚までです。」。ファイル名や大きさを文にできないコードは短い一文にする。Host の英語の `message` は出さない。通信の失敗（例外）は「通信に失敗しました。もう一度試してください。」。
 - **ボタン**: 実行中で下書き（本文か添付）が空なら主ボタンが停止（■）、それ以外は送信（↑）。実行中でも下書きがあれば送信（届け方は §3）で、停止（■）は送信の左に並ぶ。停止はいつでも押せる。
-- **添付**: ＋ボタン（ファイル選択、複数）、貼り付け（クリップボードのファイル）、カードへのドロップ。画像は 56px のサムネイル、ほかは高さ 56px のチップ（名前と大きさの 2 行）。アップロード中は %、失敗は赤い縁と「失敗」。失敗した添付は理由を画面に書き（チップの下の行）、再試行できるものには「やり直す」を出す。再試行は選んだ File をモデルが持っておき、同じ下書きに `stage` し直す。再試行できるかは Host の失敗のコードで決める（`isRetryableFailure`: `unknown-attachment` / `incomplete-attachment` / `environment-unavailable` / `save-failed`、通信の失敗も再試行できる。`too-large` / `too-many-attachments` / `unreadable` などは出さない）。× は見た目が小さくても 24px の当たり判定。ドラッグ中はカードの中に「ドロップして添付」を出す。
+- **添付**: ＋ボタン（ファイル選択、複数）、貼り付け（クリップボードのファイル）、カードへのドロップ。画像は 56px のサムネイル、ほかは高さ 56px のチップ（名前と大きさの 2 行）。アップロード中は %、失敗は赤い縁と「失敗」。失敗した添付は理由を画面に書き（チップの下の行）、再試行できるものには「やり直す」を出す。再試行は選んだ File をモデルが持っておき、同じ下書きに `stage` し直す。再試行できるかは Host の失敗のコードで決める（`isRetryableFailure`: `unknown-attachment` / `incomplete-attachment` / `environment-unavailable` / `save-failed`、通信の失敗も再試行できる。`too-large` / `too-many-attachments` / `too-many-images` / `too-large-total` / `unreadable` などは出さない）。× は見た目が小さくても 24px の当たり判定。ドラッグ中はカードの中に「ドロップして添付」を出す。
+  「やり直す」は、入力欄が「再接続しています…」の間でも、最後に受け取った上限で `stage` し直す（監視のストリームが戻るのを待たない。呼び出しが失敗すれば通信の失敗として、またやり直せる）。
 - **無効・ブロック**: Factory の `disabled` / `blocked`（理由をプレースホルダーに）に従う。接続中・Main が無い・つながらないときもプレースホルダーに理由を出して入力できない。
 
 ## 6. 見た目
@@ -119,3 +131,4 @@ ui-design.md「Composer」。DSH の composer のカード（`InputBar.module.cs
 - Web から送ったメッセージは DSH の `user` メッセージとして記録されるので、DSH の QueueDock では編集・削除・steer ができる（DSH の inbox の操作）。
 - 送ったメッセージがタイムラインに出るのはターンの最初のメッセージとして足されたとき（queue で実行中に送ったものは今のターンの後）。それまでは DSH の QueueDock に出る。
 - ステージした添付は Host のメモリにあり、DSH の再起動やページの再読み込み（下書きが消える）で使えなくなる。
+- 通信が切れたまま失敗した添付は、Host のステージに残る（`discard` が届かない）。同じ下書きの個数と合計の上限をしばらく使うが、触られないまま 1 時間で消える。

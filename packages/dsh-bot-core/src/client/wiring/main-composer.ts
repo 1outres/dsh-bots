@@ -1,6 +1,7 @@
 import { SLOT } from "../dsh/slots"
 import { createMainInputClient } from "../main-input/client"
 import { createDraftTextStore } from "../main-input/draft-texts"
+import { connectionFailureText, failureText } from "../main-input/failure-text"
 import { MainComposer, type MainComposerFace } from "../main-input/MainComposer"
 import { createMainComposers, type MainComposerDeps } from "../main-input/model"
 import type { MainBinding } from "../main-session"
@@ -42,6 +43,8 @@ export function wireMainComposer(
       notReady: () => t("mainComposer.notReady"),
       uploading: () => t("mainComposer.stillUploading"),
       failedAttachment: () => t("mainComposer.failedAttachment"),
+      failure: (failure) => failureText(t, failure),
+      connectionFailure: () => connectionFailureText(t),
     },
     previews: {
       create: (file) =>

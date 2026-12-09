@@ -25,6 +25,7 @@ import type {
   BotInteractionClosure,
   BotInteractionKind,
 } from "./shared/interactions"
+import type { BotInputFailure, BotInputFailureCode } from "./shared/main-input"
 import type { SenderAnswerResult, SenderChoice, SenderInquiryView } from "./shared/senders"
 import type { VaultIncidentView } from "./shared/vaults"
 
@@ -266,21 +267,9 @@ export interface BotDeliveryReceipt {
   readonly saved: readonly string[]
 }
 
-export type BotDeliveryFailureCode =
-  | "closed"
-  | "empty"
-  | "no-main-session"
-  | "too-many-attachments"
-  | "too-large"
-  | "unreadable"
-  | "environment-unavailable"
-  | "save-failed"
-  | "rejected"
+export type BotDeliveryFailureCode = BotInputFailureCode
 
-export interface BotDeliveryFailure {
-  readonly code: BotDeliveryFailureCode
-  readonly message: string
-}
+export type BotDeliveryFailure = BotInputFailure
 
 export type BotDeliveryResult =
   | { readonly delivered: true; readonly receipt: BotDeliveryReceipt }

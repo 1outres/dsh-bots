@@ -194,16 +194,21 @@ describe("Main conversation: delivery", () => {
       delivered: false,
       failure: { code: "no-main-session" },
     })
-    compose({ ok: false, failure: { code: "too-large", message: "big" } })
+    const tooLarge = {
+      code: "too-large",
+      message: "big",
+      values: { name: "a.zip", bytes: 30, limit: 25 },
+    } as const
+    compose({ ok: false, failure: tooLarge })
     expect(await open().deliver(message("x"))).toEqual({
       delivered: false,
-      failure: { code: "too-large", message: "big" },
+      failure: tooLarge,
     })
     compose({ ok: true, content: [{ type: "text", text: "x" }], images: 0, saved: [] })
     refuse(new Error("Model does not support image input."))
     expect(await open().deliver(message("x"))).toEqual({
       delivered: false,
-      failure: { code: "rejected", message: "Model does not support image input." },
+      failure: { code: "rejected", message: "Model does not support image input.", values: {} },
     })
     controller.abort()
     expect(await open().deliver(message("x"))).toMatchObject({

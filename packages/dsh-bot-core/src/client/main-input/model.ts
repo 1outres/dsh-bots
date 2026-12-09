@@ -1,10 +1,12 @@
+import type { MainInputFailure } from "../../shared/main-input"
 import { followStream } from "../approvals/follow"
 import { createStore, type Observable } from "../observable"
 import { messageOf } from "../remote-feed"
 import type { MainInputClient } from "./client"
 import {
+  connectionProblem,
   EMPTY_DRAFT,
-  problemOf,
+  hostProblem,
   sendableOf,
   uploadFailed,
   uploadProgressed,
@@ -20,6 +22,7 @@ import {
   type ComposerState,
   connectionLost,
   INITIAL_COMPOSER,
+  inputStateOf,
   noticed,
   stateReceived,
   withoutNotice,
@@ -41,6 +44,8 @@ export interface MainComposerTexts {
   notReady(): string
   uploading(): string
   failedAttachment(): string
+  failure(failure: MainInputFailure): string
+  connectionFailure(): string
 }
 
 export interface AttachmentPreviews {
@@ -56,6 +61,10 @@ export interface MainComposerDeps {
   readonly drafts: DraftTextStore
 }
 
+interface UploadAttempt {
+  readonly controller: AbortController
+}
+
 export function createMainComposerModel(deps: MainComposerDeps, botId: string): MainComposerModel {
   const { client, texts, previews, drafts } = deps
   const store = createStore<ComposerState>({
@@ -64,7 +73,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
   })
   const update = (change: (state: ComposerState) => ComposerState) =>
     store.set(change(store.getSnapshot()))
-  const uploads = new Map<string, AbortController>()
+  const uploads = new Map<string, UploadAttempt>()
   const sources = new Map<string, UploadSource>()
   let draftId = deps.newDraftId()
   let keys = 0
@@ -96,43 +105,39 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
   }
 
   const upload = (key: string, file: UploadSource, chunkBytes: number) => {
-    const controller = new AbortController()
-    uploads.set(key, controller)
+    uploads.get(key)?.controller.abort()
+    const attempt: UploadAttempt = { controller: new AbortController() }
+    uploads.set(key, attempt)
+    const current = () => uploads.get(key) === attempt
     uploadAttachment(client, {
       botId,
       draft: draftId,
       file,
       chunkBytes,
-      signal: controller.signal,
+      signal: attempt.controller.signal,
       progress: (sent) =>
-        update((composer) => ({
-          ...composer,
-          draft: uploadProgressed(composer.draft, key, sent),
-        })),
+        update((composer) => ({ ...composer, draft: uploadProgressed(composer.draft, key, sent) })),
     }).then(
       (outcome) => {
-        uploads.delete(key)
-        if (controller.signal.aborted) {
+        if (!current()) {
           if (outcome.ok) void client.discard(botId, outcome.attachmentId)
           return
         }
+        uploads.delete(key)
         if (outcome.ok) sources.delete(key)
         update((composer) => ({
           ...composer,
           draft: outcome.ok
             ? uploadStaged(composer.draft, key, outcome.attachmentId)
-            : uploadFailed(composer.draft, key, problemOf(outcome.failure)),
+            : uploadFailed(composer.draft, key, hostProblem(outcome.failure)),
         }))
       },
-      (error: unknown) => {
+      () => {
+        if (!current()) return
         uploads.delete(key)
-        if (controller.signal.aborted) return
         update((composer) => ({
           ...composer,
-          draft: uploadFailed(composer.draft, key, {
-            message: messageOf(error),
-            retryable: true,
-          }),
+          draft: uploadFailed(composer.draft, key, connectionProblem),
         }))
       },
     )
@@ -196,18 +201,18 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
       const file = sources.get(key)
       if (file === undefined || attachment?.status.kind !== "failed") return
       if (!attachment.status.retryable) return
-      const availability = availabilityOf(composer)
-      if (availability.kind !== "ready") {
-        update((state) => noticed(state, texts.notReady()))
+      const state = inputStateOf(composer)
+      if (state === undefined) {
+        update((current) => noticed(current, texts.notReady()))
         return
       }
-      update((state) => withoutNotice({ ...state, draft: uploadRestarted(state.draft, key) }))
-      upload(key, file, availability.state.limits.chunkBytes)
+      update((current) => withoutNotice({ ...current, draft: uploadRestarted(current.draft, key) }))
+      upload(key, file, state.limits.chunkBytes)
     },
     removeAttachment(key) {
       const attachment = store.getSnapshot().draft.attachments.find((entry) => entry.key === key)
       if (attachment === undefined) return
-      uploads.get(key)?.abort()
+      uploads.get(key)?.controller.abort()
       uploads.delete(key)
       sources.delete(key)
       if (attachment.status.kind === "ready")
@@ -239,9 +244,9 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
           update((state) => ({ ...state, sending: false, draft: EMPTY_DRAFT }))
           return true
         }
-        update((state) => noticed({ ...state, sending: false }, result.failure.message))
-      } catch (error) {
-        update((state) => noticed({ ...state, sending: false }, messageOf(error)))
+        update((state) => noticed({ ...state, sending: false }, texts.failure(result.failure)))
+      } catch {
+        update((state) => noticed({ ...state, sending: false }, texts.connectionFailure()))
       }
       return false
     },
@@ -254,8 +259,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
             const stopped = { ...state, stopping: false }
             return result.ok ? stopped : noticed(stopped, result.message)
           }),
-        (error: unknown) =>
-          update((state) => noticed({ ...state, stopping: false }, messageOf(error))),
+        () => update((state) => noticed({ ...state, stopping: false }, texts.connectionFailure())),
       )
     },
     dismissNotice() {

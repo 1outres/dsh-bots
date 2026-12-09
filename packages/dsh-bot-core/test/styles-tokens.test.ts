@@ -3,6 +3,7 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { BOTS_CSS } from "../src/client/styles"
+import { MAIN_COMPOSER_CSS } from "../src/client/styles-main-composer"
 
 const THEME_PACKAGE = "@deepseek-ai/dsh-client-ui-theme"
 
@@ -39,5 +40,12 @@ describe("the client CSS only uses --dsw-* tokens that DSH defines", () => {
   it("has no reference to a token that does not exist", () => {
     const unknown = [...tokensIn(BOTS_CSS, reference)].filter((token) => !defined.has(token))
     expect(unknown).toEqual([])
+  })
+})
+
+describe("the Main composer's notice", () => {
+  it("is written in the error color, so a refused send stands out", () => {
+    const rule = /\.dshb-mc-notice\s*\{([^}]*)\}/.exec(MAIN_COMPOSER_CSS)?.[1] ?? ""
+    expect(rule).toContain("color: var(--dsw-alias-state-error-primary)")
   })
 })

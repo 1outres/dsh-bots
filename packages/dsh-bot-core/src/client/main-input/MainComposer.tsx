@@ -12,10 +12,11 @@ import { useObservable } from "../hooks"
 import { IconClose, IconPlus, Spinner } from "../icons"
 import type { Translate } from "../types"
 import { type DraftAttachment, isImage } from "./draft"
+import { problemText } from "./failure-text"
 import { keyIntent } from "./keys"
 import type { MainComposerModel } from "./model"
 import { sizeLabel } from "./size"
-import { actionsOf, availabilityOf, type ComposerState } from "./state"
+import { actionsOf, availabilityOf, type ComposerState, sendDisabled } from "./state"
 
 export interface MainComposerFace {
   composerOf(sessionId: string | undefined): MainComposerModel | undefined
@@ -82,7 +83,7 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
     model.addFiles(files)
   }
   const submit = () => {
-    if (primary.kind === "send" && primary.enabled) void model.send()
+    if (primary.kind === "send") void model.send()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const intent = keyIntent({
@@ -286,7 +287,8 @@ function ComposerActionButtons(props: {
           aria-label={t("mainComposer.send")}
           title={t("mainComposer.send")}
           data-action="send"
-          disabled={!primary.enabled}
+          data-readiness={primary.readiness}
+          disabled={sendDisabled(primary.readiness)}
           onClick={props.submit}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -363,10 +365,7 @@ function AttachmentFailure(props: {
   if (status.kind !== "failed") return null
   return (
     <li className="dshb-mc-failure">
-      <span className="dshb-mc-failure-text">
-        <span className="dshb-mc-failure-name">{attachment.name}</span>
-        {status.message}
-      </span>
+      <span className="dshb-mc-failure-text">{problemText(t, status.problem)}</span>
       {status.retryable && (
         <button
           type="button"

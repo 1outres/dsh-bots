@@ -56,7 +56,7 @@ export async function uploadAttachment(
       request.progress(appended.received)
     }
   } catch (error) {
-    await client.discard(botId, attachmentId)
+    await client.discard(botId, attachmentId).catch(() => false)
     throw error
   }
   return { ok: true, attachmentId }

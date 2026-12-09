@@ -13,7 +13,11 @@ function setup(rules: Partial<StagingRules> = {}) {
       chunkBytes: 4,
       check: (attachments) =>
         attachments.length > 2
-          ? ({ code: "too-many-attachments", message: "two at most" } satisfies MainInputFailure)
+          ? ({
+              code: "too-many-attachments",
+              message: "two at most",
+              values: { limit: 2 },
+            } satisfies MainInputFailure)
           : undefined,
       ...rules,
     }),
@@ -85,7 +89,7 @@ describe("Main input staging", () => {
     staging.stage("a", { draft: "d", name: "2", bytes: 0 })
     expect(staging.stage("a", { draft: "d", name: "3", bytes: 0 })).toEqual({
       staged: false,
-      failure: { code: "too-many-attachments", message: "two at most" },
+      failure: { code: "too-many-attachments", message: "two at most", values: { limit: 2 } },
     })
     expect(staging.stage("b", { draft: "d", name: "3", bytes: 0 })).toMatchObject({ staged: true })
     expect(staging.stage("a", { draft: "d", name: "bad", bytes: -1 })).toMatchObject({
