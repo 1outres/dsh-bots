@@ -348,3 +348,237 @@ describe("dsh-browser-passkey", () => {
     )
   })
 })
+
+describe("dsh-browser-keys", () => {
+  const EVENTS = [
+    {
+      type: "rawKeyDown",
+      key: "Shift",
+      code: "ShiftLeft",
+      keyCode: 16,
+      location: 1,
+      modifiers: 8,
+      text: "",
+    },
+    { type: "keyDown", key: "A", code: "KeyA", keyCode: 65, location: 0, modifiers: 8, text: "A" },
+    { type: "keyUp", key: "A", code: "KeyA", keyCode: 65, location: 0, modifiers: 8 },
+    { type: "keyUp", key: "Shift", code: "ShiftLeft", keyCode: 16, location: 1, modifiers: 0 },
+  ]
+
+  const press = (events: unknown) => `${JSON.stringify({ press: { events } })}\n`
+
+  const dispatched = (fake: Awaited<ReturnType<typeof devtools>>) =>
+    fake.log.filter((entry) => entry.method === "Input.dispatchKeyEvent")
+
+  it("presses the events in the marked tab, unmarks it and reports how many keys it pressed", async () => {
+    const fake = await devtools(model())
+    const helper = run("dsh-browser-keys.mjs")
+    helper.write(`${JSON.stringify({ devtools: fake.endpoint, mark: MARK })}\n`)
+    expect(await helper.line(0)).toEqual({ located: { origin: "https://example.com" } })
+    helper.write(press(EVENTS))
+    helper.write(press([EVENTS[1], EVENTS[2]]))
+    helper.write(`${JSON.stringify({ finish: true })}\n`)
+    expect(await helper.line(1)).toEqual({ done: { count: 2 } })
+    expect(await helper.exited).toBe(0)
+    const calls = dispatched(fake)
+    expect(calls.map((entry) => entry.params)).toEqual([
+      {
+        type: "rawKeyDown",
+        modifiers: 8,
+        windowsVirtualKeyCode: 16,
+        nativeVirtualKeyCode: 16,
+        key: "Shift",
+        code: "ShiftLeft",
+        location: 1,
+        isKeypad: false,
+        text: "",
+        unmodifiedText: "",
+      },
+      {
+        type: "keyDown",
+        modifiers: 8,
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        key: "A",
+        code: "KeyA",
+        location: 0,
+        isKeypad: false,
+        text: "A",
+        unmodifiedText: "A",
+      },
+      {
+        type: "keyUp",
+        modifiers: 8,
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        key: "A",
+        code: "KeyA",
+        location: 0,
+        isKeypad: false,
+      },
+      {
+        type: "keyUp",
+        modifiers: 0,
+        windowsVirtualKeyCode: 16,
+        nativeVirtualKeyCode: 16,
+        key: "Shift",
+        code: "ShiftLeft",
+        location: 1,
+        isKeypad: false,
+      },
+      {
+        type: "keyDown",
+        modifiers: 8,
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        key: "A",
+        code: "KeyA",
+        location: 0,
+        isKeypad: false,
+        text: "A",
+        unmodifiedText: "A",
+      },
+      {
+        type: "keyUp",
+        modifiers: 8,
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        key: "A",
+        code: "KeyA",
+        location: 0,
+        isKeypad: false,
+      },
+    ])
+    expect(calls.every((entry) => entry.sessionId === "s-tab-1")).toBe(true)
+    const methods = fake.log.map((entry) => entry.method)
+    expect(methods).not.toContain("Input.insertText")
+    expect(
+      fake.log.findIndex((entry) =>
+        String(entry.params.functionDeclaration).includes("removeAttribute"),
+      ),
+    ).toBeLessThan(methods.indexOf("Input.dispatchKeyEvent"))
+    expect(
+      fake.log.some((entry) =>
+        String(entry.params.expression).includes(`"data-dsh-keys") === "${MARK}"`),
+      ),
+    ).toBe(true)
+  })
+
+  it("marks the keys of the number pad as such", async () => {
+    const fake = await devtools(model())
+    const helper = run("dsh-browser-keys.mjs")
+    helper.write(`${JSON.stringify({ devtools: fake.endpoint, mark: MARK })}\n`)
+    await helper.line(0)
+    helper.write(
+      press([
+        {
+          type: "keyDown",
+          key: "7",
+          code: "Numpad7",
+          keyCode: 103,
+          location: 3,
+          modifiers: 8,
+          text: "7",
+        },
+      ]),
+    )
+    helper.write(`${JSON.stringify({ finish: true })}\n`)
+    await helper.line(1)
+    expect(dispatched(fake)[0]?.params).toMatchObject({ location: 3, isKeypad: true })
+  })
+
+  it("refuses a malformed event before pressing anything", async () => {
+    for (const events of [
+      [{ type: "boom", key: "A", code: "KeyA", keyCode: 65, location: 0, modifiers: 0, text: "A" }],
+      [
+        {
+          type: "keyDown",
+          key: "",
+          code: "KeyA",
+          keyCode: 65,
+          location: 0,
+          modifiers: 0,
+          text: "A",
+        },
+      ],
+      [
+        {
+          type: "keyDown",
+          key: "A",
+          code: "Key-A",
+          keyCode: 65,
+          location: 0,
+          modifiers: 0,
+          text: "A",
+        },
+      ],
+      [
+        {
+          type: "keyDown",
+          key: "A",
+          code: "KeyA",
+          keyCode: 65,
+          location: 9,
+          modifiers: 0,
+          text: "A",
+        },
+      ],
+      [
+        {
+          type: "keyDown",
+          key: "A",
+          code: "KeyA",
+          keyCode: 65,
+          location: 0,
+          modifiers: 16,
+          text: "A",
+        },
+      ],
+      [
+        {
+          type: "keyUp",
+          key: "A",
+          code: "KeyA",
+          keyCode: 65,
+          location: 0,
+          modifiers: 0,
+          text: "A",
+        },
+      ],
+      [{ type: "keyDown", key: "A", code: "KeyA", keyCode: 65, location: 0, modifiers: 0 }],
+      {},
+    ]) {
+      const fake = await devtools(model())
+      const helper = run("dsh-browser-keys.mjs")
+      helper.write(`${JSON.stringify({ devtools: fake.endpoint, mark: MARK })}\n`)
+      await helper.line(0)
+      helper.write(press(events))
+      expect(await helper.line(1)).toEqual({ error: "protocol" })
+      expect(dispatched(fake)).toEqual([])
+    }
+  })
+
+  it("refuses a tab it cannot find or tell apart", async () => {
+    for (const [options, code] of [
+      [{ marks: 2 }, "ambiguous"],
+      [{ marks: 0 }, "not-found"],
+      [{ origin: "null" }, "opaque-origin"],
+    ] as const) {
+      const fake = await devtools(model(options))
+      const helper = run("dsh-browser-keys.mjs")
+      helper.write(`${JSON.stringify({ devtools: fake.endpoint, mark: MARK })}\n`)
+      expect(await helper.line(0)).toEqual({ error: code })
+      expect(dispatched(fake)).toEqual([])
+    }
+  })
+
+  it("reports no key when the Host finishes at once", async () => {
+    const fake = await devtools(model())
+    const helper = run("dsh-browser-keys.mjs")
+    helper.write(`${JSON.stringify({ devtools: fake.endpoint, mark: MARK })}\n`)
+    await helper.line(0)
+    helper.write(`${JSON.stringify({ finish: true })}\n`)
+    expect(await helper.line(1)).toEqual({ done: { count: 0 } })
+    expect(await helper.exited).toBe(0)
+  })
+})

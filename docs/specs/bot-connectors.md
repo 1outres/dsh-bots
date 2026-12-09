@@ -167,6 +167,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | browser_navigate / navigate_back / wait_for / snapshot / find / take_screenshot / console_messages / network_requests / network_request                                                                                                                       | Allow        |
 | browser_click / type / fill_form / press_key / select_option / hover / drag / handle_dialog / file_upload / drop / tabs / resize / emulate_media / evaluate / pdf_save / mouse_move_xy / mouse_click_xy / mouse_drag_xy / mouse_down / mouse_up / mouse_wheel | Allow        |
+| browser_press_keys / type_keys（配列を指定したキー入力。15.5）                                                                                                                                                                                                | Allow        |
 | browser_run_code_unsafe                                                                                                                                                                                                                                       | **Disallow** |
 | browser_close / browser_install                                                                                                                                                                                                                               | 登録しない   |
 
@@ -402,6 +403,24 @@ interface ConnectorEvent {
 - MCP のクライアントは SDK を使わず、必要な部分（initialize、tools/list、tools/call、ping、cancelled）を自前で持つ（`src/host/mcp/`）: VM の中のサーバーは信用しない入力なので、行の長さ（48 MiB）と全メッセージの形を検査したい。SDK は express・hono なども依存に持つ。
 - 再接続の注意書き: サーバーを開き直した後の最初の結果の先頭に「接続を開き直した（タブとページはそのまま）、以前の要素 ref は使えないので snapshot を取り直す、前の呼び出しは繰り返していない」。
 - アクションの結果のスナップショットはファイル（`~/.cache/dsh-browser/output/page-*.yml`、絶対パス）へのリンクになる（上流の仕様。`browser_snapshot` は本文に入れる）。
+
+### 15.5 配列を指定したキー入力
+
+- **なぜ作ったか**（fb-6aa3b44bd602）。noVNC のように canvas へ描いた画面の向こうの VM のコンソールで、JIS 配列の Windows ゲストに PowerShell のコマンドを打てなかった。`browser_press_key` は Playwright MCP のツールをそのまま渡したもので、Playwright のキーの表は US 配列だけになっている。`IntlRo`・`IntlYen`・`Lang1`・`Lang2` は `Unknown key` で断られ、US のキー名では `\`・`_`・`|` が打てなかった。上流を直す予定はないので、コネクター独自のツールにした。
+- **ツールの形**（`src/host/keys/tools.ts`）。どちらも permission は allow、exclusive は `page`、プレビューに layout と keys / text を出す。
+  - `browser_press_keys { layout: "us" | "jis", keys: string[] }`: keys は 1〜64 個。各要素は `(修飾キー+)*code` で、修飾キーは Shift / Control / Alt / Meta（それぞれ 1 回まで）。code は W3C UI Events の code で、その配列の表にあるものだけを受け付ける。例は `Shift+IntlRo`、`Control+KeyC`、`Lang1`、`Enter`、`ShiftLeft`。
+  - `browser_type_keys { layout, text }`: 文字ごとに、その配列でその文字を出すキー（code と Shift の有無）に変えて押す。`\n` は Enter、`\t` は Tab、半角スペースは Space。表にない文字が 1 つでもあれば、何も送らずにエラーにする。エラーには、その文字を重複なしで最大 10 個まで示す。text は 1〜1000 文字。
+  - 結果の文には、押したキーの数、配列、タブの origin を書き、画面の確認には `browser_take_screenshot` を使うよう添える。
+- **表**（`src/host/keys/layouts.ts` の 1 か所）。配列 id は `"us" | "jis"` で、各配列は `code → { key, keyCode, location?, shiftKey?, shiftKeyCode? }` を持つ。文字からキーへの対応は表から作り、同じ文字を出すキーが 2 つあるときは `preferredCodeForCharacter` で使うキーを決める（jis の `\` は IntlYen）。値は、ボットの VM の Linux の Chrome で、その XKB 配列の本物のキーを押したときに Chrome が報告する値に合わせる。2026-12-09 に Chrome 159 で測った（`setxkbmap us` と `setxkbmap -model jp106 jp`、XTEST でキーを押した）。us は Playwright の USKeyboardLayout と同じ値だった。jis で目立つ値は次のとおり。
+  - IntlRo と IntlYen の keyCode はどちらも 220。Linux の Chrome は、キーが出す文字（`\`）から keyCode を決める。
+  - Quote（`:`）の keyCode は Semicolon と同じ 186。
+  - Backquote は半角/全角（`ZenkakuHankaku`、244）、CapsLock は `Alphanumeric`（Shift では `CapsLock`）、KanaMode は `HiraganaKatakana`（0）、Lang1 は `HangulMode`（21）、Lang2 は `HanjaMode`（25）。
+  - IntlBackslash は JIS のキーボードに無いので、表に入れていない。
+  - XKB では Shift+Digit0 が `~` になるが、Windows の JIS では何も出ない。そのため `~` は Shift+Equal で打つ（`preferredCodeForCharacter`）。
+- **イベントへの変換**（`src/host/keys/events.ts`）。1 つの要素について、修飾キー（ShiftLeft・ControlLeft・AltLeft・MetaLeft）を押し、キーを押して離し、修飾キーを逆の順に離す。文字（text）があれば `keyDown`、なければ `rawKeyDown`、そのあと `keyUp`。modifiers はビットマスク（Alt=1、Control=2、Meta=4、Shift=8）。`windowsVirtualKeyCode` と `nativeVirtualKeyCode` に keyCode を入れる。location 3 なら `isKeypad` を true にする。Shift 以外の修飾キーを押している間は text を空にする。
+- **helper**（`vm/helper/dsh-browser-keys.mjs`）。今のタブの特定は `browser_use_passkey` と同じ方法にした。Playwright MCP の `browser_evaluate` で、今のタブの `documentElement` に `data-dsh-keys` の印を付ける。helper は DevTools でその印のあるタブを見つけ（`mainFrameOnly: true`）、印を外す。Host は 1 回の押下ごとに 1 行送り、最後に終わりの行を送る。helper は渡されたイベントを `Input.dispatchKeyEvent` で順に送るだけ。答えは決まったコードだけを出し、知らない行は `HelperProtocolError`、失敗コードは閉じた集合にする。1 行 64 KiB の制限は上げていない。
+- **本物のキー入力**。`Input.dispatchKeyEvent` で送るので、ページから見たイベントは本物のキー入力（isTrusted が true）になる。`Input.insertText` は使わない。
+- **説明文**。VNC や VM のコンソールのように canvas に描いた画面の向こうのシステムへキーを送るためのツールであること、layout はゲスト側の配列であること、キーは今のタブのフォーカスのある要素に届くので先にクリックしておくこと、普通のページの入力欄には `browser_type` / `browser_fill_form` を使うことを書く。
 
 ## 実装で確定したこと
 

@@ -1,3 +1,7 @@
+import { HelperProtocolError, isRecord, oneKey } from "../helper/protocol"
+
+export { HelperProtocolError }
+
 export type HelperFailure =
   | "devtools"
   | "not-found"
@@ -66,22 +70,6 @@ const FAILURES: readonly HelperFailure[] = [
 const ENDS: readonly PasskeyEnd[] = ["used", "expired", "navigated", "closed", "released"]
 const ORIGIN = /^https?:\/\/[^/\s]{1,260}$/
 const ELEMENT = /^(?:input:[a-z]{1,16}|textarea|contenteditable)$/
-
-export class HelperProtocolError extends Error {
-  constructor(what: string) {
-    super(`the browser's login helper answered ${what}`)
-    this.name = "HelperProtocolError"
-  }
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-const oneKey = (value: Record<string, unknown>) => {
-  const keys = Object.keys(value)
-  if (keys.length !== 1) throw new HelperProtocolError("a line that is not one answer")
-  return keys[0] as string
-}
 
 export function parseReply(value: unknown): HelperReply {
   if (!isRecord(value)) throw new HelperProtocolError("a line that is not an object")

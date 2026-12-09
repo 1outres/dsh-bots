@@ -33,6 +33,8 @@ const BROWSER_ALLOWED = [
   "type",
   "fill_form",
   "press_key",
+  "press_keys",
+  "type_keys",
   "select_option",
   "hover",
   "drag",

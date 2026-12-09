@@ -2,6 +2,7 @@ import type { BotConnector, VaultKit } from "@1outres/dsh-bot-core"
 import { BROWSER_CONNECTOR_ID, DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import { type GeneratedServer, offeredTools } from "./catalog"
 import { BrowserConnections } from "./connections"
+import { keysTools } from "./keys/tools"
 import type { McpClientDeps } from "./mcp/client"
 import { type BrowserInstallation, createBrowserPreparation } from "./preparation"
 import { type BrowserAttachment, browserAttachment } from "./session"
@@ -40,6 +41,7 @@ export function createBrowserConnector(
     attachment: browserAttachment({ ...deps, connections }),
     tools: [
       ...browserTools(offeredTools(deps.generated.tools), connections),
+      ...keysTools({ ...deps, connections }),
       ...vaultTools({ ...deps, connections }),
     ],
   }

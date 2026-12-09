@@ -6,7 +6,7 @@ import type {
 } from "@1outres/dsh-bot-core"
 import { CDP_HOST_PORT, PASSKEY_HELPER } from "../vm/layout"
 import { HelperFailureError } from "./failures"
-import { type HelperRun, startHelper } from "./helper"
+import { startHelper, type VaultHelperRun } from "./helper"
 import { HelperProtocolError, type PasskeyOrder, type PasskeyRequest } from "./protocol"
 
 export const PASSKEY_SECONDS = 60
@@ -33,14 +33,14 @@ export interface PasskeySlot {
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64")
 
 export function passkeySlot(deps: PasskeySlotDeps): PasskeySlot {
-  let current: HelperRun | undefined
+  let current: VaultHelperRun | undefined
 
   const release = () => {
     current?.terminate()
     current = undefined
   }
 
-  const answer = async (run: HelperRun) => {
+  const answer = async (run: VaultHelperRun) => {
     const timeout = deps.deadline(STEP_TIMEOUT_MS)
     const timedOut = new Promise<never>((_, reject) => {
       timeout.addEventListener("abort", () => reject(new HelperFailureError("failed")), {
@@ -52,7 +52,7 @@ export function passkeySlot(deps: PasskeySlotDeps): PasskeySlot {
     return reply
   }
 
-  const drain = async (run: HelperRun) => {
+  const drain = async (run: VaultHelperRun) => {
     try {
       for (;;) await run.next()
     } catch {

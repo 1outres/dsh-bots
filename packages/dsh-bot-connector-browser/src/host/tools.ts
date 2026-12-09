@@ -41,6 +41,34 @@ export function explain(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+export type PageEvaluation =
+  | { readonly function: string }
+  | { readonly function: string; readonly target: string; readonly element: string }
+
+export async function evaluateInPage(
+  run: BotConnectorBotRun<BrowserAttachment>,
+  page: PageEvaluation,
+): Promise<void> {
+  let result: Awaited<ReturnType<BrowserAttachment["mcp"]["callTool"]>>
+  try {
+    result = await run.attachment.mcp.callTool(
+      "browser_evaluate",
+      "target" in page
+        ? { element: page.element, target: page.target, function: page.function }
+        : { function: page.function },
+      { signal: run.signal, timeoutMs: 30_000 },
+    )
+  } catch (error) {
+    throw explain(error)
+  }
+  if (result.isError) {
+    const text = result.content.flatMap((block) => (block.type === "text" ? [block.text] : []))
+    throw new Error(
+      `Playwright MCP: ${text.join("\n").slice(0, 2_000) || "the target was not found"}`,
+    )
+  }
+}
+
 export function withReconnection(
   result: BotConnectorResult,
   connections: BrowserConnections,

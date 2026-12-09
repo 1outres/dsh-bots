@@ -10,10 +10,10 @@ import type {
 } from "@1outres/dsh-bot-core"
 import type { BrowserConnections } from "../connections"
 import type { BrowserAttachment } from "../session"
-import { explain, withReconnection } from "../tools"
+import { evaluateInPage, withReconnection } from "../tools"
 import { CDP_HOST_PORT, FILL_HELPER } from "../vm/layout"
 import { HelperFailureError } from "./failures"
-import { type HelperRun, startHelper } from "./helper"
+import { startHelper, type VaultHelperRun } from "./helper"
 import { markElement, markTab } from "./marks"
 import { PASSKEY_SECONDS } from "./passkeys"
 import { type FillOrder, type FillRequest, HelperProtocolError, type HelperReply } from "./protocol"
@@ -48,29 +48,8 @@ const preview = (title: string, fields: ConnectorPreview["fields"]): ConnectorPr
   fields,
 })
 
-async function mark(run: Run, args: { readonly function: string; readonly target?: string }) {
-  let result: Awaited<ReturnType<BrowserAttachment["mcp"]["callTool"]>>
-  try {
-    result = await run.attachment.mcp.callTool(
-      "browser_evaluate",
-      args.target === undefined
-        ? { function: args.function }
-        : { element: "the field to fill", target: args.target, function: args.function },
-      { signal: run.signal, timeoutMs: 30_000 },
-    )
-  } catch (error) {
-    throw explain(error)
-  }
-  if (result.isError) {
-    const text = result.content.flatMap((block) => (block.type === "text" ? [block.text] : []))
-    throw new Error(
-      `Playwright MCP: ${text.join("\n").slice(0, 2_000) || "the target was not found"}`,
-    )
-  }
-}
-
 async function expect<K extends HelperReply["kind"]>(
-  helper: HelperRun,
+  helper: VaultHelperRun,
   kind: K,
 ): Promise<Extract<HelperReply, { kind: K }>> {
   const reply = await helper.next()
@@ -97,7 +76,11 @@ async function fill(
   const credential = await vault.describe(args.credential)
   requireKind(credential, args.field)
   const markValue = deps.mark()
-  await mark(run, { target: args.ref, function: markElement(markValue) })
+  await evaluateInPage(run, {
+    target: args.ref,
+    element: "the field to fill",
+    function: markElement(markValue),
+  })
   const signal = AbortSignal.any([run.signal, deps.deadline(FILL_TIMEOUT_MS)])
   const helper = await startHelper(run.environment, FILL_HELPER, signal, deps.kit)
   let secret: SecretBytes | undefined
@@ -187,7 +170,7 @@ async function offerPasskey(deps: VaultToolDeps, run: Run, args: { credential: s
   const credential = await vault.describe(args.credential)
   requireKind(credential, "passkey")
   const markValue = deps.mark()
-  await mark(run, { function: markTab(markValue) })
+  await evaluateInPage(run, { function: markTab(markValue) })
   const tab = await run.attachment.passkeys.locate(markValue)
   let passkey: Awaited<ReturnType<BotVaultAccess["passkey"]>>
   try {
