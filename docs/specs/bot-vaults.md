@@ -119,6 +119,7 @@ interface VaultPasskey {
 
 - `SecretBytes`（`vault-contract.ts`）: 1 回だけ使える秘密のバイト列。`use(fn: (bytes: Uint8Array) => Promise<T>)` が終わると（成功でも失敗でも）中身を 0 で埋め、二度目の `use` は throw。`wipe()`、`length`。`toString` / `toJSON` / `util.inspect` は `[secret]` を返す（誤ってログやエラーに入れても値が出ない）。`from(bytes)` は受け取った配列を自分のものにする（コピーしない。呼び手はその配列を以後使わない）。
 - provider の約束（README と型の doc に書く）: 値を JS の文字列にしない、キャッシュしない、例外のメッセージに値を入れない、値の入った一時ファイルを作らない。
+- `identify` の `label` は口座の既定の名前（11 章）。bot-core は前後の空白を除いてから 60 文字（`MAX_VAULT_LABEL`）に切り、`vaultLabelProblem` で空と制御文字を断る。オーナーが名前を指定しない `addAccount` はこの名前を使う。
 
 ## 3. 保存（`dsh_bot_vaults` version 1、書き込みは `host/vaults/store.ts` だけ）
 
@@ -224,7 +225,7 @@ type CredentialTarget =
 
 ## 11. Web の画面（bot-core）
 
-- 全体設定に「パスワード管理」: provider ごとに口座の追加（setup の form。secret は入力後に読めない）、状態、識別、名前の変更、削除（その口座の許可も消えると確認）。
+- 全体設定に「パスワード管理」: provider ごとに口座の追加（setup の form。secret は入力後に読めない）、状態、識別、名前の変更、削除（その口座の許可も消えると確認）。追加の form の名前は任意で、空のまま Connect を押せる。空なら provider の `identify` が返す `label` を口座の名前にする（2 章のとおり前後の空白を除き、60 文字に切る）。名前を入れたときは今までどおり検査して使う。既にある口座の名前は変えない。
 - ボットの設定に「ログイン情報」: 許可の一覧（label、口座と Vault、サイト、種類、デスクトップ、最後に使った時刻、missing）、追加（口座 → 項目を検索。タイトル・ユーザ名・サイトだけ見える → 種類・サイト・デスクトップ・名前を決めて保存）、編集、外す、利用の履歴、事故の履歴と確認。
 - Remote `botVaults`（owner のみ。11.1 の decide と同じ principal の検査）: `watch()`、`addAccount`、`renameAccount`、`removeAccount`、`listItems(accountId, query)`、`watchBot(botId)`、`grant`、`updateGrant`、`revoke`、`acknowledgeIncident`。どれも値を返さない。
 

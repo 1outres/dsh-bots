@@ -3,6 +3,7 @@ import {
   type BotVaultView,
   connectorsProblem,
   defaultSites,
+  MAX_VAULT_LABEL,
   originOf,
   sitesProblem,
   VAULT_FIELD_KINDS,
@@ -103,6 +104,15 @@ function labelOf(value: unknown): string {
   const problem = vaultLabelProblem(value)
   if (problem !== undefined) throw new Error(problem)
   return value.trim()
+}
+
+function providerLabelOf(value: string): string {
+  const label = value.trim().slice(0, MAX_VAULT_LABEL).trim()
+  const problem = vaultLabelProblem(label)
+  if (problem !== undefined) {
+    throw new Error(`the password manager gave a name that cannot be used (${problem})`)
+  }
+  return label
 }
 
 function kindsOf(value: unknown): VaultFieldKind[] {
@@ -249,7 +259,7 @@ export function createVaultPanel(deps: VaultPanelDeps): VaultPanel {
         throw new Error("an account needs its provider and setup values")
       }
       const provider = requireProvider(request.provider)
-      const label = labelOf(request.label)
+      const requested = request.label === undefined ? undefined : labelOf(request.label)
       const values: Record<string, string> = {}
       for (const [key, value] of Object.entries(request.values)) {
         const field = provider.setup.find((each) => each.key === key)
@@ -281,6 +291,13 @@ export function createVaultPanel(deps: VaultPanelDeps): VaultPanel {
       } catch (error) {
         await session.close().catch(() => {})
         throw new Error(`${provider.name} did not accept the account: ${messageOf(error)}`)
+      }
+      let label: string
+      try {
+        label = requested ?? providerLabelOf(identity.label)
+      } catch (error) {
+        await session.close().catch(() => {})
+        throw error
       }
       const taken = deps.store
         .accounts()

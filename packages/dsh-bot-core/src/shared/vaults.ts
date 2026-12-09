@@ -158,7 +158,7 @@ export interface BotVaultView {
 
 export interface VaultAccountRequest {
   readonly provider: string
-  readonly label: string
+  readonly label?: string
   readonly values: Readonly<Record<string, string>>
 }
 

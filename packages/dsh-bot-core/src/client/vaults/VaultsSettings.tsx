@@ -183,7 +183,7 @@ function AddAccount(
   },
 ) {
   const { t, provider, vaults, text } = props
-  const [label, setLabel] = useState(provider.name)
+  const [label, setLabel] = useState("")
   const [values, setValues] = useState<Readonly<Record<string, string>>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -199,7 +199,11 @@ function AddAccount(
     setBusy(true)
     setFailure(null)
     try {
-      await vaults.addAccount({ provider: provider.id, label, values })
+      await vaults.addAccount({
+        provider: provider.id,
+        ...(label.trim() === "" ? {} : { label }),
+        values,
+      })
       setValues({})
       props.done()
     } catch (cause) {
@@ -212,6 +216,7 @@ function AddAccount(
     <div className="dshb-settings-groups" data-dshb-vault-account-form={provider.id}>
       <Row
         label={t("vaults.account.label")}
+        meta={t("vaults.account.label.hint")}
         trailing={
           <TextInput
             value={label}
@@ -258,7 +263,7 @@ function AddAccount(
             <Button
               variant="row"
               onClick={() => void connect()}
-              disabled={busy || label.trim() === ""}
+              disabled={busy}
               marks={{ "data-dshb-vault-connect": provider.id }}
             >
               {busy ? t("vaults.account.connecting") : t("vaults.account.connect")}

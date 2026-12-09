@@ -668,6 +668,51 @@ describe("vault panel", () => {
     expect(h.panel.snapshot(OWNER).fillers).toEqual([{ id: "browser", name: "Browser" }])
   })
 
+  it("names a new account after the account the provider reports when the owner gives no name", async () => {
+    const h = vaultHarness()
+    const account = await h.panel.addAccount(OWNER, {
+      provider: "fake-vault",
+      values: { token: "t0ken" },
+    })
+    expect(account.label).toMatch(/^Fake vault [0-9a-f]{6}$/)
+  })
+
+  it("keeps the name the owner gives, and refuses one that is only spaces", async () => {
+    const h = vaultHarness()
+    const account = await h.panel.addAccount(OWNER, {
+      provider: "fake-vault",
+      label: "  Work vault  ",
+      values: { token: "t0ken" },
+    })
+    expect(account.label).toBe("Work vault")
+    await expect(
+      h.panel.addAccount(OWNER, {
+        provider: "fake-vault",
+        label: "   ",
+        values: { token: "t0ken" },
+      }),
+    ).rejects.toThrow("the name is empty")
+  })
+
+  it("cuts a long name from the provider to the label length and refuses control characters", async () => {
+    const h = vaultHarness()
+    const open = h.provider.open.bind(h.provider)
+    const addNamed = async (label: string) => {
+      Object.assign(h.provider, {
+        open: async (setup: Parameters<typeof open>[0], signal: AbortSignal) => {
+          const session = await open(setup, signal)
+          return {
+            ...session,
+            identify: async () => ({ subject: "provider-subject", label }),
+          }
+        },
+      })
+      return h.panel.addAccount(OWNER, { provider: "fake-vault", values: { token: "t0ken" } })
+    }
+    expect((await addNamed("x".repeat(70))).label).toBe("x".repeat(60))
+    await expect(addNamed("bad\u0007name")).rejects.toThrow("control characters")
+  })
+
   it("refuses a login without connectors, a field the item lacks and sites that are not origins", async () => {
     const h = vaultHarness()
     const account = await h.addAccount()
