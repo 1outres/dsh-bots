@@ -225,7 +225,7 @@ type CredentialTarget =
 
 ## 11. Web の画面（bot-core）
 
-- 全体設定に「パスワード管理」: provider ごとに口座の追加（setup の form。secret は入力後に読めない）、状態、識別、名前の変更、削除（その口座の許可も消えると確認）。追加の form の名前は任意で、空のまま Connect を押せる。空なら provider の `identify` が返す `label` を口座の名前にする（2 章のとおり前後の空白を除き、60 文字に切る）。名前を入れたときは今までどおり検査して使う。既にある口座の名前は変えない。
+- 全体設定に「パスワード管理」: provider ごとに口座の追加（setup の form。secret は入力後に読めない）、状態、識別、名前の変更、削除（その口座の許可も消えると確認。確認の文には、その口座の許可の数（存在するボットのもの）を出す。0 件ならボットが使うログイン情報は無いと書く）。追加の form の名前は任意で、空のまま Connect を押せる。空なら provider の `identify` が返す `label` を口座の名前にする（2 章のとおり前後の空白を除き、60 文字に切る）。名前を入れたときは今までどおり検査して使う。既にある口座の名前は変えない。
 - ボットの設定に「ログイン情報」: 許可の一覧（label、口座と Vault、サイト、種類、デスクトップ、最後に使った時刻、missing）、追加（口座 → 項目を検索。タイトル・ユーザ名・サイトだけ見える → 種類・サイト・デスクトップ・名前を決めて保存）、編集、外す、利用の履歴、事故の履歴と確認。
 - Remote `botVaults`（owner のみ。11.1 の decide と同じ principal の検査）: `watch()`、`addAccount`、`renameAccount`、`removeAccount`、`listItems(accountId, query)`、`watchBot(botId)`、`grant`、`updateGrant`、`revoke`、`acknowledgeIncident`。どれも値を返さない。
 

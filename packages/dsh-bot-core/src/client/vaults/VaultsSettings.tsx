@@ -23,7 +23,7 @@ import {
   TextInput,
 } from "../ui"
 import type { VaultsFeed } from "./model"
-import { kindsLabel, providerPill, type ResolveText } from "./text"
+import { kindsLabel, providerPill, type ResolveText, removeAccountDescription } from "./text"
 
 export interface VaultsSettingsDeps {
   readonly vaults: VaultsFeed
@@ -130,7 +130,7 @@ function AccountRow(
   const remove = async () => {
     const accepted = await confirm({
       title: t("vaults.confirm.remove.title", { account: account.label }),
-      description: localeFormat(t).count("vaults.confirm.remove.description", account.bots.length),
+      description: removeAccountDescription(t, account.grants),
       confirm: t("vaults.confirm.remove.accept"),
       tone: "danger",
     })

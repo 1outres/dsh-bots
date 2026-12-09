@@ -37,6 +37,7 @@ export const VAULTS_EN = {
   "vaults.confirm.remove.title": "Remove {account}?",
   "vaults.confirm.remove.description.one": "Its {count} login given to a bot goes with it.",
   "vaults.confirm.remove.description.other": "Its {count} logins given to bots go with it.",
+  "vaults.confirm.remove.empty": "No bot uses a login from it.",
   "vaults.confirm.remove.accept": "Remove",
   "vaults.kind.username": "Username",
   "vaults.kind.password": "Password",
@@ -134,6 +135,7 @@ export const VAULTS_JA: { readonly [Key in keyof typeof VAULTS_EN]: string } = {
     "ボットに許可した {count} 件のログイン情報も削除されます。",
   "vaults.confirm.remove.description.other":
     "ボットに許可した {count} 件のログイン情報も削除されます。",
+  "vaults.confirm.remove.empty": "この口座のログイン情報を使うボットはありません。",
   "vaults.confirm.remove.accept": "削除",
   "vaults.kind.username": "ユーザ名",
   "vaults.kind.password": "パスワード",

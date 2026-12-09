@@ -53,6 +53,7 @@ export interface VaultAccountView {
   readonly status: VaultAccountStatus
   readonly statusReason?: string
   readonly createdAt: number
+  readonly grants: number
   readonly bots: readonly string[]
 }
 

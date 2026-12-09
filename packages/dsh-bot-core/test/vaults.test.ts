@@ -713,6 +713,26 @@ describe("vault panel", () => {
     await expect(addNamed("bad\u0007name")).rejects.toThrow("control characters")
   })
 
+  it("counts the logins of an account, not the bots that use it", async () => {
+    const h = vaultHarness()
+    const account = await h.addAccount()
+    const give = (botId: string, itemId: string) =>
+      h.panel.grant(OWNER, botId, {
+        accountId: account.id,
+        vaultId: EXAMPLE.vaultId,
+        itemId,
+        kinds: ["password"],
+        connectors: ["browser"],
+      })
+    await give("a", EXAMPLE.login.itemId)
+    await give("b", EXAMPLE.login.itemId)
+    await give("a", EXAMPLE.local.itemId)
+    const [view] = h.panel.snapshot(OWNER).accounts
+    expect(view?.grants).toBe(3)
+    expect(view?.bots).toEqual(["a", "b"])
+    expect(await h.panel.removeAccount(OWNER, account.id)).toEqual({ removedGrants: 3 })
+  })
+
   it("refuses a login without connectors, a field the item lacks and sites that are not origins", async () => {
     const h = vaultHarness()
     const account = await h.addAccount()

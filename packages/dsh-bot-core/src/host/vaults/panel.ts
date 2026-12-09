@@ -174,17 +174,14 @@ export function createVaultPanel(deps: VaultPanelDeps): VaultPanel {
     status: provider.status?.read() ?? { state: "ready" },
     development: provider.development === true,
   })
-  const accountView = (record: VaultAccountRecord): VaultAccountView => ({
-    ...record,
-    bots: [
-      ...new Set(
-        deps.store
-          .grantsOfAccount(record.id)
-          .map((grant) => grant.botId)
-          .filter(deps.exists),
-      ),
-    ],
-  })
+  const accountView = (record: VaultAccountRecord): VaultAccountView => {
+    const grants = deps.store.grantsOfAccount(record.id).filter((grant) => deps.exists(grant.botId))
+    return {
+      ...record,
+      grants: grants.length,
+      bots: [...new Set(grants.map((grant) => grant.botId))],
+    }
+  }
   const grantView = (grant: VaultGrantRecord, uses: readonly VaultUseRecord[]): VaultGrantView => {
     const lastUsed = uses.find((use) => use.grantId === grant.id && use.outcome === "filled")
     return {

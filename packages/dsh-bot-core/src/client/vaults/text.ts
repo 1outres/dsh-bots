@@ -9,6 +9,12 @@ export const kindLabel = (t: Translate, kind: VaultFieldKind) => t(`vaults.kind.
 export const kindsLabel = (t: Translate, kinds: readonly VaultFieldKind[]) =>
   kinds.map((kind) => kindLabel(t, kind)).join(", ")
 
+export function removeAccountDescription(t: Translate, grants: number): string {
+  return grants === 0
+    ? t("vaults.confirm.remove.empty")
+    : localeFormat(t).count("vaults.confirm.remove.description", grants)
+}
+
 export function grantUseText(
   t: Translate,
   grant: Pick<VaultGrantView, "lastUsedAt">,
