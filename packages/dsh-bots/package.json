@@ -31,7 +31,7 @@
   },
   "engines": {
     "dsh": "0.2.2-rc.5",
-    "node": ">=22.12"
+    "node": ">=24.9"
   },
   "dependencies": {
     "@1outres/dsh-bot-connector-browser": "workspace:*",
@@ -44,6 +44,7 @@
     "@1outres/dsh-bot-discord": "workspace:*",
     "@1outres/dsh-bot-matrix": "workspace:*",
     "@1outres/dsh-bot-vault-1password": "workspace:*",
+    "@1outres/dsh-bot-vault-bitwarden": "workspace:*",
     "@1outres/dsh-bot-vm": "workspace:*",
     "@1outres/dsh-bot-web": "workspace:*"
   },

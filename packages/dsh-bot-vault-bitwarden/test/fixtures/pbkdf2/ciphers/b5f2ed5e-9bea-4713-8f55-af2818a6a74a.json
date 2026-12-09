@@ -1,0 +1,42 @@
+{
+  "archivedDate": null,
+  "attachments": null,
+  "bankAccount": null,
+  "card": {
+    "brand": "2.J2lyXEGsNdpqdCczFxBAlQ==|YjgPft+JJlrJGDOPAZ3/9g==|E1bWJl3D+CGjGBWtb8CbcqdejTUpzDEcOOPoL32RXU0=",
+    "cardholderName": "2.djNWurviJ43Eux8iw2vmEw==|u3+BTrzs3/HQnFMHUYbvXw==|zyIfgcTR6B8lafMKFZ1WEFIEM/Ndf4ml5ZTXuwsDm7c=",
+    "code": "2.Ow+Y5xgowo9JyJu2yaAIJg==|2lnVao1tMRkPIJiJcBBygQ==|qKuOt8J0KP7tNMr0EsluDs9NcWK1FbZYyM61ogPoXIY=",
+    "expMonth": "2.OCXnDKNesP/xVxzdWq5cMw==|zJaAIezH+uSiAVAOgFQ0rQ==|zDIf6z2WvZ2XuSUBrYuuerPj3uvOePJYy8ZGmOkE0dM=",
+    "expYear": "2.OP9hBpu3ovO3XTodeKJFtw==|XCUidCpHoGGXjENSwASmiw==|D4AmkSyeb+w6Q5HT3ZPCr1hnZ5neWA9sn1IGAzJM+ks=",
+    "number": "2.YMTtHxWhS2opNlP9w5iLOQ==|ovFAwI3DDBuTqcZ/wQokvkOi2ICazvC+dqjnK7LpGBw=|Kk0eDsSEI015Dm15dpBnz1J0lS+b9II5Gnp4MK9MEW4="
+  },
+  "collectionIds": [],
+  "creationDate": "2026-12-09T02:38:23.496923Z",
+  "deletedDate": null,
+  "driversLicense": null,
+  "edit": true,
+  "favorite": false,
+  "fields": [],
+  "folderId": null,
+  "id": "b5f2ed5e-9bea-4713-8f55-af2818a6a74a",
+  "identity": null,
+  "key": "2.gv2YcFwSOpZuKqJ5KbAjlQ==|skSGQU3u8xxLN0r/EDT/Eneq6kHW9R9xiEGcn0Fjnf6gOvtS0qZAthScvNTuf5NRvvxXypLXxgiX78Q6aB+fR3KSqar3NgCAWHn2cjaKGMk=|zaPiP/F5NdkpNc8qQwlBlhCKs/mTlIxWuzVzWe35E54=",
+  "login": null,
+  "name": "2.NGYGX099hzFC9yp6TFkqhg==|8X3x50033XjmQMuIFRT0DQ==|gzreufX1PJewgsHBs7R0gosmZfZP0fn5iSsLN3WBCVs=",
+  "notes": null,
+  "object": "cipherDetails",
+  "organizationId": null,
+  "organizationUseTotp": true,
+  "passport": null,
+  "passwordHistory": [],
+  "permissions": {
+    "delete": true,
+    "restore": true
+  },
+  "reprompt": 0,
+  "revisionDate": "2026-12-09T02:38:23.497108Z",
+  "secureNote": null,
+  "sshKey": null,
+  "type": 3,
+  "viewPassword": true
+}

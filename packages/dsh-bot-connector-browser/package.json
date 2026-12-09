@@ -43,7 +43,7 @@
   },
   "engines": {
     "dsh": "0.2.2-rc.5",
-    "node": ">=22.12"
+    "node": ">=24.9"
   },
   "peerDependencies": {
     "@1outres/dsh-bot-core": "workspace:^0.4.2",

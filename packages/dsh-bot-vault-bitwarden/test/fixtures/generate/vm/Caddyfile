@@ -1,0 +1,8 @@
+https://vault.lab.local {
+	reverse_proxy vaultwarden:80
+	tls internal
+}
+
+http://vault.lab.local {
+	redir https://vault.lab.local{uri}
+}

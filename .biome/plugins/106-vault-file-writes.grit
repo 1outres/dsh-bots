@@ -1,0 +1,10 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or {
+    `writeFile`, `writeFileSync`, `appendFile`, `appendFileSync`, `createWriteStream`,
+    `$_.writeFile`, `$_.writeFileSync`, `$_.appendFile`, `$_.appendFileSync`, `$_.createWriteStream`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 106: do not write files in the Bitwarden provider; it keeps nothing on disk, so no value, token or decrypted vault is ever left behind."
+  )
+}

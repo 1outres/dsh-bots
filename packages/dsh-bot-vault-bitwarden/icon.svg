@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Bitwarden and Vaultwarden for bots</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#A21CAF"/>
+  <path d="M32 12l14 4v14c0 9-6 16-14 22-8-6-14-13-14-22V16l14-4z" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="28" r="5" fill="#FFFFFF"/>
+  <path d="M29 31h6l1 9h-8l1-9z" fill="#FFFFFF"/>
+</svg>

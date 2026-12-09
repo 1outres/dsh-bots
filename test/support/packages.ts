@@ -39,7 +39,16 @@ export const ICON_SIZE = 64
 export const MAX_ICON_BYTES = 256 * 1024
 export const BUILD_SCRIPT = "node ../../scripts/build.mjs"
 
-const PROPER_NOUNS = new Set(["DSH", "Discord", "Slack", "Telegram", "X", "Drive"])
+const PROPER_NOUNS = new Set([
+  "DSH",
+  "Discord",
+  "Slack",
+  "Telegram",
+  "X",
+  "Drive",
+  "Bitwarden",
+  "Vaultwarden",
+])
 const PROPER_NAMES = ["Proton Mail"]
 const LICENSES: Readonly<Record<string, string>> = {
   "dsh-bot-connector-proton": "MIT AND GPL-3.0-or-later",

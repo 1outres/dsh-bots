@@ -1,0 +1,6 @@
+`process.env` as $env where {
+  register_diagnostic(
+    span = $env,
+    message = "Design rule 104: do not read process.env in the Bitwarden provider; the setup fields name the server and the keys, so DSH's environment never reaches the vault."
+  )
+}

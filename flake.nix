@@ -11,7 +11,7 @@
     in
     {
       devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell { packages = [ pkgs.nodejs_22 pkgs.pnpm pkgs.git pkgs.python3 ]; };
+        default = pkgs.mkShell { packages = [ pkgs.nodejs_24 pkgs.pnpm pkgs.git pkgs.python3 ]; };
       });
     };
 }

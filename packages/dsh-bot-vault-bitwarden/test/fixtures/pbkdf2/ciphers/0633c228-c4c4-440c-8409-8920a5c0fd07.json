@@ -1,0 +1,49 @@
+{
+  "archivedDate": null,
+  "attachments": null,
+  "bankAccount": null,
+  "card": null,
+  "collectionIds": [],
+  "creationDate": "2026-12-09T02:38:10.983734Z",
+  "deletedDate": null,
+  "driversLicense": null,
+  "edit": true,
+  "favorite": false,
+  "fields": [],
+  "folderId": null,
+  "id": "0633c228-c4c4-440c-8409-8920a5c0fd07",
+  "identity": null,
+  "key": "2.+O3JDRgrvT5hAxLNH06ZGA==|j1Qdj3Hi21wBz9ZctMcJRvpaj/bBQtzidZhHQY2Js3goDS+rdkWz2Mvm8m8tfBLKlePLwhDMAJLGVT0j/cFMxSFbqXtFdibxYqHWu8lj4LU=|BJYrwgl8eHe1gdogxMg4nbwUBBweCUWsZ1EddGRH4Cs=",
+  "login": {
+    "password": "2.i5MYbBsT4drZMyQe5bkrnQ==|KS7oil6XCq3csfZ5pxbK2Gxl+TTaYLzQnTmAY6XbN/4=|NKNd3uTeQQOoWxRvWksb87V4h9g4FdNC2CiNGAEcny8=",
+    "uri": "2.VB0oujIKhGETXU4u7Mn+pA==|j+oIQH86zUj4nYxzCTM4eL8MeqjfwfMnraouzJJ+Qpw=|aZcAb+lsKg4vxB7w+rB472gT2bBSpvRaeO6e/q/Ugrs=",
+    "uris": [
+      {
+        "uri": "2.VB0oujIKhGETXU4u7Mn+pA==|j+oIQH86zUj4nYxzCTM4eL8MeqjfwfMnraouzJJ+Qpw=|aZcAb+lsKg4vxB7w+rB472gT2bBSpvRaeO6e/q/Ugrs=",
+        "uriChecksum": "2.GEk+PzgfRs8eJUcdB1Q8RQ==|UfTZ8DdolUXmlywxPWiBHiFvERQIKZN7EGRmBVJZPzi8VYcM0cczZBLhc9xHPCvD|MCmhKQeAsfR/Eu5SxNeYIlFDAmeBE3S6IAtcrZuQVwY="
+      },
+      {
+        "uri": "2.LsyLyopwT9/Cbc0+XXyXaQ==|WpEENMuooGW9Ua0LSuHLTzPEfHpUe0n8vLxfbFQotao=|I9vxECbsIOY1m9xPNjKBJX9F/WsN12ySSN71ruj+LzA=",
+        "uriChecksum": "2.yMRWd2AWXDjqISuhoLF3Pw==|0lG8G3Lc1WSHiXecb3eDPwYS+uiWr5uHEB/L1UqRTOLVnBW8jjj8iZ0IPPGJOF4s|t1exA3NoYl7RRIauaj+jNTi348kK+z1PQBHlxtA7ino="
+      }
+    ],
+    "username": "2.dvkbcd3F/vUVGn9axCn9Zg==|3kKZR1rTVS+3vzf/sQIHX0Lm2n2xKlc5EoT3g/ddwoY=|3yo+UvGvDj2kndCIu0CxGVnjA9vkrUVdtrIZxHb1hcE="
+  },
+  "name": "2.d31+Fk6TfQUgRCi05J5+Lg==|BbHmNpv6fNUdQKOpUM1MvoEd85Atxnjbb2x5Nh/w8ZM=|RaE/v7eDxT5SjJRPUANvY875/MBEr8TLIRrqF8NVyBE=",
+  "notes": null,
+  "object": "cipherDetails",
+  "organizationId": null,
+  "organizationUseTotp": true,
+  "passport": null,
+  "passwordHistory": [],
+  "permissions": {
+    "delete": true,
+    "restore": true
+  },
+  "reprompt": 0,
+  "revisionDate": "2026-12-09T02:38:10.983947Z",
+  "secureNote": null,
+  "sshKey": null,
+  "type": 1,
+  "viewPassword": true
+}

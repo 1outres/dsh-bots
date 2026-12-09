@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bitwarden and Vaultwarden for bots",
+    "description": "Lets bots log in with Bitwarden or Vaultwarden items the owner picks: connect an account's personal API key in the dsh-bots settings (Password managers). Passwords, one-time codes and passkeys; values never reach the model."
+  }
+}

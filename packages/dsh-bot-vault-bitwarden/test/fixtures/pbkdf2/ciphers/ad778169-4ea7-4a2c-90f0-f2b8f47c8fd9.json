@@ -1,0 +1,37 @@
+{
+  "archivedDate": null,
+  "attachments": null,
+  "bankAccount": null,
+  "card": null,
+  "collectionIds": [],
+  "creationDate": "2026-12-09T02:38:33.490124Z",
+  "deletedDate": null,
+  "driversLicense": null,
+  "edit": true,
+  "favorite": false,
+  "fields": [],
+  "folderId": null,
+  "id": "ad778169-4ea7-4a2c-90f0-f2b8f47c8fd9",
+  "identity": null,
+  "key": null,
+  "login": null,
+  "name": "2./4+3nH1G8dQYl2mBWSaKNA==|SXzoZ8YKMrwg/L78VOataofJv6rNjOUS2P7aTWcRt6c08jU4Fk5rgT8V+uGo+Mx1|4FrNQ7jA/p9zD6ymyyKeGJw6ZL0QWeswjBKFtwkWGjU=",
+  "notes": "2.w1HNluNJcbh1yK9o3Cm+Gw==|CCzROMMQ43GBh9dNFN1bsEEM6qOod7KFklXYsLjTwykYLRaBSfE487bvRptUwxVB|wONum6MDZhOmh7ZkBHqKiKEmS5nYLBTFamkOWLTjJF4=",
+  "object": "cipherDetails",
+  "organizationId": null,
+  "organizationUseTotp": true,
+  "passport": null,
+  "passwordHistory": [],
+  "permissions": {
+    "delete": true,
+    "restore": true
+  },
+  "reprompt": 0,
+  "revisionDate": "2026-12-09T02:38:33.490303Z",
+  "secureNote": {
+    "type": 0
+  },
+  "sshKey": null,
+  "type": 2,
+  "viewPassword": true
+}

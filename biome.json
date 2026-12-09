@@ -503,7 +503,8 @@
         "!packages/dsh-bot-web/src/index.ts",
         "!packages/dsh-bot-connector-desktop/src/index.ts",
         "!packages/dsh-bot-connector-browser/src/index.ts",
-        "!packages/dsh-bot-vault-1password/src/index.ts"
+        "!packages/dsh-bot-vault-1password/src/index.ts",
+        "!packages/dsh-bot-vault-bitwarden/src/index.ts"
       ]
     },
     {
@@ -564,12 +565,38 @@
     {
       "path": "./.biome/plugins/47-locale-format.grit",
       "includes": ["packages/*/src/client/**", "!packages/dsh-bot-core/src/client/locale-format.ts"]
+    },
+    {
+      "path": "./.biome/plugins/103-vault-process.grit",
+      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
+    },
+    {
+      "path": "./.biome/plugins/104-vault-environment.grit",
+      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
+    },
+    {
+      "path": "./.biome/plugins/105-vault-text.grit",
+      "includes": [
+        "packages/dsh-bot-vault-bitwarden/src/**",
+        "!packages/dsh-bot-vault-bitwarden/src/vault/metadata.ts",
+        "!packages/dsh-bot-vault-bitwarden/src/server/json.ts"
+      ]
+    },
+    {
+      "path": "./.biome/plugins/106-vault-file-writes.grit",
+      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
     }
   ],
   "overrides": [
     {
       "includes": ["packages/*/src/**"],
-      "linter": { "rules": { "nursery": { "noFloatingPromises": "error" } } }
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noFloatingPromises": "error"
+          }
+        }
+      }
     },
     {
       "includes": [".biome/plugins/**"],
@@ -1975,6 +2002,70 @@
                   "setInterval": "Design rule 26: do not call setInterval in a Host module; take a later()/scheduler dependency wired in src/index.ts, so the module stays deterministic under test.",
                   "fetch": "Design rule 81: only the Client-Server adapter (src/host/client-server/) and src/index.ts may call fetch; the channel's logic uses the MatrixApi contract in src/host/matrix.ts, so it stays testable with a fake fetch."
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/dsh-bot-vault-bitwarden/src/**",
+        "!packages/dsh-bot-vault-bitwarden/src/server/transport.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@1outres/*/src",
+                      "@1outres/*/src/**",
+                      "@1outres/*/lib",
+                      "@1outres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
+                      "@deepseek-ai/dsh-tools",
+                      "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  },
+                  {
+                    "group": [
+                      "node:http",
+                      "node:http/**",
+                      "node:https",
+                      "node:https/**",
+                      "http",
+                      "https",
+                      "undici",
+                      "undici/**"
+                    ],
+                    "message": "Design rule 107: only packages/dsh-bot-vault-bitwarden/src/server/transport.ts speaks https; everything else reads the vault through that one transport, so the certificate check, the timeout, the size limit and the redirect rule stay in one place."
+                  }
+                ]
               }
             }
           }

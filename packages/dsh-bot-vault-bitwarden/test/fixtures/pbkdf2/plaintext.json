@@ -1,0 +1,315 @@
+{
+  "server": "https://vault.lab.local",
+  "account": {
+    "dir": "pbkdf2",
+    "email": "pbkdf2@lab.test",
+    "masterPassword": "pBKDF2-fixture-pass-7Kq!",
+    "userId": "cf735800-63b3-4dc2-a91c-331c5f7b2992",
+    "clientId": "user.cf735800-63b3-4dc2-a91c-331c5f7b2992",
+    "clientSecret": "cTgAMtqNiWGdPVSLDxTTmn0swLTfZk",
+    "deviceIdentifier": "c26548ec-b7dc-4252-a8a2-24fc8c8fe020",
+    "deviceName": "dsh-bots",
+    "deviceType": 25,
+    "kdf": {
+      "algorithm": "pbkdf2",
+      "iterations": 600000
+    }
+  },
+  "organization": {
+    "id": "9913b7a5-dc08-4659-ad94-86125e1d7037",
+    "name": "Fixture Org",
+    "collectionId": "a323fb7b-5bde-4e58-b9a0-695a21d9c6ec",
+    "collectionName": "Fixture Collection"
+  },
+  "items": {
+    "loginBasic": {
+      "id": "0633c228-c4c4-440c-8409-8920a5c0fd07",
+      "type": 1,
+      "name": "Example login with two URIs",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "alice@example.test",
+        "password": "correct horse battery staple",
+        "totp": null,
+        "uris": ["https://example.test/login", "https://www.example.test/signin"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "totpRaw": {
+      "id": "74f46337-22d6-4382-94e9-3099e7903783",
+      "type": 1,
+      "name": "Login with a raw TOTP seed",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "raw-totp@example.test",
+        "password": "raw-totp-pass-1",
+        "totp": "jbsw y3dp ehpk 3pxp",
+        "uris": ["https://totp-raw.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "totpOtpAuth": {
+      "id": "e01d5330-f035-4f2f-ae0b-19353afbdca0",
+      "type": 1,
+      "name": "Login with an otpauth URI",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "otpauth@example.test",
+        "password": "otpauth-pass-1",
+        "totp": "otpauth://totp/Example:otpauth@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example&algorithm=SHA256&digits=8&period=60",
+        "uris": ["https://totp-uri.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "totpSteam": {
+      "id": "c235b81f-ce26-42a4-8fa7-44f0fa1f616f",
+      "type": 1,
+      "name": "Login with a Steam TOTP seed",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "steam@example.test",
+        "password": "steam-pass-1",
+        "totp": "steam://JBSWY3DPEHPK3PXP",
+        "uris": ["https://steam.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "nonAscii": {
+      "id": "ce505739-0cb3-463b-bf6e-5ef1a84002cf",
+      "type": 1,
+      "name": "Login with a non-ASCII password",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "wörd@example.test",
+        "password": "pä$$ wörd\"`§",
+        "totp": null,
+        "uris": ["https://non-ascii.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "passkeyGuid": {
+      "id": "4fc5cb2c-607a-4a5f-9464-7363f2a5c791",
+      "type": 1,
+      "name": "Login with a passkey (GUID credential)",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "passkey-guid@example.test",
+        "password": "passkey-guid-pass-1",
+        "totp": null,
+        "uris": ["https://passkey.example.test"],
+        "fido2Credentials": [
+          {
+            "counter": "7",
+            "creationDate": "2026-12-09T02:38:15.593+00:00",
+            "credentialId": "3f2b8c1d-9e4a-4b7c-8d2e-5a6f7b8c9d0e",
+            "discoverable": "false",
+            "keyAlgorithm": "ECDSA",
+            "keyCurve": "P-256",
+            "keyType": "public-key",
+            "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPCGzMksXD0nshitSCflcvx7F6HAq94qtNdGzbqYFoBmhRANCAATTG0C3lK3QwKzuEsHIJ0RwyIoqaBAtzYJKNcJZYFof1nmvcLSZ5ozUg8vbelKjmWS2QhoTRQO_5HhwerCAzEyR",
+            "rpId": "passkey.example.test",
+            "rpName": "passkey.example.test",
+            "userHandle": "Zml4dHVyZS11c2VyLWd1aWQ",
+            "userName": "passkey-guid@example.test",
+            "keyValueDerHex": "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b02010104203c21b3324b170f49ec862b5209f95cbf1ec5e8702af78aad35d1b36ea605a019a14403420004d31b40b794add0c0acee12c1c8274470c88a2a68102dcd824a35c259605a1fd679af70b499e68cd483cbdb7a52a39964b6421a134503bfe478707ab080cc4c91"
+          }
+        ]
+      },
+      "notes": null,
+      "card": null
+    },
+    "passkeyB64": {
+      "id": "f9b58d60-3c07-459c-9256-5a9e7f8938ae",
+      "type": 1,
+      "name": "Login with a passkey (b64 credential)",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "passkey-b64@example.test",
+        "password": "passkey-b64-pass-1",
+        "totp": null,
+        "uris": ["https://passkey.example.test"],
+        "fido2Credentials": [
+          {
+            "counter": "11",
+            "creationDate": "2026-12-09T02:38:16.743+00:00",
+            "credentialId": "b64.Zml4dHVyZS1jcmVkZW50aWFsLWI2NC0zMi1ieXRlcyEh",
+            "discoverable": "false",
+            "keyAlgorithm": "ECDSA",
+            "keyCurve": "P-256",
+            "keyType": "public-key",
+            "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg_vuHTsSwRWn3b2-U8tqsxzqf_y09fo-QviaDWwkKAQGhRANCAAQkkP7z7oExBS_HVNRtmX8URZujpCyMI4WwvqiXYfr4ZFtLwWhz2qlW5rL-EFFAwWErRv_XYwAM8kmzrQdACYxv",
+            "rpId": "passkey.example.test",
+            "rpName": "passkey.example.test",
+            "userHandle": "Zml4dHVyZS11c2VyLWI2NA",
+            "userName": "passkey-b64@example.test",
+            "keyValueDerHex": "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420fefb874ec4b04569f76f6f94f2daacc73a9fff2d3d7e8f90be26835b090a0101a144034200042490fef3ee8131052fc754d46d997f14459ba3a42c8c2385b0bea89761faf8645b4bc16873daa956e6b2fe105140c1612b46ffd763000cf249b3ad0740098c6f"
+          }
+        ]
+      },
+      "notes": null,
+      "card": null
+    },
+    "reprompt": {
+      "id": "c64873bf-0a55-42ad-bd05-4eb7eede9a27",
+      "type": 1,
+      "name": "Login with master password reprompt",
+      "reprompt": 1,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "reprompt@example.test",
+        "password": "reprompt-pass-1",
+        "totp": null,
+        "uris": ["https://reprompt.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "trashed": {
+      "id": "f983609b-81b2-4d16-8515-727197c53149",
+      "type": 1,
+      "name": "Login deleted to the trash",
+      "reprompt": 0,
+      "deleted": true,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": {
+        "username": "trashed@example.test",
+        "password": "trashed-pass-1",
+        "totp": null,
+        "uris": ["https://trashed.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "note": {
+      "id": "66f478c7-a45c-4474-847c-1bb36281cde3",
+      "type": 2,
+      "name": "Secure note fixture",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": null,
+      "notes": "A test note. Not a secret.",
+      "card": null
+    },
+    "card": {
+      "id": "b5f2ed5e-9bea-4713-8f55-af2818a6a74a",
+      "type": 3,
+      "name": "Card fixture",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": true,
+      "login": null,
+      "notes": null,
+      "card": {
+        "cardholderName": "Test Holder",
+        "brand": "Visa",
+        "number": "4111111111111111",
+        "expMonth": "4",
+        "expYear": "2031",
+        "code": "123"
+      }
+    },
+    "orgLogin": {
+      "id": "40f0f513-78f2-4582-b422-a9046aab1b75",
+      "type": 1,
+      "name": "Organization login",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "9913b7a5-dc08-4659-ad94-86125e1d7037",
+      "hasCipherKey": true,
+      "login": {
+        "username": "org-user@example.test",
+        "password": "org-pass-1",
+        "totp": "jbsw y3dp ehpk 3pxp",
+        "uris": ["https://org.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "legacyLogin": {
+      "id": "85baa8c4-ba8d-4997-9b59-8a8e5217c4cb",
+      "type": 1,
+      "name": "Legacy login without an item key",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": false,
+      "login": {
+        "username": "legacy@example.test",
+        "password": "legacy-pass-1",
+        "totp": "jbsw y3dp ehpk 3pxp",
+        "uris": ["https://legacy.example.test"],
+        "fido2Credentials": null
+      },
+      "notes": null,
+      "card": null
+    },
+    "legacyNote": {
+      "id": "ad778169-4ea7-4a2c-90f0-f2b8f47c8fd9",
+      "type": 2,
+      "name": "Legacy secure note without an item key",
+      "reprompt": 0,
+      "deleted": false,
+      "vaultId": "personal",
+      "hasCipherKey": false,
+      "login": null,
+      "notes": "A test note without an item key.",
+      "card": null
+    }
+  },
+  "cipherKeys": {
+    "loginBasic": true,
+    "totpRaw": true,
+    "totpOtpAuth": true,
+    "totpSteam": true,
+    "nonAscii": true,
+    "passkeyGuid": true,
+    "passkeyB64": true,
+    "reprompt": true,
+    "trashed": true,
+    "note": true,
+    "card": true,
+    "orgLogin": true,
+    "legacyLogin": false,
+    "legacyNote": false
+  }
+}

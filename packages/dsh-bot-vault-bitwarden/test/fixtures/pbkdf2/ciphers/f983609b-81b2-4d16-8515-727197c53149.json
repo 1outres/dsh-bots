@@ -1,0 +1,45 @@
+{
+  "archivedDate": null,
+  "attachments": null,
+  "bankAccount": null,
+  "card": null,
+  "collectionIds": [],
+  "creationDate": "2026-12-09T02:38:19.999564Z",
+  "deletedDate": "2026-12-09T02:38:21.176289Z",
+  "driversLicense": null,
+  "edit": true,
+  "favorite": false,
+  "fields": [],
+  "folderId": null,
+  "id": "f983609b-81b2-4d16-8515-727197c53149",
+  "identity": null,
+  "key": "2.Jtxo10c3v3uLU+gLOXD3Zg==|c4a9809g4fuwrQo6ZarxmyoonpJ1orQItclYfeJoisWx5uys9Zf3yCzcXE8z0XiVOqamnAludwuZGjHx/yqR6TW6nnxluOHoXwNoZTnddyA=|QLknDhV54pGKgM8PICptpXoKwfArVicjQCpzZGRQmOE=",
+  "login": {
+    "password": "2.Wd16JCYendAlsTvhCYGddA==|dd1wSHLdtHva3o492TfRjA==|53VDqjTAg5Zr7RERS4+7l0va5dqpwxMVThpK91CSRKw=",
+    "uri": "2.S9gCnp0JLSXYXXyXfnmOCg==|NmAZMa7NsGJQhd/Q0TooyOFY0VUm/2qm7vko7x2rzCc=|YckzilA4UVAw/mvYqxulpvar4ym3ua6TJ39wXJJQ9C4=",
+    "uris": [
+      {
+        "uri": "2.S9gCnp0JLSXYXXyXfnmOCg==|NmAZMa7NsGJQhd/Q0TooyOFY0VUm/2qm7vko7x2rzCc=|YckzilA4UVAw/mvYqxulpvar4ym3ua6TJ39wXJJQ9C4=",
+        "uriChecksum": "2.9HqijNP51VEK+/xCjpAwLg==|LUf9ViEehA4sVB/r2LfqwkzA4fr/KuqnZ1ikuKf6OyHQY2L0O91RF0wNZgGQFEn/|yHjXMzkChtgZq8BiVd+Ukz0rTl7FcVaHh61Vbne5TiE="
+      }
+    ],
+    "username": "2.wF7CGrAcUxXafNEsnPVRGA==|WCN7YF/1BJiCuJDLy5HaB3Qop7P7RGQEGnwypTNlf5Y=|YKw0m3JKoRBWmPDX2x5+MAYee8Bhr7nifhWO77DVFL0="
+  },
+  "name": "2.napRPJ6gxNC/pST3xldWdA==|ol8bzL0Zre7sJpIELAny0+TDAakAmZEAtWXXBRQLxvs=|QDZUhbOEeR5CGZlU9xYT8GonQNS9GwRlmSthQ1mm/no=",
+  "notes": null,
+  "object": "cipherDetails",
+  "organizationId": null,
+  "organizationUseTotp": true,
+  "passport": null,
+  "passwordHistory": [],
+  "permissions": {
+    "delete": true,
+    "restore": true
+  },
+  "reprompt": 0,
+  "revisionDate": "2026-12-09T02:38:21.176416Z",
+  "secureNote": null,
+  "sshKey": null,
+  "type": 1,
+  "viewPassword": true
+}

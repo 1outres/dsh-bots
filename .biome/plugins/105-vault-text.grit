@@ -1,0 +1,11 @@
+or {
+  JsNewExpression(callee = `TextDecoder`),
+  JsCallExpression(callee = or { `$_.decode`, `String.fromCharCode` }),
+  `$_.toString($_)`,
+  `$_.toString()`
+} as $text where {
+  register_diagnostic(
+    span = $text,
+    message = "Design rule 105: do not turn bytes into text here; only src/vault/metadata.ts reads metadata as text and src/server/json.ts reads an answer as JSON, so a password, a one-time password seed or a private key never becomes a string."
+  )
+}

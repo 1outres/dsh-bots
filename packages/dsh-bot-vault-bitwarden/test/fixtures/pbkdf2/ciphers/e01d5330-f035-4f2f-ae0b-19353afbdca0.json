@@ -1,0 +1,46 @@
+{
+  "archivedDate": null,
+  "attachments": null,
+  "bankAccount": null,
+  "card": null,
+  "collectionIds": [],
+  "creationDate": "2026-12-09T02:38:13.219588Z",
+  "deletedDate": null,
+  "driversLicense": null,
+  "edit": true,
+  "favorite": false,
+  "fields": [],
+  "folderId": null,
+  "id": "e01d5330-f035-4f2f-ae0b-19353afbdca0",
+  "identity": null,
+  "key": "2.wSM9LmHCXV/bh18i6KG+bw==|CGSzptfC9vCwtR5P32cYGP/YBSFUN1cbPOE6KZCkESeemiu5FXvENxjgnjnhBPWhiorsUhm3tZNvW5YWCIvUtCEvo3/KSp7PK+iaULWXPvs=|BI4NHKGSdr7LfeaZD2obxmvbfjK2tVo5SAO99hGWWW0=",
+  "login": {
+    "password": "2.N4yib+EIu76RBHTcBMH4Fw==|I/ftmTK6K+CzSphCSpLRRw==|FRRlgHI1NvbnZj8lXAD9KPxnRfFG+uUr4wjuW7Ch7Z8=",
+    "totp": "2.5tNq47ikICGBXIwmH0qGmw==|Pr+vrEEiFtz8neUxS+qvwTymLjN/YWtt9mCFq1r2FfScH3XmSFQ635ka3WV4/NePoJHsYWNuqdokUjLh4bsQ+tAt52pUnWNMD9FsFDdIGKvLrMlV/rcY80u7oygGPAe7SZbq3Jwy6MfzPKkqRR5hRkMErZuzPW6lKyJ156jBum0=|V2SsRnuaj5Hd1gFx1gSpF3TSVPKnKdoLVXpjqW2ap0s=",
+    "uri": "2.LapcmcyixkQx1oYieVWjQg==|jse0L/TP/EV6yJd/+UL0fdO/vzaJnPzyHe8amBxsjRg=|7yJJRX752kKslfmaBSVeZLEcbVaQkeynJRH3CfZXYOo=",
+    "uris": [
+      {
+        "uri": "2.LapcmcyixkQx1oYieVWjQg==|jse0L/TP/EV6yJd/+UL0fdO/vzaJnPzyHe8amBxsjRg=|7yJJRX752kKslfmaBSVeZLEcbVaQkeynJRH3CfZXYOo=",
+        "uriChecksum": "2.Ee6SHcs+HELGx8TLEGUN2Q==|fIcLdLfC152SgoBdS9M4ua/c3ZbRPOby1MT1oUQTPu9g0K1cH/79yxTmybI60I4g|fl5g0V4m8scxdC7l8JGW8qcYwkPtSWqijC2LDwdoTCM="
+      }
+    ],
+    "username": "2.s8981wKxXZhOzKR6Gjgedg==|5x53Tx6eCBpefWCPzJV/5bFOZk+dE8zCGePcInJWQ7Q=|5/HcYRWRhlvTays/sjnj1j1vCbSDK2ePkqV45sZJ7h0="
+  },
+  "name": "2.0CWdQdAoCVG+XbK0Y+UArg==|/lqKJa4XXUy0QdfGQy8Cn4hNUBe4ulcCUahRR0nyjGI=|8WsXRMsEJ9ssJe1S4I98zcPzqmVCffLasWl3nd6IzFc=",
+  "notes": null,
+  "object": "cipherDetails",
+  "organizationId": null,
+  "organizationUseTotp": true,
+  "passport": null,
+  "passwordHistory": [],
+  "permissions": {
+    "delete": true,
+    "restore": true
+  },
+  "reprompt": 0,
+  "revisionDate": "2026-12-09T02:38:13.219819Z",
+  "secureNote": null,
+  "sshKey": null,
+  "type": 1,
+  "viewPassword": true
+}

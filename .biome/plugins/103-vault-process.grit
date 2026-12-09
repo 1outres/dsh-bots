@@ -1,0 +1,10 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or {
+    `spawn`, `spawnSync`, `execFile`, `execFileSync`, `execSync`, `fork`,
+    `$_.spawn`, `$_.spawnSync`, `$_.execFile`, `$_.execFileSync`, `$_.execSync`, `$_.fork`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 103: do not start a process in the Bitwarden provider; it reads the server API and decrypts the vault itself, so no process ever holds the master password or a value."
+  )
+}

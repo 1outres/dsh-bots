@@ -1,0 +1,32 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.37.5
+    restart: unless-stopped
+    environment:
+      DOMAIN: https://vault.lab.local
+      SIGNUPS_ALLOWED: "true"
+      INVITATIONS_ALLOWED: "true"
+      ADMIN_TOKEN: fixture-admin-token-6b1e
+      LOG_LEVEL: info
+      SHOW_PASSWORD_HINT: "false"
+      PASSWORD_ITERATIONS: "600000"
+      LOGIN_RATELIMIT_MAX_BURST: "200"
+      LOGIN_RATELIMIT_SECONDS: "1"
+      ADMIN_RATELIMIT_MAX_BURST: "200"
+      ADMIN_RATELIMIT_SECONDS: "1"
+    volumes:
+      - ./vw-data:/data
+    expose:
+      - "80"
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/data:/data
+      - ./caddy/config:/config
+    depends_on:
+      - vaultwarden

@@ -10,7 +10,7 @@
 - パスワード・OTP・パスキーの秘密は **LLM に読ませずに** 入力する（ツールの引数・結果・プレビュー・台帳・通知・エラー・ログのどこにも値を入れない）。
 - それでも何かの拍子にボットが読めてしまったら（ページの値を evaluate した、ファイルに残っていた…）、**必ずオーナーに報告する**。見つけた値はモデルに渡す前に伏せる。
 - 平文の秘密を **ディスクにもメモリにも残さない**（Host では JS の文字列にせず `Uint8Array` で持ち、使い終わったら 0 で埋める）。
-- 1Password を最初の実装とし、Bitwarden / Vaultwarden を後から **提供元（provider）の追加だけ** で足せる形にする。
+- 1Password を最初の実装とし、Bitwarden / Vaultwarden を **提供元（provider）の追加だけ** で足す（12 章）。
 
 ## 0. 脅威モデル
 
@@ -228,9 +228,85 @@ type CredentialTarget =
 - ボットの設定に「ログイン情報」: 許可の一覧（label、口座と Vault、サイト、種類、デスクトップ、最後に使った時刻、missing）、追加（口座 → 項目を検索。タイトル・ユーザ名・サイトだけ見える → 種類・サイト・デスクトップ・名前を決めて保存）、編集、外す、利用の履歴、事故の履歴と確認。
 - Remote `botVaults`（owner のみ。11.1 の decide と同じ principal の検査）: `watch()`、`addAccount`、`renameAccount`、`removeAccount`、`listItems(accountId, query)`、`watchBot(botId)`、`grant`、`updateGrant`、`revoke`、`acknowledgeIncident`。どれも値を返さない。
 
-## 12. Bitwarden / Vaultwarden を足すとき
+## 12. Bitwarden / Vaultwarden（`@1outres/dsh-bot-vault-bitwarden`、row `bot-vault-bitwarden`）
 
-provider を 1 つ登録するだけ: setup（サーバー URL、client_id / client_secret、マスターパスワード）、`kinds: ["password", "otp", "passkey"]`（`fido2Credentials` の鍵を `passkey` で返す）。bot-core・ブラウザ・デスクトップは変わらない。
+状態: 実装（`feat/vault-bitwarden`）。bot-core・ブラウザ・デスクトップは変えない。provider を 1 つ足すだけ。
+
+### 12.1 方針
+
+- **CLI を使わず、Bitwarden のサーバー API と暗号を TypeScript で直接扱う**（`bw` CLI は暗号化した保管庫をディスクに書き、セッションキーやマスターパスワードを環境変数・ファイルで受け取るため使わない）。プロセスを起動しない・ファイルを書かない・`process.env` を読まない（設計ルールで禁止）。
+- 対象は Bitwarden（`vault.bitwarden.com` / `vault.bitwarden.eu`）と自前のサーバー（Vaultwarden、Bitwarden の self-host）。
+- 範囲は **ボット専用の Bitwarden アカウント** が見られる項目すべて（個人の保管庫と、共有された組織のコレクション）。ガイドで専用アカウントを作ってもらう。
+- provider id は `bitwarden`、名前は `Bitwarden / Vaultwarden`。`kinds: ["password", "otp", "passkey"]`。
+- Node の `crypto.argon2` を使う。DSH 本体が Node `>=24.9.0` を要るので、リポジトリの `engines.node` と開発環境（`flake.nix` の `nodejs_24`）を `>=24.9` に上げる。KDF は非同期の `crypto.argon2` / `crypto.pbkdf2` を使い、Host のイベントループを止めない。
+
+### 12.2 setup
+
+| key               | kind   | 内容                                                                                    |
+| ----------------- | ------ | --------------------------------------------------------------------------------------- |
+| `server`          | url    | `https://vault.bitwarden.com`、`https://vault.bitwarden.eu`、または自前のサーバーの URL |
+| `client_id`       | text   | 個人 API キーの client_id（`user.<uuid>`）                                              |
+| `client_secret`   | secret | 個人 API キーの client_secret                                                           |
+| `master_password` | secret | マスターパスワード（サーバーへは送らない。鍵の導出にだけ使う）                          |
+
+- `server` は https だけ。ユーザー情報・クエリ・フラグメントがあれば断る。パス（サブパスでの公開）は可、末尾の `/` は除く。
+- 接続先: `https://vault.bitwarden.com` → API `https://api.bitwarden.com`、identity `https://identity.bitwarden.com`。`https://vault.bitwarden.eu` → `https://api.bitwarden.eu`、`https://identity.bitwarden.eu`。それ以外は `<server>/api`、`<server>/identity`（表で決める。推測しない）。
+- `client_id` は `user.` + UUID の形だけ受け付ける（組織の API キーは保管庫を復号できないので断る）。
+
+### 12.3 通信
+
+- `node:https` だけ。証明書の検証は Node の既定（システムの CA と DSH に設定した `NODE_EXTRA_CA_CERTS`）で、検証を切る設定は作らない。リダイレクトは追わない（3xx は失敗）。タイムアウト 30 秒、応答は 32 MiB まで、`AbortSignal` で中断できる。
+- ログイン: `POST <identity>/connect/token`（form: `grant_type=client_credentials`、`scope=api`、`client_id`、`client_secret`、`deviceType`、`deviceIdentifier`、`deviceName=dsh-bots`）。本文はバイト列で組み立て（client_secret はバイトのまま percent-encode）、送ったら 0 埋め。API キーのログインなのでマスターパスワード（とそのハッシュ）はサーバーへ送らない。
+- `deviceIdentifier` は client_secret を鍵にした HMAC-SHA256（`dsh-bots device identifier`）から作る UUID の形（API キーごとに一定。毎回変えるとサーバーに端末が増え、通知が飛ぶ）。
+- アクセストークンは `expires_in` の 60 秒前まで使い回す（ログインの回数制限のため。HTTP のヘッダーは文字列なのでこれは JS の文字列になる。12.7）。期限が来たら次の操作でログインし直す。
+- 応答の項目の `id` が求めた ID と同じか、組織が `vaultId` と同じかを確かめる（`item` / `reveal` / `passkey`）。
+- 失敗は HTTP の状態とサーバーの `error` コードから固定の文にする（API キーが違う、回数制限、サーバーに届かない、など）。応答の本文や URL のトークンを例外の文に入れない。
+
+### 12.4 鍵（メモリに残すもの・残さないもの）
+
+- `open`: ログイン → トークン応答の `Kdf`・`KdfIterations`・`KdfMemory`・`KdfParallelism`・`Key` と `GET <api>/accounts/profile` の `email` を使い、マスターキーを導出する。
+  - PBKDF2-SHA256（salt はメールアドレスを trim・小文字にしたもの、32 バイト）、または Argon2id（salt はそのメールの SHA-256、memory は MiB、32 バイト）。
+  - 範囲外の KDF の値は断る（悪いサーバーに重い計算をさせられないように）: PBKDF2 は 5,000〜2,000,000 回、Argon2id は memory 15〜1024 MiB・iterations 2〜10・parallelism 1〜16。
+  - マスターキーを HKDF-Expand（SHA-256、info `enc` / `mac`、各 32 バイト）で伸ばし、`Key`（ユーザーキー）の MAC を確かめる。合わなければ「マスターパスワードが違う」で失敗する。
+  - **マスターパスワードはここで 0 埋めして捨てる**。セッションが持ち続けるのは **マスターキー（32 バイト）と client_secret のバイト列** とアクセストークンだけ（1Password のトークンと同じ扱い）。
+- **ユーザーキー・RSA の秘密鍵・組織のキー・項目のキー・復号した値は持ち続けない**。操作（`identify` / `listItems` / `item` / `reveal` / `passkey`）のたびにサーバーから暗号化されたデータを取り直し、マスターキーから鍵をたどって復号し、操作の終わり（成功でも失敗でも、`finally`）に中間の鍵をすべて 0 埋めする。キャッシュしない。
+- `close`: マスターキーと client_secret を 0 埋めし、トークンを捨てる。
+
+### 12.5 暗号
+
+- EncString は **type 2**（AES-256-CBC + HMAC-SHA256、`2.<iv>|<ct>|<mac>`）と、組織のキーの **type 4**（RSA-2048-OAEP-SHA1）だけを受け付ける。ほかの type（MAC の無い 0・1、6、COSE の 7 など）は復号せず、その旨の固定の文で断る（MAC の無い暗号文は改ざんを見つけられないため）。
+- type 2 は復号の前に HMAC-SHA256(macKey, iv ‖ ct) を `timingSafeEqual` で照合する。鍵・IV・MAC の長さを確かめる。
+- 鍵のたどり方: マスターキー（伸ばした鍵）→ ユーザーキー（64 バイト = enc 32 + mac 32）→ 個人の項目。組織の項目は、ユーザーキー → RSA 秘密鍵（profile の `privateKey`、PKCS#8 DER）→ 組織キー（profile の `organizations[].key`、type 4、64 バイト）。項目に `key`（項目ごとのキー）があれば、それをユーザーキーか組織キーで復号して項目のフィールドに使う。
+- 復号の出力（`Decipher` の `Buffer`）はすぐ自分の `Uint8Array` に移して元を 0 埋めする。
+- **復号した値を文字列にしてよいのはメタデータだけ**（項目名、ユーザー名、URI、組織名、パスキーの rpId・credentialId・userHandle・アルゴリズム・カウンター）。バイト列を文字列にするのは `src/vault/metadata.ts`（メタデータ）と `src/server/json.ts`（応答の JSON。暗号文とトークンだけ）に限る（設計ルール）。password・TOTP のシード・パスキーの秘密鍵は文字列にしない。`deviceIdentifier` の UUID 文字列だけは、HMAC の先頭 16 バイトからフォームのために作る（API キーから一方向に導く値で、秘密ではない）。
+
+### 12.6 項目と値
+
+- `listItems`: `GET <api>/sync?excludeDomains=true`。type 1（ログイン）だけ。削除済み（`deletedDate` あり）と、マスターパスワードの再確認（`reprompt` が 1）を付けた項目は出さない（再確認は人が操作するための設定なので、ボットには使わせない。ガイドに書く）。
+  - `vaultId`: 個人の項目は `personal`、組織の項目は組織の ID。`vaultName`: 個人は `Personal`、組織は組織名。`itemId`: 項目の ID。サーバーから来た ID は UUID の形だけ受け付け、URL に入れる前にも確かめる。
+  - `websites`: `login.uris[].uri`。`username`: `login.username`。`updatedAt`: `revisionDate`。
+  - 各 URI は復号した SHA-256 を `uriChecksum` と照合し、**合わない URI と、照合できない URI（checksum が無い）は捨てる**。項目そのものは一覧に残す（パスワードは使わせるが、そのサイトへの入力の既定にはしない。項目を断ると、URI が 1 つ壊れただけでログイン全体が使えなくなるため）。
+  - fields: `username`（id `username`、ユーザー名があるとき）、`password`（id `password`）、`otp`（id `totp`、`login.totp` があるとき）、`passkey`（id `passkey`、`login.fido2Credentials` の最初が `keyType: public-key`・`keyAlgorithm: ECDSA`・`keyCurve: P-256` のとき）。
+- `item`: `GET <api>/ciphers/<itemId>`。404・組織が `vaultId` と違う・削除済み・再確認つきは `undefined`。
+- `reveal`: 毎回 `GET <api>/ciphers/<itemId>` で取り直す。
+  - password: `login.password` を復号したバイト列をそのまま `SecretBytes` に。
+  - otp: `login.totp` を復号したバイト列から、その場で今のコードを計算して `SecretBytes` に。シードと途中の値は 0 埋め。書き方は 3 つ: base32 の素のシード（空白と `=` は無視、大小文字は同じ）、`otpauth://totp/…?secret=…&algorithm=SHA1|SHA256|SHA512&digits=…&period=…`（`hotp` は断る。percent-encode はバイトのまま戻す）、`steam://<base32>`（Steam の 5 文字）。digits は 1〜10、period は 1 以上。
+- `passkey`: `login.fido2Credentials[0]`。`keyValue`（base64url の PKCS#8）をバイトのまま DER に戻して `privateKey` に。`credentialId` は `b64.` で始まれば残りの base64url、そうでなければ GUID の 16 バイト（Bitwarden の `guidToRawFormat` と同じ）。`userHandle` は base64url、`counter` は数（Bitwarden へ書き戻せないので使っても増えない）。12.6 の条件に合わない鍵は断る。
+- `identify`: subject は `<identity の origin>#<ユーザーの ID>`、label は `<メールアドレス> (<server のホスト>)`。
+
+### 12.7 守れないもの（README とガイドに書く）
+
+- マスターパスワードと client_secret は DSH の資格情報ストアに保存される（ストアが JSON で返すので、`open` のときだけ文字列として一時的にメモリに載る）。
+- セッションの間、マスターキー（パスワードではない）と client_secret のバイト列をメモリに持つ（1Password のトークンと同じ）。アクセストークン（1 時間で失効）は HTTP のヘッダーに使うため JS の文字列で持つ。
+- Node の `KeyObject`（RSA の秘密鍵）と OpenSSL の内部、TLS のバッファが持った写しは 0 埋めできない（操作の終わりに参照を捨てる）。
+- **サーバーは信頼する前提**。乗っ取られたサーバーは、同じ鍵で暗号化された暗号文を入れ替えられる（項目ごとのキーの無い項目ではフィールドが項目に結び付いていない。Bitwarden 自身の制限）。たとえば password の暗号文を `login.username` や項目名へ移すと、メタデータとして文字列に復号され、モデルや画面に出る。サーバーはオーナーが選んだもの（Bitwarden 本体か自前の Vaultwarden）に限る、とガイドに書く。
+- サーバー側のパスキーのカウンターは増えない。
+- 新しい形式（COSE、EncString type 7）のユーザーキーを持つアカウントは扱えない（12.5。その旨のエラーになる）。
+
+### 12.8 検証
+
+- テストは TDD で書く。暗号の部分は、agent-lab の VM に立てた **本物の Vaultwarden と公式の `bw` CLI で作ったデータ**（PBKDF2 と Argon2id のアカウント、組織の項目、項目ごとのキーの有無、TOTP の 3 つの書き方、パスキー）を fixture にして、互換性を確かめる。TOTP は RFC 6238 のテストベクタも使う。HTTP は差し替えできる transport（テストでは偽のサーバー）で確かめる。
+- 動作確認は agent-lab の VM に Vaultwarden（TLS、内部 CA を `NODE_EXTRA_CA_CERTS` で信頼）と動作確認用の DSH を立て、口座の追加・項目の検索・ブラウザでのパスワード・OTP・パスキーの入力を確かめる。本物の bitwarden.com のアカウントでは最後にオーナーが確かめる（`docs/bitwarden.md` の「本物のアカウントで確かめる」）。
 
 ## 13. 先に確かめること（spike）
 
@@ -319,3 +395,22 @@ provider を 1 つ登録するだけ: setup（サーバー URL、client_id / cli
 - **設計ルール** 68（プロセスの起動は `src/op/runner.ts` だけ）、69（`process.env` を読まない）、70（バイト列の文字列化は `src/json/reader.ts`・`src/op/environment.ts`・`src/op/runner.ts`（stderr）だけ）、71（ファイルの書き込みは `src/cli/install.ts` だけ）。
 - **動作確認用 DSH で確かめたこと**: 起動時に実際の 2.42.0 の zip を取得・検証して `<DSH_HOME>/bot-vault-1password/op/2.42.0/op`（0700、SHA-256 一致）に入れ、状態が「利用可能」になる。形だけ正しい偽のトークンで口座を追加すると、本物の op が「1Password did not accept the service account token (revoked, expired or mistyped) (op whoami)」で断り、トークンの一部はメッセージに出ない。DSH の環境に `OP_CONNECT_HOST` / `OP_CONNECT_TOKEN` を置いても op には渡らない（Connect へ行かずにトークンのエラーになる）。
 - **本物での確認**: 本物のサービスアカウントでは確かめていない（テストは偽の op）。確かめる手順は `docs/1password.md` の末尾。
+
+## 実装で確定したこと（`feat/vault-bitwarden`）
+
+- **パッケージ**: `@1outres/dsh-bot-vault-bitwarden`（行 `bot-vault-bitwarden`、`@1outres/dsh-bots` に追加）。Host だけ（client なし）。provider id は `bitwarden`、名前は `Bitwarden / Vaultwarden`、`kinds` は `["password", "otp", "passkey"]`。bot-core は peer で型だけ、`ctx.get("bot")`（設計ルール 8 の例外に追加）。手順は `docs/bitwarden.md`（provider の `guide`）。
+- **Node**: `flake.nix` を `nodejs_24` にし、ルートと各パッケージの `engines.node` を `>=24.9` にした（DSH 本体の `>=24.9.0` に合わせる）。CI は `node-version-file: package.json` のまま。KDF は `crypto.pbkdf2` と `crypto.argon2`（コールバック版を Promise に包む。Node 24.22.2 では `crypto.argon2` は Promise を返さない）を使い、イベントループを止めない。
+- **URL とヘッダー**: 12.2 の表のとおり。cloud の 2 つだけ API / identity を表で決め、それ以外は `<server>/api` と `<server>/identity`。パスは末尾の `/` を除いて残す。ユーザー名・パスワード・クエリ・フラグメント・http は setup の時点で断る。ヘッダーは fixture の `bw` 2026.11.1 に合わせて `User-Agent: Bitwarden_CLI/2026.11.1 (LINUX)`、`Bitwarden-Client-Name: cli`、`Bitwarden-Client-Version`、`Device-Type: 25`。状態（`status`）は無い（用意するものが無いため）。
+- **ログイン**: form は `scope`、`client_id`、`deviceType`、`deviceIdentifier`、`deviceName=dsh-bots`、`grant_type=client_credentials`、`client_secret` の順。client_secret はバイトのまま percent-encode し、本文は送ったら 0 埋めする。`deviceIdentifier` は HMAC-SHA256(client_secret, "dsh-bots device identifier") の先頭 16 バイトを UUID にしたもの。fixture に合わせて UUID の version（`0x40`）と variant（`0x80`）のビットを立てる。トークンは `expires_in` の 60 秒前まで使い回し、同時に来た操作は 1 回のログインを共有する。401 での作り直しはしない（期限で決める）。
+- **open**: token の `Kdf`・`KdfIterations`・`KdfMemory`・`KdfParallelism` と `profile.email` でマスターキーを作り、token の `Key`（ユーザーキー）を HKDF-Expand した鍵で復号して MAC を確かめる。MAC が合わないときだけ「the master password is not correct」にし、type 7 などの復号エラーはそのまま返す（壊れた暗号文をパスワード違いと呼ばない）。マスターパスワードは `open` の `finally` で 0 埋めする。セッションが秘密として持つのはマスターキー・client_secret・アクセストークンだけ（ほかに期限と `deviceIdentifier` の文字列）。`src/session-keys.ts` がマスターキーと client_secret をまとめて 0 埋めする。KDF の設定も token の `Key`（暗号文）も持たず、操作のたびに profile を読み直す。
+- **鍵のたどり方**: 12.5 のとおり `profile.key`（ユーザーキー）、`profile.privateKey`（RSA 秘密鍵）、`profile.organizations[].key`（type 4）を使う。fixture では `accountKeys.publicKeyEncryptionKeyPair.wrappedPrivateKey` が `profile.privateKey` と同じ、`organizationsNew[].key` が `organizations[].key` と同じだった。`userDecryption.masterPasswordUnlock.masterKeyEncryptedUserKey` も token の `Key` と同じ。**古い形（`key` / `privateKey` / `organizations`）だけを使い、`accountKeys`・`organizationsNew`・`userDecryption` は読まない**（同じ値が 2 つあると、どちらを使うかをサーバーが選べてしまうため、12.5 の形に固定する）。
+- **操作ごとの鍵**: `listItems` は `GET /api/sync` の `profile` から、`item` / `reveal` / `passkey` は `GET /api/accounts/profile` からユーザーキーを作り、組織の鍵は必要なとき（組織の項目があるとき）に RSA 秘密鍵で開く。項目の `key` は、個人ならユーザーキー、組織ならその組織の鍵で開く。項目キーの無い項目は、その保管庫の鍵をそのまま使う。鍵はすべて `keyring.wipe()` で操作の終わりに 0 埋めし、キャッシュしない。組織の鍵を開けないアカウント（キーコネクターなど）では、その組織の項目を一覧にも出さず、`item` は `undefined`、`reveal` / `passkey` は「not found」にする。
+- **項目**: type 1 だけ。`deletedDate` ありと `reprompt === 1` は出さない（`item` も `undefined`）。`vaultId` は個人なら `personal`、組織なら組織 ID。`vaultName` は `Personal` か組織名。サーバーの応答の `id` が求めた ID と同じこと、`organizationId` から決まる `vaultId` が求めた `vaultId` と同じことを確かめる。ID は UUID の形だけを受け付ける（`personal` は保管庫 ID だけの例外）。復号できない項目が 1 つあっても一覧全体は失敗させず、その項目だけ出さない（`summaryOf` が `undefined`）。
+- **値**: password は `login.password`、otp は `login.totp` を復号してその場でコードにする。パスキーは `login.fido2Credentials[0]` の各フィールド（別々の EncString）を復号する。`counter` も EncString なので復号してから数にする（fixture で気づいた点）。`credentialId` は `b64.` の後を base64url、それ以外は GUID の 16 バイト。`keyValue` は base64url の PKCS#8 DER で、復号したバイト列を文字列にせずに `src/crypto/base64-bytes.ts` で DER に戻す（秘密鍵は 105 の例外のモジュールも通らない）。`keyType` / `keyAlgorithm` / `keyCurve` が `public-key` / `ECDSA` / `P-256` でないパスキーは一覧に出さず、`passkey()` は固定の文で断る。
+- **TOTP**: base32 は空白と `=` を無視し、大小文字を同じに扱う（文字列にしない）。`otpauth://` はクエリをバイトのまま percent-decode し、`secret` の重複・`hotp`・未知の algorithm・digits 0 と 11 以上・period 0 を断る。既定は SHA1・6 桁・30 秒。Steam は SHA1 の 31 ビットから 5 文字。RFC 6238 の SHA1/SHA256/SHA512・8 桁のテストベクタと、fixture の 3 つの書き方（時刻 `1700000000` で 324550 / 71205722 / 2KM2P）で確かめる。
+- **URI の checksum**: 復号した `uriChecksum` は **SHA-256 の base64 文字列**（ASCII のバイト）だった。base64 をデコードした 32 バイトと、復号した URI の SHA-256 を `timingSafeEqual` で比べる。合わない URI と checksum の無い URI は捨て、項目は残す（12.6）。
+- **失敗**: HTTP は 401 / 403 / 404 / 429 / 3xx / その他の 4xx / 5xx を固定の理由にし、本文も URL も例外の文に入れない。ログインの 400・401・403・404 は「the server did not accept the personal API key」にする。応答は 32 MiB まで、リダイレクトは追わない、タイムアウトは 30 秒、`AbortSignal` で中断できる。応答の JSON の解析は `src/server/json.ts` だけが行い、バイト列を文字列にするのは `src/server/json.ts`（暗号文とトークン）と `src/vault/metadata.ts`（メタデータ）だけ。
+- **0 埋め**: `Decipher` と `createHmac` の `Buffer` は自分の `Uint8Array` に写してから 0 埋めする。RSA の DER は `createPrivateKey` に渡したあと 0 埋めし、復号結果の `Buffer` も写して 0 埋めする。リクエストの本文は送ったら 0 埋めする。マスターキー・client_secret・ユーザーキー・組織キー・項目キー・伸ばした鍵・復号した値は操作の終わりに 0 埋めする。`SecretBytes` は `Bot.vaultKit().secret` で作り、`use` のコールバックでは文字列化も view も作らない（設計ルール 61 の対象に `packages/dsh-bot-vault-*/src` が入っている）。
+- **設計ルール**: 103（プロセスの起動は禁止、例外なし）、104（`process.env` は禁止）、105（バイト列を文字列にするのは `src/vault/metadata.ts` と `src/server/json.ts` だけ）、106（ファイルの書き込みは禁止）、107（`node:https` は `src/server/transport.ts` だけ）。8 の例外に `src/index.ts`。lint の fixture は `test/fixtures/lint/packages/dsh-bot-vault-bitwarden/src/bad-server.ts`（103〜107 と 61）と、許可される 3 つのモジュール。
+- **テスト**: fixture の pbkdf2 / argon2id で、マスターキー → ユーザーキー → 項目の復号、一覧（メタデータ・fields・削除済み・reprompt・ログイン以外・組織の vaultId と vaultName）、password、TOTP の 3 形態、パスキー（GUID と `b64.`、DER）を確かめる。断るテストは、パスワード違い、MAC の違う暗号文、type 0/1/6/7、KDF の範囲外、http、userinfo・クエリ・フラグメント、`user.` でない client_id、応答の ID 違い、UUID でない ID、3xx、大きすぎる応答、HOTP。偽の transport で、トークンの使い回しと期限切れのログインし直し、form の本文、`deviceIdentifier` が API キーごとに一定、ヘッダー、本文の 0 埋め、`close` 後のマスターキーと client_secret の 0 埋めを確かめる。テストは VM に依存しない。
+- **動作確認用 Vaultwarden**: fixture を作った VM（`lab-vaultwarden-6b1e`、`https://vault.lab.local`、Caddy の内部 CA）は残してある。`NODE_EXTRA_CA_CERTS=test/fixtures/vaultwarden-ca.pem` で信頼できる。テストはこの VM を使わない。

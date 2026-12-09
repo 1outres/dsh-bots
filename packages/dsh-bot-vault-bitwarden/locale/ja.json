@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ボットの Bitwarden / Vaultwarden 連携",
+    "description": "オーナーが選んだ Bitwarden または Vaultwarden の項目でボットがログインできるようにします。dsh-bots の設定（パスワード管理）でアカウントの個人 API キーをつなぎます。パスワード・ワンタイムコード・パスキーを扱え、値はモデルに渡りません。"
+  }
+}

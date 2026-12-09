@@ -15,6 +15,8 @@
       name: "@1outres/dsh-bot-connector-browser"
     - id: bot-vault-1password
       name: "@1outres/dsh-bot-vault-1password"
+    - id: bot-vault-bitwarden
+      name: "@1outres/dsh-bot-vault-bitwarden"
     - id: bot-matrix
       name: "@1outres/dsh-bot-matrix"
     - id: bot-connector-proton
