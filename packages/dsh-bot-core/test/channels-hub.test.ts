@@ -6,6 +6,7 @@ import type { ConversationDeps } from "../src/host/channels/conversation"
 import type { ChannelRecord } from "../src/host/channels/domain"
 import { createChannelHub } from "../src/host/channels/hub"
 import { createInitialChannels } from "../src/host/channels/initial"
+import { createMainOrigins } from "../src/host/channels/origins"
 import { createChannelOutlets } from "../src/host/channels/outlets"
 import { createChannelPanel } from "../src/host/channels/panel"
 import { createProfileRenderer } from "../src/host/channels/profile/render"
@@ -25,6 +26,7 @@ import {
   recordingChannel,
   settle,
   sharedChannels,
+  silentOutlets,
 } from "./channels-support"
 import { brokerSetup } from "./connectors-support"
 import { operationLock, writeQueue } from "./support/storage"
@@ -83,13 +85,18 @@ function setup() {
   const channels: BotChannel[] = []
   const warnings: string[] = []
   const prompts: string[] = []
-  const outlets = createChannelOutlets({ warn: (message) => warnings.push(message) })
+  const outlets = createChannelOutlets({
+    ...silentOutlets,
+    warn: (message) => warnings.push(message),
+  })
   const interactions = createInteractionBoard({
     opened: () => {},
     newId: () => "q1",
     publish: (botId, output) => outlets.publish(botId, output),
   })
   const conversation: ConversationDeps = {
+    origins: createMainOrigins({ kept: 100 }),
+    newRequestId: () => "request",
     admit: (botId, work) => work(botId === "a" ? "main-a" : undefined),
     shield: async (_botId, _sessionId, message) => message,
     mainSessionOf: (botId) => (botId === "a" ? "main-a" : undefined),

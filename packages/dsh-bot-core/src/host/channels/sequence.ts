@@ -1,16 +1,21 @@
 import type { BotChannelOutput } from "../../channel-contract"
+import type { ChannelTargets } from "./targets"
 
 type Step =
-  | { readonly kind: "output"; readonly output: BotChannelOutput }
+  | {
+      readonly kind: "output"
+      readonly output: BotChannelOutput
+      readonly targets: ChannelTargets
+    }
   | { readonly kind: "work"; readonly run: () => Promise<void> }
 
 export interface ChannelSequence {
-  publish(botId: string, output: BotChannelOutput): void
+  publish(botId: string, output: BotChannelOutput, targets: ChannelTargets): void
   run(botId: string, work: () => Promise<void>): void
 }
 
 export interface ChannelSequenceDeps {
-  publish(botId: string, output: BotChannelOutput): void
+  publish(botId: string, output: BotChannelOutput, targets: ChannelTargets): void
   warn(message: string): void
 }
 
@@ -34,7 +39,7 @@ export function createChannelSequence(deps: ChannelSequenceDeps): ChannelSequenc
         return
       }
       queue.shift()
-      deps.publish(botId, step.output)
+      deps.publish(botId, step.output, step.targets)
     }
     queues.delete(botId)
   }
@@ -51,7 +56,7 @@ export function createChannelSequence(deps: ChannelSequenceDeps): ChannelSequenc
   }
 
   return {
-    publish: (botId, output) => push(botId, { kind: "output", output }),
+    publish: (botId, output, targets) => push(botId, { kind: "output", output, targets }),
     run: (botId, work) => push(botId, { kind: "work", run: work }),
   }
 }

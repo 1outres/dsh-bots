@@ -50,7 +50,17 @@ export function openMainConversation(
         sender: message.sender,
         owner: owners.has(message.sender.id),
       })
-      return deliverToMain(deps, { botId, source, header, content: message }, signal)
+      return deliverToMain(
+        deps,
+        {
+          botId,
+          source,
+          header,
+          content: message,
+          origin: { kind: "channel", channelId },
+        },
+        signal,
+      )
     },
     async run(command, person) {
       if (signal.aborted) return { ok: false, message: CLOSED }

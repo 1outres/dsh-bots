@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { BotCommandOutcome, BotDeliveryMode } from "../src/contract"
 import type { MainDeliveryDeps } from "../src/host/channels/delivery"
 import { composePrompt, type PromptPart } from "../src/host/channels/inbound"
+import { createMainOrigins } from "../src/host/channels/origins"
+import { someChannels } from "../src/host/channels/targets"
 import { createMainInputPanel, WEB_INPUT_SOURCE_ID } from "../src/host/main-input/panel"
 import { createInputStaging } from "../src/host/main-input/staging"
 import type { MainInputLimits } from "../src/shared/main-input"
@@ -21,7 +23,12 @@ const LIMITS: MainInputLimits = {
 }
 
 function setup() {
-  const prompts: { sessionId: string; content: readonly PromptPart[]; mode: BotDeliveryMode }[] = []
+  const prompts: {
+    sessionId: string
+    content: readonly PromptPart[]
+    mode: BotDeliveryMode
+    requestId: string
+  }[] = []
   const admitted: string[] = []
   const folders: string[] = []
   let running = false
@@ -29,6 +36,7 @@ function setup() {
   const asked: string[] = []
   let main: string | undefined = "main-a"
   const stops: string[] = []
+  const origins = createMainOrigins({ kept: 10 })
   const delivery: MainDeliveryDeps = {
     activityOf: () => (running ? "running" : "idle"),
     busyMode: (botId) => {
@@ -68,6 +76,8 @@ function setup() {
     async prompt(request) {
       prompts.push(request)
     },
+    newRequestId: () => "request-1",
+    origins,
     admit: (botId, work) => {
       admitted.push(botId)
       return work(main)
@@ -99,6 +109,7 @@ function setup() {
   })
   return {
     panel,
+    origins,
     prompts,
     admitted,
     folders,
@@ -131,8 +142,15 @@ describe("Main input from the Web UI", () => {
         sessionId: "main-a",
         content: [{ type: "text", text: "hello [withheld]" }],
         mode: "queue",
+        requestId: "request-1",
       },
     ])
+  })
+
+  it("records a message written in the Web UI as reaching no channel", async () => {
+    const { panel, origins } = setup()
+    await panel.send(OWNER, "a", { text: "hello", attachments: [] })
+    expect(origins.targetsOf("a", "request-1")).toEqual(someChannels([]))
   })
 
   it("steers into the running turn when the bot is set to steer, as channel messages do", async () => {

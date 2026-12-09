@@ -39,12 +39,8 @@ function noticeOf(lines: readonly string[]): PresentedNotice {
   const count = lines.length
   const subject = count === 1 ? "1 file you presented" : `${count} files you presented`
   return {
-    text: [
-      `${subject} did not reach every chat channel connected to you:`,
-      ...lines,
-      GUIDANCE,
-    ].join("\n"),
-    summary: `${subject} did not reach every chat channel`,
+    text: [`${subject} did not reach a chat channel:`, ...lines, GUIDANCE].join("\n"),
+    summary: `${subject} did not reach a chat channel`,
   }
 }
 

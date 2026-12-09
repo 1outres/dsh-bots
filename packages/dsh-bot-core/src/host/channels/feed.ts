@@ -1,8 +1,10 @@
 import type { BotChannelOutput, BotReply, BotTurnState } from "../../channel-contract"
 import type { HeldReplies } from "./held-replies"
 import { type PresentedFile, type PresentedFiles, presentationOf } from "./presented"
+import { type MainMessageSource, messageRoleOf, type ReplyRouting } from "./routing"
 import type { ChannelSequence } from "./sequence"
 import { silencerCallsOf } from "./stay-silent"
+import type { ChannelTargets } from "./targets"
 
 export interface AssistantBlock {
   readonly type: string
@@ -43,6 +45,7 @@ export interface TurnEndData {
 
 export interface SessionEventLike {
   readonly type: string
+  readonly surfaceOp?: unknown
   readonly data: unknown
 }
 
@@ -88,18 +91,25 @@ export interface MainFeedDeps {
   botOfMainSession(sessionId: string): string | undefined
   isSilent(sessionId: string): boolean
   isMaintenance(sessionId: string, event: SessionEventLike): boolean
+  originOf(botId: string, requestId: string): ChannelTargets | undefined
+  routing: ReplyRouting
   presented: PresentedFiles
   held: HeldReplies
   sequence: ChannelSequence
-  deliverFiles(botId: string, files: readonly PresentedFile[]): Promise<void>
+  deliverFiles(
+    botId: string,
+    targets: ChannelTargets,
+    files: readonly PresentedFile[],
+  ): Promise<void>
 }
 
 export function createMainFeed(deps: MainFeedDeps): {
   sessionEvent(sessionId: string, event: SessionEventLike): void
 } {
-  const publish = (botId: string, output: BotChannelOutput) => deps.sequence.publish(botId, output)
-  const publishReplies = (botId: string, replies: readonly BotReply[]) => {
-    for (const reply of replies) publish(botId, { kind: "reply", reply })
+  const publish = (botId: string, targets: ChannelTargets, output: BotChannelOutput) =>
+    deps.sequence.publish(botId, output, targets)
+  const publishReplies = (botId: string, targets: ChannelTargets, replies: readonly BotReply[]) => {
+    for (const reply of replies) publish(botId, targets, { kind: "reply", reply })
   }
 
   const assistantMessage = (sessionId: string, botId: string, data: AssistantMessageData) => {
@@ -107,28 +117,53 @@ export function createMainFeed(deps: MainFeedDeps): {
     const reply = replyOf(data)
     if (reply === undefined) return
     const silencers = silencerCallsOf(data.message.content)
-    publishReplies(botId, deps.held.offer(sessionId, data.turn, reply, silencers))
+    publishReplies(
+      botId,
+      deps.routing.targetsOf(sessionId),
+      deps.held.offer(sessionId, data.turn, reply, silencers),
+    )
   }
 
   const toolResult = (sessionId: string, botId: string, data: ToolResultData) => {
     const outcome = { callId: data.message.toolCallId, silenced: !data.message.isError }
-    publishReplies(botId, deps.held.settle(sessionId, data.turn, outcome))
+    publishReplies(
+      botId,
+      deps.routing.targetsOf(sessionId),
+      deps.held.settle(sessionId, data.turn, outcome),
+    )
   }
 
-  const turnStart = (sessionId: string, botId: string) => {
+  const userMessage = (sessionId: string, botId: string, event: SessionEventLike) => {
+    if (event.surfaceOp !== "append") return
+    const role = messageRoleOf(event.data)
+    if (role.kind === "other") return
+    const source: MainMessageSource =
+      role.kind === "notice"
+        ? { kind: "notice" }
+        : {
+            kind: "person",
+            from: role.requestId === undefined ? undefined : deps.originOf(botId, role.requestId),
+          }
+    const targets = deps.routing.messageArrived(sessionId, source)
+    if (targets === undefined) return
+    publish(botId, targets, { kind: "turn", turn: { phase: "started" } })
+  }
+
+  const turnStart = (sessionId: string) => {
     deps.presented.forget(sessionId)
     deps.held.forget(sessionId)
-    publish(botId, { kind: "turn", turn: { phase: "started" } })
+    deps.routing.turnStarted(sessionId)
   }
 
   const turnEnd = (sessionId: string, botId: string, data: TurnEndData) => {
     const files = deps.presented.take(sessionId, data.turn)
     const replies = deps.held.flush(sessionId, data.turn)
     const turn = endedTurnOf(data.reason)
+    const targets = deps.routing.turnEnded(sessionId)
     if (turn === undefined) return
-    publishReplies(botId, replies)
-    if (files.length > 0) deps.sequence.run(botId, () => deps.deliverFiles(botId, files))
-    publish(botId, { kind: "turn", turn })
+    publishReplies(botId, targets, replies)
+    if (files.length > 0) deps.sequence.run(botId, () => deps.deliverFiles(botId, targets, files))
+    publish(botId, targets, { kind: "turn", turn })
   }
 
   return {
@@ -141,12 +176,14 @@ export function createMainFeed(deps: MainFeedDeps): {
         return
       }
       switch (event.type) {
+        case "user/message":
+          return userMessage(sessionId, botId, event)
         case "assistant/message":
           return assistantMessage(sessionId, botId, event.data as AssistantMessageData)
         case "tool/result":
           return toolResult(sessionId, botId, event.data as ToolResultData)
         case "turn/start":
-          return turnStart(sessionId, botId)
+          return turnStart(sessionId)
         case "turn/end":
           return turnEnd(sessionId, botId, event.data as TurnEndData)
       }

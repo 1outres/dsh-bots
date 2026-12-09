@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { BOT_COMMANDS, checkChannelCapabilities } from "../src/host/channels/capabilities"
 import { createCommandRunner } from "../src/host/channels/commands"
 import { type ConversationDeps, openMainConversation } from "../src/host/channels/conversation"
+import { createMainOrigins } from "../src/host/channels/origins"
 import type { BotSessionRecord } from "../src/host/domain"
 import { createInteractionBoard } from "../src/host/interactions/board"
 import { createMaintenanceTurns } from "../src/host/mains/turns"
@@ -56,6 +57,8 @@ describe("the /new command", () => {
       busyMode: () => "queue",
       compose: async () => ({ ok: true, content: [], images: 0, saved: [] }),
       prompt: async () => {},
+      newRequestId: () => "request-1",
+      origins: createMainOrigins({ kept: 10 }),
       run: (botId, command) => commands.run(botId, command),
       interactions,
       admit: (_botId, work) => work("m1"),
@@ -104,6 +107,8 @@ describe("the /new command", () => {
         async prompt(request) {
           prompted.push(request.sessionId)
         },
+        newRequestId: () => "request-1",
+        origins: createMainOrigins({ kept: 10 }),
         run: async () => ({ ok: false, message: "-" }),
         interactions,
         admit: (_botId, work) => work("m2"),
@@ -135,9 +140,9 @@ describe("maintenance turns", () => {
       isMaintenance: (sessionId, event) => turns.belongs(sessionId, event),
       publish: (_botId, output) => published.push(output.kind),
     })
-    const event = (type: string, data: unknown) => {
+    const event = (type: string, data: unknown, surfaceOp?: string) => {
       turns.follow("m1", { type, data })
-      feed.sessionEvent("m1", { type, data })
+      feed.sessionEvent("m1", { type, ...(surfaceOp === undefined ? {} : { surfaceOp }), data })
     }
     const ended = turns.expect("m1")
     event("turn/start", { turn: 4 })
@@ -149,6 +154,11 @@ describe("maintenance turns", () => {
     turns.idled("m1")
     expect(await ended).toEqual({ ended: "completed" })
     event("turn/start", { turn: 5 })
+    event(
+      "user/message",
+      { source: { kind: "bot-schedule", form: "notice", summary: "Morning report" } },
+      "append",
+    )
     expect(published).toEqual(["turn"])
     expect(turns.belongs("m1", { type: "turn/end", data: { turn: 4 } })).toBe(true)
   })

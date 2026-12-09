@@ -52,7 +52,16 @@ function harness(cursor?: {
     commands: [{ id: "status", description: { en: "status" }, access: "anyone" }],
     deliver: async (message) => {
       delivered.push(message)
-      return { delivered: true, receipt: { sessionId: "s", mode: "queue", images: 0, saved: [] } }
+      return {
+        delivered: true,
+        receipt: {
+          requestId: "request-1",
+          sessionId: "s",
+          mode: "queue",
+          images: 0,
+          saved: [],
+        },
+      }
     },
     run: async (command) => {
       runs.push(command)

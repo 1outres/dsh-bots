@@ -1,0 +1,28 @@
+{
+  "name": "dsh_bot_undelivered",
+  "version": 1,
+  "tables": {
+    "records": {
+      "botId": {
+        "required": true,
+        "type": "string"
+      },
+      "channelId": {
+        "required": true,
+        "type": "string"
+      },
+      "output": {
+        "required": true,
+        "type": "{ kind: \"reply\"; reply: { id: string; text: string; interrupted: boolean } } | { kind: \"file\"; file: { name: string; bytes: number; caption?: string } }"
+      },
+      "message": {
+        "required": true,
+        "type": "string"
+      },
+      "at": {
+        "required": true,
+        "type": "number"
+      }
+    }
+  }
+}

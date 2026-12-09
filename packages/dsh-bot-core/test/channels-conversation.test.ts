@@ -8,6 +8,8 @@ import type {
 import { type ConversationDeps, openMainConversation } from "../src/host/channels/conversation"
 import { type AssistantMessageData, endedTurnOf, replyOf } from "../src/host/channels/feed"
 import type { ComposedPrompt, PromptPart } from "../src/host/channels/inbound"
+import { createMainOrigins } from "../src/host/channels/origins"
+import { someChannels } from "../src/host/channels/targets"
 import { createInteractionBoard } from "../src/host/interactions/board"
 import { CAPABILITIES, inboundMessage, mainFeed } from "./channels-support"
 
@@ -18,11 +20,18 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   const asked: string[] = []
   let composed: ComposedPrompt | undefined
   let refusal: Error | undefined
-  const prompts: { sessionId: string; content: readonly PromptPart[]; mode: BotDeliveryMode }[] = []
+  const prompts: {
+    sessionId: string
+    content: readonly PromptPart[]
+    mode: BotDeliveryMode
+    requestId: string
+  }[] = []
   const commands: string[] = []
   const headers: string[] = []
   const published: BotChannelOutput[] = []
   let ids = 0
+  let requests = 0
+  const origins = createMainOrigins({ kept: 10 })
   const interactions = createInteractionBoard({
     opened: () => {},
     newId: () => `q${++ids}`,
@@ -52,6 +61,8 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
       if (refusal !== undefined) throw refusal
       prompts.push(request)
     },
+    newRequestId: () => `request-${++requests}`,
+    origins,
     async run(botId, command) {
       commands.push(`${botId} ${command}`)
       return { ok: true, result: { command: "stop", outcome: "idle" } }
@@ -70,6 +81,7 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   return {
     open,
     controller,
+    origins,
     headers,
     activity,
     prompts,
@@ -96,11 +108,32 @@ describe("Main conversation: delivery", () => {
     const { open, prompts } = setup()
     expect(await open().deliver(message("hi"))).toEqual({
       delivered: true,
-      receipt: { sessionId: "main-a", mode: "queue", images: 0, saved: [] },
+      receipt: {
+        requestId: "request-1",
+        sessionId: "main-a",
+        mode: "queue",
+        images: 0,
+        saved: [],
+      },
     })
     expect(prompts).toEqual([
-      { botId: "a", sessionId: "main-a", content: [{ type: "text", text: "hi" }], mode: "queue" },
+      {
+        botId: "a",
+        sessionId: "main-a",
+        content: [{ type: "text", text: "hi" }],
+        mode: "queue",
+        requestId: "request-1",
+      },
     ])
+  })
+
+  it("records where a delivered message came from, by the request it prompted with", async () => {
+    const { open, origins, refuse } = setup()
+    await open().deliver(message("hi"))
+    expect(origins.targetsOf("a", "request-1")).toEqual(someChannels(["chat"]))
+    refuse(new Error("no model"))
+    await open().deliver(message("again"))
+    expect(origins.targetsOf("a", "request-2")).toBe(undefined)
   })
 
   it("composes with the header bot-core writes, the sender an owner when the channel lists them", async () => {
@@ -294,9 +327,15 @@ describe("Main feed", () => {
       publish: (botId, output) => published.push([botId, output]),
     })
     const text = (value: string) => assistant("x", [{ type: "text", text: value }])
+    const notice = {
+      type: "user/message",
+      surfaceOp: "append",
+      data: { source: { kind: "bot-schedule", form: "notice", summary: "Morning report" } },
+    }
     feed.sessionEvent("other", { type: "assistant/message", data: text("no") })
     feed.sessionEvent("main-a", { type: "assistant/message", data: text("yes") })
     feed.sessionEvent("main-a", { type: "turn/start", data: { turn: 1 } })
+    feed.sessionEvent("main-a", notice)
     feed.sessionEvent("main-a", { type: "step/start", data: { turn: 1, step: 1 } })
     feed.sessionEvent("main-a", {
       type: "turn/end",
@@ -320,6 +359,11 @@ describe("Main feed", () => {
     })
     const text = (id: string, value: string) => assistant(id, [{ type: "text", text: value }])
     feed.sessionEvent("main-a", { type: "turn/start", data: { turn: 1 } })
+    feed.sessionEvent("main-a", {
+      type: "user/message",
+      surfaceOp: "append",
+      data: { source: { kind: "bot-schedule", form: "notice", summary: "Morning report" } },
+    })
     feed.sessionEvent("main-a", { type: "assistant/message", data: text("before", "sent") })
     silent.add("main-a")
     feed.sessionEvent("main-a", { type: "assistant/message", data: text("after", "kept") })

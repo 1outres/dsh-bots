@@ -259,6 +259,7 @@ export interface BotInboundAttachment {
 }
 
 export interface BotDeliveryReceipt {
+  readonly requestId: string
   readonly sessionId: string
   readonly mode: BotDeliveryMode
   readonly images: number

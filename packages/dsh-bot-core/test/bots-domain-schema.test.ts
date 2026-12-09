@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import { CHANNELS_DOMAIN } from "../src/host/channels/domain"
+import { UNDELIVERED_DOMAIN } from "../src/host/channels/undelivered"
 import { CONNECTIONS_DOMAIN } from "../src/host/connections/domain"
 import { CONNECTORS_DOMAIN } from "../src/host/connectors/domain"
 import { BOTS_DOMAIN } from "../src/host/domain"
@@ -32,6 +33,12 @@ const DOMAINS = [
     source: "src/host/channels/domain.ts",
     domain: CHANNELS_DOMAIN,
     file: "channels-domain",
+  },
+  {
+    label: "UNDELIVERED_DOMAIN",
+    source: "src/host/channels/undelivered.ts",
+    domain: UNDELIVERED_DOMAIN,
+    file: "undelivered-domain",
   },
   {
     label: "CONNECTORS_DOMAIN",

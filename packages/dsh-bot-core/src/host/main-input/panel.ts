@@ -120,6 +120,7 @@ export function createMainInputPanel(deps: MainInputDeps): MainInputPanel {
             sentAt: deps.now(),
             attachments: resolved.attachments,
           },
+          origin: { kind: "web" },
         },
         deps.signal,
       )

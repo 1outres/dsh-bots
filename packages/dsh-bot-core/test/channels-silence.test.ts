@@ -45,6 +45,10 @@ describe("createTurnSilence", () => {
   })
 })
 
+const notice = () => ({
+  source: { kind: "bot-schedule", form: "notice", summary: "Morning report" },
+})
+
 describe("stay_silent", () => {
   function setup(refusal?: string) {
     const silence = createTurnSilence()
@@ -86,19 +90,21 @@ describe("stay_silent", () => {
       isMaintenance: () => false,
       publish: (_botId, output) => published.push(output),
     })
-    const event = (type: string, data: unknown) => {
-      const value = { type, data }
+    const event = (type: string, data: unknown, surfaceOp?: string) => {
+      const value = { type, ...(surfaceOp === undefined ? {} : { surfaceOp }), data }
       const boundary = turnBoundaryOf(value)
       if (boundary !== undefined) silence.follow("main-a", boundary)
       feed.sessionEvent("main-a", value)
     }
     const reply = (id: string) => ({ message: { id, content: [{ type: "text", text: id }] } })
     event("turn/start", { turn: 1 })
+    event("user/message", notice(), "append")
     event("assistant/message", reply("early"))
     silencer.staySilent("a", "t", { agentId: "main-a" })
     event("assistant/message", reply("late"))
     event("turn/end", { turn: 1, reason: { kind: "completed" } })
     event("turn/start", { turn: 2 })
+    event("user/message", notice(), "append")
     event("assistant/message", reply("next"))
     expect(
       published.map((output) => (output.kind === "reply" ? output.reply.id : output.kind)),
@@ -118,8 +124,8 @@ describe("a reply sent with stay_silent", () => {
         published.push(output.kind === "reply" ? output.reply.text : output.kind),
     })
     let turn = 0
-    const event = (type: string, data: unknown) => {
-      const value = { type, data }
+    const event = (type: string, data: unknown, surfaceOp?: string) => {
+      const value = { type, ...(surfaceOp === undefined ? {} : { surfaceOp }), data }
       const boundary = turnBoundaryOf(value)
       if (boundary !== undefined) silence.follow("main-a", boundary)
       feed.sessionEvent("main-a", value)
@@ -127,6 +133,7 @@ describe("a reply sent with stay_silent", () => {
     const start = () => {
       turn += 1
       event("turn/start", { turn })
+      event("user/message", notice(), "append")
     }
     const end = (kind = "completed") => event("turn/end", { turn, reason: { kind } })
     const say = (id: string, text: string, ...calls: readonly string[]) =>

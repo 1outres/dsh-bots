@@ -12,9 +12,11 @@ import type { ChannelRecord, SharedChannelRecord } from "../src/host/channels/do
 import { createMainFeed, type MainFeedDeps } from "../src/host/channels/feed"
 import { createHeldReplies } from "../src/host/channels/held-replies"
 import { createPresentedFiles } from "../src/host/channels/presented"
+import { createReplyRouting } from "../src/host/channels/routing"
 import { createChannelSequence } from "../src/host/channels/sequence"
 import { createSharedChannelPanel } from "../src/host/channels/shared-panel"
 import { createSharedSettings } from "../src/host/channels/shared-settings"
+import type { ChannelTargets } from "../src/host/channels/targets"
 import type { SecretVault, SharedSecretVault } from "../src/host/channels/vault"
 import type { BotTable } from "../src/host/registry"
 import type { BotChannelField } from "../src/shared/channels"
@@ -190,7 +192,8 @@ export async function settle(rounds = 10): Promise<void> {
 
 export function mainFeed(
   deps: Pick<MainFeedDeps, "botOfMainSession" | "isSilent"> & {
-    publish(botId: string, output: BotChannelOutput): void
+    originOf?: MainFeedDeps["originOf"]
+    publish(botId: string, output: BotChannelOutput, targets: ChannelTargets): void
     deliverFiles?: MainFeedDeps["deliverFiles"]
     isMaintenance?: MainFeedDeps["isMaintenance"]
   },
@@ -199,12 +202,20 @@ export function mainFeed(
     botOfMainSession: deps.botOfMainSession,
     isSilent: deps.isSilent,
     isMaintenance: deps.isMaintenance ?? (() => false),
+    originOf: deps.originOf ?? (() => undefined),
+    routing: createReplyRouting(),
     presented: createPresentedFiles(),
     held: createHeldReplies(),
     sequence: createChannelSequence({ publish: deps.publish, warn: () => {} }),
     deliverFiles: deps.deliverFiles ?? (async () => {}),
   })
 }
+
+export const silentOutlets = {
+  warn: () => {},
+  undelivered: () => {},
+  now: () => 0,
+} as const
 
 export const idleQueries: ChannelQueries = {
   options: async () => ({ state: "unavailable", reason: { en: "Nothing to ask" } }),

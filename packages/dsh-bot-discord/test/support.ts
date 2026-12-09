@@ -191,7 +191,13 @@ export function fakeLink(settings: DiscordSettings) {
       delivered.push(message)
       return {
         delivered: true,
-        receipt: { sessionId: "main", mode: "queue", images: 0, saved: [] },
+        receipt: {
+          requestId: "request-1",
+          sessionId: "main",
+          mode: "queue",
+          images: 0,
+          saved: [],
+        },
       }
     },
     async run(command) {

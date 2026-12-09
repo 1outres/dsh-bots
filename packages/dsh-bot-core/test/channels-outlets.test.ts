@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { BotChannelCapabilities, BotChannelOutput } from "../src/contract"
 import { checkChannelCapabilities, commandsOf } from "../src/host/channels/capabilities"
 import { createChannelOutlets } from "../src/host/channels/outlets"
-import { CAPABILITIES, settle } from "./channels-support"
+import { ALL_CHANNELS } from "../src/host/channels/targets"
+import { CAPABILITIES, settle, silentOutlets } from "./channels-support"
 
 function connection(fail?: (output: BotChannelOutput) => Error | undefined) {
   const received: BotChannelOutput[] = []
@@ -39,7 +40,7 @@ const file = (bytes: number) => ({ name: "a.txt", data: new Uint8Array(bytes) })
 
 describe("channel outlets", () => {
   it("send each connection its outputs in order, one at a time, only what it carries", async () => {
-    const outlets = createChannelOutlets({ warn: () => {} })
+    const outlets = createChannelOutlets(silentOutlets)
     const full = connection()
     const plain = connection()
     const none: BotChannelCapabilities = { turns: false, interactions: [], commands: [] }
@@ -71,7 +72,10 @@ describe("channel outlets", () => {
 
   it("stop sending once a connection's signal aborts, and warn about failures", async () => {
     const warnings: string[] = []
-    const outlets = createChannelOutlets({ warn: (message) => warnings.push(message) })
+    const outlets = createChannelOutlets({
+      ...silentOutlets,
+      warn: (message) => warnings.push(message),
+    })
     const target = connection((output) =>
       output.kind === "reply" && output.reply.text === "bad" ? new Error("down") : undefined,
     )
@@ -94,7 +98,7 @@ describe("channel outlets", () => {
   })
 
   it("send a file to every connection that takes it, with each one's outcome", async () => {
-    const outlets = createChannelOutlets({ warn: () => {} })
+    const outlets = createChannelOutlets(silentOutlets)
     const small: BotChannelCapabilities = { ...CAPABILITIES, files: { maxBytes: 10 } }
     const broken = connection(() => new Error("upload refused"))
     const signal = new AbortController().signal
@@ -122,12 +126,12 @@ describe("channel outlets", () => {
       },
       signal,
     )
-    expect(outlets.fileTargets("a")).toEqual([
+    expect(outlets.fileTargets("a", ALL_CHANNELS)).toEqual([
       { channelId: "big", maxBytes: 100 },
       { channelId: "small", maxBytes: 10 },
       { channelId: "broken", maxBytes: 100 },
     ])
-    expect(await outlets.sendFile("a", file(50))).toEqual([
+    expect(await outlets.sendFile("a", ALL_CHANNELS, file(50))).toEqual([
       { channelId: "big", outcome: "sent" },
       { channelId: "small", outcome: "too-large", limit: 10 },
       { channelId: "broken", outcome: "failed", message: "upload refused" },

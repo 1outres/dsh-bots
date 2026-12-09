@@ -45,6 +45,7 @@ import {
   type EnvironmentWriteSubprocess,
 } from "./host/channels/inbox-shell"
 import { createInitialChannels, createInitialChannelsGate } from "./host/channels/initial"
+import { createMainOrigins } from "./host/channels/origins"
 import { createChannelOutlets } from "./host/channels/outlets"
 import { ownersOf } from "./host/channels/owners"
 import { createChannelPanel } from "./host/channels/panel"
@@ -53,12 +54,18 @@ import { createPresentedDelivery } from "./host/channels/presented-delivery"
 import { createProfileRenderer } from "./host/channels/profile/render"
 import { createSharpRasterizer } from "./host/channels/profile/sharp"
 import { createProfileSync } from "./host/channels/profile/sync"
+import { createReplyRouting } from "./host/channels/routing"
 import { createChannelSequence } from "./host/channels/sequence"
 import { createChannelSettings } from "./host/channels/settings"
 import { createSharedChannelPanel } from "./host/channels/shared-panel"
 import { createSharedSettings } from "./host/channels/shared-settings"
 import { createTurnSilence, turnBoundaryOf } from "./host/channels/silence"
 import { createSilencer, STAY_SILENT_SESSIONS } from "./host/channels/stay-silent"
+import {
+  createUndeliveredStore,
+  UNDELIVERED_DOMAIN,
+  type UndeliveredRecord,
+} from "./host/channels/undelivered"
 import {
   type CredentialRecords,
   createSecretVault,
@@ -844,6 +851,8 @@ const CONNECTOR_RETENTION_MS = 7 * 24 * 60 * 60_000
 const NOTICE_READY_WAIT_MS = 15_000
 const NOTICE_RETRY = { initialMs: 5_000, maxMs: 10 * 60_000 } as const
 const SCHEDULE_RUNS_KEPT = 20
+const UNDELIVERED_KEPT = 200
+const MAIN_ORIGINS_KEPT = 1000
 const SEPARATE_RUN_LIMIT_MS = 60 * 60_000
 export const MAIN_MAINTENANCE_LIMIT_MS = 5 * 60_000
 const MAIN_MAINTENANCE_RETRY = { initialMs: 5 * 60_000, maxMs: 2 * 60 * 60_000 } as const
@@ -1077,6 +1086,11 @@ interface AttachmentReads {
   }
 }
 
+interface UndeliveredDomain {
+  table(name: "records"): BotTable<UndeliveredRecord>
+  close(): Promise<void>
+}
+
 interface ChannelsDomain {
   table(name: "channels"): BotTable<ChannelRecord>
   table(name: "shared"): BotTable<SharedChannelRecord>
@@ -1088,6 +1102,7 @@ interface HostServices {
   storageDomain: {
     open(spec: typeof BOTS_DOMAIN): Promise<BotsDomain>
     open(spec: typeof CHANNELS_DOMAIN): Promise<ChannelsDomain>
+    open(spec: typeof UNDELIVERED_DOMAIN): Promise<UndeliveredDomain>
     open(spec: typeof CONNECTORS_DOMAIN): Promise<ConnectorsDomain>
     open(spec: typeof NOTICES_DOMAIN): Promise<NoticesDomain>
     open(spec: typeof SCHEDULES_DOMAIN): Promise<SchedulesDomain>
@@ -1927,7 +1942,41 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     agent: (sessionId) => host.agents.get(sessionId),
   })
   const sessionBotOf = (agent: LiveAgent) => botOfIdentity(sessionOf(agent))
-  const outlets = createChannelOutlets({ warn })
+  const origins = createMainOrigins({ kept: MAIN_ORIGINS_KEPT })
+  const undeliveredDomain = await storage.open(() =>
+    services.storageDomain.open(UNDELIVERED_DOMAIN),
+  )
+  const undelivered = createUndeliveredStore({
+    queue: storage.queue(),
+    records: undeliveredDomain.table("records"),
+    kept: UNDELIVERED_KEPT,
+  })
+  const forgetUndelivered = () =>
+    undelivered
+      .purge((botId) => table.get(botId) !== undefined)
+      .catch((error: unknown) => {
+        if (storageClosed(error)) return
+        warn(`bot-core: could not forget the undelivered replies of deleted bots: ${String(error)}`)
+      })
+  ctx.effect(
+    () =>
+      registry.subscribe(() => {
+        origins.keep((botId) => table.get(botId) !== undefined)
+        void forgetUndelivered()
+      }),
+    "bot-core: undelivered replies and message origins",
+  )
+  void forgetUndelivered()
+  const outlets = createChannelOutlets({
+    warn,
+    undelivered: (entry) => {
+      undelivered.record(entry).catch((error: unknown) => {
+        if (storageClosed(error)) return
+        warn(`bot-core: could not record an undelivered reply: ${String(error)}`)
+      })
+    },
+    now: Date.now,
+  })
   const vaultsDomain = await storage.open(() => services.storageDomain.open(VAULTS_DOMAIN))
   const vaultStore = createVaultStore({
     queue: storage.queue(),
@@ -3126,6 +3175,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     createMain: (botId, title) => createMainSession({ id: botId, name: title }),
     async replaceMain(botId, expected, next, reason) {
       await registry.replaceMain(botId, expected, next, reason)
+      origins.discard(botId)
       applyMainModel(botId)
     },
     archive: (sessionId) =>
@@ -5239,10 +5289,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         },
         signal,
       ),
-    async prompt({ botId, sessionId, content, mode }, signal) {
+    async prompt({ botId, sessionId, content, mode, requestId }, signal) {
       await services.sessionController.prompt(
         {
-          requestId: randomUUID(),
+          requestId,
           sessionId,
           mode,
           content,
@@ -5251,6 +5301,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         signal,
       )
     },
+    newRequestId: () => randomUUID(),
+    origins,
     admit: (botId, work) => mains.admit(botId, work),
   }
 
@@ -5385,13 +5437,15 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       },
       isSilent: (sessionId) => turnSilence.isSilent(sessionId),
       isMaintenance: (sessionId, event) => maintenanceTurns.belongs(sessionId, event),
+      originOf: (botId, requestId) => origins.targetsOf(botId, requestId),
+      routing: createReplyRouting(),
       presented: createPresentedFiles(),
       held: createHeldReplies(),
       sequence: createChannelSequence({
-        publish: (botId, output) => outlets.publish(botId, output),
+        publish: (botId, output, targets) => outlets.publishTargets(botId, targets, output),
         warn,
       }),
-      deliverFiles: (botId, files) => presentedDelivery.deliver(botId, files),
+      deliverFiles: (botId, targets, files) => presentedDelivery.deliver(botId, targets, files),
     })
     const channelEvents = channelsCtx as unknown as HostEvents
     channelEvents.on("session/event", (session: { id: string }, event: SessionEventLike) =>

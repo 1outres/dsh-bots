@@ -6,10 +6,12 @@ import { createChannelOutlets } from "../src/host/channels/outlets"
 import { createPresentedFiles, presentationOf } from "../src/host/channels/presented"
 import { createPresentedDelivery } from "../src/host/channels/presented-delivery"
 import { type PresentedNotice, presentedNoticeOf } from "../src/host/channels/presented-notice"
+import { createReplyRouting } from "../src/host/channels/routing"
 import { createChannelSequence } from "../src/host/channels/sequence"
 import { createTurnSilence, turnBoundaryOf } from "../src/host/channels/silence"
+import { ALL_CHANNELS } from "../src/host/channels/targets"
 import type { EnvironmentFileSystem } from "../src/host/files"
-import { CAPABILITIES, settle } from "./channels-support"
+import { CAPABILITIES, settle, silentOutlets } from "./channels-support"
 
 type Entry = { type: "file" | "directory" | "symlink"; data?: Uint8Array; to?: string }
 
@@ -128,7 +130,7 @@ describe("createChannelSequence", () => {
       warn: (message) => warnings.push(message),
     })
     const turn: BotChannelOutput = { kind: "turn", turn: { phase: "completed" } }
-    sequence.publish("a", turn)
+    sequence.publish("a", turn, ALL_CHANNELS)
     expect(published).toEqual(["a turn"])
     let finish = () => {}
     sequence.run(
@@ -139,18 +141,18 @@ describe("createChannelSequence", () => {
           finish = resolve
         }),
     )
-    sequence.publish("a", turn)
-    sequence.publish("b", turn)
+    sequence.publish("a", turn, ALL_CHANNELS)
+    sequence.publish("b", turn, ALL_CHANNELS)
     sequence.run("a", async () => {
       throw new Error("boom")
     })
-    sequence.publish("a", turn)
+    sequence.publish("a", turn, ALL_CHANNELS)
     expect(published).toEqual(["a turn", "a work", "b turn"])
     finish()
     await settle()
     expect(published).toEqual(["a turn", "a work", "b turn", "a turn", "a turn"])
     expect(warnings).toEqual(['bot-core: channel work of bot "a" failed: boom'])
-    sequence.publish("a", turn)
+    sequence.publish("a", turn, ALL_CHANNELS)
     expect(published).toHaveLength(6)
   })
 })
@@ -165,6 +167,8 @@ describe("the Main feed's presented files", () => {
       botOfMainSession: (sessionId) => (sessionId === "main-a" ? "a" : undefined),
       isSilent: (sessionId) => silence.isSilent(sessionId),
       isMaintenance: () => false,
+      originOf: () => undefined,
+      routing: createReplyRouting(),
       presented: createPresentedFiles(),
       held: createHeldReplies(),
       sequence: createChannelSequence({
@@ -178,7 +182,7 @@ describe("the Main feed's presented files", () => {
           ),
         warn: () => {},
       }),
-      deliverFiles: (_botId, files) =>
+      deliverFiles: (_botId, _targets, files) =>
         new Promise<void>((resolve) => {
           deliveries.push(files.map((file) => file.path))
           log.push(`files ${files.map((file) => file.path).join(",")}`)
@@ -194,23 +198,40 @@ describe("the Main feed's presented files", () => {
       type: "assistant/message",
       data: { message: { id, content: [{ type: "text", text: id }] } },
     })
+    const notice = () => ({
+      type: "user/message",
+      surfaceOp: "append",
+      data: { source: { kind: "bot-schedule", form: "notice", summary: "Morning report" } },
+    })
     const start = (turn: number) => ({ type: "turn/start", data: { turn } })
     const end = (turn: number, kind = "completed") => ({
       type: "turn/end",
       data: { turn, reason: { kind } },
     })
-    return { silence, log, deliveries, event, reply, start, end, release: () => release() }
+    return {
+      silence,
+      log,
+      deliveries,
+      event,
+      reply,
+      notice,
+      start,
+      end,
+      release: () => release(),
+    }
   }
 
   it("sends a turn's files after its last reply and before its end, and holds the next turn", async () => {
-    const { log, event, reply, start, end, release } = setup()
+    const { log, event, reply, notice, start, end, release } = setup()
     event("main-a", start(1))
+    event("main-a", notice())
     event("main-a", presented(1, { path: "/w/a" }))
     event("main-a", reply("r1"))
     event("main-a", presented(1, { path: "/w/b" }, { path: "/w/a" }))
     event("main-a", reply("r2"))
     event("main-a", end(1))
     event("main-a", start(2))
+    event("main-a", notice())
     event("main-a", reply("r3"))
     expect(log).toEqual(["turn started", "reply r1", "reply r2", "files /w/a,/w/b"])
     release()
@@ -239,10 +260,12 @@ describe("the Main feed's presented files", () => {
   })
 
   it("sends nothing for a turn that presented nothing, nor for a silent turn's files alone", async () => {
-    const { silence, log, deliveries, event, start, end } = setup()
+    const { silence, log, deliveries, event, notice, start, end } = setup()
     event("main-a", start(1))
+    event("main-a", notice())
     event("main-a", end(1))
     event("main-a", start(2))
+    event("main-a", notice())
     silence.silence("main-a")
     event("main-a", presented(2, { path: "/w/x" }))
     event("main-a", end(2))
@@ -287,7 +310,7 @@ describe("createPresentedDelivery", () => {
   }
 
   function setup(options: { connections?: Connection[]; ready?: boolean; maxBytes?: number } = {}) {
-    const outlets = createChannelOutlets({ warn: () => {} })
+    const outlets = createChannelOutlets(silentOutlets)
     const received: string[] = []
     for (const connection of options.connections ?? [{ channelId: "chat" }]) {
       outlets.attach(
@@ -330,7 +353,7 @@ describe("createPresentedDelivery", () => {
 
   it("sends each file with its description as the caption, and tells nothing when all arrived", async () => {
     const { delivery, received, notices } = setup()
-    await delivery.deliver("a", [
+    await delivery.deliver("a", ALL_CHANNELS, [
       { path: "/w/out/report.txt", description: "The report" },
       { path: "/w/chart.png" },
     ])
@@ -344,19 +367,19 @@ describe("createPresentedDelivery", () => {
     const { delivery, received, notices } = setup({
       connections: [{ channelId: "chat", capabilities: textOnly }],
     })
-    await delivery.deliver("a", [{ path: "/etc/passwd" }])
+    await delivery.deliver("a", ALL_CHANNELS, [{ path: "/etc/passwd" }])
     await settle()
     expect(received).toEqual([])
     expect(notices).toEqual([])
     const none = setup({ connections: [], ready: false })
-    await none.delivery.deliver("a", [{ path: "/w/out/report.txt" }])
+    await none.delivery.deliver("a", ALL_CHANNELS, [{ path: "/w/out/report.txt" }])
     await settle()
     expect(none.notices).toEqual([])
   })
 
   it("tells the Main session about files outside the workspace, links, missing and too large ones", async () => {
     const { delivery, received, notices } = setup({ maxBytes: 100 })
-    await delivery.deliver("a", [
+    await delivery.deliver("a", ALL_CHANNELS, [
       { path: "/etc/passwd" },
       { path: "/w/escape" },
       { path: "/w/gone.txt" },
@@ -367,7 +390,7 @@ describe("createPresentedDelivery", () => {
     expect(received).toEqual(["chat file report.txt 40 -"])
     expect(notices).toHaveLength(1)
     const text = notices[0]?.text ?? ""
-    expect(text).toContain("4 files you presented did not reach every chat channel")
+    expect(text).toContain("4 files you presented did not reach a chat channel")
     expect(text).toContain('- "/etc/passwd": not sent: "/etc/passwd" is outside the workspace (/w)')
     expect(text).toContain('- "/w/escape": not sent: "/w/escape" is a symlink')
     expect(text).toContain('- "/w/gone.txt": not sent: no file at "/w/gone.txt"')
@@ -377,7 +400,7 @@ describe("createPresentedDelivery", () => {
     expect(text).not.toContain("report.txt")
     expect(text).toContain("present the new file")
     expect(text).toContain("Do not present a file again unchanged")
-    expect(notices[0]?.summary).toBe("4 files you presented did not reach every chat channel")
+    expect(notices[0]?.summary).toBe("4 files you presented did not reach a chat channel")
   })
 
   it("tells which channels a file did not reach, by size or by error", async () => {
@@ -389,7 +412,10 @@ describe("createPresentedDelivery", () => {
         { channelId: "broken", fail: "upload refused" },
       ],
     })
-    await delivery.deliver("a", [{ path: "/w/chart.png" }, { path: "/w/out/report.txt" }])
+    await delivery.deliver("a", ALL_CHANNELS, [
+      { path: "/w/chart.png" },
+      { path: "/w/out/report.txt" },
+    ])
     await settle()
     expect(received).toEqual([
       "chat file chart.png 60 -",
@@ -398,7 +424,7 @@ describe("createPresentedDelivery", () => {
     ])
     expect(notices.map((notice) => notice.text.split("\n").slice(0, 3))).toEqual([
       [
-        "2 files you presented did not reach every chat channel connected to you:",
+        "2 files you presented did not reach a chat channel:",
         '- "/w/chart.png": sent to chat; not sent to small: larger than its 50 byte limit; not sent to broken: upload refused',
         '- "/w/out/report.txt": sent to chat; sent to small; not sent to broken: upload refused',
       ],
@@ -407,11 +433,11 @@ describe("createPresentedDelivery", () => {
 
   it("tells the Main session when the environment is not ready", async () => {
     const { delivery, received, notices } = setup({ ready: false })
-    await delivery.deliver("a", [{ path: "/w/out/report.txt" }])
+    await delivery.deliver("a", ALL_CHANNELS, [{ path: "/w/out/report.txt" }])
     await settle()
     expect(received).toEqual([])
     expect(notices[0]?.text.split("\n").slice(0, 2)).toEqual([
-      "1 file you presented did not reach every chat channel connected to you:",
+      "1 file you presented did not reach a chat channel:",
       '- "/w/out/report.txt": not sent: your environment was not ready, so the file could not be read',
     ])
   })
@@ -424,15 +450,22 @@ describe("createPresentedDelivery", () => {
       botOfMainSession: () => "a",
       isSilent: () => false,
       isMaintenance: () => false,
+      originOf: () => undefined,
+      routing: createReplyRouting(),
       presented: createPresentedFiles(),
       held: createHeldReplies(),
       sequence: createChannelSequence({
         publish: (botId, output) => outlets.publish(botId, output),
         warn: () => {},
       }),
-      deliverFiles: (botId, files) => delivery.deliver(botId, files),
+      deliverFiles: (botId, targets, files) => delivery.deliver(botId, targets, files),
     })
     feed.sessionEvent("main-a", { type: "turn/start", data: { turn: 1 } })
+    feed.sessionEvent("main-a", {
+      type: "user/message",
+      surfaceOp: "append",
+      data: { source: { kind: "bot-schedule", form: "notice", summary: "Morning report" } },
+    })
     feed.sessionEvent("main-a", presented(1, { path: "/w/out/report.txt", description: "R" }))
     feed.sessionEvent("main-a", {
       type: "assistant/message",

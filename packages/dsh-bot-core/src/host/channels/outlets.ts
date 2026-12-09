@@ -6,6 +6,8 @@ import type {
 } from "../../channel-contract"
 import { createKeyedSerial } from "../serial"
 import { carries } from "./capabilities"
+import { type ChannelTargets, targetsChannel } from "./targets"
+import type { UndeliveredReport } from "./undelivered"
 
 export interface ChannelOutlet {
   readonly channelId: string
@@ -22,8 +24,16 @@ export interface ChannelOutlets {
   attach(botId: string, outlet: ChannelOutlet, signal: AbortSignal): void
   publish(botId: string, output: BotChannelOutput): void
   publishTo(botId: string, channelId: string, output: BotChannelOutput): void
-  fileTargets(botId: string): readonly { readonly channelId: string; readonly maxBytes: number }[]
-  sendFile(botId: string, file: BotOutboundFile): Promise<readonly FileDelivery[]>
+  publishTargets(botId: string, targets: ChannelTargets, output: BotChannelOutput): void
+  fileTargets(
+    botId: string,
+    targets: ChannelTargets,
+  ): readonly { readonly channelId: string; readonly maxBytes: number }[]
+  sendFile(
+    botId: string,
+    targets: ChannelTargets,
+    file: BotOutboundFile,
+  ): Promise<readonly FileDelivery[]>
 }
 
 interface Attached {
@@ -33,9 +43,20 @@ interface Attached {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function createChannelOutlets(deps: { warn(message: string): void }): ChannelOutlets {
+export interface ChannelOutletsDeps {
+  warn(message: string): void
+  undelivered(report: UndeliveredReport): void
+  now(): number
+}
+
+export function createChannelOutlets(deps: ChannelOutletsDeps): ChannelOutlets {
   const attached = new Set<Attached>()
   const of = (botId: string) => [...attached].filter((entry) => entry.botId === botId)
+
+  const targeted = (botId: string, targets: ChannelTargets) =>
+    [...attached].filter(
+      (entry) => entry.botId === botId && targetsChannel(targets, entry.outlet.channelId),
+    )
 
   const lines = createKeyedSerial<Attached>()
   const enqueue = (entry: Attached, output: BotChannelOutput): Promise<void> =>
@@ -44,14 +65,48 @@ export function createChannelOutlets(deps: { warn(message: string): void }): Cha
       return entry.outlet.connection.receive(output)
     })
 
+  const note = (entry: Attached, output: BotChannelOutput, message: string) =>
+    deps.undelivered({
+      botId: entry.botId,
+      channelId: entry.outlet.channelId,
+      output,
+      message,
+      at: deps.now(),
+    })
+
   const deliver = (entry: Attached, output: BotChannelOutput) => {
     if (!carries(entry.outlet.capabilities, output)) return
     enqueue(entry, output).catch((error: unknown) => {
       if (!attached.has(entry)) return
+      const message = messageOf(error)
       deps.warn(
-        `bot-core: channel "${entry.outlet.channelId}" of bot "${entry.botId}" could not show a ${output.kind}: ${messageOf(error)}`,
+        `bot-core: channel "${entry.outlet.channelId}" of bot "${entry.botId}" could not show a ${output.kind}: ${message}`,
       )
+      note(entry, output, message)
     })
+  }
+
+  const sendTo = (
+    entry: Attached,
+    files: { readonly maxBytes: number },
+    file: BotOutboundFile,
+  ): Promise<FileDelivery> => {
+    const output: BotChannelOutput = { kind: "file", file }
+    const { channelId } = entry.outlet
+    if (file.data.byteLength > files.maxBytes) {
+      note(entry, output, `larger than the channel's ${files.maxBytes} byte limit`)
+      return Promise.resolve({ channelId, outcome: "too-large", limit: files.maxBytes })
+    }
+    const queued = enqueue(entry, output)
+    queued.catch((error: unknown) => note(entry, output, messageOf(error)))
+    return queued.then(
+      (): FileDelivery => ({ channelId, outcome: "sent" }),
+      (error: unknown): FileDelivery => ({
+        channelId,
+        outcome: "failed",
+        message: messageOf(error),
+      }),
+    )
   }
 
   return {
@@ -69,39 +124,22 @@ export function createChannelOutlets(deps: { warn(message: string): void }): Cha
         if (entry.outlet.channelId === channelId) deliver(entry, output)
       }
     },
-    fileTargets(botId) {
-      return of(botId).flatMap((entry) => {
+    publishTargets(botId, targets, output) {
+      for (const entry of targeted(botId, targets)) deliver(entry, output)
+    },
+    fileTargets(botId, targets) {
+      return targeted(botId, targets).flatMap((entry) => {
         const files = entry.outlet.capabilities.files
         return files === undefined
           ? []
           : [{ channelId: entry.outlet.channelId, maxBytes: files.maxBytes }]
       })
     },
-    sendFile(botId, file) {
-      const output: BotChannelOutput = { kind: "file", file }
+    sendFile(botId, targets, file) {
       return Promise.all(
-        of(botId).flatMap((entry): Promise<FileDelivery>[] => {
-          const { channelId, capabilities } = entry.outlet
-          if (capabilities.files === undefined) return []
-          if (file.data.byteLength > capabilities.files.maxBytes) {
-            return [
-              Promise.resolve({
-                channelId,
-                outcome: "too-large",
-                limit: capabilities.files.maxBytes,
-              }),
-            ]
-          }
-          return [
-            enqueue(entry, output).then(
-              (): FileDelivery => ({ channelId, outcome: "sent" }),
-              (error: unknown): FileDelivery => ({
-                channelId,
-                outcome: "failed",
-                message: messageOf(error),
-              }),
-            ),
-          ]
+        targeted(botId, targets).flatMap((entry) => {
+          const files = entry.outlet.capabilities.files
+          return files === undefined ? [] : [sendTo(entry, files, file)]
         }),
       )
     },

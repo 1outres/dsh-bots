@@ -4,6 +4,7 @@ import { readWorkspaceFile } from "../workspace-file"
 import type { ChannelOutlets, FileDelivery } from "./outlets"
 import type { PresentedFile } from "./presented"
 import { type PresentedNotice, presentedNoticeOf } from "./presented-notice"
+import type { ChannelTargets } from "./targets"
 
 export type PresentedFileResult =
   | { readonly kind: "unreadable"; readonly file: PresentedFile; readonly reason: string }
@@ -29,7 +30,7 @@ export interface PresentedDeliveryDeps {
 }
 
 export interface PresentedDelivery {
-  deliver(botId: string, files: readonly PresentedFile[]): Promise<void>
+  deliver(botId: string, targets: ChannelTargets, files: readonly PresentedFile[]): Promise<void>
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -50,15 +51,15 @@ export function createPresentedDelivery(deps: PresentedDeliveryDeps): PresentedD
   }
 
   return {
-    async deliver(botId, files) {
-      const targets = deps.outlets.fileTargets(botId)
-      if (files.length === 0 || targets.length === 0) return
+    async deliver(botId, channelTargets, files) {
+      const sending = deps.outlets.fileTargets(botId, channelTargets)
+      if (files.length === 0 || sending.length === 0) return
       const environment = deps.environmentOf(botId)
       if (environment === undefined) {
         report(botId, Promise.resolve({ kind: "environment-unavailable", files }))
         return
       }
-      const limit = Math.min(deps.maxBytes, Math.max(...targets.map((target) => target.maxBytes)))
+      const limit = Math.min(deps.maxBytes, Math.max(...sending.map((target) => target.maxBytes)))
       const signal = deps.signal()
       const results: Promise<PresentedFileResult>[] = []
       for (const file of files) {
@@ -70,7 +71,7 @@ export function createPresentedDelivery(deps: PresentedDeliveryDeps): PresentedD
             limit,
             signal,
           )
-          const deliveries = deps.outlets.sendFile(botId, {
+          const deliveries = deps.outlets.sendFile(botId, channelTargets, {
             name: read.name,
             data: read.data,
             ...(file.description === undefined ? {} : { caption: file.description }),
