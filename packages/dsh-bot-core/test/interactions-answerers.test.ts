@@ -32,6 +32,7 @@ function setup() {
   const published: BotChannelOutput[] = []
   const board = createInteractionBoard({
     opened: () => {},
+    answered: () => {},
     newId: () => `i${++ids}`,
     publish: (_botId, output) => published.push(output),
   })

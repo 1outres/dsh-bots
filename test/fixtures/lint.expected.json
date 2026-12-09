@@ -69,6 +69,7 @@
   "packages/dsh-bot-core/src/client/styles-good.ts": [],
   "packages/dsh-bot-core/src/contract.ts": [],
   "packages/dsh-bot-core/src/host/bad-agent-created.ts": ["2:4"],
+  "packages/dsh-bot-core/src/host/bad-answer-writes.ts": ["9:109", "10:109"],
   "packages/dsh-bot-core/src/host/bad-client-import.ts": ["1:11"],
   "packages/dsh-bot-core/src/host/bad-clock.ts": ["2:26"],
   "packages/dsh-bot-core/src/host/bad-connection-writes.ts": [
@@ -164,6 +165,7 @@
   "packages/dsh-bot-core/src/host/bad-tool-waterfalls.ts": ["3:60", "4:60"],
   "packages/dsh-bot-core/src/host/bad-tools-register.ts": ["2:34"],
   "packages/dsh-bot-core/src/host/bad-tools-restrict.ts": ["2:3"],
+  "packages/dsh-bot-core/src/host/bad-undelivered-writes.ts": ["9:110", "10:110"],
   "packages/dsh-bot-core/src/host/bad-vault-reveal.ts": ["8:59", "9:59", "10:59", "11:59", "12:59"],
   "packages/dsh-bot-core/src/host/bad-vault-writes.ts": [
     "10:58",
@@ -178,6 +180,7 @@
   "packages/dsh-bot-core/src/host/bad-workspace-grant-writes.ts": ["10:56", "11:56"],
   "packages/dsh-bot-core/src/host/bad-workspace-registry.ts": ["8:7", "9:7", "10:7"],
   "packages/dsh-bot-core/src/host/channels/shared-settings.ts": [],
+  "packages/dsh-bot-core/src/host/channels/undelivered.ts": [],
   "packages/dsh-bot-core/src/host/cleanup.ts": [],
   "packages/dsh-bot-core/src/host/connections/access.ts": ["8:88", "9:88"],
   "packages/dsh-bot-core/src/host/connections/bad-provider-calls.ts": [
@@ -210,6 +213,7 @@
   "packages/dsh-bot-core/src/host/good-storage-open.ts": [],
   "packages/dsh-bot-core/src/host/good-unrelated.ts": [],
   "packages/dsh-bot-core/src/host/heartbeat/store.ts": [],
+  "packages/dsh-bot-core/src/host/interactions/answered.ts": [],
   "packages/dsh-bot-core/src/host/mains/store.ts": [],
   "packages/dsh-bot-core/src/host/managed/grants-store.ts": [],
   "packages/dsh-bot-core/src/host/managed/store.ts": [],

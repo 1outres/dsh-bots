@@ -57,7 +57,7 @@ describe("storedOutputOf", () => {
 describe("createUndeliveredStore", () => {
   function setup(kept = 200) {
     const records = memoryTable<UndeliveredRecord>()
-    const store = createUndeliveredStore({ queue: writeQueue(), records, kept })
+    const store = createUndeliveredStore({ queue: writeQueue(), undeliveredRecords: records, kept })
     const changed: string[] = []
     store.subscribe((botId) => changed.push(botId))
     return { records, store, changed }

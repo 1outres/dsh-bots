@@ -57,6 +57,7 @@ export interface InteractionBoardDeps {
   newId(): string
   publish(botId: string, output: BotChannelOutput): void
   opened(place: InteractionPlace, interaction: BotInteraction): void
+  answered(place: InteractionPlace, interaction: BotInteraction, by: BotAnswerOrigin): void
 }
 
 export const KEPT_CLOSURES = 8
@@ -176,7 +177,10 @@ export function createInteractionBoard(deps: InteractionBoardDeps): InteractionB
       } finally {
         entry.delivering = false
       }
-      if (result.accepted) close(entry, { kind: "answered", by: origin, answer })
+      if (result.accepted) {
+        deps.answered(entry.place, entry.interaction, origin)
+        close(entry, { kind: "answered", by: origin, answer })
+      }
       return result
     },
     hold(scope, interactionId) {

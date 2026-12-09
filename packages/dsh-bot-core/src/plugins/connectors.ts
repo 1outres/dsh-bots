@@ -37,6 +37,7 @@ const OUTPUT_SCHEMA: JsonSchemaNode = {
     text: { type: "string" },
     data: {},
     images: { type: "array", items: {} },
+    actionId: { type: "string" },
   },
 }
 
@@ -46,6 +47,15 @@ const render = (_args: unknown, value: unknown): ContentBlocks => {
     { type: "text", text },
     ...(images ?? []).map((attachment) => ({ type: "image", attachment })),
   ] as ContentBlocks
+}
+
+export const CONNECTOR_TOOL_OUTPUT: ToolOutput = {
+  schema: OUTPUT_SCHEMA,
+  render,
+  presentationMeta(_args, value): Record<string, string> {
+    const actionId = (value as { actionId?: unknown }).actionId
+    return typeof actionId === "string" ? { actionId } : {}
+  },
 }
 
 const methodOf = <T>(bot: Bot, key: symbol): T => {
@@ -73,7 +83,7 @@ export default class BotConnectorTools {
         name: description.name,
         description: description.description,
         parameters: description.parameters as Record<string, unknown>,
-        output: { schema: OUTPUT_SCHEMA, render },
+        output: CONNECTOR_TOOL_OUTPUT,
         async execute(args, exec) {
           if (exec.agent === undefined) {
             throw new ToolContextUnavailableError(`${description.name} requires the calling Agent`)
@@ -90,6 +100,7 @@ export default class BotConnectorTools {
             ...(response.images === undefined || response.images.length === 0
               ? {}
               : { images: response.images }),
+            ...(response.actionId === undefined ? {} : { actionId: response.actionId }),
           }
         },
       }

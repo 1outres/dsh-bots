@@ -3,9 +3,9 @@ import { messageHeader } from "../src/host/channels/header"
 import type { LoggedEvent, SessionLog } from "../src/host/conversations/history"
 import { personTextOf } from "../src/host/main-view/origin"
 import { createMainView, type MainViewDeps } from "../src/host/main-view/panel"
-import { timelineOf } from "../src/host/main-view/timeline"
+import { type FoldedItem, timelineOf } from "../src/host/main-view/timeline"
 import type { BotMainRecord } from "../src/host/registry"
-import type { MainTimelineFrame, MainTimelineItem } from "../src/shared/main-view"
+import type { MainTimelineFrame, MainTimelineItem, MainUndelivered } from "../src/shared/main-view"
 
 const ALICE = { id: "1", displayName: "Alice [x]", handle: "ali ce", bot: false }
 
@@ -136,7 +136,7 @@ function logBuilder() {
   }
 }
 
-const kinds = (items: readonly MainTimelineItem[]) =>
+const kinds = (items: readonly (FoldedItem | MainTimelineItem)[]) =>
   items.map((item) =>
     item.kind === "reply" || item.kind === "person" ? `${item.kind}:${item.text}` : item.kind,
   )
@@ -334,13 +334,25 @@ function people(count: number, from = 0) {
   return log
 }
 
-function viewOf(mains: BotMainRecord[], logs: Map<string, SessionLog>) {
+const undeliveredKey = (botId: string, replyId: string) => `${botId}\u0000${replyId}`
+
+function viewOf(
+  mains: BotMainRecord[],
+  logs: Map<string, SessionLog>,
+  undelivered: Map<string, readonly MainUndelivered[]> = new Map(),
+) {
   const listeners = new Set<() => void>()
   const deps: MainViewDeps = {
     mainsOf: (botId) => (botId === "bot" ? mains : undefined),
     read: async (sessionId) => logs.get(sessionId),
     readImage: async () => new Uint8Array([1, 2, 3]),
     encodeBase64: (data) => Buffer.from(data).toString("base64"),
+    actions: { view: () => undefined, subscribe: () => () => {} },
+    answers: { author: () => undefined, subscribe: () => () => {} },
+    undelivered: {
+      unreached: (botId, replyId) => undelivered.get(undeliveredKey(botId, replyId)) ?? [],
+      subscribe: () => () => {},
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -355,7 +367,7 @@ function viewOf(mains: BotMainRecord[], logs: Map<string, SessionLog>) {
   }
 }
 
-const texts = (items: readonly MainTimelineItem[]) =>
+const texts = (items: readonly (FoldedItem | MainTimelineItem)[]) =>
   items.map((item) => (item.kind === "person" ? item.text : item.kind))
 
 describe("createMainView", () => {
@@ -381,6 +393,34 @@ describe("createMainView", () => {
     expect(page.earlier).toBeUndefined()
     abort.abort()
     await stream.next()
+  })
+
+  it("fills the replies of a past Main with the channels that did not reach them", async () => {
+    const former = logBuilder()
+    former.turnStart(1)
+    former.user("u", [{ type: "text", text: "hi" }])
+    former.assistant("r1", [{ type: "text", text: "hello" }])
+    former.turnEnd(1)
+    const current = logBuilder()
+    current.user("u2", [{ type: "text", text: "now" }])
+    const record = [{ channel: "Discord", message: "Timed out", at: 100 }]
+    const { view } = viewOf(
+      [{ sessionId: "old", endedAt: 99_999 }, { sessionId: "new" }],
+      new Map([
+        ["old", former.log()],
+        ["new", current.log()],
+      ]),
+      new Map([[undeliveredKey("bot", "r1"), record]]),
+    )
+    const abort = new AbortController()
+    const start = (await view.watch("bot", abort.signal)[Symbol.asyncIterator]().next())
+      .value as MainTimelineFrame
+    expect(start.items.find((item) => item.kind === "reply")).toMatchObject({
+      kind: "reply",
+      id: "r1",
+      undelivered: record,
+    })
+    abort.abort()
   })
 
   it("streams new items and the reply state, and follows a new Main", async () => {

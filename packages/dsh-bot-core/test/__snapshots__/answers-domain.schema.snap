@@ -1,0 +1,12 @@
+{
+  "name": "dsh_bot_answers",
+  "version": 1,
+  "tables": {
+    "answers": {
+      "records": {
+        "required": true,
+        "type": "({ sessionId: string; callId: string; at: number; via: \"web\" } | { sessionId: string; callId: string; at: number; via: \"main\" } | { sessionId: string; callId: string; at: number; via: \"channel\"; channelId: string })[]"
+      }
+    }
+  }
+}

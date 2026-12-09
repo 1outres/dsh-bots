@@ -1,14 +1,27 @@
+import type { ConnectorActionView } from "../../shared/connectors"
 import {
   MAIN_TIMELINE_PAGE,
+  type MainAnswerAuthor,
   type MainTimelineCursor,
   type MainTimelineFrame,
   type MainTimelineImageData,
   type MainTimelineItem,
   type MainTimelinePage,
+  type MainUndelivered,
 } from "../../shared/main-view"
 import type { LoggedEvent, SessionLog } from "../conversations/history"
 import type { BotMainRecord } from "../registry"
-import { foldEvent, runningOf, sameRunning, type TimelineFold, timelineOf } from "./timeline"
+import {
+  emptyFold,
+  type FoldedItem,
+  foldEvent,
+  pendingOf,
+  runningOf,
+  samePending,
+  sameRunning,
+  type TimelineFold,
+  timelineOf,
+} from "./timeline"
 
 export interface MainImageRef {
   readonly attachmentId: string
@@ -19,11 +32,29 @@ export interface MainImageRef {
   readonly name?: string
 }
 
+export interface MainActionSource {
+  view(actionId: string): ConnectorActionView | undefined
+  subscribe(listener: (action: ConnectorActionView) => void): () => void
+}
+
+export interface MainAnswerSource {
+  author(sessionId: string, callId: string): MainAnswerAuthor | undefined
+  subscribe(listener: (sessionId: string, callId: string) => void): () => void
+}
+
+export interface MainUndeliveredSource {
+  unreached(botId: string, replyId: string): readonly MainUndelivered[]
+  subscribe(listener: (botId: string) => void): () => void
+}
+
 export interface MainViewDeps {
   mainsOf(botId: string): readonly BotMainRecord[] | undefined
   read(sessionId: string, signal: AbortSignal): Promise<SessionLog | undefined>
   readImage(ref: MainImageRef, signal: AbortSignal): Promise<Uint8Array>
   encodeBase64(data: Uint8Array): string
+  actions: MainActionSource
+  answers: MainAnswerSource
+  undelivered: MainUndeliveredSource
   subscribe(listener: () => void): () => void
   readonly signal: AbortSignal
 }
@@ -42,21 +73,46 @@ export interface MainView {
 
 const END = Number.MAX_SAFE_INTEGER
 
+type TimelineChange =
+  | { readonly kind: "append" }
+  | { readonly kind: "update"; readonly item: MainTimelineItem }
+
 interface LiveTimeline {
+  readonly botId: string
   fold: TimelineFold
   items: MainTimelineItem[]
   cursor: number
   pending: LoggedEvent[] | undefined
-  readonly listeners: Set<() => void>
+  readonly listeners: Set<(change: TimelineChange) => void>
   readonly ready: Promise<void>
   watchers: number
 }
 
+interface FormerTimeline {
+  readonly botId: string
+  readonly items: MainTimelineItem[]
+}
+
 const FORMER_CACHE = 4
+
+const sameUndelivered = (
+  left: readonly MainUndelivered[],
+  right: readonly MainUndelivered[],
+): boolean =>
+  left.length === right.length &&
+  left.every((entry, index) => {
+    const other = right[index]
+    return (
+      other !== undefined &&
+      entry.channel === other.channel &&
+      entry.message === other.message &&
+      entry.at === other.at
+    )
+  })
 
 export function createMainView(deps: MainViewDeps): MainView {
   const lives = new Map<string, LiveTimeline>()
-  const former = new Map<string, readonly MainTimelineItem[]>()
+  const former = new Map<string, FormerTimeline>()
 
   const mainsOf = (botId: string): readonly BotMainRecord[] => {
     const mains = deps.mainsOf(botId)
@@ -65,25 +121,61 @@ export function createMainView(deps: MainViewDeps): MainView {
   }
   const currentOf = (botId: string) => mainsOf(botId).at(-1)?.sessionId as string
 
+  const materialize = (botId: string, item: FoldedItem): MainTimelineItem | undefined => {
+    if (item.kind === "reply") {
+      return { ...item, undelivered: deps.undelivered.unreached(botId, item.id) }
+    }
+    if (item.kind === "approval") {
+      const action = deps.actions.view(item.actionId)
+      return action === undefined
+        ? undefined
+        : {
+            kind: "approval",
+            id: item.id,
+            sessionId: item.sessionId,
+            seq: item.seq,
+            at: item.at,
+            action,
+          }
+    }
+    if (item.kind !== "answer" || item.outcome.kind !== "answered") return item
+    const author = deps.answers.author(item.sessionId, item.callId)
+    return author === undefined ? item : { ...item, outcome: { ...item.outcome, author } }
+  }
+
+  const materializeAll = (botId: string, items: readonly FoldedItem[]): MainTimelineItem[] =>
+    items.flatMap((item) => materialize(botId, item) ?? [])
+
+  const announced = (live: LiveTimeline, change: TimelineChange) => {
+    for (const listener of [...live.listeners]) listener(change)
+  }
+
   const apply = (live: LiveTimeline, event: LoggedEvent) => {
     if (event.seq <= live.cursor) return
     live.cursor = event.seq
-    const folded = foldEvent(live.fold, event)
-    const changed =
-      folded.items.length > 0 || !sameRunning(runningOf(folded.fold), runningOf(live.fold))
+    const before = live.fold
+    const folded = foldEvent(before, event)
+    const items = materializeAll(live.botId, folded.items)
     live.fold = folded.fold
-    live.items.push(...folded.items)
-    if (changed) for (const listener of [...live.listeners]) listener()
+    live.items.push(...items)
+    if (
+      items.length > 0 ||
+      !sameRunning(runningOf(folded.fold), runningOf(before)) ||
+      !samePending(pendingOf(folded.fold), pendingOf(before))
+    ) {
+      announced(live, { kind: "append" })
+    }
   }
 
-  const acquire = (sessionId: string): LiveTimeline => {
+  const acquire = (botId: string, sessionId: string): LiveTimeline => {
     const known = lives.get(sessionId)
     if (known !== undefined) {
       known.watchers += 1
       return known
     }
     const live: LiveTimeline = {
-      fold: timelineOf(sessionId, { inheritedEventCount: 0, events: [] }).fold,
+      botId,
+      fold: emptyFold(sessionId),
       items: [],
       cursor: -1,
       pending: [],
@@ -95,7 +187,7 @@ export function createMainView(deps: MainViewDeps): MainView {
         if (log !== undefined) {
           const read = timelineOf(sessionId, log)
           live.fold = read.fold
-          live.items = [...read.items]
+          live.items = materializeAll(botId, read.items)
           live.cursor = read.cursor
         }
         for (const event of pending) apply(live, event)
@@ -114,6 +206,7 @@ export function createMainView(deps: MainViewDeps): MainView {
   }
 
   const itemsOf = async (
+    botId: string,
     main: BotMainRecord,
     signal: AbortSignal,
   ): Promise<readonly MainTimelineItem[]> => {
@@ -123,17 +216,21 @@ export function createMainView(deps: MainViewDeps): MainView {
       return live.items
     }
     const cached = former.get(main.sessionId)
-    if (cached !== undefined) return cached
+    if (cached !== undefined) return cached.items
     const log = await deps.read(main.sessionId, signal)
-    const items = log === undefined ? [] : timelineOf(main.sessionId, log, main.endedAt).items
+    const items =
+      log === undefined
+        ? []
+        : materializeAll(botId, timelineOf(main.sessionId, log, main.endedAt).items)
     if (main.endedAt !== undefined) {
-      former.set(main.sessionId, items)
+      former.set(main.sessionId, { botId, items })
       if (former.size > FORMER_CACHE) former.delete(former.keys().next().value as string)
     }
     return items
   }
 
   const pageOf = async (
+    botId: string,
     mains: readonly BotMainRecord[],
     before: MainTimelineCursor,
     limit: number,
@@ -145,7 +242,7 @@ export function createMainView(deps: MainViewDeps): MainView {
     let collected: readonly MainTimelineItem[] = []
     while (index >= 0) {
       const main = mains[index] as BotMainRecord
-      const older = (await itemsOf(main, signal)).filter((item) => item.seq < seq)
+      const older = (await itemsOf(botId, main, signal)).filter((item) => item.seq < seq)
       const room = limit - collected.length
       const taken = room <= 0 ? [] : older.slice(-room)
       collected = [...taken, ...collected]
@@ -165,21 +262,103 @@ export function createMainView(deps: MainViewDeps): MainView {
       : { items: collected, earlier: { sessionId: previous.sessionId, seq: END } }
   }
 
+  const applyAction = (action: ConnectorActionView) => {
+    for (const live of lives.values()) {
+      for (const [index, item] of live.items.entries()) {
+        if (item.kind !== "approval" || item.action.id !== action.id) continue
+        const next: MainTimelineItem = { ...item, action }
+        live.items[index] = next
+        announced(live, { kind: "update", item: next })
+      }
+    }
+    for (const cached of former.values()) {
+      for (const [index, item] of cached.items.entries()) {
+        if (item.kind === "approval" && item.action.id === action.id)
+          cached.items[index] = { ...item, action }
+      }
+    }
+  }
+
+  const applyAnswer = (sessionId: string, callId: string) => {
+    const author = deps.answers.author(sessionId, callId)
+    if (author === undefined) return
+    const update = (item: MainTimelineItem): MainTimelineItem | undefined => {
+      if (item.kind !== "answer" || item.callId !== callId) return undefined
+      if (item.outcome.kind !== "answered" || item.outcome.author !== undefined) return undefined
+      return { ...item, outcome: { ...item.outcome, author } }
+    }
+    const live = lives.get(sessionId)
+    if (live !== undefined) {
+      for (const [index, item] of live.items.entries()) {
+        const next = update(item)
+        if (next === undefined) continue
+        live.items[index] = next
+        announced(live, { kind: "update", item: next })
+      }
+    }
+    const cached = former.get(sessionId)
+    if (cached === undefined) return
+    for (const [index, item] of cached.items.entries()) {
+      const next = update(item)
+      if (next !== undefined) cached.items[index] = next
+    }
+  }
+
+  const applyUndelivered = (botId: string) => {
+    const update = (item: MainTimelineItem): MainTimelineItem | undefined => {
+      if (item.kind !== "reply") return undefined
+      const undelivered = deps.undelivered.unreached(botId, item.id)
+      return sameUndelivered(item.undelivered, undelivered) ? undefined : { ...item, undelivered }
+    }
+    for (const live of lives.values()) {
+      if (live.botId !== botId) continue
+      for (const [index, item] of live.items.entries()) {
+        const next = update(item)
+        if (next === undefined) continue
+        live.items[index] = next
+        announced(live, { kind: "update", item: next })
+      }
+    }
+    for (const cached of former.values()) {
+      if (cached.botId !== botId) continue
+      for (const [index, item] of cached.items.entries()) {
+        const next = update(item)
+        if (next !== undefined) cached.items[index] = next
+      }
+    }
+  }
+
+  const stopActions = deps.actions.subscribe(applyAction)
+  const stopAnswers = deps.answers.subscribe(applyAnswer)
+  const stopUndelivered = deps.undelivered.subscribe(applyUndelivered)
+  const stopListening = () => {
+    stopActions()
+    stopAnswers()
+    stopUndelivered()
+  }
+  if (deps.signal.aborted) stopListening()
+  else deps.signal.addEventListener("abort", stopListening, { once: true })
+
   const wakeups = (signal: AbortSignal) => {
     let dirty = false
     let wake: (() => void) | undefined
+    const updates = new Map<string, MainTimelineItem>()
     const notify = () => {
       dirty = true
       wake?.()
+    }
+    const onChange = (change: TimelineChange) => {
+      if (change.kind === "update") updates.set(change.item.id, change.item)
+      notify()
     }
     let watched: LiveTimeline | undefined
     const offRecords = deps.subscribe(notify)
     signal.addEventListener("abort", notify)
     return {
       follow(live: LiveTimeline) {
-        watched?.listeners.delete(notify)
+        watched?.listeners.delete(onChange)
         watched = live
-        live.listeners.add(notify)
+        live.listeners.add(onChange)
       },
       async next() {
         while (!dirty) {
@@ -190,8 +369,13 @@ export function createMainView(deps: MainViewDeps): MainView {
         }
         dirty = false
       },
+      drain() {
+        const items = [...updates.values()]
+        updates.clear()
+        return items
+      },
       dispose() {
-        watched?.listeners.delete(notify)
+        watched?.listeners.delete(onChange)
         offRecords()
         signal.removeEventListener("abort", notify)
       },
@@ -208,7 +392,7 @@ export function createMainView(deps: MainViewDeps): MainView {
 
     async *watch(botId, signal) {
       let mainId = currentOf(botId)
-      let live = acquire(mainId)
+      let live = acquire(botId, mainId)
       const wake = wakeups(signal)
       wake.follow(live)
       try {
@@ -216,6 +400,7 @@ export function createMainView(deps: MainViewDeps): MainView {
         const tail = live.items.slice(-MAIN_TIMELINE_PAGE)
         const first = tail[0]
         const page = await pageOf(
+          botId,
           mainsOf(botId),
           { sessionId: mainId, seq: first === undefined ? END : first.seq },
           MAIN_TIMELINE_PAGE - tail.length,
@@ -223,13 +408,15 @@ export function createMainView(deps: MainViewDeps): MainView {
         )
         let sent = live.items.length
         let running = runningOf(live.fold)
+        let sentPending = pendingOf(live.fold)
+        wake.drain()
         yield {
           kind: "start",
           mainSessionId: mainId,
           items: [...page.items, ...tail],
           ...(page.earlier === undefined ? {} : { earlier: page.earlier }),
           ...(running === undefined ? {} : { running }),
-          pending: [],
+          pending: sentPending,
         }
         while (!signal.aborted) {
           await wake.next()
@@ -240,7 +427,7 @@ export function createMainView(deps: MainViewDeps): MainView {
           const rotated = next !== mainId
           if (rotated) {
             const previous = live
-            live = acquire(next)
+            live = acquire(botId, next)
             wake.follow(live)
             release(mainId, previous)
             mainId = next
@@ -249,15 +436,19 @@ export function createMainView(deps: MainViewDeps): MainView {
           }
           sent = live.items.length
           const now = runningOf(live.fold)
-          if (items.length === 0 && sameRunning(now, running) && !rotated) continue
+          const pending = pendingOf(live.fold)
+          const updated = wake.drain()
+          const moved = !sameRunning(now, running) || !samePending(pending, sentPending)
+          if (items.length === 0 && updated.length === 0 && !rotated && !moved) continue
           running = now
+          sentPending = pending
           yield {
             kind: "next",
             mainSessionId: mainId,
             items,
-            updated: [],
+            updated,
             ...(running === undefined ? {} : { running }),
-            pending: [],
+            pending,
           }
         }
       } finally {
@@ -266,14 +457,19 @@ export function createMainView(deps: MainViewDeps): MainView {
       }
     },
 
-    page: (botId, before, signal) => pageOf(mainsOf(botId), before, MAIN_TIMELINE_PAGE, signal),
+    page: (botId, before, signal) =>
+      pageOf(botId, mainsOf(botId), before, MAIN_TIMELINE_PAGE, signal),
 
     async image(botId, sessionId, attachmentId, signal) {
       const main = mainsOf(botId).find((known) => known.sessionId === sessionId)
       if (main === undefined) throw new Error(`"${sessionId}" is not one of the bot's Mains`)
-      const image = (await itemsOf(main, signal))
-        .flatMap((item) => (item.kind === "person" ? item.images : []))
-        .find((known) => known.attachmentId === attachmentId)
+      const known = (await itemsOf(botId, main, signal)).flatMap((item) =>
+        item.kind === "person" ? item.images : [],
+      )
+      const live = lives.get(main.sessionId)
+      const queued =
+        live === undefined ? [] : pendingOf(live.fold).flatMap((message) => message.images)
+      const image = [...known, ...queued].find((ref) => ref.attachmentId === attachmentId)
       if (image === undefined) throw new Error("no message of the bot's Mains holds this image")
       const data = await deps.readImage(image, signal)
       return { mediaType: image.mediaType, data: deps.encodeBase64(data) }

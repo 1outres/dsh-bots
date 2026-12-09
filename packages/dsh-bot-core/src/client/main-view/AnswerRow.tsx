@@ -1,8 +1,8 @@
 import type { MainBotQuestion, MainQuestionAnswer } from "../../shared/main-view"
 import type { LocaleFormat } from "../locale-format"
 import type { Translate } from "../types"
-import { type AnswerLine, answerLines } from "./answers"
-import { authorName, MessageTime, routeOf } from "./message-parts"
+import { type AnswerLine, answerAuthorLine, answerLines } from "./answers"
+import { MessageTime } from "./message-parts"
 
 export function AnswerRow(props: {
   readonly t: Translate
@@ -25,19 +25,17 @@ export function AnswerRow(props: {
       </p>
     )
   }
-  const { author } = outcome
+  const author = answerAuthorLine(t, outcome.author)
   const lines = answerLines(outcome.answers, props.question)
   return (
     <section
       className="dshb-mv-person"
-      data-dshb-main-view-person={author?.kind ?? "unknown"}
+      data-dshb-main-view-person={outcome.author?.kind ?? "unknown"}
       data-dshb-main-view-answer=""
     >
       <header className="dshb-mv-meta">
-        <span className="dshb-mv-name">
-          {author === undefined ? t("mainView.answer.label") : authorName(t, author)}
-        </span>
-        {author !== undefined && <span className="dshb-mv-route">{routeOf(t, author)}</span>}
+        <span className="dshb-mv-name">{author.name}</span>
+        {author.route !== undefined && <span className="dshb-mv-route">{author.route}</span>}
         <MessageTime format={format} at={item.at} />
       </header>
       <div className="dshb-mv-message" data-dshb-main-view-item={item.id}>

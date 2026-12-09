@@ -177,6 +177,14 @@
       "includes": ["packages/*/src/**", "!packages/dsh-bot-connector-mcp/src/host/store.ts"]
     },
     {
+      "path": "./.biome/plugins/109-answer-record-writes.grit",
+      "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/interactions/answered.ts"]
+    },
+    {
+      "path": "./.biome/plugins/110-undelivered-record-writes.grit",
+      "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/channels/undelivered.ts"]
+    },
+    {
       "path": "./.biome/plugins/85-space-store-writes.grit",
       "includes": [
         "packages/dsh-bot-core/src/**",

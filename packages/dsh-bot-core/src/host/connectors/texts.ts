@@ -12,6 +12,7 @@ export interface ConnectorToolReply {
   readonly text: string
   readonly data: ConnectorJson
   readonly images?: readonly ImageRef[]
+  readonly actionId?: string
 }
 
 const iso = (at: number) => new Date(at).toISOString()
@@ -74,6 +75,7 @@ export function awaitingReply(action: ConnectorAction, caller: BotSessionKind): 
       ...WAITING_TEXT[waitingFor(caller)],
     ].join(" "),
     data: { status: "awaiting-approval", actionId: action.id, expiresAt: iso(action.expiresAt) },
+    actionId: action.id,
   }
 }
 

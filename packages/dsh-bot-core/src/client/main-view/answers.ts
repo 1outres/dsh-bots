@@ -1,8 +1,24 @@
 import type {
+  MainAnswerAuthor,
   MainBotQuestion,
   MainQuestionAnswerPart,
   MainTimelineItem,
 } from "../../shared/main-view"
+import type { Translate } from "../types"
+
+export interface AnswerAuthorLine {
+  readonly name: string
+  readonly route?: string
+}
+
+export function answerAuthorLine(
+  t: Translate,
+  author: MainAnswerAuthor | undefined,
+): AnswerAuthorLine {
+  if (author === undefined) return { name: t("mainView.answer.label") }
+  if (author.kind === "channel") return { name: author.channel }
+  return { name: t("mainView.you"), route: t("mainView.web") }
+}
 
 export interface AnswerLine {
   readonly id: string

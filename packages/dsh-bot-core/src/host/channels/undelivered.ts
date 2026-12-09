@@ -85,7 +85,7 @@ export interface UndeliveredStore {
 
 export interface UndeliveredStoreDeps {
   readonly queue: WriteQueue
-  readonly records: BotTable<UndeliveredRecord>
+  readonly undeliveredRecords: BotTable<UndeliveredRecord>
   readonly kept: number
 }
 
@@ -95,7 +95,7 @@ export function createUndeliveredStore(deps: UndeliveredStoreDeps): UndeliveredS
     for (const listener of [...listeners]) listener(botId)
   }
   const stored = (botId: string): Stored[] =>
-    [...deps.records.entries()]
+    [...deps.undeliveredRecords.entries()]
       .filter(([, record]) => record.botId === botId)
       .map(([key, record]) => ({ key, record }))
       .sort(
@@ -116,9 +116,9 @@ export function createUndeliveredStore(deps: UndeliveredStoreDeps): UndeliveredS
         at: report.at,
       }
       return deps.queue.run(async () => {
-        await deps.records.put(key, record)
+        await deps.undeliveredRecords.put(key, record)
         const surplus = stored(report.botId).slice(0, -deps.kept)
-        for (const entry of surplus) await deps.records.delete(entry.key)
+        for (const entry of surplus) await deps.undeliveredRecords.delete(entry.key)
         changed(report.botId)
       })
     },
@@ -132,9 +132,9 @@ export function createUndeliveredStore(deps: UndeliveredStoreDeps): UndeliveredS
     purge(alive) {
       return deps.queue.run(async () => {
         const gone = new Set<string>()
-        for (const [key, record] of [...deps.records.entries()]) {
+        for (const [key, record] of [...deps.undeliveredRecords.entries()]) {
           if (alive(record.botId)) continue
-          await deps.records.delete(key)
+          await deps.undeliveredRecords.delete(key)
           gone.add(record.botId)
         }
         for (const botId of gone) changed(botId)

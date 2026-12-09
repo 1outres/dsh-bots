@@ -197,6 +197,7 @@ export function workspaceGateOver(turnOf: (mainSessionId: string) => PartyTurn |
   const board = createInteractionBoard({
     newId: () => `g${++next}`,
     publish: () => {},
+    answered: () => {},
     opened: (_place, interaction) => {
       if (interaction.kind === "approval") opened.push(interaction)
     },

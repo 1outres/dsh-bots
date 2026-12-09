@@ -243,6 +243,7 @@ function setup(options: { language?: string } = {}) {
       return () => `i${++next}`
     })(),
     publish: () => {},
+    answered: () => {},
     opened: (_place, interaction) => {
       if (interaction.kind === "approval") {
         opened.push({

@@ -10,6 +10,7 @@ import { BOTS_DOMAIN } from "../src/host/domain"
 import { EVENTS_DOMAIN } from "../src/host/events/domain"
 import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
+import { ANSWERS_DOMAIN } from "../src/host/interactions/domain"
 import { MAINS_DOMAIN } from "../src/host/mains/domain"
 import { MANAGED_SESSIONS_DOMAIN } from "../src/host/managed/domain"
 import { MODELS_DOMAIN } from "../src/host/models/domain"
@@ -142,6 +143,12 @@ const DOMAINS = [
     source: "src/host/skills/domain.ts",
     domain: SKILLS_DOMAIN,
     file: "skills-domain",
+  },
+  {
+    label: "ANSWERS_DOMAIN",
+    source: "src/host/interactions/domain.ts",
+    domain: ANSWERS_DOMAIN,
+    file: "answers-domain",
   },
 ] as const
 

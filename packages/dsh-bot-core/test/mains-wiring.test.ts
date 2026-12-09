@@ -34,6 +34,7 @@ describe("the /new command", () => {
       newId: () => "q",
       publish: () => {},
       opened: () => {},
+      answered: () => {},
     })
     const outcomes = [
       { outcome: "started" as const, sessionId: "m2" },
@@ -97,6 +98,7 @@ describe("the /new command", () => {
       newId: () => "q",
       publish: () => {},
       opened: () => {},
+      answered: () => {},
     })
     const conversation = openMainConversation(
       {

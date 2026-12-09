@@ -7,6 +7,7 @@ import { BOTS_DOMAIN } from "../src/host/domain"
 import { EVENTS_DOMAIN } from "../src/host/events/domain"
 import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
+import { ANSWERS_DOMAIN } from "../src/host/interactions/domain"
 import { MAINS_DOMAIN } from "../src/host/mains/domain"
 import { MANAGED_SESSIONS_DOMAIN } from "../src/host/managed/domain"
 import { MODELS_DOMAIN } from "../src/host/models/domain"
@@ -22,6 +23,7 @@ import { VAULTS_DOMAIN } from "../src/host/vaults/domain"
 import { WEB_DOMAIN } from "../src/host/web/domain"
 
 const DOMAINS = [
+  ANSWERS_DOMAIN,
   BOTS_DOMAIN,
   CHANNELS_DOMAIN,
   CONNECTIONS_DOMAIN,

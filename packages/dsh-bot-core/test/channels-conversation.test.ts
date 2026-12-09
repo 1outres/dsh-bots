@@ -34,6 +34,7 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   const origins = createMainOrigins({ kept: 10 })
   const interactions = createInteractionBoard({
     opened: () => {},
+    answered: () => {},
     newId: () => `q${++ids}`,
     publish: (_botId, output) => published.push(output),
   })

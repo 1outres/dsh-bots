@@ -122,11 +122,15 @@ export interface MainQuestionAnswerPart {
   readonly custom?: string
 }
 
+export type MainAnswerAuthor =
+  | { readonly kind: "web" }
+  | { readonly kind: "channel"; readonly channel: string }
+
 export type MainAnswerOutcome =
   | {
       readonly kind: "answered"
       readonly answers: readonly MainQuestionAnswerPart[]
-      readonly author?: MainMessageAuthor
+      readonly author?: MainAnswerAuthor
     }
   | { readonly kind: "unanswered"; readonly message: string }
 

@@ -1,6 +1,6 @@
 # ボットの Main ビュー 仕様
 
-状態: `feat/main-view` で実装。第 2 版（§7〜§11、Web UI で出す情報を広げる）は `feat/main-view-v2-*` で実装する。
+状態: `feat/main-view` で実装。第 2 版（§7〜§12、Web UI で出す情報を広げる）は `feat/main-view-v2-*` で実装。
 
 ## 目的
 
@@ -61,7 +61,7 @@ type MainTimelineFrame =
 - `watch` の最初のフレーム `start` は新しい方から最大 `MAIN_TIMELINE_PAGE`（40）件。今の Main に足りなければ過去の Main からも埋める。
   以後の `next` の `items` はそのストリームで送った後に足された項目だけ。`updated` は送った後に中身が変わった項目（同じ `id`。承認の状態、届かなかったチャネル）で、クライアントは持っていれば置き換え、持っていなければ捨てる。`running` と `pending` は毎回その時点の全体。ローテーションで Main が替わると、同じストリームが新しい Main の項目を続けて送る（区切りは無い）。
 - `page` はカーソルより前の項目を最大 40 件、Main をまたいで返す。`earlier` が無ければ一番古いところまで読んだ。カーソルがボットの Main でなければ断る。
-- `image` はボットの Main の人のメッセージにある画像だけを、DSH の `attachments.readImage` で読んで base64 で返す。
+- `image` はボットの Main の人のメッセージにある画像（`pending` のものも）だけを、DSH の `attachments.readImage` で読んで base64 で返す。
 - ライブの Main は `watch` されている間だけ Host のメモリに項目を持つ（`host/main-view/panel.ts`）。読み始めにセッションログ（`sessionQuery`、設計ルール 55 のとおり `index.ts` で配線）を読み、
   その間に届いた `session/event` は溜めておき、ログの続き（`seq` がより大きいもの）だけを足す。過去の Main の項目は数件までキャッシュする（ログは変わらない）。
 
@@ -109,8 +109,16 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 | ボットの質問 `question` | `tool/call` で `name === "ask_user_question"`                                | 引数の `questions`（`id`、`header`、`question`、`options[].label/description`、`multi_select`）。`id` は `<sessionId>#question-<callId>`                                                                                                                                                                                                                                                                                                                                                                                     |
 | 質問の答え `answer`     | 同じ `callId` の `tool/result`                                               | 成功なら結果の JSON の `answers`（`id`、`selected`、`custom`）を `answered`。エラーなら `unanswered`（結果の文）。答えた人 `author` は Host の記録（§9）から足す。記録が無ければ `author` を持たない（「誰が答えたかは分からない」として描く）                                                                                                                                                                                                                                                                               |
 | 承認 `approval`         | コネクターのツールの `tool/result` の `meta.actionId`（broker が載せる、§9） | 位置はその `tool/result`。中身はコネクターの台帳（`ledger`）の `ConnectorActionView`。台帳が変わったら `updated` で送り直す。台帳に無くなった action の項目は、最後に送った中身のまま                                                                                                                                                                                                                                                                                                                                        |
-| ターンの作業 `activity` | `turn/start`〜`turn/end` の `tool/call` の数                                 | チャネルが見るターンでツールを 1 回以上呼んだとき、`turn/end` で 1 つ出す（`turn`、`startedAt`、`endedAt`、`toolCalls`）。`stay_silent` の呼び出しも数える                                                                                                                                                                                                                                                                                                                                                                   |
+| ターンの作業 `activity` | `turn/start`〜`turn/end` の `tool/call` の数                                 | チャネルが見るターンでツールを 1 回以上呼んだとき、`turn/end` で 1 つ出す（`turn`、`startedAt`、`endedAt`、`toolCalls`）。`stay_silent` の呼び出しも数える。中断されたターンでも出し、保留していた返信は出さない                                                                                                                                                                                                                                                                                                             |
 | 返信の `undelivered`    | Host の配信の記録（docs/specs/bot-reply-routing.md §4）                      | 返信を届けられなかったチャネル（表示名、理由、時刻）。届いたものは出さない。記録が増えたら `updated` で返信を送り直す                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+### 項目の `id` と中身の作り方
+
+- `id` は、`question` が `<sessionId>#question-<callId>`、`answer` が `<sessionId>#answer-<callId>`、`approval` が `<sessionId>#approval-<callId>`、`activity` が `<sessionId>#activity-<turn>`、`notice` はメッセージの `id`。
+- `foldEvent` はログだけで作れるものを作る。`approval` の中身（`ConnectorActionView`）はログに無いので、fold は `actionId` だけを持ち（`FoldedItem`）、`panel.ts` が台帳から中身を足す。台帳に無い action の項目は送らない。
+- `approval` は一度送ったら、台帳が action を忘れても最後に送った中身のまま（`updated` を送らない）。
+- `notice` は `source.summary` が空なら出さない。
+- `pending` の並びは `next-step`（steer）の後ろに `next-turn`（queue）。
 
 ### まだ読まれていないメッセージ `pending`
 
@@ -132,9 +140,11 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 
 ## 9. Host の記録（ログに無いもの）
 
-- **答えた人**: 質問に答えが付いたとき（`InteractionBoard` の `BotAnswerOrigin`）、ボットごとに `{ sessionId, callId, via, channelId? }` を bot-core の storage に残す（件数は最後の 200 件）。`answer` の `author` は、`via: "web"` なら `{ kind: "web" }`、`channel` ならチャネルの表示名と、答えた人（分かる範囲）。
-- **承認の位置**: コネクターの broker は、承認を待つことになった呼び出しの結果の `meta` に `actionId` を載せる（`presentationMeta` を宣言する）。
-- **届かなかった返信**: docs/specs/bot-reply-routing.md §4。
+- **答えた人**: 質問に答えが付いたとき（`InteractionBoard` の `BotAnswerOrigin`）、ボットごとに `{ sessionId, callId, via, channelId?, at }` を bot-core の storage に残す（`host/interactions/answered.ts`、domain `dsh_bot_answers` の `answers` 表。ボットごとに最後の 200 件、同じ質問の答えは 1 件）。
+- **質問の `callId`**: DSH の `user-questions/request` は、時間制限つきの質問でしか `callId` を渡さない。Host はセッションのイベント（`tool/call` の `ask_user_question`、`tool/result`、`turn/end`）から開いている質問の呼び出しを覚え（`host/interactions/calls.ts`）、`arguments.questions[].id` の並びが、board に渡った質問の `id` の並びと同じ呼び出しを 1 つだけ選ぶ。2 つ以上あるとき、引数が読めないとき、`turn/end` の後は選ばない（記録しない）。
+- **`answer` の `author`**: `MainAnswerAuthor`（`shared/main-view.ts`）。`via` が `web` か `main` なら `{ kind: "web" }`、`channel` なら `{ kind: "channel", channel: チャネルの表示名 }`。答えた人そのものは経路から分からないので持たない。
+- **承認の位置**: コネクターの broker は、承認を待つことになった呼び出しの結果に `actionId` を載せる。コネクターのツールの出力の値（`plugins/connectors.ts` の `OUTPUT_SCHEMA`）に `actionId` があり、その `ToolOutput` が `presentationMeta` を宣言する（DSH が `tool/result` の `meta.actionId` としてログに残す。action を持たない結果の `meta` は `{}`）。
+- **届かなかった返信**: Host の配信の記録（docs/specs/bot-reply-routing.md §4）から、`reply` の `undelivered` を足す。記録は返信の `id` が同じものだけを引き（提示したファイルの記録は返信に結び付かないので出さない）、チャネルの表示名は `answer` の `author` と同じくカタログから引き、無ければ id を使う。記録が増えたら `updated` で返信を送り直す。
 
 ## 10. Client（第 2 版）
 
@@ -149,6 +159,7 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 | `pending`     | 末尾（進み具合の行より下）に、人の吹き出しを淡くしたもの（不透明度を下げ、破線の縁）。作者の行に「次のステップで読みます」（steer）/「このターンの後で読みます」（queue）。読まれたら普通の `person` に替わる |
 
 - 自分が Web UI から送った `pending`（`author.kind === "web"`）が新しく出たときも、末尾へ移る（§4 の追従と同じ）。
+- `answer` の作者の行は、`author` が `web` なら「あなた · Web UI」、`channel` ならチャネル名だけ（チャネルの答えには id か名前しか無いため）。
 - 文言は i18n（en と ja）。
 
 ## 11. 第 2 版の制約

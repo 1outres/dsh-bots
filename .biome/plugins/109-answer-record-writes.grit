@@ -1,0 +1,12 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `storedAnswers`,
+    `$_.storedAnswers`,
+    `$_?.storedAnswers`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 109: do not write the answers table here; go through the answered questions store (host/interactions/answered.ts), which serializes writes, keeps the last answers of each bot and tells the Main timeline."
+  )
+}

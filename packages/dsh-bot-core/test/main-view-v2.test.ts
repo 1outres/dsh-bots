@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { answerLines, questionsByCall } from "../src/client/main-view/answers"
+import { answerAuthorLine, answerLines, questionsByCall } from "../src/client/main-view/answers"
 import { MainTimeline } from "../src/client/main-view/MainTimeline"
 import type { TimelineFeed } from "../src/client/main-view/model"
 import { timelineRows } from "../src/client/main-view/rows"
@@ -149,6 +149,19 @@ describe("answerLines", () => {
   })
 })
 
+describe("answerAuthorLine", () => {
+  it("names the Web UI, the channel that answered, or no one", () => {
+    expect(answerAuthorLine(t, { kind: "web" })).toEqual({
+      name: "mainView.you",
+      route: "mainView.web",
+    })
+    expect(answerAuthorLine(t, { kind: "channel", channel: "Discord" })).toEqual({
+      name: "Discord",
+    })
+    expect(answerAuthorLine(t, undefined)).toEqual({ name: "mainView.answer.label" })
+  })
+})
+
 describe("MainTimeline of the second version", () => {
   it("draws a notice as a small centred line with its kind and summary", () => {
     const html = draw([
@@ -178,6 +191,18 @@ describe("MainTimeline of the second version", () => {
     ])
     expect(answered).toContain("mainView.answer.line(Food,Rice)")
     expect(answered).toContain("mainView.you")
+    expect(answered).toContain("mainView.web")
+    const fromChannel = draw([
+      question,
+      answer({
+        kind: "answered",
+        answers: [{ id: "q1", selected: ["Rice"] }],
+        author: { kind: "channel", channel: "Discord" },
+      }),
+    ])
+    expect(fromChannel).toContain("Discord")
+    expect(fromChannel).not.toContain("mainView.you")
+    expect(fromChannel).not.toContain("mainView.web")
     const unknown = draw([
       answer({ kind: "answered", answers: [{ id: "q1", selected: ["Rice"] }] }),
     ])

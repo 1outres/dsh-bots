@@ -16,6 +16,7 @@ function setup() {
   let ids = 0
   const board = createInteractionBoard({
     opened: () => {},
+    answered: () => {},
     newId: () => `i${++ids}`,
     publish: (botId, output) => published.push([botId, output]),
   })

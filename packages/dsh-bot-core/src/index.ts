@@ -190,9 +190,12 @@ import { HEARTBEAT_FILE, readHeartbeatFile } from "./host/heartbeat/file"
 import { createHeartbeats } from "./host/heartbeat/heartbeats"
 import { createHeartbeatPanel } from "./host/heartbeat/panel"
 import { createHeartbeatStore } from "./host/heartbeat/store"
+import { createAnsweredQuestions } from "./host/interactions/answered"
 import { createApprovalAnswerer, createQuestionAnswerer } from "./host/interactions/answerers"
 import { createInteractionBoard, type InteractionPlace } from "./host/interactions/board"
+import { createQuestionCalls } from "./host/interactions/calls"
 import { createContinuedQuestions } from "./host/interactions/continued"
+import { ANSWERS_DOMAIN, type AnswerInput, type StoredAnswers } from "./host/interactions/domain"
 import type {
   DshApprovalOutcome,
   DshApprovalRequest,
@@ -1097,6 +1100,11 @@ interface ChannelsDomain {
   close(): Promise<void>
 }
 
+interface AnswersDomain {
+  table(name: "answers"): BotTable<StoredAnswers>
+  close(): Promise<void>
+}
+
 interface HostServices {
   typert: TypertRegistry
   storageDomain: {
@@ -1122,6 +1130,7 @@ interface HostServices {
     open(spec: typeof HEARTBEATS_DOMAIN): Promise<HeartbeatsDomain>
     open(spec: typeof SPACES_DOMAIN): Promise<SpacesDomain>
     open(spec: typeof FEEDBACK_DOMAIN): Promise<FeedbackDomain>
+    open(spec: typeof ANSWERS_DOMAIN): Promise<AnswersDomain>
   }
   workspaceRegistry: {
     readonly archivedSessionIds: readonly string[]
@@ -1948,7 +1957,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   )
   const undelivered = createUndeliveredStore({
     queue: storage.queue(),
-    records: undeliveredDomain.table("records"),
+    undeliveredRecords: undeliveredDomain.table("records"),
     kept: UNDELIVERED_KEPT,
   })
   const forgetUndelivered = () =>
@@ -2569,10 +2578,36 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       next: () => Promise<DshApprovalOutcome>,
     ): Promise<DshApprovalOutcome>
   } = { question: (_request, next) => next(), approval: (_request, next) => next() }
+  const answersDomain = await storage.open(() => services.storageDomain.open(ANSWERS_DOMAIN))
+  const answeredQuestions = createAnsweredQuestions({
+    queue: storage.queue(),
+    storedAnswers: answersDomain.table("answers"),
+    now: Date.now,
+  })
+  const questionCalls = createQuestionCalls()
+  events.on("session/event", (session: { id: string }, event: SessionLogEvent) =>
+    questionCalls.follow(session.id, event),
+  )
   const interactions = createInteractionBoard({
     newId: () => randomUUID().replaceAll("-", "").slice(0, 10),
     publish: (botId, output) => outlets.publish(botId, output),
     opened: (place, interaction) => interactionOpened(place.sessionId, interaction),
+    answered: (place, interaction, by) => {
+      if (interaction.kind !== "question") return
+      const callId = questionCalls.callIdOf(
+        place.sessionId,
+        interaction.questions.map((question) => question.id),
+      )
+      if (callId === undefined) return
+      const record: AnswerInput =
+        by.via === "channel"
+          ? { sessionId: place.sessionId, callId, via: "channel", channelId: by.channelId }
+          : { sessionId: place.sessionId, callId, via: by.via }
+      answeredQuestions.record(place.botId, record).catch((error: unknown) => {
+        if (storageClosed(error)) return
+        warn(`bot-core: could not record who answered question "${callId}": ${String(error)}`)
+      })
+    },
   })
   const placeOfRoot = (agent: LiveAgent): InteractionPlace | undefined => {
     const botId = sessionBotOf(agent)
@@ -4260,6 +4295,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       connectionStore.purgeGrants(subjectExists),
       vaultStore.purgeBots(exists),
       outbox.purge(exists),
+      answeredQuestions.purge(exists),
       scheduleStore.purge(exists),
       mainStore.purge(exists),
       modelStore.purge(exists),
@@ -4847,6 +4883,42 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     encodeBase64: (data) =>
       Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("base64"),
+    actions: {
+      view(actionId) {
+        const action = ledger.get(actionId)
+        return action === undefined ? undefined : connectorApprovals.view(action)
+      },
+      subscribe: (listener) => connectorApprovals.subscribe(listener),
+    },
+    answers: {
+      author(sessionId, callId) {
+        const answer = answeredQuestions.find(sessionId, callId)
+        if (answer === undefined) return undefined
+        if (answer.via !== "channel") return { kind: "web" }
+        return {
+          kind: "channel",
+          channel: channelCatalog.get(answer.channelId)?.name ?? answer.channelId,
+        }
+      },
+      subscribe: (listener) =>
+        answeredQuestions.subscribe((answer) => listener(answer.sessionId, answer.callId)),
+    },
+    undelivered: {
+      unreached(botId, replyId) {
+        return undelivered.list(botId).flatMap((record) =>
+          record.output.kind === "reply" && record.output.reply.id === replyId
+            ? [
+                {
+                  channel: channelCatalog.get(record.channelId)?.name ?? record.channelId,
+                  message: record.message,
+                  at: record.at,
+                },
+              ]
+            : [],
+        )
+      },
+      subscribe: (listener) => undelivered.subscribe(listener),
+    },
     subscribe: (listener) => registry.subscribe(listener),
     signal: unload.signal,
   })

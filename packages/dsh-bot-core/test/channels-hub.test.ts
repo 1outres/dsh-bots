@@ -91,6 +91,7 @@ function setup() {
   })
   const interactions = createInteractionBoard({
     opened: () => {},
+    answered: () => {},
     newId: () => "q1",
     publish: (botId, output) => outlets.publish(botId, output),
   })

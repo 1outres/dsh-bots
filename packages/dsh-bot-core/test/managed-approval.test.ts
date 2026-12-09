@@ -20,6 +20,7 @@ function boardOf() {
   const board = createInteractionBoard({
     newId: () => `i${++next}`,
     publish: () => {},
+    answered: () => {},
     opened: (place, interaction) => {
       if (interaction.kind === "approval") opened.push({ place, interaction })
     },

@@ -88,6 +88,7 @@ export interface ConnectorToolResponse {
   readonly text: string
   readonly data: unknown
   readonly images?: readonly object[]
+  readonly actionId?: string
 }
 
 export type CallConnectorTool = (
