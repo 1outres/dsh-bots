@@ -2,7 +2,7 @@
 
 A bot-core connector (`desktop`) that gives each bot a desktop in its own VM — XFCE on Xvnc with LibreOffice, Google Chrome, a terminal and a file manager — which the bot reads through the accessibility tree (AT-SPI) and operates with keyboard and mouse, and which a person watches and takes over in the bot's window (the **Desktop** panel). Row id `bot-connector-desktop`. A Host part and a Client part; it needs `@1outres/dsh-bot-core` and a bot environment (`@1outres/dsh-bot-vm`).
 
-It is off for every bot until a person enables it (`bot.configureConnector(botId, "desktop", { enabled: true, values: { resolution } })`, Remote `botConnectors.configure`). It needs a bot whose VM spec has 4 GiB of memory or more (`minimumSpec`; bot-core refuses the switch otherwise, and new bots get 6 GiB); then bot-core runs the preparation, shown as `preparing` steps.
+It is off for every bot until a person enables it (`bot.configureConnector(botId, "desktop", { enabled: true, values: { resolution } })`, Remote `botConnectors.configure`). It has no `minimumSpec`, so a bot can turn it on with any VM memory (new bots get 6 GiB); then bot-core runs the preparation, shown as `preparing` steps.
 
 ## What runs where
 

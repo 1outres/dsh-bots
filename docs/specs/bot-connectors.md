@@ -147,7 +147,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 
 下の表の「既定」はボットの既定。ツールが `{ bot, workspace }` を宣言したときは、Workspace ではその Workspace の値を使う（2 章）。今は Outline の `upload_attachment` だけが `{ bot: "allow", workspace: "ask" }` で、ほかのツールは表の値がどちらの使い手にも効く。
 
-### デスクトップ（id `desktop`、sessions `bot`、minimumSpec メモリ 4096 MiB、preparation あり（hint つき）、creationOption `workstation`、exclusive `display`）
+### デスクトップ（id `desktop`、sessions `bot`、minimumSpec なし（bot-vm-spec.md §9）、preparation あり（hint つき）、creationOption `workstation`、exclusive `display`）
 
 | ツール                                                                                               | 内容                                                                | 既定  |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----- |
@@ -161,7 +161,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 | desktop_sheet                                                                                        | LibreOffice Calc のシート: セルの読み取り・書き込み                 | Allow |
 | desktop_request_handoff                                                                              | 人に操作の引き継ぎを頼み、返されるまで待つ（12 章）。exclusive なし | Allow |
 
-### ブラウザ（id `browser`、sessions `bot`、minimumSpec メモリ 3072 MiB、requires `desktop`、creationOption `workstation`、preparation あり、attachment = VM 内の Playwright MCP、exclusive `page`。15 章）
+### ブラウザ（id `browser`、sessions `bot`、minimumSpec なし（bot-vm-spec.md §9）、requires `desktop`、creationOption `workstation`、preparation あり、attachment = VM 内の Playwright MCP、exclusive `page`。15 章）
 
 | ツール                                                                                                                                                                                                                                                        | 既定         |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |

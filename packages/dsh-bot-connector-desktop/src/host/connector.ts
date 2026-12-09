@@ -10,7 +10,6 @@ import type { VmSourceFile } from "./vm/files"
 import { createDesktopPreparation } from "./vm/preparation"
 
 export { DESKTOP_CONNECTOR_ID }
-export const DESKTOP_MIN_MEMORY_MIB = 4096
 
 export interface DesktopConnectorDeps extends RpcClientDeps {
   readonly sources: readonly VmSourceFile[]
@@ -28,7 +27,6 @@ export function createDesktopConnector(deps: DesktopConnectorDeps): BotConnector
     },
     subjects: ["bot"],
     sessions: "bot",
-    minimumSpec: { memoryMiB: DESKTOP_MIN_MEMORY_MIB },
     creationOption: "workstation",
     settings: DESKTOP_SETTINGS,
     preparation: {

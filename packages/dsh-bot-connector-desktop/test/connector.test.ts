@@ -60,11 +60,11 @@ describe("the desktop connector", () => {
     expect(desktop.status?.read("b1")).toEqual({})
   })
 
-  it("runs in every session of the bot and needs a VM with 4 GiB of memory", async () => {
+  it("runs in every session of the bot and needs no minimum VM spec", async () => {
     const desktop = await connector()
     expect(desktop.id).toBe("desktop")
     expect(desktop.sessions).toBe("bot")
-    expect(desktop.minimumSpec).toEqual({ memoryMiB: 4096 })
+    expect(desktop.minimumSpec).toBeUndefined()
     const field = desktop.settings?.[0]
     expect(field?.default).toBe("1280x1024")
     expect(field?.kind === "choice" && field.options.map((option) => option.value)).toEqual([

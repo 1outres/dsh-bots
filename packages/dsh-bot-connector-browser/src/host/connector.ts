@@ -8,8 +8,6 @@ import { type BrowserAttachment, browserAttachment } from "./session"
 import { browserTools } from "./tools"
 import { vaultTools } from "./vault/tools"
 
-export const BROWSER_MIN_MEMORY_MIB = 3072
-
 export interface BrowserConnectorDeps extends McpClientDeps {
   readonly generated: GeneratedServer
   readonly installation: BrowserInstallation
@@ -30,7 +28,6 @@ export function createBrowserConnector(
     },
     subjects: ["bot"],
     sessions: "bot",
-    minimumSpec: { memoryMiB: BROWSER_MIN_MEMORY_MIB },
     requires: [DESKTOP_CONNECTOR_ID],
     creationOption: "workstation",
     preparation: {

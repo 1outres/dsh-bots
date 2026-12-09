@@ -73,15 +73,15 @@ const context = (environment: ReturnType<typeof vm>["environment"]) => ({
 })
 
 describe("the browser connector", () => {
-  it("requires the desktop, belongs to the workstation option and needs a VM with 3 GiB of memory", () => {
+  it("requires the desktop, belongs to the workstation option and needs no minimum VM spec", () => {
     expect(connector()).toMatchObject({
       id: "browser",
       subjects: ["bot"],
       sessions: "bot",
       requires: ["desktop"],
       creationOption: "workstation",
-      minimumSpec: { memoryMiB: 3072 },
     })
+    expect(connector().minimumSpec).toBeUndefined()
     expect(connector().tools.every((tool) => tool.exclusive === "page")).toBe(true)
     expect(connector().tools.find((tool) => tool.name === "snapshot")?.readOnly).toBe(true)
     expect(connector().tools.find((tool) => tool.name === "click")?.readOnly).toBe(false)

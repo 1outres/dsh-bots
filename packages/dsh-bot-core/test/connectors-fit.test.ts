@@ -205,7 +205,6 @@ describe("the spec's connectors fit the contract", () => {
     expect(catalog.get("browser")).toMatchObject({
       subjects: ["bot"],
       sessions: "bot",
-      minimumSpec: { memoryMiB: 3072 },
       requires: ["desktop"],
       creationOption: "workstation",
     })
@@ -213,7 +212,8 @@ describe("the spec's connectors fit the contract", () => {
     expect(catalog.tool("gmail", "reply")?.tool.snapshot).toBeTypeOf("function")
     expect(permission("gmail", "modify_labels")).toBe("allow")
     expect(permission("gcal", "delete_event")).toBe("ask")
-    expect(catalog.get("desktop")?.minimumSpec).toEqual({ memoryMiB: 4096 })
+    expect(catalog.get("desktop")?.minimumSpec).toBeUndefined()
+    expect(catalog.get("browser")?.minimumSpec).toBeUndefined()
     expect(
       catalog
         .list()
