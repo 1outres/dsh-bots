@@ -33,6 +33,7 @@ export interface ConnectorLedger {
   create(action: ConnectorAction): Promise<void>
   advance(actionId: string, event: ConnectorActionEvent): LedgerTransition | undefined
   prune(before: number, keep: (botId: string) => boolean): Promise<void>
+  forget(connectorId: string): Promise<void>
   subscribe(listener: (change: ConnectorActionChange) => void): () => void
 }
 
@@ -110,6 +111,15 @@ export function createConnectorLedger(deps: ConnectorLedgerDeps): ConnectorLedge
         const finished = finishedAt(action)
         return finished !== undefined && finished < before
       })
+      for (const action of gone) memory.delete(action.id)
+      return deps.queue.run(async () => {
+        for (const action of gone) await deps.actions.delete(action.id)
+      })
+    },
+    forget(connectorId) {
+      const gone = [...memory.values()].filter(
+        (action) => action.connectorId === connectorId && action.status.state === "pending",
+      )
       for (const action of gone) memory.delete(action.id)
       return deps.queue.run(async () => {
         for (const action of gone) await deps.actions.delete(action.id)

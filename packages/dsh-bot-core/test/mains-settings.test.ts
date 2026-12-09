@@ -13,7 +13,7 @@ import { bot, t, value } from "./support/client"
 
 const frame = {
   t,
-  page: { detail: null, open() {}, back() {} },
+  page: { detail: null, open() {}, replace() {}, back() {} },
   close() {},
   confirm: async () => true,
 }

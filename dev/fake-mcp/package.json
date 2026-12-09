@@ -1,0 +1,7 @@
+{
+  "name": "dsh-fake-mcp",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "description": "Verification only: a fake MCP server (Streamable HTTP with JSON and SSE, sessions, a tool list that changes, 401 and 403) for the MCP connector's tests and verification DSHs. Never published or bundled."
+}

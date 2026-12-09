@@ -165,7 +165,7 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
     entry.cancelRetry = undefined
   }
 
-  const preparing = (env: BotEnvironment): EnvironmentStatus => ({
+  const preparing = (_env: BotEnvironment): EnvironmentStatus => ({
     ready: false,
     problem: "the bot's environment is being prepared",
     pending: true,

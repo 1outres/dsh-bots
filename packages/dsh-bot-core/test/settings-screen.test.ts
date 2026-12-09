@@ -206,7 +206,7 @@ describe("sections", () => {
   const props = {
     t,
     bot: target,
-    page: { detail: null, open() {}, back() {} },
+    page: { detail: null, open() {}, replace() {}, back() {} },
     close: () => {},
     confirm: async () => false,
   }

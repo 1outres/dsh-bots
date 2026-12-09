@@ -71,7 +71,10 @@ import { CALLBACK_HEADERS, callbackPage } from "./host/connections/callback-page
 import { createOAuthClients } from "./host/connections/clients"
 import { createSignInCompletion } from "./host/connections/complete-signin"
 import type { CredentialFetch } from "./host/connections/credential-http"
-import { createCredentialRecords } from "./host/connections/credential-records"
+import {
+  createCredentialRecords,
+  createSecretValueRecords,
+} from "./host/connections/credential-records"
 import { createCredentialSignIn } from "./host/connections/credential-signin"
 import {
   type ClientRecord,
@@ -81,13 +84,16 @@ import {
   type StoredConnectionRecord,
   type WorkspaceConnectionGrantRecord,
 } from "./host/connections/domain"
+import { createConnectionForget } from "./host/connections/forget"
 import { createManagedSignIns } from "./host/connections/managed-signin"
 import { createManagedStatus } from "./host/connections/managed-status"
 import type { OAuthFetch } from "./host/connections/oauth"
 import { createOAuthSignIn } from "./host/connections/oauth-signin"
+import { createConnectionOpener } from "./host/connections/open"
 import { createConnectionPanel } from "./host/connections/panel"
 import { createConnectionProviders } from "./host/connections/providers"
 import { createConnectionRemovals } from "./host/connections/removals"
+import { createSecretSignIn } from "./host/connections/secret-signin"
 import { createConnectionServices } from "./host/connections/services"
 import { openConnectionStore } from "./host/connections/store"
 import { createConnectionTokens } from "./host/connections/tokens"
@@ -237,6 +243,7 @@ import { turnsTracked } from "./host/managed/turn-origin"
 import { createManagedWaits } from "./host/managed/waits"
 import { createWorkspaceSessions } from "./host/managed/workspace-session"
 import { createWorkspacesPanel } from "./host/managed/workspaces-panel"
+import { createMcpServersProvider } from "./host/mcp-servers"
 import { createModelCatalog, type LlmRegistry } from "./host/models/catalog"
 import { type BotModelsRecord, MODELS_DOMAIN } from "./host/models/domain"
 import { createMainModelApplier } from "./host/models/main"
@@ -338,6 +345,7 @@ import {
   BotMainsRemoteService,
   BotMainViewRemoteService,
   BotManagedSessionsRemoteService,
+  BotMcpServersRemoteService,
   BotNotesRemoteService,
   BotOnboardingRemoteService,
   BotSendersRemoteService,
@@ -485,7 +493,7 @@ import type { BotEnvironmentServices, BotSessionKind, BotStatusChannel } from ".
 import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
 import type { BotView } from "./shared/bots"
-import { CONNECTION_CALLBACK_PATH, connectionName } from "./shared/connections"
+import { CONNECTION_CALLBACK_PATH, connectionName, signInOriginOf } from "./shared/connections"
 import { botSubject, type ConnectorAction, type ConnectorSubject } from "./shared/connectors"
 import { sameEnvironmentSpec } from "./shared/environment"
 import type { BotInteraction } from "./shared/interactions"
@@ -511,6 +519,7 @@ import type { DshWorkspace } from "./shared/workspaces"
 export * from "./contract"
 export { BOT_COMMANDS } from "./host/channels/capabilities"
 export { DEFAULT_FILES_LIMITS } from "./host/files"
+export type { BotTable } from "./host/registry"
 export { REMOTE_SERVICES } from "./host/remote"
 export { HOST_REMOTE_CONTRIBUTION } from "./host/remote-contract"
 export { BotService } from "./service"
@@ -1519,8 +1528,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
     deleteRecord: (key) => credentials().deleteRecord(key),
   })
+  const secretRecordStore = createSecretValueRecords({
+    readRecord: (key) => credentials().readRecord(key),
+    modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
+    deleteRecord: (key) => credentials().deleteRecord(key),
+  })
   const credentialFetch: CredentialFetch = (url, init) => fetch(url, init)
-  const oauthClients = createOAuthClients({ store: connectionStore, vault: connectionVault, warn })
+  const oauthClients = createOAuthClients({
+    store: connectionStore,
+    vault: connectionVault,
+    providers: connectionProviders,
+    warn,
+  })
   const oauthFetch: OAuthFetch = (url, init) => fetch(url, init)
   const connectionTokens = createConnectionTokens({
     store: connectionStore,
@@ -1536,10 +1555,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     store: connectionStore,
     tokens: connectionTokens,
     credentials: credentialRecordStore,
+    secrets: secretRecordStore,
     fetch: credentialFetch,
     deadline: (ms) => AbortSignal.timeout(ms),
     warn,
   })
+  const connectionOpen = createConnectionOpener({
+    store: connectionStore,
+    open: connectionOf,
+    deadline: (ms) => AbortSignal.timeout(ms),
+  })
+  const mcpServers = createMcpServersProvider(warn)
+  new BotMcpServersRemoteService(ctx, { provider: mcpServers })
   const managedStatus = createManagedStatus({
     providers: connectionProviders,
     store: connectionStore,
@@ -2685,7 +2712,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       generation: `${token}:${environmentGenerations.get(botId) ?? 0}`,
     }
   }
-  const connectorEnvironment = (botId: string) =>
+  const botConnectorEnvironment = (botId: string) =>
     createConnectorEnvironment({
       access() {
         const subprocess = environmentOf(botId)?.subprocess
@@ -2714,7 +2741,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       return workspace === undefined ? undefined : { id: workspace.id, title: workspace.title }
     },
     settings: connectorSettings,
-    environment: connectorEnvironment,
+    environment: botConnectorEnvironment,
     workspaceFiles: (sessionId) =>
       workspaceConnectorFiles(
         {
@@ -3342,6 +3369,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     complete: completeSignIn,
     vault: connectionVault,
     tokens: connectionTokens,
+    clients: oauthClients,
     client: (provider) => oauthClients.credentials(provider),
     fetch: oauthFetch,
     secret: () => randomBytes(32).toString("base64url"),
@@ -3370,6 +3398,19 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     deadline: (ms) => AbortSignal.timeout(ms),
     warn,
   })
+  const secretSignIn = createSecretSignIn({
+    ...signInRequests,
+    complete: completeSignIn,
+    records: secretRecordStore,
+  })
+  const connectionForget = createConnectionForget({
+    store: connectionStore,
+    credentialRecords: credentialRecordStore,
+    secretRecords: secretRecordStore,
+    tokens: connectionTokens,
+    vault: connectionVault,
+    senders: { forget: (connectionId) => senderStore.forget(connectionId) },
+  })
   new BotConnectionsRemoteService(
     ctx,
     createConnectionPanel({
@@ -3382,7 +3423,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       providerReadiness: managedStatus,
       removals: connectionRemovals,
       credential: credentialSignIn,
+      secret: secretSignIn,
       credentialRecords: credentialRecordStore,
+      secretRecords: secretRecordStore,
       vault: connectionVault,
       tokens: connectionTokens,
       fetch: oauthFetch,
@@ -4993,6 +5036,45 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         connectors.toolAvailable(botId, token, shownAs(agentId), name),
     },
     connectionProviders: connectionProviders,
+    connectionForget: { forgetProvider: (providerId) => connectionForget.provider(providerId) },
+    mcpServers: { register: (backend) => mcpServers.register(backend) },
+    connectionClient: (providerId) => oauthClients.view(providerId),
+    registerConnectionClient: (providerId, origin) =>
+      oauthClients.register(
+        providerId,
+        `${signInOriginOf(origin)}${CONNECTION_CALLBACK_PATH}`,
+        AbortSignal.timeout(30_000),
+      ),
+    forgetConnectionClient: (providerId) => oauthClients.forget(providerId),
+    connectionOpen,
+    connectorEnvironment(botId) {
+      if (table.get(botId) === undefined) throw new Error(`bot "${botId}" does not exist`)
+      const state = environmentState(botId)
+      if (!state.ready) throw new Error(`the bot's environment is not ready: ${state.reason}`)
+      return botConnectorEnvironment(botId)
+    },
+    connectorConnections(botId, connectorId, providerId) {
+      if (table.get(botId) === undefined) throw new Error(`bot "${botId}" does not exist`)
+      const connector = connectorCatalog.get(connectorId)
+      if (connector !== undefined) {
+        return connectorAccounts
+          .usable(botSubject(botId), connector)
+          .map((record) => ({ connectionId: record.id, label: record.label }))
+      }
+      if (providerId === undefined) {
+        throw new Error(`connector "${connectorId}" is not registered`)
+      }
+      return connectionStore
+        .assigned(botSubject(botId))
+        .filter(
+          (record) =>
+            record.provider === providerId &&
+            record.authority.kind === "secret" &&
+            record.services.includes(connectorId) &&
+            record.status === "active",
+        )
+        .map((record) => ({ connectionId: record.id, label: record.label }))
+    },
     vaults: {
       register: (provider) => vaultProviders.register(provider),
       list: () => vaultProviders.list(),

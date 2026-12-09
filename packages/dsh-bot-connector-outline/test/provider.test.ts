@@ -91,6 +91,7 @@ describe("connecting an Outline account with an API key", () => {
       kind: "credential",
       guide: "https://github.com/1outres/dsh-bots/blob/main/docs/outline-connector-setup.md",
       server: {
+        kind: "asked",
         label: { en: "Outline URL", ja: "Outline の URL" },
         help: {
           en: "The address you open Outline at, without /api.",

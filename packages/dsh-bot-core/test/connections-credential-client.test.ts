@@ -7,6 +7,7 @@ import { botAssignment } from "../src/client/accounts/assignment"
 import { CredentialForm } from "../src/client/accounts/CredentialForm"
 import {
   type CredentialDraft,
+  credentialConsentNeeded,
   credentialDraftOf,
   credentialFormBlock,
   credentialRequestOf,
@@ -38,7 +39,7 @@ import { idleConnections } from "./support/connectors-client"
 
 const notesMethod: CredentialMethodView = {
   kind: "credential",
-  server: { label: { en: "Notes URL" }, example: "https://notes.example.com" },
+  server: { kind: "asked", label: { en: "Notes URL" }, example: "https://notes.example.com" },
   fields: [
     { key: "api-key", kind: "secret", label: { en: "API key" }, maxLength: 40 },
     { key: "workspace", kind: "text", label: { en: "Workspace" }, required: false, maxLength: 20 },
@@ -83,7 +84,7 @@ function settings(value: BotConnectionsSnapshot) {
       seats: createSignInSeats(),
       children: createElement(ConnectionsSettings, {
         t,
-        page: { detail: null, open() {}, back() {} },
+        page: { detail: null, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         text: (value) => value.en,
@@ -112,12 +113,17 @@ const row = (
     }),
   )
 
-const form = (draft: CredentialDraft, target: Parameters<typeof CredentialForm>[0]["target"]) =>
+const formOf = (
+  provider: ConnectionProviderView,
+  method: CredentialMethodView,
+  draft: CredentialDraft,
+  target: Parameters<typeof CredentialForm>[0]["target"],
+) =>
   renderToStaticMarkup(
     createElement(CredentialForm, {
       t,
-      provider: notes,
-      method: notesMethod,
+      provider,
+      method,
       target,
       initial: draft,
       busy: false,
@@ -126,6 +132,9 @@ const form = (draft: CredentialDraft, target: Parameters<typeof CredentialForm>[
       onSubmit: () => {},
     }),
   )
+
+const form = (draft: CredentialDraft, target: Parameters<typeof CredentialForm>[0]["target"]) =>
+  formOf(notes, notesMethod, draft, target)
 
 describe("credential providers in the accounts settings", () => {
   it("have no OAuth client or readiness group, and can add an account without a bot", () => {
@@ -255,10 +264,25 @@ describe("the credential form", () => {
     expect(html).not.toContain("data-dshb-credential-consent")
   })
 
+  it("asks for a name without the optional placeholder when accounts are named", () => {
+    const nameInput = (html: string) =>
+      /<input[^>]*data-dshb-credential-name=""[^>]*>/.exec(html)?.[0] ?? ""
+    const named = { ...notes, identity: "named" as const }
+    const html = formOf(named, notesMethod, emptyCredentialDraft(named), { kind: "new" })
+    expect(nameInput(html)).not.toContain("placeholder=")
+    const unnamed = form(emptyCredentialDraft(notes), { kind: "new" })
+    expect(nameInput(unnamed)).toContain('placeholder="connections.connect.labelPlaceholder"')
+  })
+
   it("shows help and the http note as wrapped lines under the label, and a block as a note", () => {
     const helped: CredentialMethodView = {
       ...notesMethod,
-      server: { ...notesMethod.server, help: { en: "The address without /api." } },
+      server: {
+        kind: "asked",
+        label: { en: "Notes URL" },
+        help: { en: "The address without /api." },
+        example: "https://notes.example.com",
+      },
       fields: [
         { ...notesMethod.fields[0], help: { en: "Make it in Notes." } },
         notesMethod.fields[1],
@@ -335,6 +359,59 @@ describe("the credential form", () => {
         connection: ann,
       }),
     ).toEqual({ kind: "consent" })
+  })
+
+  it("asks for the account's name when the provider names its accounts", () => {
+    const named: ConnectionProviderView = { ...notes, identity: "named" }
+    const draft = { ...filled, label: "" }
+    const html = formOf(named, notesMethod, draft, { kind: "new" })
+    expect(html).toContain("data-dshb-credential-name")
+    expect(html).toContain("connections.credential.name")
+    expect(html).toContain("connections.credential.block.name")
+    expect(html).toMatch(/disabled=""[^>]*data-dshb-credential-connect/)
+    expect(credentialFormBlock(draft, fields, { kind: "new" }, { identity: "named" })).toEqual({
+      kind: "name",
+    })
+    expect(credentialFormBlock(draft, fields, { kind: "new" })).toBeUndefined()
+    const namedDraft = { ...draft, label: "Ann" }
+    expect(
+      credentialFormBlock(namedDraft, fields, { kind: "new" }, { identity: "named" }),
+    ).toBeUndefined()
+    expect(
+      credentialRequestOf(namedDraft, "notes", { kind: "new" }, undefined, { identity: "named" }),
+    ).toMatchObject({ label: "Ann" })
+  })
+
+  it("shows a fixed server with no field, asks for no consent and sends no server", () => {
+    const fixed = { kind: "fixed" as const, url: "http://wiki.lan:3000/wiki" }
+    const method: CredentialMethodView = { ...notesMethod, server: fixed }
+    const provider: ConnectionProviderView = { ...notes, method }
+    const empty = emptyCredentialDraft(provider)
+    const html = formOf(provider, method, empty, { kind: "new" })
+    expect(html).toContain("data-dshb-credential-server-fixed")
+    expect(html).toContain("http://wiki.lan:3000/wiki")
+    expect(html).not.toContain("data-dshb-credential-server-input")
+    expect(html).not.toContain("data-dshb-credential-consent")
+    const draft: CredentialDraft = {
+      ...empty,
+      values: { "api-key": "key-ann1" },
+      label: "Ann",
+    }
+    const rules = { fixedServer: fixed.url }
+    expect(credentialFormBlock(draft, fields, { kind: "new" }, rules)).toBeUndefined()
+    const request = credentialRequestOf(draft, "notes", { kind: "new" }, undefined, rules)
+    expect(request).toMatchObject({ provider: "notes", services: ["notes"], label: "Ann" })
+    expect(request).not.toHaveProperty("server")
+    expect(request).not.toHaveProperty("plainHttp")
+    const again = credentialRequestOf(
+      draft,
+      "notes",
+      { kind: "again", connection: { ...ann, server: fixed.url } },
+      undefined,
+      rules,
+    )
+    expect(again).not.toHaveProperty("plainHttp")
+    expect(credentialConsentNeeded(draft, { kind: "new" }, fixed.url)).toBe(false)
   })
 
   it("checks each value against its field's pattern before sending, and names the field", () => {
@@ -430,10 +507,10 @@ describe("the credential form", () => {
       "http:wiki.lan",
       "http:/wiki.lan",
     ]) {
-      expect(draftPlainHttp({ ...empty, server }, { kind: "new" })).toBe(true)
+      expect(draftPlainHttp({ ...empty, server }, { kind: "new" }, undefined)).toBe(true)
     }
     for (const server of ["https://wiki.lan", "wiki.lan", "", "http"]) {
-      expect(draftPlainHttp({ ...empty, server }, { kind: "new" })).toBe(false)
+      expect(draftPlainHttp({ ...empty, server }, { kind: "new" }, undefined)).toBe(false)
     }
   })
 
@@ -519,6 +596,7 @@ describe("a key check that does not pass", () => {
       status: "mounted",
       remote: {
         botConnections: {
+          botMcpServers: {} as never,
           watch: () => ({
             dispose() {},
             async *[Symbol.asyncIterator]() {

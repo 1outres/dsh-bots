@@ -8,8 +8,14 @@ import {
   type ConnectionStatus,
   type ConnectionView,
   connectionName,
+  type OAuthClientView,
 } from "../shared/connections"
 import type { ConnectorShown } from "./connector-shown"
+
+export const clientRegisters = (client: OAuthClientView): boolean => client.kind === "registered"
+
+export const oauthClientReady = (client: OAuthClientView): boolean =>
+  client.configured || clientRegisters(client)
 
 export function providerIdsOf(connectors: readonly ConnectorShown[]): readonly string[] {
   return [
@@ -46,10 +52,11 @@ export type ProviderStanding =
 function setupStanding(method: ConnectionMethodView): ProviderStanding | undefined {
   switch (method.kind) {
     case "oauth":
-      return method.client.configured ? undefined : { kind: "unconfigured" }
+      return oauthClientReady(method.client) ? undefined : { kind: "unconfigured" }
     case "managed":
       return readinessStanding(method.readiness)
     case "credential":
+    case "secret":
       return undefined
   }
 }
@@ -119,10 +126,11 @@ export function providerReady(provider: ConnectionProviderView): boolean {
   const { method } = provider
   switch (method.kind) {
     case "oauth":
-      return method.client.configured
+      return oauthClientReady(method.client)
     case "managed":
       return method.readiness.state === "ready"
     case "credential":
+    case "secret":
       return true
   }
 }
@@ -133,6 +141,7 @@ export function setupNeeded(method: ConnectionMethodView): boolean {
     case "managed":
       return true
     case "credential":
+    case "secret":
       return false
   }
 }

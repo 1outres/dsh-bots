@@ -258,6 +258,15 @@ function fakeContext(options: FakeOptions = {}) {
       },
     })),
   }
+  const botMcpServers = {
+    watch: vi.fn(() => ({
+      dispose() {},
+      async *[Symbol.asyncIterator]() {
+        yield { available: false, servers: [] }
+        await new Promise(() => {})
+      },
+    })),
+  }
   const botWeb = {
     watch: vi.fn(() => ({
       dispose() {},
@@ -312,6 +321,7 @@ function fakeContext(options: FakeOptions = {}) {
       botConnectors,
       botConnectorActions,
       botConnections,
+      botMcpServers,
       botConnectorStreams: { open: vi.fn() },
       botWeb,
       botManagedSessions,
@@ -1076,6 +1086,7 @@ describe("client apply(): bot-core's Remote", () => {
         "botConnectors",
         "botConnectorActions",
         "botConnections",
+        "botMcpServers",
         "botConnectorStreams",
         "botWeb",
         "botManagedSessions",

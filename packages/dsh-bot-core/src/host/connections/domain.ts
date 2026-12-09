@@ -43,6 +43,7 @@ const authoritySchema = z.discriminatedUnion("kind", [
       z.string().max(MAX_CREDENTIAL_FIELD_LENGTH),
     ),
   }),
+  z.strictObject({ kind: z.literal("secret") }),
 ])
 
 const sharedFields = {
@@ -81,6 +82,7 @@ export type ConnectionAuthority =
       readonly server: string
       readonly parameters: Readonly<Record<string, string>>
     }
+  | { readonly kind: "secret" }
 
 export type ConnectionRecord = Omit<CurrentShape, "authority" | "statusReason"> & {
   readonly authority: ConnectionAuthority
@@ -140,6 +142,7 @@ export type WorkspaceConnectionGrantRecord = z.infer<typeof workspaceConnectionG
 export const clientRecordSchema = z.object({
   provider: z.string().min(1),
   clientId: z.string().min(1),
+  authMethod: z.enum(["none", "client_secret_post", "client_secret_basic"]).optional(),
   updatedAt: time,
 })
 
@@ -162,8 +165,8 @@ export type RemovalRecord = Omit<z.infer<typeof removalRecordSchema>, "reference
 
 export const CONNECTIONS_DOMAIN = {
   name: "dsh_bot_connections",
-  version: 3,
-  compatibleVersions: [1, 2],
+  version: 4,
+  compatibleVersions: [1, 2, 3],
   invalidRecords: "backup-and-skip",
   tables: {
     connections: { valueSchema: connectionRecordSchema },

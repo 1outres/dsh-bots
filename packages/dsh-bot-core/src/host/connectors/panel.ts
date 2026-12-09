@@ -59,6 +59,8 @@ function connectionsDescriptorOf(
       return { kind: "managed", provider: connections.provider }
     case "credential":
       return { kind: "credential", provider: connections.provider }
+    case "secret":
+      return { kind: "secret", provider: connections.provider }
   }
 }
 

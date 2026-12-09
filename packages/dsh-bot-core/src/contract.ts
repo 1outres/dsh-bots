@@ -1,10 +1,17 @@
 import type { Context } from "@deepseek-ai/cordis"
 import type { BotChannel } from "./channel-contract"
-import type { BotConnectionProvider, BotConnector, RegisteredConnector } from "./connector-contract"
+import type {
+  BotConnectionProvider,
+  BotConnector,
+  BotConnectorEnvironment,
+  BotOpenedConnection,
+  RegisteredConnector,
+} from "./connector-contract"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
 import type { BotView, EnvironmentPhase } from "./shared/bots"
 import type { BotChannelField, BotChannelSharedField } from "./shared/channels"
+import type { ConnectorConnectionListing, OAuthClientView } from "./shared/connections"
 import type {
   BotConnectorChange,
   BotConnectorView,
@@ -21,6 +28,7 @@ import type {
   EnvironmentHostView,
 } from "./shared/environment-host"
 import type { BotEnvironmentImageHost } from "./shared/environment-image"
+import type { McpServersBackend } from "./shared/mcp-servers"
 import type {
   BotModelCatalog,
   BotModelChoice,
@@ -57,6 +65,8 @@ export * from "./connector-contract"
 export type * from "./connector-panel-contract"
 export type * from "./mains-contract"
 export type * from "./settings-contract"
+export * from "./shared/mcp-input"
+export * from "./shared/mcp-servers"
 export type * from "./spaces-contract"
 export * from "./vault-bytes"
 export * from "./vault-contract"
@@ -154,8 +164,10 @@ export interface Bot {
 
   registerConnector<A, H>(connector: BotConnector<A, H>): () => void
   connectors(): readonly RegisteredConnector[]
+  forgetConnector(connectorId: string): Promise<void>
   registerConnectionProvider(provider: BotConnectionProvider): () => void
   connectionProviders(): readonly BotConnectionProvider[]
+  forgetConnectionProvider(providerId: string): Promise<void>
   connectorStates(botId: string): readonly BotConnectorView[]
   configureConnector(
     botId: string,
@@ -185,6 +197,18 @@ export interface Bot {
   modelCatalog(): Promise<BotModelCatalog>
   resolveModel(choice: BotModelChoice): Promise<BotModelSelection>
   onModelsChange(listener: (botId: string) => void): () => void
+
+  registerMcpServers(backend: McpServersBackend): () => void
+  connectionClient(providerId: string): OAuthClientView
+  registerConnectionClient(providerId: string, origin: string): Promise<OAuthClientView>
+  forgetConnectionClient(providerId: string): Promise<void>
+  openConnection(connectionId: string): Promise<BotOpenedConnection>
+  connectorEnvironment(botId: string): BotConnectorEnvironment
+  connectorConnections(
+    botId: string,
+    connectorId: string,
+    providerId?: string,
+  ): readonly ConnectorConnectionListing[]
 
   registerEnvironment(environment: BotEnvironment): () => void
   registerMainPreparation(preparation: MainPreparation): () => void

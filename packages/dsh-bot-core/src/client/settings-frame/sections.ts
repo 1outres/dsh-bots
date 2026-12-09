@@ -13,6 +13,7 @@ export interface SettingsBadge {
 export interface FramePage {
   readonly detail: string | null
   open(detail: string): void
+  replace(detail: string): void
   back(): void
 }
 

@@ -109,6 +109,7 @@ function ProviderSetup(props: {
     case "managed":
       return <ProviderReadinessGroup t={t} provider={provider} readiness={method.readiness} />
     case "credential":
+    case "secret":
       return null
   }
 }

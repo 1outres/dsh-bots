@@ -1,6 +1,6 @@
 # dsh-bots
 
-Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, can use your Gmail, Google Calendar and Google Drive, Proton Mail, Outline wiki and Redmine, and can log in with the logins you pick in 1Password or Bitwarden, asking you before it sends or changes anything others see. Connecting Outline: [docs/outline-connector-setup.md](docs/outline-connector-setup.md); Redmine: [docs/redmine-connector-setup.md](docs/redmine-connector-setup.md).
+Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, can use your Gmail, Google Calendar and Google Drive, Proton Mail, Outline wiki, Redmine and any MCP server you add, and can log in with the logins you pick in 1Password or Bitwarden, asking you before it sends or changes anything others see. Connecting Outline: [docs/outline-connector-setup.md](docs/outline-connector-setup.md); Redmine: [docs/redmine-connector-setup.md](docs/redmine-connector-setup.md).
 
 ## Install
 

@@ -15,7 +15,7 @@ export interface ConnectionAccount {
   readonly displayName?: string
 }
 
-export type ConnectionMethod = "oauth" | "managed" | "credential"
+export type ConnectionMethod = "oauth" | "managed" | "credential" | "secret"
 
 export interface ConnectorConnectionInfo {
   readonly id: string
@@ -48,7 +48,16 @@ export interface CredentialConnectionView extends ConnectorConnectionInfo {
   readonly bots: readonly string[]
 }
 
-export type ConnectionView = OAuthConnectionView | ManagedConnectionView | CredentialConnectionView
+export interface SecretConnectionView extends ConnectorConnectionInfo {
+  readonly method: "secret"
+  readonly bots: readonly string[]
+}
+
+export type ConnectionView =
+  | OAuthConnectionView
+  | ManagedConnectionView
+  | CredentialConnectionView
+  | SecretConnectionView
 
 export interface ConnectionServiceView {
   readonly connectorId: string
@@ -56,10 +65,64 @@ export interface ConnectionServiceView {
   readonly scopes: readonly string[]
 }
 
+export type OAuthClientKind = "configured" | "registered"
+
+export type OAuthClientAuthMethod = "none" | "client_secret_post" | "client_secret_basic"
+
+export const OAUTH_CLIENT_AUTH_METHODS: readonly OAuthClientAuthMethod[] = [
+  "none",
+  "client_secret_post",
+  "client_secret_basic",
+]
+
 export interface OAuthClientView {
+  readonly kind: OAuthClientKind
   readonly clientId?: string
   readonly secretSet: boolean
   readonly configured: boolean
+}
+
+export interface OAuthClientRegistration {
+  readonly clientId: string
+  readonly clientSecret?: string
+  readonly tokenEndpointAuthMethod: OAuthClientAuthMethod
+}
+
+const OAUTH_CLIENT_ID = /^[\x21-\x7e]{1,512}$/
+
+export const MAX_OAUTH_CLIENT_SECRET = 512
+
+export function oauthClientRegistrationOf(value: unknown, what: string): OAuthClientRegistration {
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`${what} registered no OAuth client`)
+  }
+  const { clientId, clientSecret, tokenEndpointAuthMethod } = value as Record<string, unknown>
+  if (typeof clientId !== "string" || !OAUTH_CLIENT_ID.test(clientId)) {
+    throw new Error(`${what} registered a client id that is not printable characters`)
+  }
+  if (
+    typeof tokenEndpointAuthMethod !== "string" ||
+    !isOAuthClientAuthMethod(tokenEndpointAuthMethod)
+  ) {
+    throw new Error(
+      `${what} registered a client that uses an authentication dsh-bots does not know`,
+    )
+  }
+  if (tokenEndpointAuthMethod === "none") {
+    return { clientId, tokenEndpointAuthMethod }
+  }
+  if (
+    typeof clientSecret !== "string" ||
+    clientSecret === "" ||
+    clientSecret.length > MAX_OAUTH_CLIENT_SECRET
+  ) {
+    throw new Error(`${what} registered a client without a usable secret`)
+  }
+  return { clientId, clientSecret, tokenEndpointAuthMethod }
+}
+
+export function isOAuthClientAuthMethod(value: string): value is OAuthClientAuthMethod {
+  return (OAUTH_CLIENT_AUTH_METHODS as readonly string[]).includes(value)
 }
 
 export type ConnectionProviderReadiness =
@@ -67,11 +130,16 @@ export type ConnectionProviderReadiness =
   | { readonly state: "ready" }
   | { readonly state: "failed"; readonly reason: string }
 
-export interface CredentialServerRule {
-  readonly label: ConnectorText
-  readonly help?: ConnectorText
-  readonly example: string
-}
+export type ConnectionIdentity = "named"
+
+export type CredentialServerRule =
+  | {
+      readonly kind: "asked"
+      readonly label: ConnectorText
+      readonly help?: ConnectorText
+      readonly example: string
+    }
+  | { readonly kind: "fixed"; readonly url: string }
 
 export type CredentialField =
   | {
@@ -94,7 +162,11 @@ export type CredentialField =
 
 export const MAX_CREDENTIAL_FIELDS = 8
 
+export const MAX_SECRET_FIELDS = 32
+
 export const MAX_CREDENTIAL_FIELD_LENGTH = 4096
+
+export const MAX_SECRET_FIELD_LENGTH = 8192
 
 export const CREDENTIAL_FIELD_KEY = /^[a-z][a-z0-9-]{0,31}$/
 
@@ -129,14 +201,25 @@ export type ConnectionMethodView =
       readonly server: CredentialServerRule
       readonly fields: readonly CredentialField[]
     }
+  | { readonly kind: "secret"; readonly fields: readonly CredentialField[] }
 
 export type CredentialMethodView = Extract<ConnectionMethodView, { readonly kind: "credential" }>
+
+export type SecretMethodView = Extract<ConnectionMethodView, { readonly kind: "secret" }>
+
+export type KeyMethodView = CredentialMethodView | SecretMethodView
+
+export interface ConnectorConnectionListing {
+  readonly connectionId: string
+  readonly label: string
+}
 
 export interface ConnectionProviderView {
   readonly id: string
   readonly name: string
   readonly services: readonly ConnectionServiceView[]
   readonly method: ConnectionMethodView
+  readonly identity?: ConnectionIdentity
   readonly development: boolean
   readonly guide?: string
 }
@@ -242,7 +325,7 @@ export type CredentialConnectRequest =
   | {
       readonly provider: string
       readonly services: readonly string[]
-      readonly server: string
+      readonly server?: string
       readonly values: Readonly<Record<string, string>>
       readonly plainHttp?: true
       readonly label?: string
@@ -304,6 +387,20 @@ export interface BotConnectionsApi {
 }
 
 export const CONNECTION_CALLBACK_PATH = "/bot-core/oauth/callback"
+
+export function signInOriginOf(input: unknown): string {
+  if (typeof input !== "string") throw new Error("origin must be the Web UI's origin")
+  let url: URL
+  try {
+    url = new URL(input)
+  } catch {
+    throw new Error("origin is not a URL")
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.origin !== input) {
+    throw new Error("origin must be an http(s) origin without a path")
+  }
+  return url.origin
+}
 
 export const MAX_CONNECTION_LABEL = 60
 

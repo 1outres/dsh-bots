@@ -7,7 +7,7 @@ import type {
   ConnectionProviderView,
   ConnectionView,
   CredentialConnectRequest,
-  CredentialMethodView,
+  KeyMethodView,
 } from "../../shared/connections"
 import { MAX_CONNECTION_LABEL } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
@@ -31,6 +31,12 @@ import {
 } from "../ui"
 import type { PillTone } from "../ui/StatusPill"
 import { AccountRow } from "./AccountRow"
+import {
+  type AddAccountRequest,
+  addAccountBlocked,
+  initialGrants,
+  signInRequestOf,
+} from "./add-account"
 import { type AccountAssignment, ASSIGN_LABEL, signInSubjectOf } from "./assignment"
 import { isLive } from "./attempt-state"
 import { CredentialForm } from "./CredentialForm"
@@ -49,6 +55,7 @@ export interface AccountsGroupProps {
   readonly connections: ConnectionsFeed
   readonly confirm: FrameSectionProps["confirm"]
   readonly assignment?: AccountAssignment
+  readonly addsWithoutAssignment?: boolean
   text(text: ConnectorText): string
 }
 
@@ -118,17 +125,15 @@ export function attemptLook(
   }
 }
 
-type SignInRequest = { readonly services: readonly string[]; readonly label?: string }
-
 type Adding =
   | {
       readonly kind: "sign-in"
       readonly label: MessageKey
-      start(request: SignInRequest): Promise<unknown>
+      start(request: AddAccountRequest): Promise<unknown>
     }
   | {
       readonly kind: "key"
-      readonly method: CredentialMethodView
+      readonly method: KeyMethodView
       readonly target: CredentialTarget
     }
 
@@ -148,16 +153,18 @@ export function disconnectDescriptionOf(method: ConnectionMethod): PluralKey {
     case "managed":
       return "connections.confirm.disconnect.description"
     case "credential":
+    case "secret":
       return "connections.confirm.disconnect.key"
   }
 }
 
-function credentialMethodOf(method: ConnectionMethodView): CredentialMethodView | undefined {
+function keyMethodOf(method: ConnectionMethodView): KeyMethodView | undefined {
   switch (method.kind) {
     case "oauth":
     case "managed":
       return undefined
     case "credential":
+    case "secret":
       return method
   }
 }
@@ -171,6 +178,7 @@ export function AccountsGroup({
   connections,
   confirm,
   assignment,
+  addsWithoutAssignment,
   text,
 }: AccountsGroupProps) {
   const [busy, setBusy] = useState(false)
@@ -213,6 +221,7 @@ export function AccountsGroup({
           start: (request) => managed.begin(request),
         }
       case "credential":
+      case "secret":
         return { kind: "key", method, target: { kind: "new" } }
     }
   }
@@ -230,8 +239,9 @@ export function AccountsGroup({
         )
       case "managed":
         return run(() => managed.begin({ connectionId: connection.id }))
-      case "credential": {
-        const method = credentialMethodOf(provider.method)
+      case "credential":
+      case "secret": {
+        const method = keyMethodOf(provider.method)
         if (method === undefined) {
           setError(t("connections.credential.kindChanged", { provider: provider.name }))
           return
@@ -277,12 +287,13 @@ export function AccountsGroup({
       case "managed":
         return managed.attempt
       case "credential":
+      case "secret":
         return undefined
     }
   }
   const attempt = attemptOf(provider.method)
-  const credential = credentialMethodOf(provider.method)
-  const addable = assignment !== undefined || credential !== undefined
+  const key = keyMethodOf(provider.method)
+  const addable = assignment !== undefined || key !== undefined || addsWithoutAssignment === true
   return (
     <>
       <Group title={title} tag={tag} marks={{ "data-dshb-connections": provider.id }}>
@@ -353,7 +364,7 @@ export function AccountsGroup({
             marks={{ "data-dshb-connections-error": "" }}
           />
         )}
-        {credential !== undefined && provider.guide !== undefined && (
+        {key !== undefined && provider.guide !== undefined && (
           <LinkRow
             label={t("oauth.guide")}
             href={provider.guide}
@@ -452,12 +463,10 @@ function AddAccount(props: {
   readonly startLabel: MessageKey
   readonly busy: boolean
   onCancel(): void
-  onStart(request: SignInRequest): void
+  onStart(request: AddAccountRequest): void
 }) {
   const { t, provider, busy } = props
-  const [services, setServices] = useState<readonly string[]>(
-    provider.services.map((service) => service.connectorId),
-  )
+  const [services, setServices] = useState<readonly string[]>(() => initialGrants(provider))
   const [label, setLabel] = useState("")
   return (
     <>
@@ -483,13 +492,25 @@ function AddAccount(props: {
         />
       ))}
       <Row
-        label={t("connections.connect.label")}
+        label={
+          provider.identity === "named"
+            ? t("connections.credential.name")
+            : t("connections.connect.label")
+        }
         trailing={
           <span className="dshb-ui-field">
             <input
               className="dshb-ui-field-input"
-              aria-label={t("connections.connect.label")}
-              placeholder={t("connections.connect.labelPlaceholder")}
+              aria-label={
+                provider.identity === "named"
+                  ? t("connections.credential.name")
+                  : t("connections.connect.label")
+              }
+              placeholder={
+                provider.identity === "named"
+                  ? undefined
+                  : t("connections.connect.labelPlaceholder")
+              }
               maxLength={MAX_CONNECTION_LABEL}
               value={label}
               disabled={busy}
@@ -504,10 +525,8 @@ function AddAccount(props: {
         </Button>
         <Button
           variant="primary"
-          disabled={busy || services.length === 0}
-          onClick={() =>
-            props.onStart({ services, ...(label.trim() === "" ? {} : { label: label.trim() }) })
-          }
+          disabled={busy || addAccountBlocked(provider, services, label)}
+          onClick={() => props.onStart(signInRequestOf(services, label))}
           marks={{ "data-dshb-connect": "" }}
         >
           {busy

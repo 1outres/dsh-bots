@@ -8,6 +8,7 @@ import {
 } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
 import { SecretBytes } from "../../vault-contract"
+import type { SignInAccount } from "./complete-signin"
 import { accountDescription, type CompleteSignIn } from "./complete-signin"
 import type { CredentialFetch } from "./credential-http"
 import { createCredentialHttp } from "./credential-http"
@@ -20,7 +21,7 @@ import { consentProblem, normalizeServer } from "./credential-server"
 import { CONTROL_CHARACTER, PRINTABLE_ASCII } from "./credential-text"
 import type { ConnectionRecord } from "./domain"
 import { accountOf, textOf } from "./provider-answers"
-import { parseSignInRequest, type SignInRequestDeps } from "./sign-in-request"
+import { parseSignInRequest, type SignInRequest, type SignInRequestDeps } from "./sign-in-request"
 import { keyNotCheckedText, messageOf, otherAccountKeyText } from "./texts"
 
 export interface CredentialSignInDeps extends SignInRequestDeps {
@@ -100,10 +101,22 @@ function secretBytesOf(secrets: Readonly<Record<string, string>>): CredentialSec
 }
 
 type Checked =
-  | { readonly ok: true; readonly account: ConnectionAccount; readonly label?: string }
+  | {
+      readonly ok: true
+      readonly kind: "verified"
+      readonly account: ConnectionAccount
+      readonly label?: string
+    }
+  | { readonly ok: true; readonly kind: "named" }
   | { readonly ok: false; readonly reason: ConnectorText }
 
-function verificationOf(input: unknown): Checked {
+function accountNameOf(request: SignInRequest, existing: ConnectionRecord | undefined): string {
+  const name = request.label ?? existing?.account.displayName ?? existing?.label
+  if (name === undefined) throw new Error("the account needs a name")
+  return name
+}
+
+function verificationOf(input: unknown, named: boolean): Checked {
   if (typeof input !== "object" || input === null) throw new Error("the provider gave no answer")
   const answer = input as Record<string, unknown>
   if (answer.ok === false) {
@@ -113,12 +126,21 @@ function verificationOf(input: unknown): Checked {
   }
   if (answer.ok !== true)
     throw new Error("the provider gave an answer whose ok is not true or false")
+  if (named) {
+    if (answer.account !== undefined) {
+      throw new Error("a provider whose accounts are named must not give an account")
+    }
+    if (answer.label !== undefined) {
+      throw new Error("a provider whose accounts are named must not give a label")
+    }
+    return { ok: true, kind: "named" }
+  }
   const account = accountOf(answer.account)
-  if (answer.label === undefined) return { ok: true, account }
+  if (answer.label === undefined) return { ok: true, kind: "verified", account }
   if (typeof answer.label !== "string" || answer.label.trim() === "") {
     throw new Error("the provider gave a label that is not a name")
   }
-  return { ok: true, account, label: answer.label.trim() }
+  return { ok: true, kind: "verified", account, label: answer.label.trim() }
 }
 
 async function withinDeadline<T>(work: () => Promise<T>, signal: AbortSignal, name: string) {
@@ -144,6 +166,7 @@ function requireCredential(
       return authority
     case "oauth":
     case "managed":
+    case "secret":
       throw new Error("this connection does not connect with a key")
   }
 }
@@ -155,6 +178,7 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
     parameters: Readonly<Record<string, string>>,
     key: SecretBytes,
   ): Promise<Checked | undefined> => {
+    const named = provider.identity === "named"
     const sender = createCredentialHttp({
       server,
       scheme: provider.http,
@@ -164,14 +188,13 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
       rejection: { kind: "verify" },
       warn: deps.warn,
     })
+    let answer: unknown
     try {
       const deadline = deps.deadline(VERIFY_TIMEOUT_MS)
-      return verificationOf(
-        await withinDeadline(
-          () => provider.verify({ server, parameters, http: sender.http }, deadline),
-          deadline,
-          provider.name,
-        ),
+      answer = await withinDeadline(
+        () => provider.verify({ server, parameters, http: sender.http }, deadline),
+        deadline,
+        provider.name,
       )
     } catch (error) {
       deps.warn(`bot-core: ${provider.name} could not check a key: ${messageOf(error)}`)
@@ -179,6 +202,7 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
     } finally {
       sender.close()
     }
+    return verificationOf(answer, named)
   }
 
   return {
@@ -189,20 +213,33 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
       })
       const provider = request.provider as BotCredentialConnectionProvider<unknown>
       const { existing } = request
+      const named = provider.identity === "named"
+      const fixed = provider.server.kind === "fixed"
       let server: string
-      if (existing === undefined) {
+      if (fixed) {
+        if (request.extra.server !== undefined) {
+          throw new Error('"server" is not part of a connection to a fixed server')
+        }
+        if (request.extra.plainHttp !== undefined) {
+          throw new Error('"plainHttp" is not part of a connection to a fixed server')
+        }
+        server = normalizeServer(provider.server.url)
+      } else if (existing === undefined) {
         if (request.extra.server === undefined) {
           throw new Error('"server" is required to connect a new account')
         }
         server = normalizeServer(request.extra.server)
+        const consent = consentProblem(server, request.extra.plainHttp)
+        if (consent !== undefined) throw new Error(consent)
       } else {
         if (request.extra.server !== undefined) {
           throw new Error('"server" is not part of a key re-entry; connect a new account instead')
         }
         server = requireCredential(existing).server
+        const consent = consentProblem(server, request.extra.plainHttp)
+        if (consent !== undefined) throw new Error(consent)
       }
-      const consent = consentProblem(server, request.extra.plainHttp)
-      if (consent !== undefined) throw new Error(consent)
+      const name = named ? accountNameOf(request, existing) : undefined
       const entered = enteredOf(provider, request.extra.values)
       const secrets = secretBytesOf(entered.secrets)
       try {
@@ -213,6 +250,32 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
           return { connected: false, reason: keyNotCheckedText(provider.name) }
         }
         if (!checked.ok) return { connected: false, reason: checked.reason }
+        if (named) {
+          if (checked.kind !== "named" || name === undefined) {
+            throw new Error("the provider named an account of one whose accounts are not named")
+          }
+          const record = await deps.complete({
+            provider: provider.id,
+            account: { kind: "named", name },
+            authority: { kind: "credential", server, parameters: entered.parameters },
+            ...(existing === undefined ? {} : { connectionId: existing.id }),
+            ...(request.label === undefined ? {} : { label: request.label }),
+            suggestedLabel: name,
+            ...(request.subject === undefined ? {} : { subject: request.subject }),
+            services: (previous) =>
+              existing !== undefined && previous !== undefined
+                ? previous.services
+                : [...new Set([...(previous?.services ?? []), ...request.services])],
+            secrets: {
+              keep: (connectionId) => deps.records.write(connectionId, secrets),
+              drop: (connectionId) => deps.records.remove(connectionId),
+            },
+          })
+          return { connected: true, record }
+        }
+        if (checked.kind !== "verified") {
+          throw new Error("the provider did not name an account whose accounts are named")
+        }
         if (existing !== undefined && checked.account.subject !== existing.account.subject) {
           return {
             connected: false,
@@ -222,14 +285,15 @@ export function createCredentialSignIn(deps: CredentialSignInDeps): CredentialSi
             ),
           }
         }
-        const name = checked.label ?? checked.account.email ?? checked.account.subject
+        const account: SignInAccount = { kind: "verified", account: checked.account }
+        const suggested = `${checked.label ?? checked.account.email ?? checked.account.subject} (${credentialServerHost(server)})`
         const record = await deps.complete({
           provider: provider.id,
-          account: checked.account,
+          account,
           authority: { kind: "credential", server, parameters: entered.parameters },
           ...(existing === undefined ? {} : { connectionId: existing.id }),
           ...(request.label === undefined ? {} : { label: request.label }),
-          suggestedLabel: `${name} (${credentialServerHost(server)})`,
+          suggestedLabel: suggested,
           ...(request.subject === undefined ? {} : { subject: request.subject }),
           services: (previous) =>
             existing !== undefined && previous !== undefined

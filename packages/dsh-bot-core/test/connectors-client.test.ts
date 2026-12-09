@@ -48,6 +48,7 @@ function mounted(botConnectors: Partial<BotConnectorsRemote>): Promise<RemoteMou
       botConnectors: botConnectors as BotConnectorsRemote,
       botConnectorActions: {} as never,
       botConnections: {} as never,
+      botMcpServers: {} as never,
       botConnectorStreams: {} as never,
       botWeb: {} as never,
       botManagedSessions: {} as never,
@@ -271,7 +272,7 @@ const googleProvider: ConnectionProviderView = {
   services: [{ connectorId: "probe", name: "Probe", scopes: [] }],
   method: {
     kind: "oauth",
-    client: { clientId: "id", secretSet: true, configured: true },
+    client: { kind: "configured", clientId: "id", secretSet: true, configured: true },
     callbackPath: "/cb",
   },
   development: true,
@@ -310,7 +311,7 @@ describe("ConnectorsSection", () => {
       createElement(ConnectorsSection, {
         t,
         bot: bot("a", "m"),
-        page: { detail, open() {}, back() {} },
+        page: { detail, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         connectors: hub,
@@ -490,7 +491,7 @@ describe("ConnectorsSection", () => {
       services: [{ connectorId: "probe", name: "Probe", scopes: [] }],
       method: {
         kind: "credential",
-        server: { label: { en: "Notes URL" }, example: "https://notes.example.com" },
+        server: { kind: "asked", label: { en: "Notes URL" }, example: "https://notes.example.com" },
         fields: [{ key: "api-key", kind: "secret", label: { en: "API key" }, maxLength: 40 }],
       },
       development: false,
@@ -625,7 +626,7 @@ describe("ConnectorsSection", () => {
             ...googleProvider,
             method: {
               kind: "oauth",
-              client: { secretSet: false, configured: false },
+              client: { kind: "configured", secretSet: false, configured: false },
               callbackPath: "/cb",
             },
           },

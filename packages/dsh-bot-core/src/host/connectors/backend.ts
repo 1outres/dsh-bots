@@ -20,7 +20,7 @@ export type ConnectorCaller = SessionCaller
 export interface ConnectorsBackendDeps {
   catalog: ConnectorCatalog
   permissions: ConnectorPermissions
-  settings: Pick<ConnectorSettings, "subscribe">
+  settings: Pick<ConnectorSettings, "subscribe" | "forget">
   readiness: Pick<ConnectorReadinessKeeper, "subscribe">
   statuses: Pick<ConnectorStatuses, "subscribe">
   ledger: ConnectorLedger
@@ -53,6 +53,11 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
   return {
     register: (connector) => deps.catalog.register(connector),
     list: () => deps.catalog.list(),
+    async forget(connectorId) {
+      await deps.settings.forget(connectorId)
+      await deps.permissions.forget(connectorId)
+      await deps.ledger.forget(connectorId)
+    },
     states: (botId) => deps.panel.views(botId),
     async configure(botId, connectorId, change) {
       return deps.panel.configure(botId, connectorId, change)

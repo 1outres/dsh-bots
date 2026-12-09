@@ -99,6 +99,7 @@ export function outlineProvider(
     name: "Outline",
     guide: OUTLINE_GUIDE,
     server: {
+      kind: "asked",
       label: { en: "Outline URL", ja: "Outline の URL" },
       help: {
         en: "The address you open Outline at, without /api.",

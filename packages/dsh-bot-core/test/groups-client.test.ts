@@ -102,7 +102,7 @@ function feedOf(state: GroupsState, change: Partial<GroupsFeed> = {}): GroupsFee
 
 const sectionProps = (detail: string | null = null) => ({
   t,
-  page: { detail, open() {}, back() {} },
+  page: { detail, open() {}, replace() {}, back() {} },
   close() {},
   confirm: async () => true,
 })

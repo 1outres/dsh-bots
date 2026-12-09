@@ -1,7 +1,7 @@
 import type { BotConnectorAttachmentSource, VaultKit } from "@1outres/dsh-bot-core"
+import type { McpClientDeps } from "@1outres/dsh-bot-core/mcp"
 import type { GeneratedServer } from "./catalog"
 import type { BrowserConnections } from "./connections"
-import type { McpClientDeps } from "./mcp/client"
 import { type McpServer, startServer } from "./mcp/server"
 import { type PasskeySlot, passkeySlot } from "./vault/passkeys"
 import { readVmUser } from "./vm/commands"

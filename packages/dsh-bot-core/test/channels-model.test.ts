@@ -32,6 +32,7 @@ function mounted(botChannels: Partial<BotChannelsRemote>): Promise<RemoteMount> 
       botConnectors: {} as never,
       botConnectorActions: {} as never,
       botConnections: {} as never,
+      botMcpServers: {} as never,
       botConnectorStreams: {} as never,
       botWeb: {} as never,
       botManagedSessions: {} as never,

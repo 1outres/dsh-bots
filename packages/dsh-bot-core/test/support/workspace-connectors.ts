@@ -129,3 +129,37 @@ export function deskConnector(): BotOnlyConnector {
     ],
   }
 }
+
+export function plainConnector(calls: string[] = []): SharedConnector {
+  const { tool } = connectorTools()
+  return {
+    id: "plain",
+    name: "Plain",
+    subjects: ["bot", "workspace"],
+    sessions: "main",
+    tools: [
+      tool({
+        name: "read",
+        description: "Read a page.",
+        parameters: { page: { type: "string", required: true } },
+        permission: "allow",
+        preview: (args) => ({ title: `Read ${args.page}?`, fields: [] }),
+        async execute(args) {
+          calls.push(`read ${String(args.page)}`)
+          return { text: "plain ran" }
+        },
+      }),
+      tool({
+        name: "write",
+        description: "Write a page.",
+        parameters: { page: { type: "string", required: true } },
+        permission: "ask",
+        preview: (args) => ({ title: `Write ${args.page}?`, fields: [] }),
+        async execute(args) {
+          calls.push(`write ${String(args.page)}`)
+          return { text: "plain wrote" }
+        },
+      }),
+    ],
+  }
+}

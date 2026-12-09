@@ -1,14 +1,14 @@
 import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
-import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir, type VmUser } from "../vm/layout"
-import { createMcpClient, type McpClientDeps } from "./client"
 import {
+  createStdioTransport,
   type McpCallResult,
+  type McpClientDeps,
+  type McpSession,
   type McpTool,
-  PROTOCOL_VERSION,
-  parseCallResult,
-  parseInitialize,
-  parseToolList,
-} from "./protocol"
+  openMcpSession,
+} from "@1outres/dsh-bot-core/mcp"
+import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir, type VmUser } from "../vm/layout"
+import { mcpErrorText } from "./errors"
 
 export const MAX_SERVER_LINE_BYTES = 48 << 20
 const START_TIMEOUT_MS = 60_000
@@ -52,38 +52,27 @@ export async function startServer(
   deps: McpClientDeps,
 ): Promise<McpServer> {
   const process = await environment.spawn({ argv: serverArgv(user, toolArguments), signal })
-  const client = createMcpClient(process, deps, { maxLineBytes: MAX_SERVER_LINE_BYTES })
-  let server: McpServer["server"]
+  const transport = createStdioTransport(process, { maxLineBytes: MAX_SERVER_LINE_BYTES })
+  let session: McpSession
   try {
-    server = parseInitialize(
-      await client.request(
-        "initialize",
-        {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: {},
-          clientInfo: { name: "dsh-bot-connector-browser", version: "1" },
-        },
-        { timeoutMs: START_TIMEOUT_MS, signal },
-      ),
-    )
-    await client.notify("notifications/initialized")
+    session = await openMcpSession({
+      transport,
+      deadline: deps.deadline,
+      clientInfo: { name: "dsh-bot-connector-browser", version: "1" },
+      timeouts: { start: START_TIMEOUT_MS, list: LIST_TIMEOUT_MS },
+      signal,
+    })
   } catch (error) {
     process.terminate()
     const log = process.stderr().trim()
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = mcpErrorText(error) ?? (error instanceof Error ? error.message : String(error))
     throw new Error(log === "" ? reason : `${reason} (${log.split("\n").slice(-3).join("; ")})`)
   }
   return {
-    server,
-    async listTools(listSignal) {
-      return parseToolList(
-        await client.request("tools/list", {}, { timeoutMs: LIST_TIMEOUT_MS, signal: listSignal }),
-      )
-    },
-    async callTool(name, args, options) {
-      return parseCallResult(await client.request("tools/call", { name, arguments: args }, options))
-    },
-    ended: Promise.race([process.done, client.closed]),
+    server: session.server,
+    listTools: (listSignal) => session.listTools(listSignal),
+    callTool: (name, args, options) => session.callTool(name, args, options),
+    ended: Promise.race([process.done, session.closed]),
     close: () => process.terminate(),
   }
 }

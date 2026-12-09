@@ -25,6 +25,7 @@
   - イベント（`<connector>_events_list` / `_events_ack`、notify / queue）。届け先の Main が Workspace には無い。
   - `connector_pending_list` / `connector_pending_cancel`。承認待ちを台帳に残さないので要らない（7 章）。
   - ボットの台帳（`actions` 表）、Main への notice、Web のトレイ、Discord のカード。Workspace の呼び出しはどれにも載せない。
+- **コネクターの検査**: カタログは、`subjects` に `"workspace"` を含むコネクターに `connections` を要求しない。アカウントを持たないコネクターも Workspace で使える。以前は「Workspace 用なのに `connections` が無い」コネクターを登録のときに断っていたが、この検査は外した（13.10）。
 
 ## 2. 使い手（subject）
 
@@ -51,7 +52,8 @@ interface BotConnector {
 ```
 
 - 必須項目にする（設計ルールどおり、既定で補わない）。今のコネクターには全部書く: デスクトップ・ブラウザは `["bot"]`、Outline・Proton・Gmail・カレンダー・Google ドライブは `["bot", "workspace"]`。
-- `"workspace"` を含めてよいのは、`connections` を持ち、`preparation`・`attachment`・`minimumSpec`・`requires` を持たないコネクターだけ。カタログが登録のときに検査して断る。
+- `"workspace"` を含めてよいのは、`preparation`・`attachment`・`minimumSpec`・`requires` を持たないコネクターだけ。カタログが登録のときに検査して断る。
+- `connections`（アカウント）は持っても持たなくてもよい。持たないコネクターは、アカウントを選ばずに Workspace で使える（13.10）。
 - `"workspace"` を含むコネクターは、ログインを使うツール（`vault: true`）も持てない。`run.vault` はボット専用だから（3.2）。これもカタログが断る。
 - `sessions`（`main` / `working` / `bot`）はボットの中のどのセッションに出すかの指定のまま。Workspace には効かない（5 章）。
 
@@ -329,3 +331,11 @@ interface BotConnectorFiles {
 - **書ける場所（DSH の `write` ツールとの意図的な違い）**: 包んだモードでは、目標の正規化したパスが、ポリシーの作業根か `additionalWritableRoots` の外なら、何も書かずに断る。bwrap は `/tmp` を私的な tmpfs に置き換えるので、そこへの書き込みは成功したように見えて残らない。DSH の `write` ツールは fs の側で書くので `/tmp` にも書けるが、bot-core は包んだコマンドで書くため、残らない書き込みを作らない方を選んだ。断る文には、ファイルが残らないことを書く。`danger-full-access` は今までどおりで、この検査をしない。比較は `canonicalPath` を通したパスで行う（`/tmp` と `/private/tmp` のような別名を同じに見るため）。
 - **通常のファイルでない目標**: 目標がすでにあって通常のファイルでない（ディレクトリ、FIFO、ソケット、デバイス）なら断る。DSH の `FS_NOT_REGULAR_FILE` と同じ扱いで、書き込みの前にスクリプトが確かめる。
 - **確かめていないこと**: agent-lab の VM に立てた DSH での、bubblewrap / Landlock の下での拒否の文と、`danger-full-access` での書き込み。スクリプトは GNU の `mktemp` と `stat` を使う（Linux のホストが前提。macOS の BSD の道具では動かない）。Windows のホストではツールを出さない。
+
+### 13.10 アカウントを持たないコネクターを Workspace で使う（2026-12-09）
+
+- **変えたこと**: カタログは、`subjects` に `"workspace"` を含むコネクターに `connections` を要求しなくなった。前は「Workspace はアカウントを使う」という理由で断っていた。この決まりは第 1 段階の範囲を表しただけで、安全のためのものではなかった。
+- **使えるもの**: アカウントを持たないコネクターも、Workspace で有効にでき、ツールごとの権限を決められ、ツールをセッションに出せて、呼べる。
+- **アカウントの扱い**: ツールの引数に `account` は無く、`<connector>_accounts` も出ない。アカウントごとの権限も無いので、権限は Workspace × コネクター × ツールで決める。
+- **画面**: 「アカウントをつないでください」は、`connections` を持つコネクターにだけ出す。持たないコネクターでは出さない。
+- **承認**: 確認がいるツールも、アカウントの名前を出さない見出しで承認を求める。

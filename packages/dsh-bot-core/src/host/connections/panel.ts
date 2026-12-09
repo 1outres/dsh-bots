@@ -17,7 +17,7 @@ import {
 import { botSubject, type ConnectorText } from "../../shared/connectors"
 import type { RemoteCaller } from "../connectors/approvals"
 import type { OAuthClients } from "./clients"
-import type { CredentialSecretRecords } from "./credential-records"
+import type { CredentialSecretRecords, SecretValueRecords } from "./credential-records"
 import type { CredentialSignIn } from "./credential-signin"
 import type { ConnectionRecord } from "./domain"
 import type { ManagedSignIns } from "./managed-signin"
@@ -26,6 +26,7 @@ import { type OAuthFetch, revokeToken } from "./oauth"
 import type { OAuthSignIn } from "./oauth-signin"
 import type { ConnectionProviders } from "./providers"
 import type { ConnectionRemovals } from "./removals"
+import type { SecretSignIn } from "./secret-signin"
 import type { ConnectionServices } from "./services"
 import { type ConnectionStore, connectionInfo } from "./store"
 import { messageOf } from "./texts"
@@ -45,7 +46,9 @@ export interface ConnectionPanelDeps {
   providerReadiness: Pick<ManagedStatus, "subscribeReadiness">
   removals: Pick<ConnectionRemovals, "remove" | "views">
   credential: CredentialSignIn
+  secret: SecretSignIn
   credentialRecords: Pick<CredentialSecretRecords, "remove">
+  secretRecords: Pick<SecretValueRecords, "remove">
   vault: Pick<ConnectionVault, "grant" | "removeGrant">
   tokens: Pick<ConnectionTokens, "forget">
   fetch: OAuthFetch
@@ -96,10 +99,16 @@ const textCopy = (text: ConnectorText): ConnectorText =>
   text.ja === undefined ? { en: text.en } : { en: text.en, ja: text.ja }
 
 function credentialServerRuleOf(rule: CredentialServerRule): CredentialServerRule {
-  return {
-    label: textCopy(rule.label),
-    ...(rule.help === undefined ? {} : { help: textCopy(rule.help) }),
-    example: rule.example,
+  switch (rule.kind) {
+    case "asked":
+      return {
+        kind: "asked",
+        label: textCopy(rule.label),
+        ...(rule.help === undefined ? {} : { help: textCopy(rule.help) }),
+        example: rule.example,
+      }
+    case "fixed":
+      return { kind: "fixed", url: rule.url }
   }
 }
 
@@ -143,6 +152,8 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
           parameters: { ...authority.parameters },
           bots,
         }
+      case "secret":
+        return { ...info, method: "secret", bots }
     }
   }
   const methodOf = (provider: BotConnectionProvider): ConnectionMethodView => {
@@ -161,6 +172,8 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
           server: credentialServerRuleOf(provider.server),
           fields: provider.fields.map(credentialFieldOf),
         }
+      case "secret":
+        return { kind: "secret", fields: provider.fields.map(credentialFieldOf) }
     }
   }
   const providerName = (record: ConnectionRecord) =>
@@ -177,6 +190,7 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
       name: provider.name,
       services: deps.services.of(id),
       method: methodOf(provider),
+      ...(provider.identity === undefined ? {} : { identity: provider.identity }),
       development: provider.development === true,
       ...(provider.guide === undefined ? {} : { guide: provider.guide }),
     }
@@ -244,7 +258,15 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
     },
     async connectCredential(caller, request) {
       owner(caller)
-      const outcome = await deps.credential.connect(request)
+      const wanted =
+        typeof request === "object" && request !== null
+          ? (request as { readonly provider?: unknown }).provider
+          : undefined
+      const provider = typeof wanted === "string" ? deps.providers.get(wanted) : undefined
+      const outcome =
+        provider?.kind === "secret"
+          ? await deps.secret.connect(request)
+          : await deps.credential.connect(request)
       switch (outcome.connected) {
         case true:
           return { connected: true, view: viewOf(outcome.record) }
@@ -296,6 +318,11 @@ export function createConnectionPanel(deps: ConnectionPanelDeps): ConnectionPane
             revoked: false,
             reason: `the key is still at ${name}; remove it in the settings of ${name}`,
           }
+        }
+        case "secret": {
+          await deps.secretRecords.remove(record.id)
+          await detach()
+          return { connectionId: record.id, revoked: true }
         }
       }
     },

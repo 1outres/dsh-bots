@@ -12,6 +12,7 @@
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./mcp": "./lib/mcp.js",
     "./template": "./lib/template.js",
     "./files": "./lib/files.js",
     "./channel": "./lib/channel.js",

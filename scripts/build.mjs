@@ -81,6 +81,16 @@ async function libraryEntries(targetDir) {
     .map((file) => join(entriesDir, file))
 }
 
+async function moduleEntries(targetDir) {
+  const modulesDir = join(targetDir, "modules")
+  if (!(await fileExists(modulesDir))) return []
+  const files = await readdir(modulesDir)
+  return files
+    .filter((file) => file.endsWith(".ts"))
+    .sort()
+    .map((file) => join(modulesDir, file))
+}
+
 async function buildHostEntries(name, entries, outDir) {
   for (const entry of entries) {
     const script = basename(entry, ".ts")
@@ -197,6 +207,7 @@ async function buildPackage(name) {
   const workers = await workerEntries(targetDir)
   const pluginFiles = await pluginEntries(targetDir)
   const libraryFiles = await libraryEntries(targetDir)
+  const moduleFiles = await moduleEntries(targetDir)
   const problems = buildEntryProblems(name, [
     ...(hasHost ? ["src/index.ts"] : []),
     ...(clientEntry === undefined ? [] : ["src/client/index"]),
@@ -205,6 +216,7 @@ async function buildPackage(name) {
       ["worker", workers],
       ["plugins", pluginFiles],
       ["entries", libraryFiles],
+      ["modules", moduleFiles],
     ].flatMap(([folder, files]) => files.map((file) => `src/${folder}/${basename(file)}`)),
   ])
   if (problems.length > 0) throw new Error(problems.join("; "))
@@ -214,7 +226,8 @@ async function buildPackage(name) {
     standalone.length === 0 &&
     workers.length === 0 &&
     pluginFiles.length === 0 &&
-    libraryFiles.length === 0
+    libraryFiles.length === 0 &&
+    moduleFiles.length === 0
   ) {
     return
   }
@@ -234,6 +247,7 @@ async function buildPackage(name) {
     ["worker", workers],
     ["plugins", pluginFiles],
     ["entries", libraryFiles],
+    ["modules", moduleFiles],
   ]) {
     for (const file of files) claim(basename(file, ".ts"), `src/${folder}/${basename(file)}`)
   }
@@ -244,6 +258,7 @@ async function buildPackage(name) {
   await buildWorkerScripts(name, workers, outDir)
   await buildHostEntries(name, pluginFiles, outDir)
   await buildHostEntries(name, libraryFiles, outDir)
+  await buildHostEntries(name, moduleFiles, outDir)
 
   if (hasHost) {
     const options = hostBuildOptions(hostEntry, join(outDir, "index.js"))

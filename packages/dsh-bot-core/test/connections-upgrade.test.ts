@@ -115,7 +115,11 @@ async function versionOneInstallation(tokenEndpoint: string) {
     store,
     vault,
     providers,
-    client: async () => ({ clientId: "client-1", clientSecret: "s3cret" }),
+    client: async () => ({
+      clientId: "client-1",
+      clientSecret: "s3cret",
+      tokenEndpointAuthMethod: "client_secret_post",
+    }),
     fetch: endpoint.fetch,
     now: () => 3_000,
     deadline: () => new AbortController().signal,
@@ -123,10 +127,10 @@ async function versionOneInstallation(tokenEndpoint: string) {
   return { connections, store, tokens, endpoint }
 }
 
-describe("connections storage version 3", () => {
+describe("connections storage version 4", () => {
   it("still reads version 1 records", () => {
-    expect(CONNECTIONS_DOMAIN.version).toBe(3)
-    expect(CONNECTIONS_DOMAIN.compatibleVersions).toEqual([1, 2])
+    expect(CONNECTIONS_DOMAIN.version).toBe(4)
+    expect(CONNECTIONS_DOMAIN.compatibleVersions).toEqual([1, 2, 3])
     const schema = CONNECTIONS_DOMAIN.tables.connections.valueSchema
     expect(schema.safeParse(VERSION_1_RECORD).success).toBe(true)
     const { grantedScopes: _, issuer: __, ...shared } = VERSION_1_RECORD
@@ -156,7 +160,7 @@ describe("connections storage version 3", () => {
     expect(store.assigned(botSubject("b1")).map((record) => record.id)).toEqual([
       VERSION_1_RECORD.id,
     ])
-    expect(store.clientId("google")).toBe("client-1")
+    expect(store.client("google")?.clientId).toBe("client-1")
     expect(await tokens.accessToken(VERSION_1_RECORD.id)).toBe("access-ann")
     expect(endpoint.urls).toEqual([TOKEN_ENDPOINT])
     expect(store.get(VERSION_1_RECORD.id)?.status).toBe("active")

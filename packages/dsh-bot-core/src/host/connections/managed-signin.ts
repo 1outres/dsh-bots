@@ -288,7 +288,7 @@ export function createManagedSignIns(deps: ManagedSignInDeps): ManagedSignIns {
     try {
       record = await deps.complete({
         provider: attempt.view.provider,
-        account: turn.account,
+        account: { kind: "verified", account: turn.account },
         authority: { kind: "managed", reference: turn.reference },
         ...(attempt.view.connectionId === undefined
           ? {}

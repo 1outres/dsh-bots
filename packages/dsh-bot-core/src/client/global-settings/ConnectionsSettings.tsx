@@ -3,31 +3,17 @@ import type {
   BotConnectionsSnapshot,
   ConnectionProviderView,
   OAuthClientView,
-  OAuthSecretChange,
 } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
 import { AccountsGroup } from "../accounts/AccountsGroup"
+import { ConfiguredClientRows, RedirectUriRow } from "../accounts/OAuthClientRows"
 import { ProviderReadinessGroup } from "../accounts/ProviderReadiness"
 import type { ConnectionsFeed } from "../connections-model"
-import { providerReady, redirectUriOf } from "../connections-view"
+import { clientRegisters, providerReady } from "../connections-view"
 import { useObservable } from "../hooks"
 import { IconConnectors } from "../icons"
-import { failureText } from "../settings/failure-text"
 import type { Translate } from "../types"
-import {
-  Code,
-  type CommitResult,
-  CopyButton,
-  commitWith,
-  EmptyState,
-  ErrorText,
-  Group,
-  LinkRow,
-  Row,
-  SecretRow,
-  Tag,
-  TextFieldRow,
-} from "../ui"
+import { EmptyState, ErrorText, Group, LinkRow, Row, Tag } from "../ui"
 import type { GlobalSettingsSectionProps } from "./sections"
 
 export interface ConnectionsSettingsDeps {
@@ -123,6 +109,7 @@ function ProviderSettings(props: {
         </div>
       )
     case "credential":
+    case "secret":
       return (
         <div
           className="dshb-settings-groups dshb-connections-provider"
@@ -145,47 +132,26 @@ export function OAuthClientGroup(props: {
   readonly connections: ConnectionsFeed
 }) {
   const { t, provider, client, connections } = props
-  const redirectUri = redirectUriOf(window.location.origin, props.callbackPath)
-  const configure = (clientId: string, clientSecret: OAuthSecretChange): Promise<CommitResult> =>
-    commitWith(
-      () => connections.configureClient(provider.id, { clientId, clientSecret }),
-      (cause) => failureText(t, cause),
-    )
-  const clientId = client.clientId ?? ""
   return (
     <Group
       title={provider.name}
       tag={provider.development ? <Tag>{t("connections.dev")}</Tag> : undefined}
     >
-      <Row
-        label={t("oauth.redirect")}
-        trailing={
-          <>
-            <Code>{redirectUri}</Code>
-            <CopyButton
-              text={redirectUri}
-              label={t("oauth.copy")}
-              copiedLabel={t("oauth.copied")}
-              marks={{ "data-dshb-oauth-copy": "" }}
-            />
-          </>
-        }
-        marks={{ "data-dshb-oauth-redirect": redirectUri }}
-      />
-      <TextFieldRow
-        label={t("oauth.clientId")}
-        value={clientId}
-        commit={(text) => configure(text.trim(), { op: "keep" })}
-        marks={{ "data-dshb-oauth-client": "" }}
-      />
-      <SecretRow
-        t={t}
-        label={t("oauth.clientSecret")}
-        saved={client.secretSet}
-        commit={(secret) => configure(clientId, { op: "set", value: secret.trim() })}
-        remove={() => configure(clientId, { op: "clear" })}
-        marks={{ "data-dshb-oauth-secret": "" }}
-      />
+      <RedirectUriRow t={t} callbackPath={props.callbackPath} />
+      {clientRegisters(client) ? (
+        <Row
+          label={t("oauth.client")}
+          meta={client.configured ? t("oauth.registered") : t("oauth.notRegistered")}
+          marks={{ "data-dshb-oauth-registered": client.configured ? "on" : "off" }}
+        />
+      ) : (
+        <ConfiguredClientRows
+          t={t}
+          providerId={provider.id}
+          client={client}
+          connections={connections}
+        />
+      )}
       {provider.guide !== undefined && (
         <LinkRow
           label={t("oauth.guide")}

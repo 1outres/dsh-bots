@@ -31,6 +31,7 @@ export async function mountBotCoreRemote(ctx: ClientContext): Promise<RemoteMoun
       botConnectors: faceOf(ctx, "botConnectors"),
       botConnectorActions: faceOf(ctx, "botConnectorActions"),
       botConnections: faceOf(ctx, "botConnections"),
+      botMcpServers: faceOf(ctx, "botMcpServers"),
       botConnectorStreams: faceOf(ctx, "botConnectorStreams"),
       botWeb: faceOf(ctx, "botWeb"),
       botManagedSessions: faceOf(ctx, "botManagedSessions"),

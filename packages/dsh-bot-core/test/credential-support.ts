@@ -219,6 +219,7 @@ export function fakeNotesProvider() {
     name: "Notes",
     guide: "https://notes.example/guide",
     server: {
+      kind: "asked",
       label: { en: "Notes URL", ja: "Notes の URL" },
       example: "https://notes.example.com",
     },

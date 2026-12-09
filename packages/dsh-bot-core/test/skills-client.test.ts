@@ -82,7 +82,7 @@ function client(view: BotSkillsView = VIEW): SkillsClient {
 const frame = (detail: string | null) => ({
   t,
   bot: bot("a", "m-a"),
-  page: { detail, open() {}, back() {} },
+  page: { detail, open() {}, replace() {}, back() {} },
   close() {},
   confirm: async () => true,
 })

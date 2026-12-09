@@ -66,10 +66,11 @@ describe("connector subjects", () => {
     )
   })
 
-  it("refuses a Workspace connector without accounts or with what only a bot has", () => {
-    expect(() => register(wiki({ connections: undefined }))).toThrow(
-      'bot-core: connector "wiki" is for Workspaces but has no connections (a Workspace uses accounts)',
-    )
+  it("takes a Workspace connector that has no accounts", () => {
+    expect(() => register(wiki({ subjects: ["workspace"], connections: undefined }))).not.toThrow()
+  })
+
+  it("refuses a Workspace connector with what only a bot has", () => {
     for (const [key, value] of [
       ["preparation", { prepare: async () => {} }],
       ["attachment", { open: async () => ({ value: 1, dispose: async () => {} }) }],

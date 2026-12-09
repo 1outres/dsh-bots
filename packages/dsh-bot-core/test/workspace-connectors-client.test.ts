@@ -144,7 +144,7 @@ const google: ConnectionProviderView = {
   services: [{ connectorId: "gmail", name: "Gmail", scopes: [] }],
   method: {
     kind: "oauth",
-    client: { clientId: "id", secretSet: true, configured: true },
+    client: { kind: "configured", clientId: "id", secretSet: true, configured: true },
     callbackPath: "/cb",
   },
   development: false,
@@ -211,7 +211,7 @@ function render(
       seats: createSignInSeats(),
       children: createElement(WorkspaceConnectorsSection, {
         t,
-        page: { detail, open() {}, back() {} },
+        page: { detail, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         workspaces: value("workspaces" in options ? options.workspaces : listed),

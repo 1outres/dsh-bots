@@ -1,5 +1,6 @@
 import { z } from "zod"
-import type { BotConnectionOAuth } from "../../connector-contract"
+import type { BotConnectionOAuth, OAuthClientRegistration } from "../../connector-contract"
+import { OAUTH_CLIENT_AUTH_METHODS, type OAuthClientAuthMethod } from "../../shared/connections"
 
 export type OAuthFetch = (
   url: string,
@@ -75,12 +76,14 @@ async function post(
   url: string,
   form: Readonly<Record<string, string>>,
   signal: AbortSignal,
+  headers: Readonly<Record<string, string>> = {},
 ): Promise<{ status: number; body: unknown }> {
   const response = await fetch(url, {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
       accept: "application/json",
+      ...headers,
     },
     body: new URLSearchParams(form).toString(),
     signal,
@@ -115,7 +118,38 @@ function tokensOf(status: number, body: unknown): OAuthTokens {
 
 export interface ClientCredentials {
   readonly clientId: string
-  readonly clientSecret: string
+  readonly clientSecret?: string
+  readonly tokenEndpointAuthMethod: OAuthClientAuthMethod
+}
+
+function secretOf(client: ClientCredentials): string {
+  if (client.clientSecret === undefined) {
+    throw new OAuthError("invalid_client", 0, "the stored client secret is missing")
+  }
+  return client.clientSecret
+}
+
+function basicAuthorization(client: ClientCredentials): string {
+  const name = encodeURIComponent(client.clientId)
+  const secret = encodeURIComponent(secretOf(client))
+  return `Basic ${btoa(`${name}:${secret}`)}`
+}
+
+function tokenRequest(
+  client: ClientCredentials,
+  form: Readonly<Record<string, string>>,
+): { body: Readonly<Record<string, string>>; headers: Readonly<Record<string, string>> } {
+  switch (client.tokenEndpointAuthMethod) {
+    case "none":
+      return { body: { ...form, client_id: client.clientId }, headers: {} }
+    case "client_secret_post":
+      return {
+        body: { ...form, client_id: client.clientId, client_secret: secretOf(client) },
+        headers: {},
+      }
+    case "client_secret_basic":
+      return { body: { ...form }, headers: { authorization: basicAuthorization(client) } }
+  }
 }
 
 export async function exchangeCode(
@@ -123,21 +157,17 @@ export async function exchangeCode(
   tokenEndpoint: string,
   client: ClientCredentials,
   grant: { readonly code: string; readonly codeVerifier: string; readonly redirectUri: string },
+  parameters: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ): Promise<OAuthTokens> {
-  const { status, body } = await post(
-    fetch,
-    tokenEndpoint,
-    {
-      grant_type: "authorization_code",
-      code: grant.code,
-      code_verifier: grant.codeVerifier,
-      redirect_uri: grant.redirectUri,
-      client_id: client.clientId,
-      client_secret: client.clientSecret,
-    },
-    signal,
-  )
+  const request = tokenRequest(client, {
+    ...parameters,
+    grant_type: "authorization_code",
+    code: grant.code,
+    code_verifier: grant.codeVerifier,
+    redirect_uri: grant.redirectUri,
+  })
+  const { status, body } = await post(fetch, tokenEndpoint, request.body, signal, request.headers)
   return tokensOf(status, body)
 }
 
@@ -146,20 +176,43 @@ export async function refreshAccess(
   tokenEndpoint: string,
   client: ClientCredentials,
   refreshToken: string,
+  parameters: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ): Promise<OAuthTokens> {
-  const { status, body } = await post(
-    fetch,
-    tokenEndpoint,
-    {
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-      client_id: client.clientId,
-      client_secret: client.clientSecret,
-    },
-    signal,
-  )
+  const request = tokenRequest(client, {
+    ...parameters,
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+  })
+  const { status, body } = await post(fetch, tokenEndpoint, request.body, signal, request.headers)
   return tokensOf(status, body)
+}
+
+const registrationSchema = z.object({
+  client_id: z.string().min(1),
+  client_secret: z.string().min(1).optional(),
+  token_endpoint_auth_method: z.string().optional(),
+})
+
+export function clientRegistrationOf(body: unknown): OAuthClientRegistration {
+  const parsed = registrationSchema.safeParse(body)
+  if (!parsed.success) throw new Error("the authorization server did not name a client")
+  const method = parsed.data.token_endpoint_auth_method ?? "client_secret_basic"
+  if (!(OAUTH_CLIENT_AUTH_METHODS as readonly string[]).includes(method)) {
+    throw new Error(
+      `the authorization server asked for an unknown client authentication "${method}"`,
+    )
+  }
+  const tokenEndpointAuthMethod = method as OAuthClientAuthMethod
+  const clientSecret = parsed.data.client_secret
+  if (tokenEndpointAuthMethod !== "none" && clientSecret === undefined) {
+    throw new Error("the authorization server gave no client secret for the client it registered")
+  }
+  return {
+    clientId: parsed.data.client_id,
+    tokenEndpointAuthMethod,
+    ...(clientSecret === undefined ? {} : { clientSecret }),
+  }
 }
 
 export async function revokeToken(

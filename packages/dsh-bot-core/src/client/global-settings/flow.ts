@@ -48,6 +48,7 @@ export function createGlobalSettingsFlow(
       }),
     select: frame.select,
     openDetail: frame.openDetail,
+    replaceDetail: frame.replaceDetail,
     back: frame.back,
     showNav: frame.showNav,
     close: frame.close,

@@ -73,6 +73,7 @@ export function createConnectorAccounts(deps: ConnectorAccountsDeps): ConnectorA
     switch (provider.kind) {
       case "oauth":
       case "credential":
+      case "secret":
         return undefined
       case "managed": {
         const readiness = provider.readiness.read()

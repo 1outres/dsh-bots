@@ -223,12 +223,13 @@ function connectionsKindProblem(
       return undefined
     case "managed":
     case "credential":
+    case "secret":
       if ("scopes" in connections) {
         return `has ${connections.kind} connections with scopes (only OAuth has scopes)`
       }
       return undefined
     default:
-      return "has connections whose kind is not oauth, managed or credential"
+      return "has connections whose kind is not oauth, managed, credential or secret"
   }
 }
 
@@ -309,9 +310,6 @@ function subjectsProblem(connector: CatalogConnector): string | undefined {
     seen.add(subject)
   }
   if (!seen.has("workspace")) return undefined
-  if (connector.connections === undefined) {
-    return "is for Workspaces but has no connections (a Workspace uses accounts)"
-  }
   const part = BOT_ONLY_PARTS.find((key) => connector[key] !== undefined)
   return part === undefined ? undefined : `is for Workspaces but has ${part}, which only a bot has`
 }

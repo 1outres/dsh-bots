@@ -251,6 +251,7 @@ function fakeFeed(
 const page = (detailId: string | null = null) => ({
   detail: detailId,
   open: vi.fn(),
+  replace: vi.fn(),
   back: vi.fn(),
 })
 

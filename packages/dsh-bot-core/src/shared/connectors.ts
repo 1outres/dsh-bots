@@ -397,6 +397,7 @@ export type ConnectorConnectionsDescriptor =
   | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
   | { readonly kind: "managed"; readonly provider: string }
   | { readonly kind: "credential"; readonly provider: string }
+  | { readonly kind: "secret"; readonly provider: string }
 
 export interface ConnectorEventKind {
   readonly kind: string

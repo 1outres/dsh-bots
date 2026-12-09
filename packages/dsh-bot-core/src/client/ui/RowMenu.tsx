@@ -70,7 +70,7 @@ export function RowMenu({ label, items, disabled, marks }: RowMenuProps) {
     const entries = [
       ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
     ]
-    const at = entries.findIndex((entry) => entry === document.activeElement)
+    const at = entries.indexOf(document.activeElement as HTMLElement)
     const step = event.key === "ArrowDown" ? 1 : -1
     entries[(at + step + entries.length) % entries.length]?.focus()
   }

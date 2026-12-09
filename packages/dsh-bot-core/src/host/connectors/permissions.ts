@@ -42,12 +42,14 @@ export interface ConnectorPermissions {
     keep: (subject: ConnectorSubject) => boolean,
     keepAccount?: (subject: ConnectorSubject, connectionId: string) => boolean,
   ): Promise<void>
+  forget(connectorId: string): Promise<void>
   subscribe(listener: (subject: ConnectorSubject) => void): () => void
 }
 
 interface StoredPermission {
   readonly key: string
   readonly subject: ConnectorSubject
+  readonly connectorId: string
   readonly connectionId: string | undefined
 }
 
@@ -70,11 +72,13 @@ export function createConnectorPermissions(deps: ConnectorPermissionsDeps): Conn
     ...[...deps.records.entries()].map(([key, record]) => ({
       key,
       subject: botSubject(record.botId),
+      connectorId: record.connectorId,
       connectionId: record.connectionId,
     })),
     ...[...deps.workspacePermissions.entries()].map(([key, record]) => ({
       key,
       subject: workspaceSubject(record.workspaceId),
+      connectorId: record.connectorId,
       connectionId: record.connectionId,
     })),
   ]
@@ -181,6 +185,19 @@ export function createConnectorPermissions(deps: ConnectorPermissionsDeps): Conn
             keepAccount === undefined ||
             keepAccount(record.subject, record.connectionId)
           if (keep(record.subject) && connectionKept) continue
+          await remove(record.subject, record.key)
+          if (!gone.some((subject) => sameSubject(subject, record.subject))) {
+            gone.push(record.subject)
+          }
+        }
+        for (const subject of gone) changed(subject)
+      })
+    },
+    forget(connectorId) {
+      return deps.queue.run(async () => {
+        const gone: ConnectorSubject[] = []
+        for (const record of stored()) {
+          if (record.connectorId !== connectorId) continue
           await remove(record.subject, record.key)
           if (!gone.some((subject) => sameSubject(subject, record.subject))) {
             gone.push(record.subject)

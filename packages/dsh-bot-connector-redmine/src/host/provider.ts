@@ -107,6 +107,7 @@ export function redmineProvider(): BotCredentialConnectionProvider<RedmineAccess
     name: "Redmine",
     guide: REDMINE_GUIDE,
     server: {
+      kind: "asked",
       label: { en: "Redmine URL", ja: "Redmine の URL" },
       help: {
         en: "The address you open Redmine at, also under a subdirectory; do not add .json.",

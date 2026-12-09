@@ -65,7 +65,7 @@ function settings(snapshot: BotConnectionsSnapshot) {
       seats: createSignInSeats(),
       children: createElement(ConnectionsSettings, {
         t,
-        page: { detail: null, open() {}, back() {} },
+        page: { detail: null, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         text: (value) => value.en,

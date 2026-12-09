@@ -150,7 +150,12 @@ function signInSetup() {
   const connector = mailbox(setup.log)
   setup.catalog.register(connector)
   const services = createConnectionServices(setup.catalog, providers)
-  const clients = createOAuthClients({ store: setup.connectionStore, vault, warn: () => {} })
+  const clients = createOAuthClients({
+    store: setup.connectionStore,
+    vault,
+    providers,
+    warn: () => {},
+  })
   const tokens = createConnectionTokens({
     store: setup.connectionStore,
     vault,
@@ -184,6 +189,7 @@ function signInSetup() {
     complete,
     vault,
     tokens,
+    clients,
     client: (provider) => clients.credentials(provider),
     fetch: endpoint.fetch,
     secret: () => `secret-${++secrets}`,
@@ -217,6 +223,12 @@ function signInSetup() {
       },
     },
     credentialRecords: { remove: async () => {} },
+    secret: {
+      connect: async () => {
+        throw new Error("no secret values here")
+      },
+    },
+    secretRecords: { remove: async () => {} },
     vault,
     tokens,
     fetch: endpoint.fetch,

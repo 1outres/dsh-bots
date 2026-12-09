@@ -1,11 +1,13 @@
 import type { InferArgs, ParameterSchemaSpec } from "@deepseek-ai/dsh-tools"
 import type {
   ConnectionAccount,
+  ConnectionIdentity,
   ConnectionProviderReadiness,
   ConnectorConnectionInfo,
   CredentialField,
   CredentialServerRule,
   ManagedSignInStep,
+  OAuthClientRegistration,
 } from "./shared/connections"
 import type {
   BotCreationOption,
@@ -27,7 +29,7 @@ import type { BotEnvironmentMinimum } from "./shared/environment"
 import type { ConnectorSender, SenderRecipient } from "./shared/senders"
 import type { BotVaultAccess, SecretBytes } from "./vault-contract"
 
-export type * from "./shared/connections"
+export * from "./shared/connections"
 export type * from "./shared/connectors"
 export type * from "./shared/senders"
 
@@ -105,15 +107,19 @@ export type BotConnectorConnections =
   | { readonly kind: "oauth"; readonly provider: string; readonly scopes: readonly string[] }
   | { readonly kind: "managed"; readonly provider: string }
   | { readonly kind: "credential"; readonly provider: string }
+  | { readonly kind: "secret"; readonly provider: string }
 
 export type BotConnectionProvider =
   | BotOAuthConnectionProvider
   | BotManagedConnectionProvider<unknown>
   | BotCredentialConnectionProvider<unknown>
+  | BotSecretConnectionProvider<unknown>
 
 export interface BotConnectionProviderBase {
   readonly id: string
   readonly name: string
+  readonly services?: readonly string[]
+  readonly identity?: ConnectionIdentity
   readonly development?: boolean
   readonly guide?: string
 }
@@ -121,8 +127,23 @@ export interface BotConnectionProviderBase {
 export interface BotOAuthConnectionProvider extends BotConnectionProviderBase {
   readonly kind: "oauth"
   readonly oauth: BotConnectionOAuth
-  identify(accessToken: string, signal: AbortSignal): Promise<ConnectionAccount>
+  readonly client?: BotOAuthClientRule
+  identify?(accessToken: string, signal: AbortSignal): Promise<ConnectionAccount>
 }
+
+export interface BotOAuthClientRegistration {
+  readonly redirectUri: string
+}
+
+export type BotOAuthClientRule =
+  | { readonly kind: "configured" }
+  | {
+      readonly kind: "registered"
+      register(
+        request: BotOAuthClientRegistration,
+        signal: AbortSignal,
+      ): Promise<OAuthClientRegistration>
+    }
 
 export interface BotManagedConnectionProvider<H> extends BotConnectionProviderBase {
   readonly kind: "managed"
@@ -202,6 +223,17 @@ export interface BotCredentialConnectionProvider<H> extends BotConnectionProvide
   open(opened: CredentialOpened): H
 }
 
+export interface BotSecretConnectionProvider<H> extends BotConnectionProviderBase {
+  readonly kind: "secret"
+  readonly fields: readonly CredentialField[]
+  open(opened: SecretOpened): H
+}
+
+export interface SecretOpened {
+  readonly info: ConnectorConnectionInfo
+  readonly values: Readonly<Record<string, SecretBytes>>
+}
+
 export type CredentialAuthorization =
   | { readonly kind: "bearer" }
   | { readonly kind: "header"; readonly name: string }
@@ -219,7 +251,7 @@ export interface CredentialCheck {
 }
 
 export type CredentialVerification =
-  | { readonly ok: true; readonly account: ConnectionAccount; readonly label?: string }
+  | { readonly ok: true; readonly account?: ConnectionAccount; readonly label?: string }
   | { readonly ok: false; readonly reason: ConnectorText }
 
 export interface CredentialOpened {
@@ -275,16 +307,26 @@ export interface BotConnectionOAuth {
   readonly revocationEndpoint?: string
   readonly identityScopes: readonly string[]
   readonly authorizationParameters?: Readonly<Record<string, string>>
+  readonly tokenParameters?: Readonly<Record<string, string>>
 }
 
 export interface OAuthAccess {
   token(options?: { readonly refresh?: boolean }): Promise<string>
+  reject(reason: ConnectorText): Promise<void>
 }
 
 export interface BotConnectorConnection<H = OAuthAccess> {
   readonly info: ConnectorConnectionInfo
   readonly access: H
 }
+
+export interface BotOpenedConnection<H = unknown> {
+  readonly provider: string
+  readonly connection: BotConnectorConnection<H>
+  release(): Promise<void>
+}
+
+export type BotConnectionOpener = (connectionId: string) => Promise<BotOpenedConnection>
 
 export type ConnectorSenderKind = "email"
 

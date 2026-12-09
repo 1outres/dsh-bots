@@ -59,6 +59,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function pathOf(path: unknown): string {
   if (typeof path !== "string") throw new Error("the path must be text")
+  if (path === "") return ""
   const segments = path.toLowerCase().replaceAll("%2f", "/").split("/").slice(1)
   if (
     !path.startsWith("/") ||
@@ -185,8 +186,9 @@ function senderOf(options: CredentialHttpOptions): CredentialSender {
   }
 
   const urlOf = (path: string, query: unknown): URL => {
-    const url = new URL(`${options.server}${path}`)
-    if (url.origin !== base.origin || !url.pathname.startsWith(below)) {
+    const url = new URL(path === "" ? options.server : `${options.server}${path}`)
+    const belowBase = path === "" ? url.pathname === base.pathname : url.pathname.startsWith(below)
+    if (url.origin !== base.origin || !belowBase) {
       throw new Error(`the path ${JSON.stringify(path)} is not a plain path below the server`)
     }
     if (query === undefined) return url

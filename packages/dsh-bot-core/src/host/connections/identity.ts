@@ -17,6 +17,7 @@ export function identityOf(
   switch (authority.kind) {
     case "oauth":
     case "managed":
+    case "secret":
       return { at: "provider", provider, subject }
     case "credential":
       return { at: "server", provider, server: authority.server, subject }

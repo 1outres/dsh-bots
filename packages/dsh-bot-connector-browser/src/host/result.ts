@@ -4,7 +4,7 @@ import type {
   BotConnectorImageInput,
   BotConnectorResult,
 } from "@1outres/dsh-bot-core"
-import type { McpCallResult } from "./mcp/protocol"
+import { type McpCallResult, McpProtocolError } from "@1outres/dsh-bot-core/mcp"
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const
 type ImageType = (typeof IMAGE_TYPES)[number]
@@ -34,9 +34,15 @@ export async function resultOf(
   result: McpCallResult,
   run: Pick<BotConnectorBotRun<unknown>, "caller">,
 ): Promise<BotConnectorResult> {
+  const blocks = result.content.map((block, index) => {
+    if (block.type !== "text" && block.type !== "image") {
+      throw new McpProtocolError(`content ${index + 1} is neither text nor an image`)
+    }
+    return block
+  })
   const texts: string[] = []
   const images: BotConnectorImage[] = []
-  for (const block of result.content) {
+  for (const block of blocks) {
     if (block.type === "text") {
       texts.push(block.text)
       continue

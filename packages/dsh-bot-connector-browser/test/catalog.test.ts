@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { toolSchema } from "@1outres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import {
   GENERATED_SERVER,
@@ -6,7 +7,6 @@ import {
   parseGeneratedServer,
   toolDifferences,
 } from "../src/host/catalog"
-import { toolSchema } from "../src/host/schema"
 
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 
@@ -85,59 +85,5 @@ describe("the tools a server lists", () => {
       `${second?.name} changed`,
       "browser_new is new",
     ])
-  })
-})
-
-describe("the schema conversion", () => {
-  it("drops what the subset cannot say and says it in the description", () => {
-    expect(
-      toolSchema(
-        {
-          $schema: "https://json-schema.org/draft/2020-12/schema",
-          type: "object",
-          properties: {
-            index: {
-              type: "integer",
-              minimum: 1,
-              maximum: Number.MAX_SAFE_INTEGER,
-              description: "Index",
-            },
-            color: {
-              description: "Color",
-              anyOf: [{ type: "string", enum: ["dark"] }, { type: "null" }],
-            },
-            data: {
-              type: "object",
-              propertyNames: { type: "string" },
-              additionalProperties: { type: "string" },
-            },
-          },
-          required: ["index"],
-          additionalProperties: false,
-        },
-        "t",
-      ),
-    ).toEqual({
-      type: "object",
-      properties: {
-        index: { type: "integer", description: "Index (at least 1)" },
-        color: {
-          description: "Color",
-          oneOf: [{ type: "string", enum: ["dark"] }, { type: "null" }],
-        },
-        data: { type: "object", description: "(every value: string)" },
-      },
-      required: ["index"],
-      additionalProperties: false,
-    })
-  })
-
-  it("refuses what it does not know or cannot convert faithfully", () => {
-    const object = (property: object) => ({ type: "object", properties: { x: property } })
-    expect(() => toolSchema(object({ type: "string", pattern: "a" }), "t")).toThrow(/pattern/)
-    expect(() =>
-      toolSchema(object({ anyOf: [{ type: "string" }, { type: "string", enum: ["a"] }] }), "t"),
-    ).toThrow(/overlap/)
-    expect(() => toolSchema({ type: "string" }, "t")).toThrow(/not an object/)
   })
 })

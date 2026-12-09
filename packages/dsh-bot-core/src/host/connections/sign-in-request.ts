@@ -53,6 +53,8 @@ function notKind(kind: SignInRequestShape["kind"]): string {
       return "does not sign in with its own steps"
     case "credential":
       return "does not connect with a key"
+    case "secret":
+      return "does not keep secret values"
   }
 }
 
@@ -64,6 +66,8 @@ function useKind(kind: SignInRequestShape["kind"]): string {
       return "it signs in with its own steps: use begin"
     case "credential":
       return "it connects with a key: use connectCredential"
+    case "secret":
+      return "it keeps secret values: use connectCredential"
   }
 }
 
@@ -113,6 +117,7 @@ function keepsServices(kind: SignInRequestShape["kind"]): boolean {
       return false
     case "managed":
     case "credential":
+    case "secret":
       return true
   }
 }

@@ -1,4 +1,8 @@
-import type { ConnectionStatus, ConnectorConnectionInfo } from "../../shared/connections"
+import type {
+  ConnectionStatus,
+  ConnectorConnectionInfo,
+  OAuthClientAuthMethod,
+} from "../../shared/connections"
 import {
   botSubject,
   type ConnectorSubject,
@@ -54,8 +58,8 @@ export interface ConnectionStore {
   botsOf(connectionId: string): readonly string[]
   assign(subject: ConnectorSubject, connectionId: string, assigned: boolean): Promise<void>
   purgeGrants(keep: (subject: ConnectorSubject) => boolean): Promise<void>
-  clientId(provider: string): string | undefined
-  setClientId(provider: string, clientId: string | undefined): Promise<void>
+  client(provider: string): ClientRecord | undefined
+  setClient(provider: string, client: ClientEntry | undefined): Promise<void>
   removals(): readonly RemovalRecord[]
   putRemoval(record: RemovalRecord): Promise<void>
   dropRemoval(connectionId: string): Promise<void>
@@ -64,6 +68,11 @@ export interface ConnectionStore {
 
 export interface OpenedRecord {
   readonly authorizedAt: number
+}
+
+export interface ClientEntry {
+  readonly clientId: string
+  readonly authMethod?: OAuthClientAuthMethod
 }
 
 const sameReason = (a: ConnectorText | undefined, b: ConnectorText | undefined) =>
@@ -191,11 +200,18 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
         }
       })
     },
-    clientId: (provider) => deps.clients.get(provider)?.clientId,
-    setClientId(provider, clientId) {
+    client: (provider) => deps.clients.get(provider),
+    setClient(provider, client) {
       return write(async () => {
-        if (clientId === undefined) await deps.clients.delete(provider)
-        else await deps.clients.put(provider, { provider, clientId, updatedAt: deps.now() })
+        if (client === undefined) await deps.clients.delete(provider)
+        else {
+          await deps.clients.put(provider, {
+            provider,
+            clientId: client.clientId,
+            ...(client.authMethod === undefined ? {} : { authMethod: client.authMethod }),
+            updatedAt: deps.now(),
+          })
+        }
       })
     },
     removals: () =>

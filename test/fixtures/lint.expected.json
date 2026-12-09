@@ -347,5 +347,12 @@
   "packages/dsh-bot-vault-bitwarden/src/vault/metadata.ts": [],
   "packages/dsh-bot-vm/src/host/lookup.ts": ["2:8", "4:17"],
   "packages/dsh-bot-vm/src/index.ts": [],
-  "test/deep-import.ts": ["1:15", "2:15"]
+  "test/deep-import.ts": ["1:15", "2:15"],
+  "packages/dsh-bot-connector-mcp/src/host/bad-server-writes.ts": [
+    "12:108",
+    "13:108",
+    "14:108",
+    "15:108"
+  ],
+  "packages/dsh-bot-connector-mcp/src/host/server-reads.ts": []
 }

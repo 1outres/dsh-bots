@@ -1,0 +1,15 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `servers`,
+    `$_.servers`,
+    `$_?.servers`,
+    `mcpServers`,
+    `$_.mcpServers`,
+    `$_?.mcpServers`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 108: do not write the MCP server definitions here; go through the MCP server store (packages/dsh-bot-connector-mcp/src/host/store.ts), which serializes writes and tells the Web UI."
+  )
+}

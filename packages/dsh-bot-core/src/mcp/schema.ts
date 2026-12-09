@@ -1,5 +1,6 @@
 export type SchemaNode = { readonly [keyword: string]: unknown }
 
+const TEXT = new Set(["description", "title"])
 const ANNOTATIONS = new Set(["description", "title", "default", "examples"])
 const KEPT = new Set(["type", "properties", "required", "enum", "const", "items"])
 
@@ -23,15 +24,17 @@ function convert(node: unknown, path: string): SchemaNode {
   const out: Record<string, unknown> = {}
   const notes: string[] = []
   for (const [key, value] of Object.entries(node)) {
-    if (
-      ANNOTATIONS.has(key) ||
-      key === "type" ||
-      key === "required" ||
-      key === "enum" ||
-      key === "const"
-    ) {
+    if (key === "$schema") continue
+    if (TEXT.has(key)) {
+      if (typeof value !== "string") throw new Error(`${path}.${key} is not text`)
       out[key] = value
-    } else if (key === "$schema") {
+    } else if (key === "required") {
+      if (!Array.isArray(value) || value.some((name) => typeof name !== "string")) {
+        throw new Error(`${path}.required is not a list of names`)
+      }
+      out.required = value
+    } else if (ANNOTATIONS.has(key) || key === "type" || key === "enum" || key === "const") {
+      out[key] = value
     } else if (key === "properties") {
       if (!isNode(value)) throw new Error(`${path}.properties is not an object`)
       out.properties = Object.fromEntries(

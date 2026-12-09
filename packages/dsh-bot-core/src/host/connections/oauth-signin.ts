@@ -1,11 +1,19 @@
 import type { BotConnectionProvider, BotOAuthConnectionProvider } from "../../connector-contract"
 import {
   CONNECTION_CALLBACK_PATH,
+  type ConnectionAccount,
   type ConnectionAttemptView,
   type ConnectionAuthorization,
+  signInOriginOf,
 } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
-import { accountNameOf, type CompleteSignIn } from "./complete-signin"
+import type { OAuthClients } from "./clients"
+import {
+  accountNameOf,
+  type CompleteSignIn,
+  namedAccountName,
+  type SignInAccount,
+} from "./complete-signin"
 import type { ConnectionRecord } from "./domain"
 import {
   authorizationUrl,
@@ -25,6 +33,7 @@ export interface OAuthSignInDeps extends SignInRequestDeps {
   complete: CompleteSignIn
   vault: Pick<ConnectionVault, "writeGrant" | "removeGrant">
   tokens: Pick<ConnectionTokens, "remember">
+  clients: Pick<OAuthClients, "register">
   client(provider: string): Promise<ClientCredentials | undefined>
   fetch: OAuthFetch
   secret(): string
@@ -55,20 +64,7 @@ interface OAuthAttempt extends SignInAttempt {
   readonly redirectUri: string
   readonly scopes: readonly string[]
   readonly label?: string
-}
-
-function originOf(input: unknown): string {
-  if (typeof input !== "string") throw new Error("origin must be the Web UI's origin")
-  let url: URL
-  try {
-    url = new URL(input)
-  } catch {
-    throw new Error("origin is not a URL")
-  }
-  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.origin !== input) {
-    throw new Error("origin must be an http(s) origin without a path")
-  }
-  return url.origin
+  readonly name?: string
 }
 
 export function oauthProviderOf(
@@ -98,6 +94,30 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
     later: deps.later,
   })
 
+  const identifyWith = async (
+    provider: BotOAuthConnectionProvider,
+    accessToken: string,
+  ): Promise<ConnectionAccount> => {
+    const identify = provider.identify
+    if (identify === undefined) throw new Error(`${provider.name} does not identify its accounts`)
+    return identify.call(provider, accessToken, deps.deadline(EXCHANGE_TIMEOUT_MS))
+  }
+
+  const clientFor = async (
+    provider: BotOAuthConnectionProvider,
+    redirectUri: string,
+  ): Promise<ClientCredentials> => {
+    const found = await deps.client(provider.id)
+    if (found !== undefined) return found
+    const rule = provider.client ?? { kind: "configured" }
+    if (rule.kind === "registered") {
+      await deps.clients.register(provider.id, redirectUri, deps.deadline(EXCHANGE_TIMEOUT_MS))
+      const registered = await deps.client(provider.id)
+      if (registered !== undefined) return registered
+    }
+    throw new Error(`set up the ${provider.name} OAuth client in the dsh-bots settings first`)
+  }
+
   const finish = async (
     attempt: OAuthAttempt,
     provider: BotOAuthConnectionProvider,
@@ -114,7 +134,21 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
     if (!attempt.view.services.some((service) => services.includes(service))) {
       throw new Error("the access the connectors need was not granted on the consent screen")
     }
-    const account = await provider.identify(tokens.accessToken, deps.deadline(EXCHANGE_TIMEOUT_MS))
+    let account: SignInAccount
+    let suggestedLabel: string
+    let subjectOfGrant: (connectionId: string) => string
+    let email: string | undefined
+    if (attempt.name === undefined) {
+      const identified = await identifyWith(provider, tokens.accessToken)
+      account = { kind: "verified", account: identified }
+      suggestedLabel = accountNameOf(identified)
+      subjectOfGrant = () => identified.subject
+      email = identified.email
+    } else {
+      account = { kind: "named", name: attempt.name }
+      suggestedLabel = attempt.name
+      subjectOfGrant = (id) => id
+    }
     const record = await deps.complete({
       provider: provider.id,
       account,
@@ -128,7 +162,7 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
         : { connectionId: attempt.view.connectionId }),
       ...(attempt.label === undefined ? {} : { label: attempt.label }),
       ...(attempt.view.subject === undefined ? {} : { subject: attempt.view.subject }),
-      suggestedLabel: accountNameOf(account),
+      suggestedLabel,
       services: () => services,
       secrets: {
         keep: (id) =>
@@ -136,8 +170,8 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
             version: 1,
             refreshToken,
             scopes: granted,
-            subject: account.subject,
-            ...(account.email === undefined ? {} : { email: account.email }),
+            subject: subjectOfGrant(id),
+            ...(email === undefined ? {} : { email }),
           }),
         drop: (id) => deps.vault.removeGrant(id),
       },
@@ -151,11 +185,13 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
       const request = parseSignInRequest(input, deps, { kind: "oauth", extraKeys: ["origin"] })
       const { provider } = request
       oauthProviderOf(provider)
-      const origin = originOf(request.extra.origin)
-      const client = await deps.client(provider.id)
-      if (client === undefined) {
-        throw new Error(`set up the ${provider.name} OAuth client in the dsh-bots settings first`)
-      }
+      const origin = signInOriginOf(request.extra.origin)
+      const redirectUri = `${origin}${CONNECTION_CALLBACK_PATH}`
+      const client = await clientFor(provider, redirectUri)
+      const name =
+        provider.identity === "named"
+          ? namedAccountName(request.label, request.existing)
+          : undefined
       const services = [...new Set([...(request.existing?.services ?? []), ...request.services])]
       const scopes = [
         ...new Set([
@@ -168,7 +204,6 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
       ]
       const state = deps.secret()
       const verifier = deps.secret()
-      const redirectUri = `${origin}${CONNECTION_CALLBACK_PATH}`
       const now = deps.now()
       const id = deps.newAttemptId()
       const attempt: OAuthAttempt = {
@@ -187,6 +222,7 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
         redirectUri,
         scopes,
         ...(request.label === undefined ? {} : { label: request.label }),
+        ...(name === undefined ? {} : { name }),
       }
       attempts.add(attempt)
       const email = request.existing?.account.email
@@ -283,6 +319,7 @@ export function createOAuthSignIn(deps: OAuthSignInDeps): OAuthSignIn {
           provider.oauth.tokenEndpoint,
           client,
           { code, codeVerifier: attempt.verifier, redirectUri: attempt.redirectUri },
+          provider.oauth.tokenParameters ?? {},
           deps.deadline(EXCHANGE_TIMEOUT_MS),
         )
         const connection = await finish(attempt, provider, tokens)

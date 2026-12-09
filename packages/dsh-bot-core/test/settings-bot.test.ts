@@ -127,7 +127,12 @@ describe("time zones", () => {
 })
 
 describe("dsh-bots Accounts", () => {
-  const configured: OAuthClientView = { clientId: "id", secretSet: true, configured: true }
+  const configured: OAuthClientView = {
+    kind: "configured",
+    clientId: "id",
+    secretSet: true,
+    configured: true,
+  }
   const provider = (client: OAuthClientView): ConnectionProviderView => ({
     id: "google",
     name: "Google",
@@ -140,7 +145,7 @@ describe("dsh-bots Accounts", () => {
     renderToStaticMarkup(
       createElement(ConnectionsSettings, {
         t,
-        page: { detail: null, open() {}, back() {} },
+        page: { detail: null, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         text: (value) => value.en,
@@ -172,9 +177,29 @@ describe("dsh-bots Accounts", () => {
     expect(html).toContain('data-dshb-connections="google"')
     expect(html).not.toContain("data-dshb-connections-add")
     expect(html).not.toContain('type="submit"')
-    expect(render({ secretSet: false, configured: false })).not.toContain("data-dshb-connections=")
+    expect(render({ kind: "configured", secretSet: false, configured: false })).not.toContain(
+      "data-dshb-connections=",
+    )
     vi.stubGlobal("navigator", {})
     expect(render(configured)).not.toContain("data-dshb-oauth-copy")
+    vi.unstubAllGlobals()
+  })
+
+  it("shows that a provider registers its own client, with no client fields", () => {
+    vi.stubGlobal("window", { location: { origin: "http://dsh" } })
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
+    const registered = render({
+      kind: "registered",
+      clientId: "id",
+      secretSet: true,
+      configured: true,
+    })
+    expect(registered).toContain('data-dshb-oauth-registered="on"')
+    expect(registered).not.toContain("data-dshb-oauth-client")
+    expect(registered).not.toContain("data-dshb-oauth-secret")
+    expect(render({ kind: "registered", secretSet: false, configured: false })).toContain(
+      'data-dshb-oauth-registered="off"',
+    )
     vi.unstubAllGlobals()
   })
 })

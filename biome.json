@@ -173,6 +173,10 @@
       ]
     },
     {
+      "path": "./.biome/plugins/108-mcp-server-writes.grit",
+      "includes": ["packages/*/src/**", "!packages/dsh-bot-connector-mcp/src/host/store.ts"]
+    },
+    {
       "path": "./.biome/plugins/85-space-store-writes.grit",
       "includes": [
         "packages/dsh-bot-core/src/**",
@@ -255,6 +259,7 @@
         "packages/dsh-bot-core/src/host/connectors/**",
         "!packages/dsh-bot-core/src/host/connections/managed-signin.ts",
         "!packages/dsh-bot-core/src/host/connections/credential-signin.ts",
+        "!packages/dsh-bot-core/src/host/connections/secret-signin.ts",
         "!packages/dsh-bot-core/src/host/connections/credential-records.ts"
       ]
     },
@@ -293,6 +298,7 @@
         "!packages/dsh-bot-core/src/host/connections/credential-http.ts",
         "packages/dsh-bot-core/src/vault-*.ts",
         "packages/dsh-bot-connector-*/src/**",
+        "!packages/dsh-bot-connector-mcp/src/host/stdio.ts",
         "packages/dsh-bot-vault-*/src/**"
       ]
     },
@@ -305,7 +311,10 @@
     },
     {
       "path": "./.biome/plugins/64-secret-channels.grit",
-      "includes": ["packages/dsh-bot-connector-*/src/**"]
+      "includes": [
+        "packages/dsh-bot-connector-*/src/**",
+        "!packages/dsh-bot-connector-mcp/src/host/stdio.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/65-browser-vault-reveals.grit",

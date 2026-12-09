@@ -25,3 +25,5 @@
       name: "@1outres/dsh-bot-connector-outline"
     - id: bot-connector-redmine
       name: "@1outres/dsh-bot-connector-redmine"
+    - id: bot-connector-mcp
+      name: "@1outres/dsh-bot-connector-mcp"

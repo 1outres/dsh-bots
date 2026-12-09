@@ -78,7 +78,12 @@ export function SettingsFrame<Props extends FrameSectionProps, Subject>(
   }, [listed])
 
   const page = useMemo(
-    () => ({ detail: target.detail, open: controls.openDetail, back: controls.back }),
+    () => ({
+      detail: target.detail,
+      open: controls.openDetail,
+      replace: controls.replaceDetail,
+      back: controls.back,
+    }),
     [target.detail, controls],
   )
   const close = useCallback(() => controls.dismiss(), [controls])

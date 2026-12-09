@@ -1,6 +1,7 @@
 import { CONNECTIONS_EN, CONNECTIONS_JA } from "./i18n-connections"
 import { FEEDBACK_EN, FEEDBACK_JA } from "./i18n-feedback"
 import { GROUPS_EN, GROUPS_JA } from "./i18n-groups"
+import { MCP_SERVERS_EN, MCP_SERVERS_JA } from "./i18n-mcp-servers"
 import { ONBOARDING_EN, ONBOARDING_JA } from "./i18n-onboarding"
 import { SENDERS_EN, SENDERS_JA } from "./i18n-senders"
 import { SPACES_EN, SPACES_JA } from "./i18n-spaces"
@@ -794,6 +795,7 @@ const EN = {
   ...GROUPS_EN,
   ...SPACES_EN,
   ...FEEDBACK_EN,
+  ...MCP_SERVERS_EN,
   ...WORKSPACE_CONNECTORS_EN,
 } as const satisfies Record<string, string>
 
@@ -1591,6 +1593,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   ...GROUPS_JA,
   ...SPACES_JA,
   ...FEEDBACK_JA,
+  ...MCP_SERVERS_JA,
   ...WORKSPACE_CONNECTORS_JA,
 }
 

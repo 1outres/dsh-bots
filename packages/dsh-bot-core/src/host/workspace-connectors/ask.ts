@@ -13,15 +13,17 @@ import {
   approvalAsked,
   approvalAskFailed,
   approvalDisplayReason,
+  approvalDisplayReasonWithoutAccount,
   approvalMissing,
   approvalReason,
+  approvalReasonWithoutAccount,
   approvalRefusedReply,
 } from "./texts"
 
 export interface WorkspaceAskRequest {
   readonly subject: WorkspaceSubject
   readonly entry: CatalogTool
-  readonly connection: ConnectionRecord
+  readonly connection?: ConnectionRecord
   readonly agent: Agent
   readonly callId: string
   readonly signal: AbortSignal
@@ -58,7 +60,7 @@ export function createWorkspaceAsk(deps: WorkspaceAskDeps): WorkspaceAsk {
     const prepared = await deps.runs.prepare(request.subject, entry, { kind: "call" }, signal, {
       kind: "snapshot",
       callerSessionId: request.agent.id,
-      connection: request.connection,
+      ...(request.connection === undefined ? {} : { connection: request.connection }),
     })
     try {
       return await takeSnapshot(entry, args, prepared.run)
@@ -91,10 +93,14 @@ export function createWorkspaceAsk(deps: WorkspaceAskDeps): WorkspaceAsk {
       const { entry } = request
       if (approvals === undefined) throw new Error(approvalMissing(entry.name))
       const snapshot = await readSnapshot(request)
-      const account = connectionName(request.connection)
+      const account =
+        request.connection === undefined ? undefined : connectionName(request.connection)
       const title = describe(entry, request.args, snapshot).title
       const actionId = deps.newId()
-      const reason = approvalReason(entry.connector.name, account, title)
+      const reason =
+        account === undefined
+          ? approvalReasonWithoutAccount(entry.connector.name, title)
+          : approvalReason(entry.connector.name, account, title)
       let outcome: DshApprovalOutcome
       try {
         outcome = await approvals.request({
@@ -102,7 +108,10 @@ export function createWorkspaceAsk(deps: WorkspaceAskDeps): WorkspaceAsk {
           toolName: entry.name,
           callId: request.callId,
           reason,
-          displayReason: approvalDisplayReason(entry.connector.name, account, title),
+          displayReason:
+            account === undefined
+              ? approvalDisplayReasonWithoutAccount(entry.connector.name, title)
+              : approvalDisplayReason(entry.connector.name, account, title),
           signal: request.signal,
         })
       } catch (error) {

@@ -46,6 +46,8 @@ Install a local checkout into DSH with `pnpm link-profile <profile>`: it adds `p
 
 A package listed in `scripts/package-kinds.mjs` is a library: it builds only `src/index.ts` and `src/entries/<name>.ts` (as `lib/<name>.js`, exported as `./<name>`), is published, and is not a plugin (no row, locale, icon or `inject`), so `pnpm test` checks it as a library.
 
+A plugin package publishes an extra public module with `src/modules/<name>.ts`: the build writes `lib/<name>.js` and the manifest exports it as `./<name>` (bot-core publishes `./mcp` this way).
+
 Select either the `@1outres/dsh-bots` bundle or a plugin's own bundle for a given plugin, never both: they insert the same row id. A row id (`bot-<name>`) is the settings namespace the plugin reads; disable the row (in the bundle or a profile patch) to turn the plugin off without uninstalling it.
 
 ## Adding a plugin

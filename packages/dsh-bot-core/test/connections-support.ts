@@ -8,9 +8,13 @@ import type {
 import { createConnectionAccess, type OpenConnection } from "../src/host/connections/access"
 import { createOAuthClients } from "../src/host/connections/clients"
 import { createSignInCompletion } from "../src/host/connections/complete-signin"
-import { createCredentialRecords } from "../src/host/connections/credential-records"
+import {
+  createCredentialRecords,
+  createSecretValueRecords,
+} from "../src/host/connections/credential-records"
 import { createCredentialSignIn } from "../src/host/connections/credential-signin"
 import type { ConnectionRecord } from "../src/host/connections/domain"
+import { createConnectionForget } from "../src/host/connections/forget"
 import { createManagedSignIns } from "../src/host/connections/managed-signin"
 import { createManagedStatus } from "../src/host/connections/managed-status"
 import type { OAuthFetch } from "../src/host/connections/oauth"
@@ -18,8 +22,9 @@ import { createOAuthSignIn } from "../src/host/connections/oauth-signin"
 import { createConnectionPanel } from "../src/host/connections/panel"
 import { createConnectionProviders } from "../src/host/connections/providers"
 import { createConnectionRemovals } from "../src/host/connections/removals"
+import { createSecretSignIn } from "../src/host/connections/secret-signin"
 import { createConnectionServices } from "../src/host/connections/services"
-import { connectionInfo } from "../src/host/connections/store"
+import { type ConnectionStore, connectionInfo } from "../src/host/connections/store"
 import { type ConnectionTokens, createConnectionTokens } from "../src/host/connections/tokens"
 import {
   type ConnectionCredentialRecords,
@@ -55,10 +60,14 @@ export const OWNER = { kind: "owner" }
 export function oauthConnection(
   tokens: Pick<ConnectionTokens, "accessToken">,
   record: ConnectionRecord,
+  store: Pick<ConnectionStore, "setStatus">,
 ): BotConnectorConnection {
   return {
     info: connectionInfo(record),
-    access: { token: (request) => tokens.accessToken(record.id, request) },
+    access: {
+      token: (request) => tokens.accessToken(record.id, request),
+      reject: (reason) => store.setStatus(record.id, "needs-reauth", reason),
+    },
   }
 }
 
@@ -83,10 +92,20 @@ export function connectionsSetup(options: {
     modifyRecord: (key, mutate) => credentials.modifyRecord(key, mutate),
     deleteRecord: (key) => credentials.deleteRecord(key),
   })
-  for (const provider of options.providers) providers.register(provider)
+  const secretRecords = createSecretValueRecords({
+    readRecord: (key) => credentials.readRecord(key),
+    modifyRecord: (key, mutate) => credentials.modifyRecord(key, mutate),
+    deleteRecord: (key) => credentials.deleteRecord(key),
+  })
+  const stops = options.providers.map((provider) => providers.register(provider))
   for (const connector of options.connectors) setup.catalog.register(connector)
   const services = createConnectionServices(setup.catalog, providers)
-  const clients = createOAuthClients({ store: setup.connectionStore, vault, warn: () => {} })
+  const clients = createOAuthClients({
+    store: setup.connectionStore,
+    vault,
+    providers,
+    warn: () => {},
+  })
   const connectionTokens = createConnectionTokens({
     store: setup.connectionStore,
     vault,
@@ -101,6 +120,7 @@ export function connectionsSetup(options: {
     store: setup.connectionStore,
     tokens: connectionTokens,
     credentials: credentialRecords,
+    secrets: secretRecords,
     fetch: (url, init) => fetch(url, init),
     deadline: (ms) => AbortSignal.timeout(ms),
     warn: (message) => setup.log.push(`warn ${message}`),
@@ -128,6 +148,7 @@ export function connectionsSetup(options: {
     complete,
     vault,
     tokens: connectionTokens,
+    clients,
     client: (provider) => clients.credentials(provider),
     fetch: options.fetch,
     secret: () => `secret-${++ids}-${Math.random().toString(36).slice(2)}`,
@@ -153,6 +174,11 @@ export function connectionsSetup(options: {
     fetch: (url, init) => fetch(url, init),
     deadline: (ms) => AbortSignal.timeout(ms),
     warn: (message) => setup.log.push(`warn ${message}`),
+  })
+  const secret = createSecretSignIn({
+    ...requests,
+    complete,
+    records: secretRecords,
   })
   const managedStatus = createManagedStatus({
     providers,
@@ -180,12 +206,22 @@ export function connectionsSetup(options: {
     providerReadiness: managedStatus,
     removals,
     credential,
+    secret,
     credentialRecords,
+    secretRecords,
     vault,
     tokens: connectionTokens,
     fetch: options.fetch,
     deadline: (ms) => AbortSignal.timeout(ms),
     exists: (botId) => setup.bots.has(botId),
+    senders: { forget: (connectionId) => setup.senderStore.forget(connectionId) },
+  })
+  const forget = createConnectionForget({
+    store: setup.connectionStore,
+    credentialRecords,
+    secretRecords,
+    tokens: connectionTokens,
+    vault,
     senders: { forget: (connectionId) => setup.senderStore.forget(connectionId) },
   })
   const poller = () =>
@@ -210,8 +246,10 @@ export function connectionsSetup(options: {
     })
   return {
     ...setup,
+    stops,
     credentials,
     credentialRecords,
+    secretRecords,
     vault,
     providers,
     clients,
@@ -223,6 +261,7 @@ export function connectionsSetup(options: {
     removals,
     stopRemovals,
     open: opened,
+    forget: (providerId: string) => forget.provider(providerId),
     panel,
     poller,
   }

@@ -901,7 +901,7 @@ describe("the Changes by the bot section", () => {
   const frame = {
     t,
     bot: bot("a", "m-a"),
-    page: { detail: null, open() {}, back() {} },
+    page: { detail: null, open() {}, replace() {}, back() {} },
     close() {},
     confirm: async () => true,
   }

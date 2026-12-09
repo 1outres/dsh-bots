@@ -163,6 +163,7 @@ describe("connecting a Redmine account with an API key", () => {
       kind: "credential",
       guide: "https://github.com/1outres/dsh-bots/blob/main/docs/redmine-connector-setup.md",
       server: {
+        kind: "asked",
         label: { en: "Redmine URL", ja: "Redmine の URL" },
         help: {
           en: "The address you open Redmine at, also under a subdirectory; do not add .json.",

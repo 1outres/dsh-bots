@@ -44,6 +44,7 @@ export interface ConnectorSettings {
     change: BotConnectorChange,
   ): Promise<void>
   purge(keep: (subject: ConnectorSubject) => boolean): Promise<void>
+  forget(connectorId: string): Promise<void>
   subscribe(listener: ConnectorSettingsListener): () => void
 }
 
@@ -186,6 +187,20 @@ export function createConnectorSettings(deps: ConnectorSettingsDeps): ConnectorS
           if (keep(subject)) continue
           await deps.workspaceSettings.delete(key)
           changed(subject, record.connectorId)
+        }
+      })
+    },
+    forget(connectorId) {
+      return deps.queue.run(async () => {
+        for (const [key, record] of [...deps.records.entries()]) {
+          if (record.connectorId !== connectorId) continue
+          await deps.records.delete(key)
+          changed(botSubject(record.botId), connectorId)
+        }
+        for (const [key, record] of [...deps.workspaceSettings.entries()]) {
+          if (record.connectorId !== connectorId) continue
+          await deps.workspaceSettings.delete(key)
+          changed(workspaceSubject(record.workspaceId), connectorId)
         }
       })
     },

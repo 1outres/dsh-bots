@@ -28,6 +28,7 @@ function reauthLabelOf(method: ConnectionMethod): MessageKey {
     case "managed":
       return "connections.status.needs-reauth"
     case "credential":
+    case "secret":
       return "connections.status.needs-key"
   }
 }
@@ -38,6 +39,7 @@ export function reconnectLabelOf(method: ConnectionMethod): MessageKey {
     case "managed":
       return "connections.reconnect"
     case "credential":
+    case "secret":
       return "connections.reenter"
   }
 }

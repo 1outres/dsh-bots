@@ -12,6 +12,7 @@ import type { BotMainInputApi } from "./main-input"
 import type { BotMainViewApi } from "./main-view"
 import type { BotMainsApi } from "./mains"
 import type { BotManagedSessionsApi } from "./managed-sessions"
+import type { BotMcpServersApi } from "./mcp-servers"
 import type { BotNotesApi } from "./notes"
 import type { BotOnboardingApi } from "./onboarding"
 import type { BotGroupsApi } from "./peers"
@@ -36,6 +37,7 @@ export interface BotCoreApi {
   readonly botConnectors: BotConnectorsApi
   readonly botConnectorActions: BotConnectorActionsApi
   readonly botConnections: BotConnectionsApi
+  readonly botMcpServers: BotMcpServersApi
   readonly botConnectorStreams: BotConnectorStreamsApi
   readonly botWeb: BotWebApi
   readonly botManagedSessions: BotManagedSessionsApi
@@ -68,6 +70,7 @@ export const REMOTE_NAMESPACES = [
   "botConnectors",
   "botConnectorActions",
   "botConnections",
+  "botMcpServers",
   "botConnectorStreams",
   "botWeb",
   "botManagedSessions",
@@ -175,6 +178,19 @@ export const REMOTE_METHODS: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     watchWaiting: { parameters: [], stream: true, cancellable: true },
     decide: { parameters: [{ name: "botId" }, { name: "actionId" }, { name: "decision" }] },
+  },
+  botMcpServers: {
+    watch: { parameters: [], stream: true, cancellable: true },
+    create: { parameters: [{ name: "draft" }] },
+    update: { parameters: [{ name: "id" }, { name: "change" }] },
+    deleteServer: { parameters: [{ name: "id" }] },
+    discover: { parameters: [{ name: "id" }] },
+    registerClient: { parameters: [{ name: "id" }, { name: "origin" }] },
+    loadTools: { parameters: [{ name: "id" }, { name: "source" }] },
+    pin: { parameters: [{ name: "id" }, { name: "permissions" }] },
+    setDefaultPermission: {
+      parameters: [{ name: "id" }, { name: "mcpName" }, { name: "permission" }],
+    },
   },
   botConnections: {
     watch: { parameters: [], stream: true, cancellable: true },

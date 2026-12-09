@@ -3,10 +3,16 @@ import type {
   BotConnectorConnection,
   BotCredentialConnectionProvider,
   BotManagedConnectionProvider,
+  BotSecretConnectionProvider,
 } from "../../connector-contract"
 import type { ConnectionMethod } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import { type CredentialFetch, createCredentialHttp } from "./credential-http"
-import { type CredentialSecretRecords, wipeSecrets } from "./credential-records"
+import {
+  type CredentialSecretRecords,
+  type SecretValueRecords,
+  wipeSecrets,
+} from "./credential-records"
 import type { ConnectionAuthority, ConnectionRecord } from "./domain"
 import type { ConnectionProviders } from "./providers"
 import { type ConnectionStore, connectionInfo } from "./store"
@@ -16,8 +22,9 @@ import type { ConnectionTokens } from "./tokens"
 export interface ConnectionAccessDeps {
   providers: Pick<ConnectionProviders, "get">
   store: Pick<ConnectionStore, "get" | "setStatus">
-  tokens: Pick<ConnectionTokens, "accessToken">
+  tokens: Pick<ConnectionTokens, "accessToken" | "refuse">
   credentials: Pick<CredentialSecretRecords, "read">
+  secrets: Pick<SecretValueRecords, "read">
   fetch: CredentialFetch
   deadline(ms: number): AbortSignal
   warn(message: string): void
@@ -37,6 +44,7 @@ const KIND_WORDS: Readonly<Record<ConnectionMethod, string>> = {
   oauth: "signs in with OAuth",
   managed: "keeps its accounts itself",
   credential: "connects with a key",
+  secret: "keeps secret values",
 }
 
 export function createConnectionAccess(deps: ConnectionAccessDeps): OpenConnection {
@@ -72,6 +80,7 @@ export function createConnectionAccess(deps: ConnectionAccessDeps): OpenConnecti
       access: {
         token: (options?: { readonly refresh?: boolean }) =>
           deps.tokens.accessToken(record.id, options),
+        reject: (reason: ConnectorText) => deps.tokens.refuse(record.id, reason),
       },
     },
     release: async () => {},
@@ -148,6 +157,32 @@ export function createConnectionAccess(deps: ConnectionAccessDeps): OpenConnecti
     }
   }
 
+  const secret = async (record: ConnectionRecord): Promise<OpenedConnection> => {
+    const provider: BotSecretConnectionProvider<unknown> = providerOf(record, "secret")
+    const current = activeRecord(record)
+    const info = connectionInfo(current)
+    const values = await deps.secrets.read(record.id)
+    if (Object.keys(values).length === 0) {
+      throw new Error("the stored values of this account are missing")
+    }
+    let access: unknown
+    try {
+      access = provider.open({ info, values })
+    } catch (error) {
+      wipeSecrets(values)
+      deps.warn(
+        `bot-core: ${provider.name} could not open connection "${record.id}": ${messageOf(error)}`,
+      )
+      throw new Error(`${provider.name} could not open this account`)
+    }
+    return {
+      connection: { info, access },
+      release: async () => {
+        wipeSecrets(values)
+      },
+    }
+  }
+
   const credential = async (
     record: ConnectionRecord,
     authority: Extract<ConnectionAuthority, { kind: "credential" }>,
@@ -188,6 +223,8 @@ export function createConnectionAccess(deps: ConnectionAccessDeps): OpenConnecti
         return managed(record, authority, signal)
       case "credential":
         return credential(record, authority)
+      case "secret":
+        return secret(record)
     }
   }
 }

@@ -91,6 +91,7 @@ vi.mock("../src/host/remote", () => ({
   BotConnectorsRemoteService: class {},
   BotConnectorActionsRemoteService: class {},
   BotConnectionsRemoteService: class {},
+  BotMcpServersRemoteService: class {},
   BotConnectorStreamsRemoteService: class {},
   BotWebRemoteService: class {},
   BotManagedSessionsRemoteService: class {},

@@ -276,7 +276,7 @@ describe("Gmail under a sender policy", () => {
     if (record === undefined) throw new Error("no account")
     const senders = connectorOf(setup, "gmail").senders
     const listed = await senders?.recipients({
-      connection: oauthConnection(setup.connectionTokens, record),
+      connection: oauthConnection(setup.connectionTokens, record, setup.connectionStore),
       limit: 200,
       signal: signal(),
     })

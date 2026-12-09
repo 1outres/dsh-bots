@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">MCP servers for bots</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#4D7C0F"/>
+  <circle cx="32" cy="18" r="6" fill="#FFFFFF"/>
+  <circle cx="18" cy="44" r="6" fill="#FFFFFF"/>
+  <circle cx="46" cy="44" r="6" fill="#FFFFFF"/>
+  <path d="M32 24v8M32 32l-10 7M32 32l10 7" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+</svg>

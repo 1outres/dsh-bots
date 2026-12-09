@@ -241,7 +241,7 @@ export async function libraryEntryProblems(directory: string): Promise<string[]>
   return problems
 }
 
-export const LIB_ENTRY_DIRECTORIES = ["plugins", "standalone", "worker"] as const
+export const LIB_ENTRY_DIRECTORIES = ["modules", "plugins", "standalone", "worker"] as const
 
 export function entryExportProblems(directory: string, manifest: PackageManifest): string[] {
   const problems: string[] = []
@@ -261,7 +261,10 @@ export function entryExportProblems(directory: string, manifest: PackageManifest
       }
       outputs.set(name, `src/${folder}/${file}`)
       sources.add(name)
-      if (folder === "plugins" && manifest.exports?.[`./${name}`] !== `./lib/${name}.js`) {
+      if (
+        (folder === "modules" || folder === "plugins") &&
+        manifest.exports?.[`./${name}`] !== `./lib/${name}.js`
+      ) {
         problems.push(`exports ./${name} is not ./lib/${name}.js`)
       }
     }

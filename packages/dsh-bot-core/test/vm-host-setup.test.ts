@@ -379,7 +379,7 @@ function render(state: BotEnvironmentHostState, detail: string | null = null) {
       t,
       host: client,
       openSession() {},
-      page: { detail, open() {}, back() {} },
+      page: { detail, open() {}, replace() {}, back() {} },
       close() {},
       confirm: async () => false,
     }),

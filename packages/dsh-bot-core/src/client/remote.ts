@@ -27,6 +27,7 @@ import type { BotMainInputApi, MainInputState } from "../shared/main-input"
 import type { BotMainViewApi, MainTimelineFrame } from "../shared/main-view"
 import type { BotMainsApi, BotMainsView, MainRotationSettings } from "../shared/mains"
 import type { BotManagedSessionsApi, BotManagedSessionsSnapshot } from "../shared/managed-sessions"
+import type { BotMcpServersApi, McpServersSnapshot } from "../shared/mcp-servers"
 import type { BotModelsView } from "../shared/models"
 import type { BotNotesApi, BotNotesStatus } from "../shared/notes"
 import type { BotOnboardingApi, BotOnboardingView } from "../shared/onboarding"
@@ -95,6 +96,10 @@ export interface BotConnectorActionsRemote
   extends Remoted<Omit<BotConnectorActionsApi, "watch" | "watchWaiting">> {
   watch(botId: string): StreamHandle<BotConnectorActionsSnapshot>
   watchWaiting(): StreamHandle<ConnectorWaitingSnapshot>
+}
+
+export interface BotMcpServersRemote extends Remoted<Omit<BotMcpServersApi, "watch">> {
+  watch(): StreamHandle<McpServersSnapshot>
 }
 
 export interface BotConnectionsRemote
@@ -202,6 +207,7 @@ export interface BotCoreRemote {
   readonly botConnectors: BotConnectorsRemote
   readonly botConnectorActions: BotConnectorActionsRemote
   readonly botConnections: BotConnectionsRemote
+  readonly botMcpServers: BotMcpServersRemote
   readonly botConnectorStreams: BotConnectorStreamsRemote
   readonly botWeb: BotWebRemote
   readonly botManagedSessions: BotManagedSessionsRemote

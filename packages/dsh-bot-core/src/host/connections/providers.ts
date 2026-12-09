@@ -4,15 +4,21 @@ import type {
   BotCredentialConnectionProvider,
   BotManagedConnectionProvider,
   BotOAuthConnectionProvider,
+  BotSecretConnectionProvider,
 } from "../../connector-contract"
 import {
   CREDENTIAL_FIELD_KEY,
   MAX_CREDENTIAL_FIELD_LENGTH,
   MAX_CREDENTIAL_FIELDS,
+  MAX_SECRET_FIELD_LENGTH,
+  MAX_SECRET_FIELDS,
 } from "../../shared/connections"
+import { checkServer } from "./credential-server"
 import { HEADER_NAME } from "./credential-text"
 
 const ID = /^[a-z][a-z0-9-]*$/
+
+const SECRET_FIELD_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 const isUrl = (value: unknown) => {
   if (typeof value !== "string") return false
@@ -26,8 +32,51 @@ const isUrl = (value: unknown) => {
 
 const isFunction = (value: unknown) => typeof value === "function"
 
+function textParametersProblem(value: unknown, what: string): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return `${what} must be text values by name`
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.trim() === "" || typeof entry !== "string") return `${what} must be text values by name`
+  }
+  return undefined
+}
+
+function oauthClientProblem(
+  provider: BotOAuthConnectionProvider,
+  what: string,
+): string | undefined {
+  const { client } = provider
+  if (client === undefined) return undefined
+  if (typeof client !== "object" || client === null) return `${what}: client is not a rule`
+  switch (client.kind) {
+    case "configured":
+      return Object.keys(client).length === 1
+        ? undefined
+        : `${what}: a configured client takes no other values`
+    case "registered": {
+      const keys = Object.keys(client)
+      if (keys.length !== 2 || !keys.includes("register")) {
+        return `${what}: a registered client is a register function and nothing else`
+      }
+      return isFunction(client.register) ? undefined : `${what}: client.register is not a function`
+    }
+    default:
+      return `${what}: client is neither configured nor registered`
+  }
+}
+
 function oauthProblem(provider: BotOAuthConnectionProvider, what: string): string | undefined {
-  if (!isFunction(provider.identify)) return `${what} has no identify`
+  if (provider.identity === "named") {
+    if (provider.identify !== undefined) {
+      return `${what}: a named oauth provider does not identify its accounts`
+    }
+  } else if (!isFunction(provider.identify)) {
+    return `${what} has no identify`
+  }
+  const clientProblem = oauthClientProblem(provider, what)
+  if (clientProblem !== undefined) return clientProblem
   const { oauth } = provider
   if (typeof oauth !== "object" || oauth === null) return `${what} has no oauth endpoints`
   for (const key of ["authorizationEndpoint", "tokenEndpoint"] as const) {
@@ -46,13 +95,16 @@ function oauthProblem(provider: BotOAuthConnectionProvider, what: string): strin
   if (Object.values(parameters).some((value) => typeof value !== "string")) {
     return `${what}: oauth.authorizationParameters must be text`
   }
-  return undefined
+  return textParametersProblem(oauth.tokenParameters, `${what}: oauth.tokenParameters`)
 }
 
 function managedProblem(
   provider: BotManagedConnectionProvider<unknown>,
   what: string,
 ): string | undefined {
+  if (provider.identity !== undefined) {
+    return `${what}: identity "${provider.identity}" is not part of a managed provider`
+  }
   const { readiness, signIn, accounts } = provider
   if (
     typeof readiness !== "object" ||
@@ -95,12 +147,20 @@ const isPattern = (pattern: string) => {
   }
 }
 
-function fieldProblem(field: unknown, keys: Set<string>, what: string): string | undefined {
+function fieldProblem(
+  field: unknown,
+  keys: Set<string>,
+  what: string,
+  limit: number,
+  keyPattern = CREDENTIAL_FIELD_KEY,
+): string | undefined {
   if (typeof field !== "object" || field === null)
     return `${what} has a field that is not an object`
   const { key, kind, label, help, pattern, maxLength } = field as Record<string, unknown>
-  if (typeof key !== "string" || !CREDENTIAL_FIELD_KEY.test(key)) {
-    return `${what} has a field key that is not lower-case letters, digits and -, starting with a letter (at most 32)`
+  if (typeof key !== "string" || !keyPattern.test(key) || key.length > 64) {
+    return keyPattern === SECRET_FIELD_KEY
+      ? `${what} has a field key that is not letters, digits and _, starting with a letter or _`
+      : `${what} has a field key that is not lower-case letters, digits and -, starting with a letter (at most 32)`
   }
   if (keys.has(key)) return `${what} has the field "${key}" twice`
   keys.add(key)
@@ -112,9 +172,9 @@ function fieldProblem(field: unknown, keys: Set<string>, what: string): string |
     typeof maxLength !== "number" ||
     !Number.isInteger(maxLength) ||
     maxLength < 1 ||
-    maxLength > MAX_CREDENTIAL_FIELD_LENGTH
+    maxLength > limit
   ) {
-    return `${named} has a maxLength that is not 1 to ${MAX_CREDENTIAL_FIELD_LENGTH}`
+    return `${named} has a maxLength that is not 1 to ${limit}`
   }
   if (pattern !== undefined && (typeof pattern !== "string" || !isPattern(pattern))) {
     return `${named} has a pattern that is not a regular expression`
@@ -147,6 +207,31 @@ function authorizationProblem(authorization: unknown, what: string): string | un
   }
 }
 
+const isFixedServer = (
+  server: unknown,
+): server is { readonly kind: "fixed"; readonly url: unknown } =>
+  typeof server === "object" && server !== null && (server as { kind?: unknown }).kind === "fixed"
+
+function fixedServerProblem(url: unknown, what: string): string | undefined {
+  const checked = checkServer(url)
+  if (!checked.ok) return `${what}: server.url is not an http or https URL`
+  return undefined
+}
+
+function askedServerProblem(server: unknown, what: string): string | undefined {
+  if (typeof server !== "object" || server === null) return `${what} has no server label`
+  if ((server as { kind?: unknown }).kind !== "asked") {
+    return `${what}: server is neither asked nor fixed`
+  }
+  const { label, help, example } = server as Record<string, unknown>
+  if (!hasEnglish(label)) return `${what} has no server label`
+  if (help !== undefined && !hasEnglish(help)) return `${what} has a server help without English`
+  if (typeof example !== "string" || example.trim() === "") {
+    return `${what} has no server example`
+  }
+  return undefined
+}
+
 function credentialProblem(
   provider: BotCredentialConnectionProvider<unknown>,
   what: string,
@@ -154,21 +239,16 @@ function credentialProblem(
   if (!isFunction(provider.verify)) return `${what} has no verify`
   if (!isFunction(provider.open)) return `${what} has no open`
   const { server, fields, http } = provider
-  if (typeof server !== "object" || server === null || !hasEnglish(server.label)) {
-    return `${what} has no server label`
-  }
-  if (server.help !== undefined && !hasEnglish(server.help)) {
-    return `${what} has a server help without English`
-  }
-  if (typeof server.example !== "string" || server.example.trim() === "") {
-    return `${what} has no server example`
-  }
+  const serverProblem = isFixedServer(server)
+    ? fixedServerProblem(server.url, what)
+    : askedServerProblem(server, what)
+  if (serverProblem !== undefined) return serverProblem
   if (!Array.isArray(fields) || fields.length === 0 || fields.length > MAX_CREDENTIAL_FIELDS) {
     return `${what} has 1 to ${MAX_CREDENTIAL_FIELDS} fields`
   }
   const keys = new Set<string>()
   for (const field of fields) {
-    const problem = fieldProblem(field, keys, what)
+    const problem = fieldProblem(field, keys, what, MAX_CREDENTIAL_FIELD_LENGTH)
     if (problem !== undefined) return problem
   }
   const secrets = fields.filter((field) => field.kind === "secret").map((field) => field.key)
@@ -188,12 +268,59 @@ function credentialProblem(
   return undefined
 }
 
+function secretProblem(
+  provider: BotSecretConnectionProvider<unknown>,
+  what: string,
+): string | undefined {
+  if (provider.identity !== "named") return `${what}: secret providers name their accounts`
+  if ("server" in provider || "http" in provider || "verify" in provider) {
+    return `${what}: a secret provider has no server, http or verify`
+  }
+  if (!isFunction(provider.open)) return `${what} has no open`
+  const { fields } = provider
+  if (!Array.isArray(fields) || fields.length === 0 || fields.length > MAX_SECRET_FIELDS) {
+    return `${what} has 1 to ${MAX_SECRET_FIELDS} fields`
+  }
+  const keys = new Set<string>()
+  for (const field of fields) {
+    const problem = fieldProblem(field, keys, what, MAX_SECRET_FIELD_LENGTH, SECRET_FIELD_KEY)
+    if (problem !== undefined) return problem
+  }
+  if (fields.some((field) => field.kind !== "secret")) {
+    return `${what}: the fields of a secret provider are all secrets`
+  }
+  return undefined
+}
+
+function servicesProblem(provider: BotConnectionProviderBase, what: string): string | undefined {
+  const services = provider.services
+  if (services === undefined) return undefined
+  if (!Array.isArray(services)) return `${what}: services must be a list of connector ids`
+  const seen = new Set<string>()
+  for (const service of services) {
+    if (typeof service !== "string" || !ID.test(service)) {
+      return `${what}: the service ${JSON.stringify(service)} is not a connector id`
+    }
+    if (service === "connector") {
+      return `${what}: the service "connector" is bot-core's own connector id`
+    }
+    if (seen.has(service)) return `${what} names the service "${service}" twice`
+    seen.add(service)
+  }
+  return undefined
+}
+
 function baseProblem(provider: BotConnectionProviderBase): string | undefined {
   if (typeof provider.id !== "string" || !ID.test(provider.id)) {
     return "the provider id must be lower-case letters, digits and -, starting with a letter"
   }
   const what = `provider "${provider.id}"`
+  if (provider.identity !== undefined && provider.identity !== "named") {
+    return `${what}: identity is not "named"`
+  }
   if (typeof provider.name !== "string" || provider.name.trim() === "") return `${what} has no name`
+  const services = servicesProblem(provider, what)
+  if (services !== undefined) return services
   if (
     provider.guide !== undefined &&
     !(isUrl(provider.guide) && provider.guide.startsWith("https:"))
@@ -215,8 +342,10 @@ export function providerProblem(provider: BotConnectionProvider): string | undef
       return managedProblem(provider, what)
     case "credential":
       return credentialProblem(provider, what)
+    case "secret":
+      return secretProblem(provider, what)
     default:
-      return `${what} has a kind that is not oauth, managed or credential`
+      return `${what} has a kind that is not oauth, managed, credential or secret`
   }
 }
 

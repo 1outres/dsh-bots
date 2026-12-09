@@ -1,5 +1,6 @@
 import type { BotConnectorBotRun, BotConnectorImageInput } from "@1outres/dsh-bot-core"
 import { VAULT_KIT } from "@1outres/dsh-bot-core"
+import { McpProtocolError } from "@1outres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import { GENERATED_SERVER } from "../src/host/catalog"
 import { createBrowserConnector } from "../src/host/connector"
@@ -255,6 +256,38 @@ describe("a Playwright MCP result", () => {
         runOf(server, null),
       ),
     ).toEqual({ text: expect.stringMatching(/image was left out/) })
+    const admittedFirst = runOf(server)
+    await expect(
+      resultOf(
+        {
+          content: [
+            { type: "image", data: PNG, mimeType: "image/png" },
+            { type: "audio", data: "YWJj", mimeType: "audio/wav" },
+          ],
+          isError: false,
+        },
+        admittedFirst,
+      ),
+    ).rejects.toThrow(/content 2 is neither text nor an image/)
+    expect(admittedFirst.admitted).toHaveLength(0)
+    await expect(
+      resultOf(
+        {
+          content: [{ type: "audio", data: "YWJj", mimeType: "audio/wav" }],
+          isError: false,
+        },
+        runOf(server),
+      ),
+    ).rejects.toThrow(McpProtocolError)
+    await expect(
+      resultOf(
+        {
+          content: [{ type: "resource_link", uri: "file:///a.txt", name: "a.txt" }],
+          isError: false,
+        },
+        runOf(server),
+      ),
+    ).rejects.toThrow(/content 1 is neither text nor an image/)
     expect(() => imageOf({ data: PNG, mimeType: "image/svg+xml" })).toThrow(/svg/)
     expect(() => imageOf({ data: "***", mimeType: "image/png" })).toThrow(/base64/)
   })

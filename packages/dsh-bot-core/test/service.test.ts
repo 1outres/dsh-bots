@@ -1,6 +1,12 @@
 import { Context } from "@deepseek-ai/cordis"
 import { describe, expect, expectTypeOf, it } from "vitest"
-import { type BotChannel, type BotEnvironment, botOf } from "../src/contract"
+import {
+  type BotChannel,
+  type BotConnectionProvider,
+  type BotEnvironment,
+  botOf,
+  type RegisteredConnector,
+} from "../src/contract"
 import { createChannelCatalog } from "../src/host/channels/catalog"
 import { createEnvironmentKeeper } from "../src/host/environment"
 import { createTemplateCatalog } from "../src/host/preset/catalog"
@@ -172,6 +178,9 @@ function fakeBackend(): FakeBackend {
         return () => {}
       },
       list: () => [],
+      forget: async (connectorId) => {
+        calls.push(`forget connector ${connectorId}`)
+      },
       states: (botId) => {
         calls.push(`states ${botId}`)
         return []
@@ -215,6 +224,35 @@ function fakeBackend(): FakeBackend {
       },
       list: () => [],
     },
+    connectionForget: {
+      forgetProvider: async (providerId) => {
+        calls.push(`forget provider ${providerId}`)
+      },
+    },
+    mcpServers: {
+      register: () => {
+        calls.push("register mcp servers")
+        return () => {}
+      },
+    },
+    connectionClient: (providerId) => {
+      calls.push(`client ${providerId}`)
+      return { kind: "configured", secretSet: false, configured: false }
+    },
+    registerConnectionClient: async (providerId, origin) => {
+      calls.push(`register client ${providerId} ${origin}`)
+      return { kind: "registered", secretSet: false, configured: true }
+    },
+    forgetConnectionClient: async (providerId) => {
+      calls.push(`forget client ${providerId}`)
+    },
+    connectionOpen: async (connectionId) => {
+      throw new Error(`no account ${connectionId}`)
+    },
+    connectorEnvironment: () => {
+      throw new Error("no environment")
+    },
+    connectorConnections: () => [],
     stayChannelSilent: (botId, token, request) => {
       calls.push(`silence ${botId} ${token} ${request.agentId}`)
       return { turn: 3 }
@@ -288,6 +326,32 @@ function channel(id: string): BotChannel<typeof fields> {
 }
 
 describe("BotService", () => {
+  it("forgets a connector that is not registered and refuses one that is", async () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    await bot.forgetConnector("notes")
+    expect(backend.calls).toContain("forget connector notes")
+    await expect(bot.forgetConnector("")).rejects.toThrow(/must be a name/)
+    const registered = fakeBackend()
+    registered.connectors.list = () => [{ id: "notes" } as RegisteredConnector]
+    await expect(
+      new BotService(new Context(), registered).forgetConnector("notes"),
+    ).rejects.toThrow(/registered/)
+  })
+
+  it("forgets the connections of a provider that is not registered and refuses one that is", async () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    await bot.forgetConnectionProvider("notes")
+    expect(backend.calls).toContain("forget provider notes")
+    await expect(bot.forgetConnectionProvider("")).rejects.toThrow(/must be a name/)
+    const registered = fakeBackend()
+    registered.connectionProviders.list = () => [{ id: "notes" } as BotConnectionProvider]
+    await expect(
+      new BotService(new Context(), registered).forgetConnectionProvider("notes"),
+    ).rejects.toThrow(/registered/)
+  })
+
   it("requires a complete backend", () => {
     expectTypeOf(BotService).constructorParameters.toEqualTypeOf<[Context, BotBackend]>()
     expectTypeOf<Required<BotBackend>>().toEqualTypeOf<BotBackend>()

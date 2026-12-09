@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { CORE_PACKAGE, channelIdProblems, coreDependencyProblems } from "./support/channels"
 import { pluginDirectoryNames } from "./support/packages"
+import { injectProblems } from "./support/plugin-entry"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const fixtures = join(root, "test", "fixtures", "structure", "packages")
@@ -25,6 +26,16 @@ describe("channel plugins", () => {
         channelIdProblems(join(root, "packages", name), name).map(
           (problem) => `${name}: ${problem}`,
         ),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe("plugin entries", () => {
+  it("inject every service their HostServices interface declares", () => {
+    expect(
+      pluginDirectoryNames(root).flatMap((name) =>
+        injectProblems(join(root, "packages", name)).map((problem) => `${name}: ${problem}`),
       ),
     ).toEqual([])
   })

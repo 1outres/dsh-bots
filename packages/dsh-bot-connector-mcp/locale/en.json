@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MCP servers for bots",
+    "description": "Lets you add any MCP server and give its tools to your bots and Workspaces, with a token or a header for its accounts. Tools that change your data run only after you approve them, and a server whose tools changed waits until you accept the new list."
+  }
+}

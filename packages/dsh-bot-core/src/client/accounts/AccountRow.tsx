@@ -25,6 +25,7 @@ function serverOf(connection: ConnectionView): string | undefined {
   switch (connection.method) {
     case "oauth":
     case "managed":
+    case "secret":
       return undefined
     case "credential":
       return connection.server

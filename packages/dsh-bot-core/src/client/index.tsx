@@ -16,6 +16,8 @@ import { createHeartbeatClient } from "./heartbeat/client"
 import { en, ja } from "./i18n"
 import { createMainsClient } from "./mains/client"
 import { watchManagedSessions } from "./managed-sessions"
+import { createMcpServersFeed } from "./mcp-servers/feed"
+import { followLoadBots } from "./mcp-servers/load-bots"
 import { createBotMenuOpener, registerBotMenu } from "./menu"
 import { registerMenuIcons } from "./menu-icons"
 import { createModelsHub, createModelsModel, modelCatalogReader } from "./models/feed"
@@ -56,6 +58,7 @@ import { createProgressView, wireLifecycle } from "./wiring/lifecycle"
 import { wireMainComposer } from "./wiring/main-composer"
 import { wireMainView } from "./wiring/main-view"
 import { wireMains } from "./wiring/mains"
+import { wireMcpServers } from "./wiring/mcp-servers"
 import { wireMessageOrigin } from "./wiring/message-origin"
 import { wireNotes } from "./wiring/notes"
 import { wireNotifyMute } from "./wiring/notify"
@@ -262,7 +265,8 @@ export function apply(ctx: ClientContext): void {
   wireHeartbeat(ctx, { heartbeat: createHeartbeatClient(remote), screens })
   wireSkills(ctx, { skills: createSkillsClient(remote), screens })
   wireSettingChanges(ctx, { changes: createSettingChangesClient(remote), screens })
-  wireEnvironment(ctx, { environment: createEnvironmentClient(remote), screens })
+  const environment = createEnvironmentClient(remote)
+  wireEnvironment(ctx, { environment, screens })
   wireWebLookup(ctx, webLookup, screens)
   wireSharedChannels(ctx, sharedChannels, screens)
   wireVmHost(ctx, createVmHostClient(remote), screens)
@@ -285,6 +289,16 @@ export function apply(ctx: ClientContext): void {
   wireApprovalDetail(ctx, workspaceTools)
   const feedback = createFeedbackFeed(vaultDeps)
   wireFeedback(ctx, feedback, screens)
+  wireMcpServers(
+    ctx,
+    {
+      mcpServers: createMcpServersFeed(vaultDeps),
+      loadBots: followLoadBots(bots, environment),
+      connections,
+      text: (text) => ctx.locale.resolveText({ ...text }),
+    },
+    screens,
+  )
   const onboarding = wireOnboarding(ctx, {
     remote,
     bots,

@@ -13,6 +13,7 @@ function scopesOf(connections: BotConnectorConnections): readonly string[] {
       return [...connections.scopes]
     case "managed":
     case "credential":
+    case "secret":
       return []
   }
 }
@@ -23,18 +24,23 @@ export function createConnectionServices(
 ): ConnectionServices {
   return {
     of(provider) {
-      const kind = providers.get(provider)?.kind
-      return catalog.list().flatMap((connector) => {
+      const entry = providers.get(provider)
+      if (entry === undefined) return []
+      const found = new Map<string, ConnectionServiceView>()
+      for (const connector of catalog.list()) {
         const { connections } = connector
-        if (connections?.provider !== provider || connections.kind !== kind) return []
-        return [
-          {
-            connectorId: connector.id,
-            name: connector.name,
-            scopes: scopesOf(connections),
-          },
-        ]
-      })
+        if (connections?.provider !== provider || connections.kind !== entry.kind) continue
+        found.set(connector.id, {
+          connectorId: connector.id,
+          name: connector.name,
+          scopes: scopesOf(connections),
+        })
+      }
+      for (const connectorId of entry.services ?? []) {
+        if (found.has(connectorId)) continue
+        found.set(connectorId, { connectorId, name: connectorId, scopes: [] })
+      }
+      return [...found.values()]
     },
   }
 }

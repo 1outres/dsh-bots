@@ -14,7 +14,7 @@ function hostEntries(directory: string): string[] {
   const entries: string[] = []
   const index = join(directory, "src", "index.ts")
   if (existsSync(index)) entries.push(index)
-  for (const folder of ["plugins", "entries"]) {
+  for (const folder of ["modules", "plugins", "entries"]) {
     const path = join(directory, "src", folder)
     if (!existsSync(path)) continue
     for (const file of readdirSync(path).filter((name) => name.endsWith(".ts"))) {

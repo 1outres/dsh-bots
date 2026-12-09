@@ -31,6 +31,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@1outres\/dsh-bot-core\/mcp$/,
+        replacement: fileURLToPath(
+          new URL("./packages/dsh-bot-core/src/modules/mcp.ts", import.meta.url),
+        ),
+      },
+      {
         find: /^@1outres\/dsh-bot-mail\/([a-z-]+)$/,
         replacement: fileURLToPath(
           new URL("./packages/dsh-bot-mail/src/entries/$1.ts", import.meta.url),

@@ -6,12 +6,11 @@ import type {
   BotConnectorToolDefinition,
   ConnectorPreview,
 } from "@1outres/dsh-bot-core"
+import { McpCallError, toolSchema } from "@1outres/dsh-bot-core/mcp"
 import type { OfferedTool } from "./catalog"
 import type { BrowserConnections } from "./connections"
-import { McpCallError, McpUnavailableError } from "./mcp/client"
-import { McpProtocolError } from "./mcp/protocol"
+import { mcpErrorText } from "./mcp/errors"
 import { resultOf } from "./result"
-import { toolSchema } from "./schema"
 import type { BrowserAttachment } from "./session"
 
 export const MAX_RESULT_CHARS = 128_000
@@ -32,9 +31,10 @@ export function previewOf(name: string, args: BotConnectorJsonArgs): ConnectorPr
 }
 
 export function explain(error: unknown): Error {
-  if (error instanceof McpUnavailableError || error instanceof McpProtocolError) {
+  const mcp = mcpErrorText(error)
+  if (mcp !== undefined) {
     return new Error(
-      `${error.message}. The next browser call starts it again; take a browser_snapshot before repeating anything.`,
+      `${mcp}. The next browser call starts it again; take a browser_snapshot before repeating anything.`,
     )
   }
   if (error instanceof McpCallError) return new Error(`Playwright MCP: ${error.message}`)

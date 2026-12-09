@@ -13,8 +13,14 @@ export const notAvailableNow = (name: string) => `${name} is not available in th
 export const disallowedFor = (name: string, account: string) =>
   `${name} is not available in this Workspace as ${account}: the user disallowed it for that account in ${WORKSPACE_SETTINGS}`
 
+export const disallowedWithoutAccount = (name: string) =>
+  `${name} is not available in this Workspace: the user disallowed it in ${WORKSPACE_SETTINGS}`
+
 export const approvalReason = (connectorName: string, account: string, title: string) =>
   `${connectorName} as ${account}: ${title}`
+
+export const approvalReasonWithoutAccount = (connectorName: string, title: string) =>
+  `${connectorName}: ${title}`
 
 export const approvalDisplayReason = (
   connectorName: string,
@@ -23,6 +29,14 @@ export const approvalDisplayReason = (
 ): DshLocalized => ({
   en: approvalReason(connectorName, account, title),
   ja: `${connectorName}（${account} として）: ${title}`,
+})
+
+export const approvalDisplayReasonWithoutAccount = (
+  connectorName: string,
+  title: string,
+): DshLocalized => ({
+  en: approvalReasonWithoutAccount(connectorName, title),
+  ja: `${connectorName}: ${title}`,
 })
 
 export const approvalAsked = (

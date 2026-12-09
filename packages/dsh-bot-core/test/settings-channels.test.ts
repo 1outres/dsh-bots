@@ -166,7 +166,7 @@ describe("channels section", () => {
       createElement(ChannelsSection, {
         t,
         bot: bot("x", "main-x"),
-        page: { detail: null, open() {}, back() {} },
+        page: { detail: null, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
         openShared: () => {},

@@ -18,6 +18,7 @@ import { brokerSetup } from "./connectors-support"
 import {
   connection,
   deskConnector,
+  plainConnector,
   type WikiCall,
   wikiConnector,
 } from "./support/workspace-connectors"
@@ -316,6 +317,25 @@ describe("Workspace connector tools: when they are offered", () => {
 })
 
 describe("Workspace connector tools: a call", () => {
+  it("offers and calls a connector that has no accounts", async () => {
+    const s = await workspaceSetup()
+    const calls: string[] = []
+    const plain = plainConnector(calls)
+    s.catalog.register(plain)
+    await s.settings.configure(w1, plain, { enabled: true, values: {} })
+    expect(s.surface.available("w1", "plain_read")).toBe(true)
+    expect(s.runner.available("dev", "plain_read")).toBe(true)
+    expect(s.runner.available("dev", "plain_accounts")).toBe(false)
+    const tool = s.catalog.tools().find((entry) => entry.name === "plain_read")
+    expect(tool?.schema).not.toHaveProperty("properties.account")
+    const reply = await s.call("dev", "plain_read", { page: "p" })
+    expect(reply.text).toBe("plain ran")
+    const wrote = await s.call("dev", "plain_write", { page: "q" })
+    expect(wrote.text).toBe("plain wrote")
+    expect(s.approvals.requests[0]?.reason).toBe("Plain: Write q?")
+    expect(calls).toEqual(["read p", "write q"])
+  })
+
   it("runs an allowed tool as the Workspace's account, in the calling session's directory", async () => {
     const s = await workspaceSetup()
     await s.enable()

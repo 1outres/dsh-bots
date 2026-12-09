@@ -26,6 +26,8 @@ function enterAgain(account: string, method: ConnectionMethod): string {
       return `${account} must be signed in again by the user in the bot's Connectors settings`
     case "credential":
       return `the key of ${account} must be entered again by the user in the bot's Connectors settings`
+    case "secret":
+      return `the values of ${account} must be entered again by the user in the bot's Connectors settings`
   }
 }
 
@@ -57,6 +59,13 @@ export function otherAccountKeyText(entered: string, connected: string): Connect
   return {
     en: `This key is for ${entered}, but this connection is ${connected}.`,
     ja: `このキーは ${entered} のものです。この接続は ${connected} です。`,
+  }
+}
+
+export function clientReplacedText(providerName: string): ConnectorText {
+  return {
+    en: `The OAuth client of ${providerName} was registered again. Sign in to this account again.`,
+    ja: `${providerName} の OAuth クライアントを登録し直しました。このアカウントはもう一度サインインしてください。`,
   }
 }
 

@@ -50,6 +50,7 @@ import type {
   ConnectorDecision,
   ConnectorDecisionResult,
   ConnectorJson,
+  ConnectorPermission,
   ConnectorPermissionChange,
   ConnectorWaitingSnapshot,
 } from "../shared/connectors"
@@ -120,6 +121,17 @@ import type {
   BotManagedSessionsApi,
   BotManagedSessionsSnapshot,
 } from "../shared/managed-sessions"
+import type {
+  BotMcpServersApi,
+  McpServerChange,
+  McpServerCreate,
+  McpServersBackend,
+  McpServersSnapshot,
+  McpServerView,
+  McpToolLoadSource,
+  McpToolPermissions,
+} from "../shared/mcp-servers"
+import { NO_MCP_SERVERS_PROBLEM } from "../shared/mcp-servers"
 import type { BotModelCatalog, BotModelsChange, BotModelsView } from "../shared/models"
 import type {
   BotNotesApi,
@@ -222,7 +234,7 @@ import type {
 import type { ChannelPanel } from "./channels/panel"
 import type { SharedChannelPanel } from "./channels/shared-panel"
 import type { ConnectionPanel } from "./connections/panel"
-import type { ConnectorApprovals } from "./connectors/approvals"
+import type { ConnectorApprovals, RemoteCaller } from "./connectors/approvals"
 import type { ConnectorPanel } from "./connectors/panel"
 import type { ConnectorStreams } from "./connectors/streams"
 import type { EnvironmentHostPanel } from "./environment-host/panel"
@@ -237,6 +249,7 @@ import type { MainView } from "./main-view/panel"
 import type { MainPanel } from "./mains/panel"
 import type { ManagedPanel } from "./managed/panel"
 import type { WorkspacesPanel } from "./managed/workspaces-panel"
+import type { McpServersProvider } from "./mcp-servers"
 import { type ModelPanel, remoteModelsError } from "./models/panel"
 import type { NotesPanel } from "./notes/panel"
 import type { OnboardingPanel } from "./onboarding/panel"
@@ -736,6 +749,96 @@ export class BotConnectionsRemoteService extends TypertRemoteService implements 
   @Remote
   disconnect(connectionId: string): Promise<ConnectionRemoval> {
     return this[CONNECTIONS].disconnect(this.ctx.invocation?.peer.principal, connectionId)
+  }
+}
+
+export const BOT_MCP_SERVERS_REMOTE = "botMcpServers" satisfies RemoteNamespace
+
+const MCP_SERVERS = Symbol("botMcpServers")
+
+export interface McpServersRemoteDeps {
+  readonly provider: Pick<McpServersProvider, "current" | "subscribe">
+}
+
+function requireMcpServersOwner(caller: RemoteCaller | undefined): void {
+  if (caller?.kind !== "owner") throw new Error("only the owner of this DSH manages MCP servers")
+}
+
+function mcpServersBackend(deps: McpServersRemoteDeps): McpServersBackend {
+  const backend = deps.provider.current()
+  if (backend === undefined) throw new Error(NO_MCP_SERVERS_PROBLEM)
+  return backend
+}
+
+export class BotMcpServersRemoteService extends TypertRemoteService implements BotMcpServersApi {
+  [MCP_SERVERS]: McpServersRemoteDeps
+
+  constructor(ctx: Context, deps: McpServersRemoteDeps) {
+    super(ctx, BOT_MCP_SERVERS_REMOTE)
+    this[MCP_SERVERS] = deps
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(signal?: AbortSignal): AsyncIterable<McpServersSnapshot> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    const { provider } = this[MCP_SERVERS]
+    yield* watchStream(
+      () => provider.current()?.snapshot() ?? { available: false, servers: [] },
+      (listener) => provider.subscribe(listener),
+      signal,
+    )
+  }
+
+  @Remote
+  async create(draft: McpServerCreate): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).create(draft)
+  }
+
+  @Remote
+  async update(id: string, change: McpServerChange): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).update(id, change)
+  }
+
+  @Remote
+  async deleteServer(id: string): Promise<McpServersSnapshot> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).deleteServer(id)
+  }
+
+  @Remote
+  async discover(id: string): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).discover(id)
+  }
+
+  @Remote
+  async registerClient(id: string, origin: string): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).registerClient(id, origin)
+  }
+
+  @Remote
+  async loadTools(id: string, source: McpToolLoadSource): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).loadTools(id, source)
+  }
+
+  @Remote
+  async pin(id: string, permissions: McpToolPermissions): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).pin(id, permissions)
+  }
+
+  @Remote
+  async setDefaultPermission(
+    id: string,
+    mcpName: string,
+    permission: ConnectorPermission,
+  ): Promise<McpServerView> {
+    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
+    return mcpServersBackend(this[MCP_SERVERS]).setDefaultPermission(id, mcpName, permission)
   }
 }
 
@@ -1883,6 +1986,7 @@ export const REMOTE_SERVICES = {
   botConnectors: BotConnectorsRemoteService,
   botConnectorActions: BotConnectorActionsRemoteService,
   botConnections: BotConnectionsRemoteService,
+  botMcpServers: BotMcpServersRemoteService,
   botConnectorStreams: BotConnectorStreamsRemoteService,
   botWeb: BotWebRemoteService,
   botManagedSessions: BotManagedSessionsRemoteService,

@@ -1,4 +1,5 @@
 import type { ConnectionStatus } from "../../shared/connections"
+import type { ConnectorText } from "../../shared/connectors"
 import {
   type ClientCredentials,
   OAuthError,
@@ -25,6 +26,7 @@ export interface ConnectionTokens {
   accessToken(connectionId: string, options?: { readonly refresh?: boolean }): Promise<string>
   remember(connectionId: string, tokens: OAuthTokens): void
   forget(connectionId: string): void
+  refuse(connectionId: string, reason: ConnectorText): Promise<void>
 }
 
 const MARGIN_MS = 60_000
@@ -81,6 +83,7 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
         authority.issuer,
         client,
         grant.refreshToken,
+        provider.oauth.tokenParameters ?? {},
         deps.deadline(REFRESH_TIMEOUT_MS),
       )
     } catch (error) {
@@ -131,6 +134,10 @@ export function createConnectionTokens(deps: ConnectionTokensDeps): ConnectionTo
     },
     forget(connectionId) {
       cache.delete(connectionId)
+    },
+    async refuse(connectionId, reason) {
+      cache.delete(connectionId)
+      await deps.store.setStatus(connectionId, "needs-reauth", reason)
     },
   }
 }

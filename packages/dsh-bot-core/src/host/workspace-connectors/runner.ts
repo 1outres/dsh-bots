@@ -17,7 +17,7 @@ import { type ConnectorToolReply, doneReply } from "../connectors/texts"
 import { rootSessionOf, type SessionLink } from "../session-root"
 import type { WorkspaceAsk } from "./ask"
 import type { WorkspaceConnectorSurface, WorkspaceToolRoute } from "./surface"
-import { disallowedFor, notAvailableNow, notInWorkspace } from "./texts"
+import { disallowedFor, disallowedWithoutAccount, notAvailableNow, notInWorkspace } from "./texts"
 
 export interface WorkspaceConnectorRunnerDeps {
   session(sessionId: string): SessionLink | undefined
@@ -47,7 +47,7 @@ export interface WorkspaceConnectorRunner {
 type CallPermission = "allow" | "ask"
 
 interface PermittedCall {
-  readonly connection: ConnectionRecord
+  readonly connection?: ConnectionRecord
   readonly permission: CallPermission
 }
 
@@ -82,8 +82,8 @@ export function createWorkspaceConnectorRunner(
     call: WorkspaceConnectorCall,
     subject: WorkspaceSubject,
     entry: CatalogTool,
-    connection: ConnectionRecord,
-  ): ConnectionRecord => {
+    connection: ConnectionRecord | undefined,
+  ): ConnectionRecord | undefined => {
     if (workspaceOfAgent(call.agent.id) !== subject.workspaceId) {
       throw new Error(notAvailableNow(call.name))
     }
@@ -91,6 +91,13 @@ export function createWorkspaceConnectorRunner(
       throw new Error(notAvailableNow(call.name))
     }
     if (currentEntry(call.name) !== entry) throw new Error(notAvailableNow(call.name))
+    if (connection === undefined) {
+      const permission = deps.permissions.effective(subject, entry.connector.id, entry.tool.name)
+      if (permission === undefined || permission === "disallow") {
+        throw new Error(disallowedWithoutAccount(entry.name))
+      }
+      return undefined
+    }
     const pinned = deps.accounts.pinned(subject, entry.connector, connection.id)
     if (!pinned.ok) throw new Error(pinned.reason)
     const permission = deps.permissions.effective(
@@ -112,6 +119,13 @@ export function createWorkspaceConnectorRunner(
   ): PermittedCall => {
     const problems = entry.check(call.args)
     if (problems.length > 0) throw new Error(`invalid arguments: ${problems.join("; ")}`)
+    if (entry.connector.connections === undefined) {
+      const permission = deps.permissions.effective(subject, entry.connector.id, entry.tool.name)
+      if (permission === undefined || permission === "disallow") {
+        throw new Error(disallowedWithoutAccount(entry.name))
+      }
+      return { permission }
+    }
     const account = entry.split(call.args).account
     if (account === undefined) throw new Error("invalid arguments: account is missing")
     const resolved = deps.accounts.resolve(subject, entry.connector, account)
@@ -135,13 +149,13 @@ export function createWorkspaceConnectorRunner(
     call: WorkspaceConnectorCall,
     trigger: BotConnectorTrigger,
     signal: AbortSignal,
-    connection: ConnectionRecord,
+    connection: ConnectionRecord | undefined,
   ): Promise<ConnectorToolReply> => {
     const work = async (): Promise<ExecutionOutcome> => {
       const prepared = await deps.runs.prepare(subject, entry, trigger, signal, {
         kind: "execute",
         callerSessionId: call.agent.id,
-        connection,
+        ...(connection === undefined ? {} : { connection }),
       })
       try {
         return await runConnectorTool(entry, call.args, prepared)
@@ -179,7 +193,7 @@ export function createWorkspaceConnectorRunner(
     const decided = await deps.ask.ask({
       subject,
       entry,
-      connection: first.connection,
+      ...(first.connection === undefined ? {} : { connection: first.connection }),
       agent: call.agent,
       callId: call.callId,
       signal,

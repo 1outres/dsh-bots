@@ -74,7 +74,7 @@ describe("global settings sections", () => {
   it("hand their component nothing of a bot", () => {
     const props: GlobalSettingsSectionProps = {
       t,
-      page: { detail: null, open() {}, back() {} },
+      page: { detail: null, open() {}, replace() {}, back() {} },
       close() {},
       confirm: async () => true,
     }
@@ -106,6 +106,21 @@ describe("global settings flow", () => {
     flow.close()
     sections.register(section("web", 100))
     expect(flow.target.getSnapshot()).toBeNull()
+  })
+
+  it("replaces the detail at once after a form saves, dropping its typed text", () => {
+    const { flow, sections } = setup()
+    sections.register(section("web", 100))
+    flow.open("web")
+    flow.openDetail("add")
+    flow.edits.hold()
+    flow.replaceDetail("server/notes")
+    expect(flow.target.getSnapshot()).toEqual({
+      section: "web",
+      detail: "server/notes",
+      nav: false,
+    })
+    expect(flow.guard.getSnapshot()).toEqual({ pending: false, leaving: null })
   })
 
   it("asks before discarding typed text, like a bot's settings", () => {

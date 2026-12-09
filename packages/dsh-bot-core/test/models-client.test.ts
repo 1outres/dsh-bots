@@ -233,7 +233,7 @@ describe("models section", () => {
         bot: bot("x", "m1"),
         models,
         readCatalog: never,
-        page: { detail: null, open() {}, back() {} },
+        page: { detail: null, open() {}, replace() {}, back() {} },
         close() {},
         confirm: async () => false,
       } as never),

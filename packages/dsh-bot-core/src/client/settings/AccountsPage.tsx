@@ -4,6 +4,7 @@ import { AccountsGroup } from "../accounts/AccountsGroup"
 import type { AccountAssignment } from "../accounts/assignment"
 import { ReadinessRow } from "../accounts/ProviderReadiness"
 import type { ConnectionsFeed } from "../connections-model"
+import { oauthClientReady } from "../connections-view"
 import type { Translate } from "../types"
 import { Button, Group, PageTitle, Row, StatusPill, Tag } from "../ui"
 import type { SettingsSectionProps } from "./sections"
@@ -30,7 +31,7 @@ function ProviderSetup(props: AccountsPageProps) {
         </Group>
       )
     case "oauth":
-      return method.client.configured ? null : (
+      return oauthClientReady(method.client) ? null : (
         <Group>
           <Row
             label={t("connections.client")}
@@ -50,6 +51,7 @@ function ProviderSetup(props: AccountsPageProps) {
         </Group>
       )
     case "credential":
+    case "secret":
       return null
   }
 }

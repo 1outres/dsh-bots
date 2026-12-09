@@ -1,11 +1,11 @@
 {
   "name": "dsh_bot_connections",
-  "version": 3,
+  "version": 4,
   "tables": {
     "connections": {
       "[shape 1]": {
         "required": true,
-        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } | { kind: \"credential\"; server: string; parameters: { [key: string]: string } } }"
+        "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } | { kind: \"credential\"; server: string; parameters: { [key: string]: string } } | { kind: \"secret\" } }"
       },
       "[shape 2]": {
         "required": true,
@@ -34,6 +34,10 @@
       "clientId": {
         "required": true,
         "type": "string"
+      },
+      "authMethod": {
+        "required": false,
+        "type": "\"none\" | \"client_secret_post\" | \"client_secret_basic\""
       },
       "updatedAt": {
         "required": true,

@@ -96,6 +96,22 @@ function withoutPattern() {
 }
 
 describe("credential providers at registration", () => {
+  it("take the connectors their accounts are for", () => {
+    expect(providerProblem(withProvider({ services: ["later"] }))).toBeUndefined()
+    expect(providerProblem(withProvider({ services: "later" }))).toBe(
+      'provider "notes": services must be a list of connector ids',
+    )
+    expect(providerProblem(withProvider({ services: ["Later"] }))).toBe(
+      'provider "notes": the service "Later" is not a connector id',
+    )
+    expect(providerProblem(withProvider({ services: ["a", "a"] }))).toBe(
+      'provider "notes" names the service "a" twice',
+    )
+    expect(providerProblem(withProvider({ services: ["connector"] }))).toBe(
+      `provider "notes": the service "connector" is bot-core's own connector id`,
+    )
+  })
+
   it("accept a well formed provider", () => {
     expect(providerProblem(notesProvider())).toBeUndefined()
   })
@@ -105,8 +121,14 @@ describe("credential providers at registration", () => {
     const cases: [Record<string, unknown>, string][] = [
       [{ verify: undefined }, 'provider "notes" has no verify'],
       [{ open: undefined }, 'provider "notes" has no open'],
-      [{ server: { example: "https://x.example" } }, 'provider "notes" has no server label'],
-      [{ server: { label: { en: "URL" } } }, 'provider "notes" has no server example'],
+      [
+        { server: { example: "https://x.example" } },
+        'provider "notes": server is neither asked nor fixed',
+      ],
+      [
+        { server: { kind: "asked", label: { en: "URL" } } },
+        'provider "notes" has no server example',
+      ],
       [{ fields: [] }, 'provider "notes" has 1 to 8 fields'],
       [
         { fields: Array.from({ length: 9 }, (_, at) => ({ ...secret, key: `k${at}` })) },
@@ -169,7 +191,10 @@ describe("credential providers at registration", () => {
         { http: { secret: "api-key", authorization: { kind: "bearer" }, rejected: [401.5] } },
         "from 400 to 599",
       ],
-      [{ kind: "other" }, 'provider "notes" has a kind that is not oauth, managed or credential'],
+      [
+        { kind: "other" },
+        'provider "notes" has a kind that is not oauth, managed, credential or secret',
+      ],
     ]
     for (const [change, problem] of cases) {
       expect(providerProblem(withProvider(change))).toContain(problem)
@@ -190,7 +215,7 @@ describe("credential providers at registration", () => {
         ...connector,
         connections: { provider: "notes" } as never,
       }),
-    ).toThrow("kind is not oauth, managed or credential")
+    ).toThrow("kind is not oauth, managed, credential or secret")
   })
 
   it("describe a credential connector to the browser as one", () => {
@@ -298,6 +323,7 @@ describe("connecting a credential account", () => {
     expect(snapshot.providers[0]?.method).toEqual({
       kind: "credential",
       server: {
+        kind: "asked",
         label: { en: "Notes URL", ja: "Notes の URL" },
         example: "https://notes.example.com",
       },
@@ -315,6 +341,40 @@ describe("connecting a credential account", () => {
     const view = await setup.connect({ subject: workspaceSubject("w1") })
     expect(setup.connectionStore.isAssigned(workspaceSubject("w1"), view.id)).toBe(true)
     expect(setup.connectionStore.isAssigned(botSubject("b1"), view.id)).toBe(false)
+  })
+
+  it("connects an account for a connector that is not registered yet", async () => {
+    const notes = fakeNotesProvider()
+    const setup = connectionsSetup({
+      providers: [{ ...notes.provider, services: ["later"] } as BotConnectionProvider],
+      connectors: [],
+      fetch: async () => {
+        throw new Error("no OAuth here")
+      },
+    })
+    const server = await fakeKeyServer({ base: "/wiki" })
+    server.keys.set("key-ann1", ANN)
+    const view = connectedView(
+      await setup.panel.connectCredential(OWNER, {
+        provider: "notes",
+        services: ["later"],
+        server: server.url,
+        values: { "api-key": "key-ann1" },
+        plainHttp: true,
+        subject: botSubject("b1"),
+      }),
+    )
+    expect(view.services).toEqual(["later"])
+    const { connector } = notesConnector([])
+    setup.catalog.register({ ...connector, id: "later", name: "Later" } as BotConnector<
+      unknown,
+      unknown
+    >)
+    const later = setup.catalog.get("later")
+    if (later === undefined) throw new Error("no later connector")
+    expect(setup.accounts.usable(botSubject("b1"), later).map((record) => record.id)).toEqual([
+      view.id,
+    ])
   })
 
   it("refuses a request that does not fit the provider, naming keys but never values", async () => {
@@ -441,12 +501,16 @@ describe("connecting a credential account", () => {
     })
     expect(await setup.attempt()).toEqual(COULD_NOT_CHECK)
     expect(setup.log.some((line) => line.includes("the service said: bad team"))).toBe(true)
+    expect(setup.connectionStore.list()).toEqual([])
+    expect(JSON.stringify(setup.log)).not.toContain(KEY)
+  })
+
+  it("refuses an answer that the provider got wrong instead of hiding it", async () => {
+    const setup = await credentialSetup()
     setup.notes.answerVerify(async () => ({ ok: true, account: { subject: "" } }))
-    expect(await setup.attempt()).toEqual(COULD_NOT_CHECK)
-    expect(setup.log.some((line) => line.includes("an account without a subject"))).toBe(true)
+    await expect(setup.attempt()).rejects.toThrow(/an account without a subject/)
     setup.notes.answerVerify(async () => ({ ok: false, reason: { en: " " } }))
-    expect(await setup.attempt()).toEqual(COULD_NOT_CHECK)
-    expect(setup.log.some((line) => line.includes("a reason without English"))).toBe(true)
+    await expect(setup.attempt()).rejects.toThrow(/a reason without English/)
     expect(setup.connectionStore.list()).toEqual([])
     expect(JSON.stringify(setup.log)).not.toContain(KEY)
   })
@@ -932,6 +996,9 @@ describe("the send port of a credential connection", () => {
     expect(server.seen.map((request) => request.path)).toEqual([
       "/wiki/api/projects/group%2Fproject",
     ])
+    server.seen.length = 0
+    await ask({ path: "" })
+    expect(server.seen.map((request) => request.path)).toEqual(["/wiki"])
     server.seen.length = 0
     const answer = await ask({ path: "/echo", query: { team: "a b", n: "1" } })
     expect(answer.status).toBe(200)

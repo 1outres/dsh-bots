@@ -27,6 +27,7 @@ export interface FrameControls {
   readonly asking: Observable<FrameConfirmation | null>
   select(section: string): void
   openDetail(detail: string): void
+  replaceDetail(detail: string): void
   back(): void
   showNav(): void
   close(): void
@@ -136,6 +137,10 @@ export function createFrameFlow<Target extends FrameTarget>(
     }
     go(next)
   }
+  const replaceTarget = (target: Target) => {
+    forget()
+    store.set(target)
+  }
   const keepEditing = () => {
     if (way === null) return
     way = null
@@ -166,9 +171,11 @@ export function createFrameFlow<Target extends FrameTarget>(
       }
       store.set(target)
     },
-    replace(target) {
-      forget()
-      store.set(target)
+    replace: replaceTarget,
+    replaceDetail(detail) {
+      const target = store.getSnapshot()
+      if (target === null) return
+      replaceTarget({ ...target, detail, nav: false })
     },
     select: (section) => move({ section: registered(section), detail: null, nav: false }),
     openDetail: (detail) => move({ detail, nav: false }),

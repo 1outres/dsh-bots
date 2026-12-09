@@ -220,7 +220,7 @@ describe("managed providers and connectors at registration", () => {
     ).toBe('provider "proton" has no open')
     expect(
       providerProblem({ ...provider, kind: "other" } as unknown as BotConnectionProvider),
-    ).toBe('provider "proton" has a kind that is not oauth, managed or credential')
+    ).toBe('provider "proton" has a kind that is not oauth, managed, credential or secret')
     const base = protonMail([]) as BotConnector<unknown, unknown>
     expect(() => createConnectorCatalog().register(base)).not.toThrow()
     expect(() =>
@@ -234,7 +234,7 @@ describe("managed providers and connectors at registration", () => {
         ...base,
         connections: { provider: "proton" } as never,
       }),
-    ).toThrow("kind is not oauth, managed or credential")
+    ).toThrow("kind is not oauth, managed, credential or secret")
   })
 })
 
