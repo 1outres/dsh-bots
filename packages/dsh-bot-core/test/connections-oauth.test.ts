@@ -109,6 +109,10 @@ function namedProvider(options: ProviderOptions): BotOAuthConnectionProvider {
 
 const registrations: string[] = []
 
+interface SetupOptions extends Partial<ProviderOptions> {
+  readonly connectors?: readonly BotConnector<unknown, unknown>[]
+}
+
 const inbox: BotConnector<unknown, unknown> = {
   id: "inbox",
   name: "Inbox",
@@ -129,7 +133,7 @@ const inbox: BotConnector<unknown, unknown> = {
   ],
 }
 
-async function setup(options: Partial<ProviderOptions> = {}) {
+async function setup(options: SetupOptions = {}) {
   const method = options.method ?? "client_secret_post"
   const endpoint = fakeTokenEndpoint(method)
   const provider = namedProvider({
@@ -138,7 +142,7 @@ async function setup(options: Partial<ProviderOptions> = {}) {
   })
   const connections = connectionsSetup({
     providers: [provider as BotConnectionProvider],
-    connectors: [inbox],
+    connectors: [...(options.connectors ?? [inbox])],
     fetch: endpoint.fetch,
   })
   if (options.registered !== true) {
@@ -224,6 +228,29 @@ describe("OAuth providers that name their accounts", () => {
     expect(again.view.label).toBe("Work")
     expect(again.view.account.displayName).toBe("Work")
     expect(again.view.authorizedAt).toBeGreaterThan(first.view.authorizedAt)
+  })
+
+  it("adds a connector to the connection when it signs in again with that connector", async () => {
+    const calendar: BotConnector<unknown, unknown> = {
+      ...inbox,
+      id: "calendar",
+      name: "Calendar",
+      connections: { kind: "oauth", provider: "acme", scopes: ["cal.read"] },
+    }
+    const setup0 = await setup({ connectors: [inbox, calendar] })
+    const first = await setup0.connect()
+    expect(first.view.services).toEqual(["inbox"])
+    const again = await setup0.connect(
+      { connectionId: first.view.id, services: ["calendar"] },
+      "openid mail.read cal.read",
+    )
+    expect(again.url.searchParams.get("scope")?.split(" ")).toEqual([
+      "openid",
+      "mail.read",
+      "cal.read",
+    ])
+    expect(again.view.id).toBe(first.view.id)
+    expect(again.view.services).toEqual(["inbox", "calendar"])
   })
 
   it("sends the resource when it refreshes the access", async () => {
