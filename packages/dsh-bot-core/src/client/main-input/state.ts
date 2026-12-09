@@ -81,16 +81,28 @@ export type PrimaryAction =
   | { readonly kind: "stop"; readonly enabled: boolean }
   | { readonly kind: "sending" }
 
-export function primaryActionOf(composer: ComposerState, locked: boolean): PrimaryAction {
-  if (composer.sending) return { kind: "sending" }
+export interface StopAction {
+  readonly enabled: boolean
+}
+
+export interface ComposerActions {
+  readonly primary: PrimaryAction
+  readonly stop?: StopAction
+}
+
+export function actionsOf(composer: ComposerState, locked: boolean): ComposerActions {
   const availability = availabilityOf(composer)
   const running = availability.kind === "ready" && availability.state.activity === "running"
+  const stop: StopAction = { enabled: !composer.stopping }
+  if (composer.sending)
+    return running ? { primary: { kind: "sending" }, stop } : { primary: { kind: "sending" } }
   const sendable = sendableOf(composer.draft)
   if (running && sendable.ok === false && sendable.reason === "empty") {
-    return { kind: "stop", enabled: !composer.stopping }
+    return { primary: { kind: "stop", enabled: stop.enabled } }
   }
-  return {
+  const primary: PrimaryAction = {
     kind: "send",
     enabled: !locked && availability.kind === "ready" && sendable.ok,
   }
+  return running ? { primary, stop } : { primary }
 }

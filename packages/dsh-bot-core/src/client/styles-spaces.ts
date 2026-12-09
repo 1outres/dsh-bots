@@ -5,7 +5,7 @@ export const SPACES_CSS = `
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--dsw-alias-bg-layer-0);
+  background: var(--dsw-alias-bg-base);
 }
 .dshb-space-header { gap: 4px; }
 .dshb-space-header .dshb-shell-title { gap: 8px; }
@@ -22,7 +22,7 @@ export const SPACES_CSS = `
   width: 100%;
   min-height: 0;
   border: none;
-  background: var(--dsw-alias-bg-layer-0);
+  background: var(--dsw-alias-bg-base);
 }
 .dshb-space-panel > .dshb-ui-empty { flex: 1 1 auto; }
 .dshb-spaces-row .dshb-spaces-chevron { display: inline-flex; color: var(--dsw-alias-label-caption); }

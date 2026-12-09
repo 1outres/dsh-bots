@@ -8,20 +8,25 @@ import {
   withAttachments,
   withText,
 } from "../src/client/main-input/draft"
+import type { DraftTextStore } from "../src/client/main-input/draft-texts"
 import { keyIntent } from "../src/client/main-input/keys"
 import { createMainComposerModel } from "../src/client/main-input/model"
 import {
+  actionsOf,
   availabilityOf,
   connectionLost,
   INITIAL_COMPOSER,
-  primaryActionOf,
   stateReceived,
 } from "../src/client/main-input/state"
 import { base64Of, type UploadSource, uploadAttachment } from "../src/client/main-input/uploads"
 import { createStore } from "../src/client/observable"
 import type { BotsState } from "../src/client/session-classification"
 import { showsCurrentMain } from "../src/client/wiring/main-composer"
-import type { MainInputState, MainInputSubmission } from "../src/shared/main-input"
+import type {
+  MainInputFailureCode,
+  MainInputState,
+  MainInputSubmission,
+} from "../src/shared/main-input"
 
 const KEY = {
   key: "Enter",
@@ -89,25 +94,53 @@ describe("Main composer draft", () => {
       ok: true,
       submission: { text: "", attachments: ["s1", "s2"] },
     })
-    expect(sendableOf(uploadFailed(staged, "y", "no"))).toEqual({ ok: false, reason: "failed" })
+    expect(sendableOf(uploadFailed(staged, "y", { message: "no", retryable: false }))).toEqual({
+      ok: false,
+      reason: "failed",
+    })
   })
 })
 
 describe("Main composer state", () => {
-  it("offers Stop while the Main runs and the draft is empty, Send otherwise", () => {
+  it("offers Stop alone while the Main runs and the draft is empty", () => {
     const running = stateReceived(INITIAL_COMPOSER, { ...STATE, activity: "running" })
-    expect(primaryActionOf(running, false)).toEqual({ kind: "stop", enabled: true })
-    expect(primaryActionOf({ ...running, draft: withText(EMPTY_DRAFT, "next") }, false)).toEqual({
-      kind: "send",
-      enabled: true,
+    expect(actionsOf(running, false)).toEqual({ primary: { kind: "stop", enabled: true } })
+    expect(actionsOf({ ...running, stopping: true }, false)).toEqual({
+      primary: { kind: "stop", enabled: false },
     })
-    expect(primaryActionOf({ ...running, sending: true }, false)).toEqual({ kind: "sending" })
+  })
+
+  it("keeps Stop beside Send while the Main runs and there is a draft", () => {
+    const running = stateReceived(INITIAL_COMPOSER, { ...STATE, activity: "running" })
+    const drafted = { ...running, draft: withText(EMPTY_DRAFT, "next") }
+    expect(actionsOf(drafted, false)).toEqual({
+      primary: { kind: "send", enabled: true },
+      stop: { enabled: true },
+    })
+    expect(actionsOf({ ...drafted, stopping: true }, false).stop).toEqual({ enabled: false })
+    expect(actionsOf({ ...drafted, sending: true }, false)).toEqual({
+      primary: { kind: "sending" },
+      stop: { enabled: true },
+    })
+    const withFile = {
+      ...running,
+      draft: withAttachments(EMPTY_DRAFT, [
+        { key: "x", name: "x", mediaType: "", bytes: 1, status: { kind: "uploading", sent: 0 } },
+      ]),
+    }
+    expect(actionsOf(withFile, false)).toEqual({
+      primary: { kind: "send", enabled: false },
+      stop: { enabled: true },
+    })
+  })
+
+  it("has no Stop while the Main is idle", () => {
     const idle = stateReceived(INITIAL_COMPOSER, STATE)
-    expect(primaryActionOf(idle, false)).toEqual({ kind: "send", enabled: false })
-    expect(primaryActionOf({ ...idle, draft: withText(EMPTY_DRAFT, "x") }, true)).toEqual({
-      kind: "send",
-      enabled: false,
+    expect(actionsOf(idle, false)).toEqual({ primary: { kind: "send", enabled: false } })
+    expect(actionsOf({ ...idle, draft: withText(EMPTY_DRAFT, "x") }, true)).toEqual({
+      primary: { kind: "send", enabled: false },
     })
+    expect(actionsOf({ ...idle, sending: true }, false)).toEqual({ primary: { kind: "sending" } })
   })
 
   it("is unavailable while connecting, without a Main, and after a failure", () => {
@@ -200,6 +233,8 @@ function fakeClient() {
   const stopped: string[] = []
   let stage = 0
   let answer: "sent" | "refused" = "sent"
+  const stageFailures: (MainInputFailureCode | "network")[] = []
+  const staged: { draft: string; name: string }[] = []
   const states: ((state: MainInputState) => void)[] = []
   const client: MainInputClient = {
     generation: createStore<object | undefined>({}),
@@ -228,7 +263,15 @@ function fakeClient() {
         }
       }
     },
-    stage: async () => ({ staged: true, attachmentId: `s${++stage}` }),
+    async stage(_botId, request) {
+      staged.push({ draft: request.draft, name: request.name })
+      const failure = stageFailures.shift()
+      if (failure === "network") throw new Error("offline")
+      if (failure !== undefined) {
+        return { staged: false, failure: { code: failure, message: `refused: ${failure}` } }
+      }
+      return { staged: true, attachmentId: `s${++stage}` }
+    },
     append: async (_botId, _id, offset, data) => ({
       appended: true,
       received: offset + atob(data).length,
@@ -254,6 +297,10 @@ function fakeClient() {
     sent,
     discarded,
     stopped,
+    staged,
+    failStage: (failure: MainInputFailureCode | "network") => {
+      stageFailures.push(failure)
+    },
     push: (state: MainInputState) => {
       for (const push of states) push(state)
     },
@@ -269,12 +316,19 @@ const TEXTS = {
   failedAttachment: () => "failed",
 }
 const PREVIEWS = { create: () => undefined, revoke: () => {} }
+const NO_DRAFTS: DraftTextStore = { textOf: () => "", save: () => {} }
 
 describe("Main composer model", () => {
   it("keeps the draft while nobody watches, and sends it with its staged files", async () => {
     const fake = fakeClient()
     const model = createMainComposerModel(
-      { client: fake.client, texts: TEXTS, previews: PREVIEWS, newDraftId: () => "d1" },
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        newDraftId: () => "d1",
+      },
       "a",
     )
     const off = model.subscribe(() => {})
@@ -303,7 +357,13 @@ describe("Main composer model", () => {
   it("keeps the draft and shows why when the Host refuses it", async () => {
     const fake = fakeClient()
     const model = createMainComposerModel(
-      { client: fake.client, texts: TEXTS, previews: PREVIEWS, newDraftId: () => "d1" },
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        newDraftId: () => "d1",
+      },
       "a",
     )
     model.subscribe(() => {})
@@ -322,7 +382,13 @@ describe("Main composer model", () => {
   it("discards a removed staged file and refuses files before the Host answers", async () => {
     const fake = fakeClient()
     const model = createMainComposerModel(
-      { client: fake.client, texts: TEXTS, previews: PREVIEWS, newDraftId: () => "d1" },
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        newDraftId: () => "d1",
+      },
       "a",
     )
     model.subscribe(() => {})
@@ -343,13 +409,158 @@ describe("Main composer model", () => {
   it("stops the running turn", async () => {
     const fake = fakeClient()
     const model = createMainComposerModel(
-      { client: fake.client, texts: TEXTS, previews: PREVIEWS, newDraftId: () => "d1" },
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        newDraftId: () => "d1",
+      },
       "a",
     )
     model.stop()
     await settle()
     expect(fake.stopped).toEqual(["a"])
     expect(model.getSnapshot().stopping).toBe(false)
+  })
+})
+
+describe("Main composer failed attachments", () => {
+  const open = async (drafts: DraftTextStore = NO_DRAFTS) => {
+    const fake = fakeClient()
+    let drafted = 0
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts,
+        newDraftId: () => `d${++drafted}`,
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    return { fake, model }
+  }
+  const only = (model: ReturnType<typeof createMainComposerModel>) => {
+    const [attachment] = model.getSnapshot().draft.attachments
+    if (attachment === undefined) throw new Error("no attachment")
+    return attachment
+  }
+
+  it("keeps the Host's reason and tries again into the same draft when it can help", async () => {
+    const { fake, model } = await open()
+    fake.failStage("environment-unavailable")
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({
+      kind: "failed",
+      message: "refused: environment-unavailable",
+      retryable: true,
+    })
+    model.retryAttachment(only(model).key)
+    expect(only(model).status).toEqual({ kind: "uploading", sent: 0 })
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({ kind: "ready", attachmentId: "s1" })
+    expect(fake.staged).toEqual([
+      { draft: "d1", name: "n.txt" },
+      { draft: "d1", name: "n.txt" },
+    ])
+  })
+
+  it("treats a lost connection as something to retry", async () => {
+    const { fake, model } = await open()
+    fake.failStage("network")
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({ kind: "failed", message: "offline", retryable: true })
+  })
+
+  it("does not retry a file over the limits", async () => {
+    const { fake, model } = await open()
+    fake.failStage("too-large")
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    const failed = only(model)
+    expect(failed.status).toMatchObject({ kind: "failed", retryable: false })
+    model.retryAttachment(failed.key)
+    await settle()
+    expect(fake.staged).toHaveLength(1)
+    expect(only(model).status.kind).toBe("failed")
+  })
+
+  it("asks to wait while the bot cannot take files, and leaves the file failed", async () => {
+    const { fake, model } = await open()
+    fake.failStage("save-failed")
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    const { mainSessionId: _, ...noMain } = STATE
+    fake.push(noMain)
+    await settle()
+    model.retryAttachment(only(model).key)
+    expect(model.getSnapshot().notice).toBe("not ready")
+    expect(only(model).status.kind).toBe("failed")
+  })
+})
+
+describe("Main composer draft text", () => {
+  it("starts from the saved text, saves what is typed, and forgets it once sent", async () => {
+    const saved: [string, string][] = []
+    const drafts: DraftTextStore = {
+      textOf: (botId) => (botId === "a" ? "from last time" : ""),
+      save: (botId, text) => saved.push([botId, text]),
+    }
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts,
+        newDraftId: () => "d1",
+      },
+      "a",
+    )
+    expect(model.getSnapshot().draft.text).toBe("from last time")
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    model.setText("from last time, more")
+    expect(saved).toEqual([["a", "from last time, more"]])
+    expect(await model.send()).toBe(true)
+    expect(saved.at(-1)).toEqual(["a", ""])
+  })
+
+  it("keeps the saved text when the Host refuses the message", async () => {
+    const saved: [string, string][] = []
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: { textOf: () => "", save: (botId, text) => saved.push([botId, text]) },
+        newDraftId: () => "d1",
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    fake.refuse()
+    model.setText("x")
+    expect(await model.send()).toBe(false)
+    expect(saved).toEqual([["a", "x"]])
   })
 })
 

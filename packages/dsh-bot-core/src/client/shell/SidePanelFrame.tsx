@@ -1,11 +1,11 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react"
 import { useElementWidth } from "../files/element-width"
-import { type PanelWidth, widthBounds } from "../files/panel-width"
+import type { PanelWidth } from "../files/panel-width"
 import { ResizeHandle } from "../files/ResizeHandle"
 import { useObservable } from "../hooks"
 import { IconClose } from "../icons"
 import { type DataMarks, useCompactLayout } from "../ui"
-import { panelLayout } from "./panel-layout"
+import { panelPlacement } from "./panel-layout"
 
 export interface SidePanelFrameProps {
   readonly label: string
@@ -27,25 +27,31 @@ export interface SidePanelFrameProps {
 export function SidePanelFrame(props: SidePanelFrameProps) {
   const width = useObservable(props.width)
   const shellWidth = useElementWidth(props.containerRef)
-  const layout = panelLayout({ shellWidth, panelWidth: width, compact: useCompactLayout() })
+  const placement = panelPlacement({
+    shellWidth,
+    panelWidth: width,
+    compact: useCompactLayout(),
+  })
   const resize = (next: number) => {
     const container = props.containerRef.current
-    if (container !== null) props.width.resize(next, container.clientWidth)
+    if (container === null) return
+    const max = placement.layout === "beside" ? placement.bounds?.max : undefined
+    props.width.resize(max === undefined ? next : Math.min(next, max), container.clientWidth)
   }
   return (
     <section
       className="dshb-panel"
-      data-layout={layout}
-      style={layout === "sheet" ? undefined : { width }}
+      data-layout={placement.layout}
+      style={placement.layout === "sheet" ? undefined : { width: placement.width }}
       aria-label={props.label}
       onKeyDown={props.onKeyDown}
       {...props.marks}
     >
-      {layout !== "sheet" && (
+      {placement.layout === "beside" && (
         <ResizeHandle
           label={props.resizeLabel}
-          width={width}
-          bounds={shellWidth === undefined ? undefined : widthBounds(shellWidth)}
+          width={placement.width}
+          bounds={placement.bounds}
           onResize={resize}
         />
       )}

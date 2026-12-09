@@ -4,14 +4,17 @@ import { messageOf } from "../remote-feed"
 import type { MainInputClient } from "./client"
 import {
   EMPTY_DRAFT,
+  problemOf,
   sendableOf,
   uploadFailed,
   uploadProgressed,
+  uploadRestarted,
   uploadStaged,
   withAttachments,
   withoutAttachment,
   withText,
 } from "./draft"
+import type { DraftTextStore } from "./draft-texts"
 import {
   availabilityOf,
   type ComposerState,
@@ -28,6 +31,7 @@ export interface MainComposerModel extends Observable<ComposerState> {
   setText(text: string): void
   addFiles(files: readonly UploadSource[]): void
   removeAttachment(key: string): void
+  retryAttachment(key: string): void
   send(): Promise<boolean>
   stop(): void
   dismissNotice(): void
@@ -49,14 +53,19 @@ export interface MainComposerDeps {
   readonly client: MainInputClient
   readonly texts: MainComposerTexts
   readonly previews: AttachmentPreviews
+  readonly drafts: DraftTextStore
 }
 
 export function createMainComposerModel(deps: MainComposerDeps, botId: string): MainComposerModel {
-  const { client, texts, previews } = deps
-  const store = createStore<ComposerState>(INITIAL_COMPOSER)
+  const { client, texts, previews, drafts } = deps
+  const store = createStore<ComposerState>({
+    ...INITIAL_COMPOSER,
+    draft: withText(EMPTY_DRAFT, drafts.textOf(botId)),
+  })
   const update = (change: (state: ComposerState) => ComposerState) =>
     store.set(change(store.getSnapshot()))
   const uploads = new Map<string, AbortController>()
+  const sources = new Map<string, UploadSource>()
   let draftId = deps.newDraftId()
   let keys = 0
   let followers = 0
@@ -107,11 +116,12 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
           if (outcome.ok) void client.discard(botId, outcome.attachmentId)
           return
         }
+        if (outcome.ok) sources.delete(key)
         update((composer) => ({
           ...composer,
           draft: outcome.ok
             ? uploadStaged(composer.draft, key, outcome.attachmentId)
-            : uploadFailed(composer.draft, key, outcome.failure.message),
+            : uploadFailed(composer.draft, key, problemOf(outcome.failure)),
         }))
       },
       (error: unknown) => {
@@ -119,7 +129,10 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         if (controller.signal.aborted) return
         update((composer) => ({
           ...composer,
-          draft: uploadFailed(composer.draft, key, messageOf(error)),
+          draft: uploadFailed(composer.draft, key, {
+            message: messageOf(error),
+            retryable: true,
+          }),
         }))
       },
     )
@@ -139,6 +152,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
       }
     },
     setText(text) {
+      drafts.save(botId, text)
       update((composer) => withoutNotice({ ...composer, draft: withText(composer.draft, text) }))
     },
     addFiles(files) {
@@ -171,13 +185,31 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
           ),
         }),
       )
-      for (const { file, attachment } of added) upload(attachment.key, file, chunkBytes)
+      for (const { file, attachment } of added) {
+        sources.set(attachment.key, file)
+        upload(attachment.key, file, chunkBytes)
+      }
+    },
+    retryAttachment(key) {
+      const composer = store.getSnapshot()
+      const attachment = composer.draft.attachments.find((entry) => entry.key === key)
+      const file = sources.get(key)
+      if (file === undefined || attachment?.status.kind !== "failed") return
+      if (!attachment.status.retryable) return
+      const availability = availabilityOf(composer)
+      if (availability.kind !== "ready") {
+        update((state) => noticed(state, texts.notReady()))
+        return
+      }
+      update((state) => withoutNotice({ ...state, draft: uploadRestarted(state.draft, key) }))
+      upload(key, file, availability.state.limits.chunkBytes)
     },
     removeAttachment(key) {
       const attachment = store.getSnapshot().draft.attachments.find((entry) => entry.key === key)
       if (attachment === undefined) return
       uploads.get(key)?.abort()
       uploads.delete(key)
+      sources.delete(key)
       if (attachment.status.kind === "ready")
         void client.discard(botId, attachment.status.attachmentId)
       if (attachment.preview !== undefined) previews.revoke(attachment.preview)
@@ -202,6 +234,8 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
             if (attachment.preview !== undefined) previews.revoke(attachment.preview)
           }
           draftId = deps.newDraftId()
+          sources.clear()
+          drafts.save(botId, "")
           update((state) => ({ ...state, sending: false, draft: EMPTY_DRAFT }))
           return true
         }

@@ -2,7 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { ConnectorPreparing } from "../src/client/connector-preparing"
-import { CHAT_MIN_WIDTH, MENU_BAR_WIDTH, panelLayout } from "../src/client/shell/panel-layout"
+import { MIN_WIDTH } from "../src/client/files/panel-width"
+import { CHAT_MIN_WIDTH, MENU_BAR_WIDTH, panelPlacement } from "../src/client/shell/panel-layout"
 import { ShellMenuButton } from "../src/client/shell/ShellMenuBar"
 import { Banner } from "../src/client/shell/ShellNotice"
 import { createSidePanels } from "../src/client/shell/side-panels"
@@ -11,18 +12,47 @@ import { EmptyState, NavRow } from "../src/client/ui"
 import { createViewer } from "../src/client/viewer"
 import { idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./support/client"
 
-describe("side panel layout", () => {
-  const wide = CHAT_MIN_WIDTH + MENU_BAR_WIDTH + 420
+describe("side panel placement", () => {
+  const roomy = CHAT_MIN_WIDTH + MENU_BAR_WIDTH + 640
 
-  it("sits beside the chat while the chat keeps 640px, over it otherwise", () => {
-    expect(panelLayout({ shellWidth: wide, panelWidth: 420, compact: false })).toBe("beside")
-    expect(panelLayout({ shellWidth: wide - 1, panelWidth: 420, compact: false })).toBe("overlay")
-    expect(panelLayout({ shellWidth: 1160, panelWidth: 720, compact: false })).toBe("overlay")
+  it("sits beside the chat, at the width it was given while the chat keeps 640px", () => {
+    expect(panelPlacement({ shellWidth: roomy, panelWidth: 640, compact: false })).toMatchObject({
+      layout: "beside",
+      width: 640,
+    })
+  })
+
+  it("gives way before the chat does, down to the narrowest panel", () => {
+    expect(panelPlacement({ shellWidth: 1150, panelWidth: 640, compact: false })).toEqual({
+      layout: "beside",
+      width: 458,
+      bounds: { min: MIN_WIDTH, max: 458 },
+    })
+    expect(
+      panelPlacement({
+        shellWidth: CHAT_MIN_WIDTH + MENU_BAR_WIDTH + MIN_WIDTH,
+        panelWidth: 640,
+        compact: false,
+      }),
+    ).toMatchObject({ layout: "beside", width: MIN_WIDTH })
+  })
+
+  it("never lets a panel cover the chat: a sheet once the narrowest panel does not fit", () => {
+    const tight = CHAT_MIN_WIDTH + MENU_BAR_WIDTH + MIN_WIDTH - 1
+    expect(panelPlacement({ shellWidth: tight, panelWidth: 420, compact: false })).toEqual({
+      layout: "sheet",
+    })
   })
 
   it("is a sheet on a compact window, and beside the chat until the shell is measured", () => {
-    expect(panelLayout({ shellWidth: wide, panelWidth: 420, compact: true })).toBe("sheet")
-    expect(panelLayout({ shellWidth: undefined, panelWidth: 420, compact: false })).toBe("beside")
+    expect(panelPlacement({ shellWidth: roomy, panelWidth: 420, compact: true })).toEqual({
+      layout: "sheet",
+    })
+    expect(panelPlacement({ shellWidth: undefined, panelWidth: 420, compact: false })).toEqual({
+      layout: "beside",
+      width: 420,
+      bounds: undefined,
+    })
   })
 })
 

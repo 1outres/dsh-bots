@@ -1,5 +1,6 @@
 import { SLOT } from "../dsh/slots"
 import { createMainInputClient } from "../main-input/client"
+import { createDraftTextStore } from "../main-input/draft-texts"
 import { MainComposer, type MainComposerFace } from "../main-input/MainComposer"
 import { createMainComposers, type MainComposerDeps } from "../main-input/model"
 import type { MainBinding } from "../main-session"
@@ -15,6 +16,8 @@ export interface MainComposerSources {
   readonly bots: Observable<BotsState>
   readonly binding: Observable<MainBinding>
 }
+
+const DRAFT_TEXTS_KEY = "dsh-bots:main-drafts"
 
 function draftId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -33,6 +36,7 @@ export function wireMainComposer(
   const t = ctx.locale.bind(NAMESPACE)
   const deps: MainComposerDeps = {
     newDraftId: draftId,
+    drafts: createDraftTextStore(DRAFT_TEXTS_KEY),
     client: createMainInputClient(sources.remote, ctx.connection.generation),
     texts: {
       notReady: () => t("mainComposer.notReady"),

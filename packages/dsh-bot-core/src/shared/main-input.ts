@@ -41,6 +41,24 @@ export type MainInputFailureCode =
   | "save-failed"
   | "rejected"
 
+const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
+  "not-owner": false,
+  "unknown-bot": false,
+  "no-main-session": false,
+  closed: false,
+  empty: false,
+  "too-many-attachments": false,
+  "too-large": false,
+  "unknown-attachment": true,
+  "incomplete-attachment": true,
+  unreadable: false,
+  "environment-unavailable": true,
+  "save-failed": true,
+  rejected: false,
+}
+
+export const isRetryableFailure = (code: MainInputFailureCode): boolean => RETRYABLE_FAILURE[code]
+
 export interface MainInputFailure {
   readonly code: MainInputFailureCode
   readonly message: string

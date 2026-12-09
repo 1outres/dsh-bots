@@ -14,7 +14,8 @@ import type { Translate } from "../types"
 import { type DraftAttachment, isImage } from "./draft"
 import { keyIntent } from "./keys"
 import type { MainComposerModel } from "./model"
-import { availabilityOf, type ComposerState, primaryActionOf } from "./state"
+import { sizeLabel } from "./size"
+import { actionsOf, availabilityOf, type ComposerState } from "./state"
 
 export interface MainComposerFace {
   composerOf(sessionId: string | undefined): MainComposerModel | undefined
@@ -57,7 +58,10 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
   const ready = availabilityOf(composer).kind === "ready"
   const locked = props.disabled === true || props.blocked !== undefined || !ready
   const editable = !locked && !composer.sending
-  const primary = primaryActionOf(composer, locked)
+  const { primary } = actionsOf(composer, locked)
+  const failed = composer.draft.attachments.filter(
+    (attachment) => attachment.status.kind === "failed",
+  )
   const placeholder = placeholderOf(props, composer)
   const { text } = composer.draft
 
@@ -106,6 +110,10 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
     event.dataTransfer.dropEffect = "copy"
     setDragging(true)
   }
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     setDragging(false)
     if (!editable) return
@@ -143,9 +151,14 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
         aria-label={t("mainComposer.label")}
         data-dragging={dragging ? "" : undefined}
         onDragOver={onDragOver}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
+        {dragging && (
+          <div className="dshb-mc-drop" aria-hidden="true">
+            {t("mainComposer.drop")}
+          </div>
+        )}
         {composer.draft.attachments.length > 0 && (
           <ul className="dshb-mc-attachments" aria-label={t("mainComposer.attachments")}>
             {composer.draft.attachments.map((attachment) => (
@@ -155,6 +168,18 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
                 attachment={attachment}
                 removable={!composer.sending}
                 remove={() => model.removeAttachment(attachment.key)}
+              />
+            ))}
+          </ul>
+        )}
+        {failed.length > 0 && (
+          <ul className="dshb-mc-failures" aria-label={t("mainComposer.failures")}>
+            {failed.map((attachment) => (
+              <AttachmentFailure
+                key={attachment.key}
+                t={t}
+                attachment={attachment}
+                retry={() => model.retryAttachment(attachment.key)}
               />
             ))}
           </ul>
@@ -186,25 +211,50 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
             <IconPlus size={14} />
           </button>
           <input ref={fileRef} type="file" multiple hidden disabled={!editable} onChange={onPick} />
-          <PrimaryButton t={t} composer={composer} locked={locked} model={model} submit={submit} />
+          <ComposerActionButtons
+            t={t}
+            composer={composer}
+            locked={locked}
+            model={model}
+            submit={submit}
+          />
         </div>
       </section>
     </div>
   )
 }
 
-function PrimaryButton(props: {
+const STOP_ICON = (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
+  </svg>
+)
+
+function ComposerActionButtons(props: {
   readonly t: Translate
   readonly composer: ComposerState
   readonly locked: boolean
   readonly model: MainComposerModel
   submit(): void
 }) {
-  const { t } = props
-  const primary = primaryActionOf(props.composer, props.locked)
-  switch (primary.kind) {
-    case "sending":
-      return (
+  const { t, model } = props
+  const { primary, stop } = actionsOf(props.composer, props.locked)
+  return (
+    <div className="dshb-mc-actions">
+      {stop !== undefined && (
+        <button
+          type="button"
+          className="dshb-mc-stop"
+          aria-label={t("mainComposer.stop")}
+          title={t("mainComposer.stop")}
+          data-action="stop"
+          disabled={!stop.enabled}
+          onClick={() => model.stop()}
+        >
+          {STOP_ICON}
+        </button>
+      )}
+      {primary.kind === "sending" && (
         <button
           type="button"
           className="dshb-mc-primary"
@@ -215,9 +265,8 @@ function PrimaryButton(props: {
         >
           <Spinner size={16} />
         </button>
-      )
-    case "stop":
-      return (
+      )}
+      {primary.kind === "stop" && (
         <button
           type="button"
           className="dshb-mc-primary"
@@ -225,15 +274,12 @@ function PrimaryButton(props: {
           title={t("mainComposer.stop")}
           data-action="stop"
           disabled={!primary.enabled}
-          onClick={() => props.model.stop()}
+          onClick={() => model.stop()}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
-          </svg>
+          {STOP_ICON}
         </button>
-      )
-    case "send":
-      return (
+      )}
+      {primary.kind === "send" && (
         <button
           type="button"
           className="dshb-mc-primary"
@@ -247,8 +293,9 @@ function PrimaryButton(props: {
             <path d="M8 1.5 14 7.5 12.6 8.9 9 5.3V15H7V5.3L3.4 8.9 2 7.5Z" fill="currentColor" />
           </svg>
         </button>
-      )
-  }
+      )}
+    </div>
+  )
 }
 
 function AttachmentChip(props: {
@@ -259,30 +306,37 @@ function AttachmentChip(props: {
 }) {
   const { t, attachment } = props
   const { status } = attachment
+  const picture = isImage(attachment) && attachment.preview !== undefined
   const percent =
     status.kind === "uploading" && attachment.bytes > 0
       ? Math.floor((status.sent / attachment.bytes) * 100)
       : undefined
+  const state =
+    status.kind === "uploading" ? (
+      <span className="dshb-mc-chip-state" role="status">
+        {percent === undefined ? <Spinner size={12} /> : `${percent}%`}
+      </span>
+    ) : status.kind === "failed" ? (
+      <span className="dshb-mc-chip-state" data-tone="error">
+        {t("mainComposer.uploadFailed")}
+      </span>
+    ) : null
   return (
     <li
       className="dshb-mc-chip"
       data-status={status.kind}
-      data-kind={isImage(attachment) ? "image" : "file"}
-      title={status.kind === "failed" ? status.message : attachment.name}
+      data-kind={picture ? "image" : "file"}
+      title={attachment.name}
     >
-      {isImage(attachment) && attachment.preview !== undefined ? (
-        <img className="dshb-mc-thumb" src={attachment.preview} alt={attachment.name} />
+      {picture ? (
+        <>
+          <img className="dshb-mc-thumb" src={attachment.preview} alt={attachment.name} />
+          {state}
+        </>
       ) : (
-        <span className="dshb-mc-chip-name">{attachment.name}</span>
-      )}
-      {status.kind === "uploading" && (
-        <span className="dshb-mc-chip-state" role="status">
-          {percent === undefined ? <Spinner size={12} /> : `${percent}%`}
-        </span>
-      )}
-      {status.kind === "failed" && (
-        <span className="dshb-mc-chip-state" data-tone="danger">
-          {t("mainComposer.uploadFailed")}
+        <span className="dshb-mc-chip-text">
+          <span className="dshb-mc-chip-name">{attachment.name}</span>
+          <span className="dshb-mc-chip-meta">{state ?? sizeLabel(attachment.bytes)}</span>
         </span>
       )}
       {props.removable && (
@@ -293,6 +347,34 @@ function AttachmentChip(props: {
           onClick={props.remove}
         >
           <IconClose size={10} />
+        </button>
+      )}
+    </li>
+  )
+}
+
+function AttachmentFailure(props: {
+  readonly t: Translate
+  readonly attachment: DraftAttachment
+  retry(): void
+}) {
+  const { t, attachment } = props
+  const { status } = attachment
+  if (status.kind !== "failed") return null
+  return (
+    <li className="dshb-mc-failure">
+      <span className="dshb-mc-failure-text">
+        <span className="dshb-mc-failure-name">{attachment.name}</span>
+        {status.message}
+      </span>
+      {status.retryable && (
+        <button
+          type="button"
+          className="dshb-mc-retry"
+          aria-label={t("mainComposer.retryFile", { name: attachment.name })}
+          onClick={props.retry}
+        >
+          {t("mainComposer.retry")}
         </button>
       )}
     </li>

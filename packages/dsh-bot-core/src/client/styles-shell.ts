@@ -318,7 +318,7 @@ export const SHELL_CSS = `
   outline-offset: 0;
 }
 
-/* Side panels (Files, Actions, connectors): beside the chat, over it once it would get narrower than 640px, a sheet on a compact window. */
+/* Side panels (Files, Actions, connectors): beside the chat, which keeps 640px (the panel gives way first), a sheet when even the narrowest panel would not leave that. */
 .dshb-panel {
   position: relative;
   flex: none;
@@ -331,15 +331,6 @@ export const SHELL_CSS = `
   border-left: 0.5px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
-}
-.dshb-panel[data-layout='overlay'] {
-  position: absolute;
-  top: 0;
-  right: 52px;
-  bottom: 0;
-  z-index: 20;
-  max-width: calc(100% - 52px - 48px);
-  box-shadow: var(--dsw-elevation-panel);
 }
 .dshb-panel[data-layout='sheet'] {
   position: absolute;

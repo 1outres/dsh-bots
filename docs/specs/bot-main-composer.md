@@ -93,17 +93,19 @@ type MainSendResult =
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client/main-input/client.ts`        | Remote の薄い包み                                                                                                                                                             |
 | `client/main-input/draft.ts`         | 下書き（本文・添付とその状態）の純粋な遷移、`sendableOf`                                                                                                                      |
-| `client/main-input/state.ts`         | 入力欄の状態（接続・下書き・送信中・停止中・お知らせ）の純粋な遷移、`availabilityOf`、`primaryActionOf`                                                                       |
+| `client/main-input/state.ts`         | 入力欄の状態（接続・下書き・送信中・停止中・お知らせ）の純粋な遷移、`availabilityOf`、`actionsOf`（主ボタンと、実行中に下書きがあるときの停止ボタン）                         |
+| `client/main-input/draft-texts.ts`   | 下書きの本文をボットごとにブラウザ（localStorage、`dsh-bots:main-drafts`）へ保存・復元する（`persistent-value.ts`）。添付は保存しない                                         |
+| `client/main-input/size.ts`          | 添付の大きさの表示（B / KB / MB / GB）                                                                                                                                        |
 | `client/main-input/keys.ts`          | Enter の判定 `keyIntent`（IME の変換中 `isComposing` / keyCode 229 では送らない。Shift / Alt / Ctrl / Meta + Enter は改行）                                                   |
 | `client/main-input/uploads.ts`       | `stage` → `append` の分割送信、途中で断られたら `discard`                                                                                                                     |
 | `client/main-input/model.ts`         | ボットごとのモデル。購読がある間だけ `watch` を追う（`followStream` で再接続）                                                                                                |
 | `client/main-input/MainComposer.tsx` | 描画                                                                                                                                                                          |
 | `client/wiring/main-composer.ts`     | `conversation.composer.bar` を `BOT_SESSION_PRIORITY` で、現在の Main を表示している間だけ登録（`createSlotRegistration`、登録先 `mainComposer`。断られたら Bots の欄に出す） |
 
-- **下書き** はボットごと（その時点の Main ごと）にプラグインが読み込まれている間持つ。セッションを切り替えても戻ってくれば残っている。ローテーションで Main が替わっても同じボットの下書き。ページの再読み込みでは消える。
+- **下書き** はボットごと（その時点の Main ごと）にプラグインが読み込まれている間持つ。セッションを切り替えても戻ってくれば残っている。ローテーションで Main が替わっても同じボットの下書き。本文だけはボットごとにブラウザに保存し、ページを再読み込みしても戻る（送れたら消す）。添付は Host のメモリにあるので保存せず、再読み込みで消える。
 - **送信**: Enter（IME の確定は除く）か送信ボタン。添付がアップロード中・失敗のままなら送らずにお知らせを出す。送信中は本文を読み取り専用にし、ボタンは回転。届いたら下書きを空にする。断られたら下書きを残して理由をお知らせに出す（本文を変えると消える）。
-- **ボタン**: 実行中で下書きが空なら停止（■）、それ以外は送信（↑）。実行中でも下書きがあれば送信（届け方は §3）。
-- **添付**: ＋ボタン（ファイル選択、複数）、貼り付け（クリップボードのファイル）、カードへのドロップ。画像はサムネイル、ほかは名前のチップ。アップロード中は %、失敗は赤い縁と「失敗」（理由はツールチップ）、× で外す。
+- **ボタン**: 実行中で下書き（本文か添付）が空なら主ボタンが停止（■）、それ以外は送信（↑）。実行中でも下書きがあれば送信（届け方は §3）で、停止（■）は送信の左に並ぶ。停止はいつでも押せる。
+- **添付**: ＋ボタン（ファイル選択、複数）、貼り付け（クリップボードのファイル）、カードへのドロップ。画像は 56px のサムネイル、ほかは高さ 56px のチップ（名前と大きさの 2 行）。アップロード中は %、失敗は赤い縁と「失敗」。失敗した添付は理由を画面に書き（チップの下の行）、再試行できるものには「やり直す」を出す。再試行は選んだ File をモデルが持っておき、同じ下書きに `stage` し直す。再試行できるかは Host の失敗のコードで決める（`isRetryableFailure`: `unknown-attachment` / `incomplete-attachment` / `environment-unavailable` / `save-failed`、通信の失敗も再試行できる。`too-large` / `too-many-attachments` / `unreadable` などは出さない）。× は見た目が小さくても 24px の当たり判定。ドラッグ中はカードの中に「ドロップして添付」を出す。
 - **無効・ブロック**: Factory の `disabled` / `blocked`（理由をプレースホルダーに）に従う。接続中・Main が無い・つながらないときもプレースホルダーに理由を出して入力できない。
 
 ## 6. 見た目
