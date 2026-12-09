@@ -11,7 +11,7 @@ import type {
 } from "../../shared/connections"
 import { MAX_CONNECTION_LABEL } from "../../shared/connections"
 import type { ConnectorText } from "../../shared/connectors"
-import { ConnectionsError, type ConnectionsFeed } from "../connections-model"
+import type { ConnectionsFeed } from "../connections-model"
 import { accountLabel, providerReady } from "../connections-view"
 import type { MessageKey } from "../i18n"
 import { localeFormat, type PluralKey } from "../locale-format"
@@ -27,24 +27,28 @@ import {
   LinkRow,
   Row,
   StatusPill,
-  Switch,
 } from "../ui"
-import type { PillTone } from "../ui/StatusPill"
 import { AccountRow } from "./AccountRow"
 import {
   type AddAccountRequest,
   addAccountBlocked,
   initialGrants,
   signInRequestOf,
+  toggledService,
 } from "./add-account"
 import { type AccountAssignment, ASSIGN_LABEL, signInSubjectOf } from "./assignment"
+import { AttemptRow, BlockedSignInLink } from "./attempt-rows"
 import { isLive } from "./attempt-state"
 import { CredentialForm } from "./CredentialForm"
 import { type CredentialTarget, credentialDraftOf, credentialTargetKey } from "./credential-form"
 import { useManagedSignIn } from "./managed-sign-in"
+import { SignInAgainForm } from "./SignInAgainForm"
+import { ConnectActions, ServiceRows } from "./service-form"
 import { useSignIn } from "./sign-in"
+import { type ServiceChoice, signInAgainOf } from "./sign-in-again"
 import { SignInSeat } from "./sign-in-slot"
 import { signInOwner } from "./sign-in-ui"
+import { useAccountAction } from "./use-account-action"
 
 export interface AccountsGroupProps {
   readonly t: Translate
@@ -59,72 +63,6 @@ export interface AccountsGroupProps {
   text(text: ConnectorText): string
 }
 
-const ATTEMPT: Readonly<
-  Record<
-    ConnectionAttemptView["state"]["kind"],
-    { readonly tone: PillTone; readonly label: MessageKey; readonly state: MessageKey }
-  >
-> = {
-  waiting: {
-    tone: "busy",
-    label: "connections.attempt.waiting",
-    state: "connections.attempt.state.waiting",
-  },
-  exchanging: {
-    tone: "busy",
-    label: "connections.attempt.exchanging",
-    state: "connections.attempt.state.exchanging",
-  },
-  step: {
-    tone: "busy",
-    label: "connections.attempt.step",
-    state: "connections.attempt.state.step",
-  },
-  submitting: {
-    tone: "busy",
-    label: "connections.attempt.submitting",
-    state: "connections.attempt.state.submitting",
-  },
-  connected: {
-    tone: "success",
-    label: "connections.attempt.connected",
-    state: "connections.attempt.state.connected",
-  },
-  failed: {
-    tone: "danger",
-    label: "connections.attempt.failed",
-    state: "connections.attempt.state.failed",
-  },
-  cancelled: {
-    tone: "idle",
-    label: "connections.attempt.cancelled",
-    state: "connections.attempt.state.cancelled",
-  },
-}
-
-export interface AttemptLook {
-  readonly label: string
-  readonly tone: PillTone
-  readonly state: string
-}
-
-export function attemptLook(
-  t: Translate,
-  text: (value: ConnectorText) => string,
-  state: ConnectionAttemptView["state"],
-  managedFailure?: ConnectorText,
-): AttemptLook {
-  const look = ATTEMPT[state.kind]
-  return {
-    label:
-      state.kind === "failed"
-        ? t(look.label, { reason: text(managedFailure ?? state.reason) })
-        : t(look.label),
-    tone: look.tone,
-    state: t(look.state),
-  }
-}
-
 type Adding =
   | {
       readonly kind: "sign-in"
@@ -136,16 +74,11 @@ type Adding =
       readonly method: KeyMethodView
       readonly target: CredentialTarget
     }
-
-export function accountsFailureText(
-  t: Translate,
-  text: (text: ConnectorText) => string,
-  cause: unknown,
-): string {
-  return cause instanceof ConnectionsError && cause.failure.kind === "check"
-    ? text(cause.failure.reason)
-    : failureText(t, cause)
-}
+  | {
+      readonly kind: "again"
+      readonly connection: ConnectionView
+      readonly choices: readonly ServiceChoice[]
+    }
 
 export function disconnectDescriptionOf(method: ConnectionMethod): PluralKey {
   switch (method) {
@@ -181,8 +114,8 @@ export function AccountsGroup({
   addsWithoutAssignment,
   text,
 }: AccountsGroupProps) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const action = useAccountAction(t, text)
+  const { busy, error, fail } = action
   const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState<Adding | null>(null)
   const signIn = signInSubjectOf(assignment)
@@ -194,17 +127,9 @@ export function AccountsGroup({
       : undefined
   const accounts = snapshot.connections.filter((connection) => connection.provider === provider.id)
 
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true)
-    setError(null)
+  const run = (work: () => Promise<unknown>) => {
     setNotice(null)
-    try {
-      await work()
-    } catch (cause) {
-      setError(accountsFailureText(t, text, cause))
-    } finally {
-      setBusy(false)
-    }
+    return action.run(work)
   }
   const addingOf = (method: ConnectionMethodView): Adding => {
     switch (method.kind) {
@@ -227,23 +152,21 @@ export function AccountsGroup({
   }
   const signInAgain = (connection: ConnectionView) => {
     switch (connection.method) {
-      case "oauth":
-        return run(() =>
-          oauth.start({
-            services:
-              connection.services.length > 0
-                ? connection.services
-                : provider.services.map((service) => service.connectorId),
-            connectionId: connection.id,
-          }),
-        )
+      case "oauth": {
+        const plan = signInAgainOf(provider, connection)
+        if (plan.kind === "choose") {
+          setAdding({ kind: "again", connection, choices: plan.choices })
+          return
+        }
+        return run(() => oauth.start(plan.request))
+      }
       case "managed":
         return run(() => managed.begin({ connectionId: connection.id }))
       case "credential":
       case "secret": {
         const method = keyMethodOf(provider.method)
         if (method === undefined) {
-          setError(t("connections.credential.kindChanged", { provider: provider.name }))
+          fail(t("connections.credential.kindChanged", { provider: provider.name }))
           return
         }
         setAdding({ kind: "key", method, target: { kind: "again", connection } })
@@ -322,24 +245,14 @@ export function AccountsGroup({
             disconnect={() => void disconnect(connection)}
           />
         ))}
-        {attempt !== undefined && attempt.state.kind !== "connected" && (
-          <Row
-            label={attemptLook(t, text, attempt.state, managedFailure).label}
-            trailing={
-              <StatusPill
-                tone={attemptLook(t, text, attempt.state, managedFailure).tone}
-                label={attemptLook(t, text, attempt.state, managedFailure).state}
-              />
-            }
-            marks={{ "data-dshb-connections-attempt": attempt.state.kind }}
-          />
-        )}
-        {provider.method.kind === "oauth" && oauth.link !== undefined && (
-          <LinkRow
-            label={t("connections.connect.link", { provider: provider.name })}
-            meta={t("connections.connect.blocked")}
-            href={oauth.link}
-          />
+        <AttemptRow
+          t={t}
+          text={text}
+          attempt={attempt}
+          {...(managedFailure === undefined ? {} : { managedFailure })}
+        />
+        {provider.method.kind === "oauth" && (
+          <BlockedSignInLink t={t} provider={provider} link={oauth.link} />
         )}
         {provider.method.kind === "managed" && managed.problem !== undefined && (
           <Row
@@ -389,6 +302,23 @@ export function AccountsGroup({
             busy={busy || oauth.starting}
             onCancel={() => setAdding(null)}
             onStart={(request) => void run(() => adding.start(request)).then(() => setAdding(null))}
+          />
+        </Group>
+      )}
+      {adding?.kind === "again" && (
+        <Group
+          title={t("connections.again.title", { account: accountLabel(adding.connection) })}
+          marks={{ "data-dshb-connections-again": adding.connection.id }}
+        >
+          <SignInAgainForm
+            key={adding.connection.id}
+            t={t}
+            provider={provider}
+            connectionId={adding.connection.id}
+            choices={adding.choices}
+            busy={busy || oauth.starting}
+            onCancel={() => setAdding(null)}
+            onStart={(request) => void run(() => oauth.start(request)).then(() => setAdding(null))}
           />
         </Group>
       )}
@@ -468,49 +398,27 @@ function AddAccount(props: {
   const { t, provider, busy } = props
   const [services, setServices] = useState<readonly string[]>(() => initialGrants(provider))
   const [label, setLabel] = useState("")
+  const named = provider.identity === "named"
+  const labelText = named ? t("connections.credential.name") : t("connections.connect.label")
   return (
     <>
-      {provider.services.map((service) => (
-        <Row
-          key={service.connectorId}
-          label={service.name}
-          trailing={
-            <Switch
-              checked={services.includes(service.connectorId)}
-              label={t("connections.connect.grant", { service: service.name })}
-              disabled={busy}
-              onChange={(granted) =>
-                setServices(
-                  granted
-                    ? [...services, service.connectorId]
-                    : services.filter((item) => item !== service.connectorId),
-                )
-              }
-              marks={{ "data-dshb-connect-service": service.connectorId }}
-            />
-          }
-        />
-      ))}
-      <Row
-        label={
-          provider.identity === "named"
-            ? t("connections.credential.name")
-            : t("connections.connect.label")
+      <ServiceRows
+        t={t}
+        services={provider.services}
+        selected={services}
+        busy={busy}
+        onToggle={(connectorId, granted) =>
+          setServices(toggledService(services, connectorId, granted))
         }
+      />
+      <Row
+        label={labelText}
         trailing={
           <span className="dshb-ui-field">
             <input
               className="dshb-ui-field-input"
-              aria-label={
-                provider.identity === "named"
-                  ? t("connections.credential.name")
-                  : t("connections.connect.label")
-              }
-              placeholder={
-                provider.identity === "named"
-                  ? undefined
-                  : t("connections.connect.labelPlaceholder")
-              }
+              aria-label={labelText}
+              placeholder={named ? undefined : t("connections.connect.labelPlaceholder")}
               maxLength={MAX_CONNECTION_LABEL}
               value={label}
               disabled={busy}
@@ -519,21 +427,14 @@ function AddAccount(props: {
           </span>
         }
       />
-      <div className="dshb-ui-row dshb-connect-actions" data-kind="plain">
-        <Button variant="secondary" disabled={busy} onClick={props.onCancel}>
-          {t("form.cancel")}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={busy || addAccountBlocked(provider, services, label)}
-          onClick={() => props.onStart(signInRequestOf(services, label))}
-          marks={{ "data-dshb-connect": "" }}
-        >
-          {busy
-            ? t("connections.connect.starting")
-            : t(props.startLabel, { provider: provider.name })}
-        </Button>
-      </div>
+      <ConnectActions
+        t={t}
+        label={t(props.startLabel, { provider: provider.name })}
+        busy={busy}
+        blocked={addAccountBlocked(provider, services, label)}
+        onCancel={props.onCancel}
+        onStart={() => props.onStart(signInRequestOf(services, label))}
+      />
     </>
   )
 }

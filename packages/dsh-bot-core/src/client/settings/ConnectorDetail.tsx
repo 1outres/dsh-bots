@@ -5,10 +5,13 @@ import type {
   BotConnectorView,
   ConnectorEventKind,
   ConnectorReadiness,
+  ConnectorSubject,
   ConnectorSwitchBlock,
   ConnectorText,
   ConnectorUnavailableCause,
 } from "../../shared/connectors"
+import { GrantAccessGroup } from "../accounts/GrantAccessGroup"
+import type { ConnectionsFeed, ConnectionsState } from "../connections-model"
 import { type ConnectorEdit, READINESS_TONE } from "../connector-form"
 import { ConnectorPreparing } from "../connector-preparing"
 import type { ConnectorsFeed } from "../connectors-hub"
@@ -37,6 +40,9 @@ export interface ConnectorDetailProps {
   readonly view: BotConnectorView
   readonly block: ConnectorSwitchBlock | undefined
   readonly feed: ConnectorsFeed
+  readonly subject: ConnectorSubject
+  readonly connections: ConnectionsFeed
+  readonly accounts: ConnectionsState
   readonly confirm: SettingsSectionProps["confirm"]
   readonly senders: SendersFeed
   openSenders(connectionId: string): void
@@ -87,6 +93,16 @@ export function ConnectorDetail(props: ConnectorDetailProps) {
           )}
           <Readiness t={t} text={text} view={view} retry={() => feed.retry(connector.id)} />
         </>
+      }
+      access={
+        <GrantAccessGroup
+          t={t}
+          text={text}
+          view={view}
+          subject={props.subject}
+          connections={props.connections}
+          accounts={props.accounts}
+        />
       }
       settingsRows={
         connector.events !== undefined && view.events !== undefined ? (

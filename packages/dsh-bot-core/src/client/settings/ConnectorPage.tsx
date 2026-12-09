@@ -18,6 +18,7 @@ export interface ConnectorPageProps {
   readonly state: ReactNode
   readonly switchDisabled: boolean
   readonly notes: ReactNode
+  readonly access: ReactNode
   readonly settingsRows: ReactNode
   readonly extra: ReactNode
   readonly permissions: PermissionChanges
@@ -53,6 +54,7 @@ export function ConnectorPage(props: ConnectorPageProps) {
         </p>
       )}
       {props.notes}
+      {props.access}
       {(connector.settings.length > 0 || props.settingsRows !== null) && (
         <Group
           title={t("connectors.group.settings")}

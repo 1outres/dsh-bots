@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { attemptLook } from "../src/client/accounts/AccountsGroup"
+import { attemptLook } from "../src/client/accounts/attempt-rows"
 import { CONNECTIONS_EN, CONNECTIONS_JA } from "../src/client/i18n-connections"
 import { t } from "./support/client"
 

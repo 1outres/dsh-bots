@@ -1,4 +1,9 @@
-import type { BotConnectorView, ConnectorSwitchBlock, ConnectorText } from "../../shared/connectors"
+import {
+  type BotConnectorView,
+  botSubject,
+  type ConnectorSwitchBlock,
+  type ConnectorText,
+} from "../../shared/connectors"
 import { botAssignment } from "../accounts/assignment"
 import type { ConnectionsFeed } from "../connections-model"
 import { assignedToBot } from "../connections-view"
@@ -60,6 +65,9 @@ export function ConnectorsSection(props: SettingsSectionProps & ConnectorsSectio
           view={view}
           block={switchBlockOf(view, views, spec)}
           feed={feed}
+          subject={botSubject(bot.id)}
+          connections={connections}
+          accounts={accounts}
           confirm={props.confirm}
           senders={props.senders}
           openSenders={(connectionId) => page.open(sendersDetail(view.connector.id, connectionId))}

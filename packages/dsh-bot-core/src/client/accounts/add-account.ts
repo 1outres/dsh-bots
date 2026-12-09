@@ -20,3 +20,11 @@ export function signInRequestOf(services: readonly string[], label: string): Add
   const name = label.trim()
   return name === "" ? { services } : { services, label: name }
 }
+export function toggledService(
+  services: readonly string[],
+  connectorId: string,
+  granted: boolean,
+): readonly string[] {
+  if (!granted) return services.filter((service) => service !== connectorId)
+  return services.includes(connectorId) ? services : [...services, connectorId]
+}

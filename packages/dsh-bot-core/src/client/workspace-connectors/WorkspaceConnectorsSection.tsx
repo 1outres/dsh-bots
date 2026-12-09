@@ -1,9 +1,14 @@
-import type { ConnectorText } from "../../shared/connectors"
+import {
+  type ConnectorSubject,
+  type ConnectorText,
+  workspaceSubject,
+} from "../../shared/connectors"
 import type {
   WorkspaceConnectorsSnapshot,
   WorkspaceConnectorView,
 } from "../../shared/workspace-connectors"
 import type { BotWorkspacesSnapshot, DshWorkspace } from "../../shared/workspaces"
+import { GrantAccessGroup } from "../accounts/GrantAccessGroup"
 import type { ConnectionsFeed, ConnectionsState } from "../connections-model"
 import { assignedAmong } from "../connections-view"
 import { connectorsByState, type SettingEdit } from "../connector-form"
@@ -151,6 +156,8 @@ function WorkspaceScreenBody(props: SectionProps & { readonly shown: WorkspaceSh
           {...props}
           view={view}
           feed={feed}
+          accounts={accounts}
+          subject={workspaceSubject(snapshot.workspaceId)}
           openAccounts={(provider) =>
             page.open(workspaceAccountsDetail(snapshot.workspaceId, provider))
           }
@@ -277,6 +284,8 @@ function WorkspaceConnectorPage(
   props: SectionProps & {
     readonly view: WorkspaceConnectorView
     readonly feed: WorkspaceConnectorsFeed
+    readonly accounts: ConnectionsState
+    readonly subject: ConnectorSubject
     openAccounts(provider: string): void
   },
 ) {
@@ -301,6 +310,16 @@ function WorkspaceConnectorPage(
             />
           </Group>
         ) : null
+      }
+      access={
+        <GrantAccessGroup
+          t={t}
+          text={props.text}
+          view={view}
+          subject={props.subject}
+          connections={props.connections}
+          accounts={props.accounts}
+        />
       }
       settingsRows={null}
       extra={null}
