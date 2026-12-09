@@ -62,7 +62,17 @@ type MainTimelineFrame =
 - `client/main-view/state.ts`: ストアの純粋な遷移（`applyFrame`、`pageLoaded` など）。`start` は持っている項目を置き換える（再接続で取りこぼした分があり得るため）。
 - `client/main-view/model.ts`: ボットごとのモデル（`followStream` で再接続、古い方のページ読み）。`createFeedHub` で購読がある間だけ。
 - `client/main-view/rows.ts`: 表示の純粋関数。日付が変わるところに日付の行、同じ人（またはボット）の 5 分以内の連続を 1 グループにする。
-- `client/main-view/MainTimeline.tsx`: 描画。スクロールは `conversation.content` のスクロール本体（`[data-conversation-scroll]`）。末尾にいる間は新しい項目に追従し、上端近くで古いページを読み、読み足した分だけスクロール位置を保つ。
+- `client/main-view/MainTimeline.tsx`: 描画。スクロールは `conversation.content` のスクロール本体（`[data-conversation-scroll]`）。上端近くで古いページを読み、読み足した分だけスクロール位置を保つ。
+- `client/main-view/tail.ts`（純粋）と `use-timeline-scroll.ts`: 末尾への追従。末尾から 96px 以内にいる間は追従し、項目が増えたとき、また内容の高さが変わったとき（`ResizeObserver`。提示された画像は読み込み後に広がる）は末尾に合わせ直す。離れている間は追従せず、見ていない項目の数を数える。
+  Web UI から送った自分のメッセージ（`author.kind === "web"` の `person`）が新しく届いたときは、位置にかかわらず末尾へ移って追従を再開する。
+- 追従していないときは「最下部へ戻る」ボタン（DSH の Chat の `chat.toBottom` と同じ 34px の丸いボタン。作曲欄の上に貼り付く）を出し、離れている間に増えた項目の数を添える。押すと末尾へ移って追従を再開し、焦点は会話のログに戻る。
+- `client/main-view/days.ts`（純粋）と `use-day-clock.ts`: 日付の行の「今日」「昨日」。次のローカル 0 時に `setTimeout` で描き直す。
+- `client/main-view/linkify.ts`（純粋）: 人のメッセージの `http` / `https` の URL だけをリンクにする（ASCII の URL 文字まで。末尾の句読点と対応しない閉じ括弧は含めない）。React の要素で組み、HTML としては読まない。リンクは `target="_blank" rel="noopener noreferrer"`。
+- コピー（`CopyAction.tsx`、`CodeBlockView.tsx`）: ボットの返信、人のメッセージ、コードブロックにコピーのボタン。返信と人のメッセージのボタンは、ホバーまたは焦点が中にあるときに現れる（ホバーできない端末では常に出す）。コピーできたら 1.6 秒だけチェックと「コピーしました」にする。`navigator.clipboard` が書き込めないとき（http で開いたページなど）はボタンを出さない。
+- キーボード: 会話のログ（`role="log"`）は Tab で焦点を取れ、矢印キーや PageUp / PageDown でスクロールできる。コードブロックも Tab で焦点を取れ、横にスクロールできる。ボタン（画像、ファイル、コピー、最下部へ）は Tab で届く。
+- コードブロックは DSH の Chat と同じトークン（`--dsw-alias-markdown-code-block`、バナーは `--dsw-alias-markdown-code-block-banner`、角丸 `--dsw-radius-lg`、フォント `--dsw-font-markdown-code-block`）で、言語名とコピーのバナーを付ける。色分け（シンタックスハイライト）は無い。DSH のものは `@deepseek-ai/dsh-client-ui-primitives` の `FenceCodeBlock` で、`client/` から `@deepseek-ai/dsh-client-ui-*` は読めない（設計ルール 30）。
+- Markdown の表: `.dshb-mv-markdown` の `overflow-wrap: anywhere` を表の中では打ち消し、表は内容の幅（`width: max-content`）、セルは最小 100px・最大 `min(30vw, 320px)` にする。入りきらない表は表だけが横にスクロールする（`.dshb-md-table` の `overflow-x: auto`）。
+  手での確かめ方: 4 列以上の表（日本語の狭い列を含む）を返信させ、幅 360px（スマホ）に狭めて、列が 1 文字ずつ縦に折れず、表だけが横にスクロールすることを見る。CSS の規則は `test/main-view-polish.test.ts` が見る。
 - **セッションログ**: メニューバーの項目「セッションログ」（Main のときだけ。`ShellMenuEntry.shown`）でパネル（`SidePanel` の `session-log`）を開く。
   パネルは本体の要素を `SessionLogSeats` に出し、`views` 位置の `MainConversationView` が DSH の `conversation.session`（Chat）を React portal でそこに描く。
   Factory の中で描くので DSH の Chat はそのままの文脈で動き、スクロールの持ち主（`[data-conversation-scroll]`）が無いのでパネルの中で自分でスクロールする。
@@ -73,7 +83,7 @@ type MainTimelineFrame =
 ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの吹き出し（DSH のユーザーメッセージと同じ `--dsw-specific-bubble`、radius-xl、10px 16px）、
 その上に 12px の一行（名前、オーナー・ボットの Tag、経路「Discord · DM」/「Web UI」、時刻）。ボットの返信は左にアバター 28px、名前と時刻、Markdown 本文。
 画像は 1 枚なら長辺 240px、複数は 96px 四方。ファイルは DSH のファイルカードに近いチップ（ワークスペースのファイルは Files パネルで開く）。
-ターンの失敗・停止はアバターの列に揃えた小さな一行。入力中はアバターと 3 つの点。一番古いところまで読むと、先頭にボットのアバター 48px と名前。
+ターンの失敗・停止はアバターの列に揃えた小さな一行（停止は `by` が `user` なら「停止しました」、`system` なら「応答が中断されました」。Discord・Matrix と同じ）。時刻はホバーで日付付きの時刻（`dateTime`）が title に出る。入力中はアバターと 3 つの点。一番古いところまで読むと、先頭にボットのアバター 48px と名前。
 
 ## 6. 制約
 

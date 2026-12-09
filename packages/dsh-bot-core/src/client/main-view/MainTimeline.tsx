@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type {
   MainBotReply,
@@ -14,16 +14,23 @@ import { Avatar } from "../Avatar"
 import { MarkdownView } from "../files/MarkdownView"
 import { imageMimeType } from "../files/preview"
 import { useObservable } from "../hooks"
-import { IconImage } from "../icons"
+import type { MessageKey } from "../i18n"
+import { IconChevronDown, IconImage } from "../icons"
 import { type LocaleFormat, localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, ErrorText, Tag } from "../ui"
+import { CodeBlockView } from "./CodeBlockView"
+import { MessageActions } from "./CopyAction"
+import { type CalendarDays, calendarDays, dayLabel } from "./days"
 import { ImageViewer } from "./ImageViewer"
 import type { TimelineImages } from "./images"
+import { LinkedText } from "./LinkedText"
 import type { TimelineFeed } from "./model"
 import type { PresentedImages } from "./presented-images"
 import { type TimelineRow, timelineRows } from "./rows"
 import type { EarlierState, ReadyTimeline } from "./state"
+import { useDayClock } from "./use-day-clock"
+import { useTimelineScroll } from "./use-timeline-scroll"
 
 export interface MainTimelineProps {
   readonly t: Translate
@@ -34,10 +41,12 @@ export interface MainTimelineProps {
   openFile(path: string): void
 }
 
-const FOLLOW_SLACK_PX = 96
-const EARLIER_SLACK_PX = 480
+type StopReason = Extract<MainTurnOutcome["outcome"], { readonly kind: "stopped" }>["by"]
 
-const DAY_MS = 86_400_000
+const STOPPED_KEYS = {
+  user: "mainView.stoppedTurn",
+  system: "mainView.interruptedTurn",
+} as const satisfies Record<StopReason, MessageKey>
 
 export function MainTimeline(props: MainTimelineProps) {
   const { t, feed } = props
@@ -61,56 +70,33 @@ export function MainTimeline(props: MainTimelineProps) {
   return <TimelineContent {...props} state={state} />
 }
 
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  return element?.closest<HTMLElement>("[data-conversation-scroll]") ?? null
-}
-
 function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimeline }) {
   const { t, state, feed } = props
   const format = useMemo(() => localeFormat(t), [t])
   const rows = useMemo(() => timelineRows(state.items, format.dayOf), [state.items, format])
-  const root = useRef<HTMLDivElement>(null)
-  const following = useRef(true)
-  const measured = useRef<{ first?: string; height: number }>({ height: 0 })
-  const earlier = state.earlier
-
-  useEffect(() => {
-    const scroller = scrollerOf(root.current)
-    if (scroller === null) return
-    const onScroll = () => {
-      following.current =
-        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK_PX
-      if (scroller.scrollTop < EARLIER_SLACK_PX) feed.loadEarlier()
-    }
-    scroller.addEventListener("scroll", onScroll, { passive: true })
-    return () => scroller.removeEventListener("scroll", onScroll)
-  }, [feed])
-
-  const first = state.items[0]?.id
-  useLayoutEffect(() => {
-    const scroller = scrollerOf(root.current)
-    if (scroller === null) return
-    const previous = measured.current
-    if (following.current) {
-      scroller.scrollTop = scroller.scrollHeight
-    } else if (previous.first !== undefined && previous.first !== first) {
-      scroller.scrollTop += scroller.scrollHeight - previous.height
-    }
-    measured.current = { ...(first === undefined ? {} : { first }), height: scroller.scrollHeight }
-    if (scroller.scrollTop < EARLIER_SLACK_PX && earlier.kind === "more") feed.loadEarlier()
+  const now = useDayClock()
+  const days = useMemo(() => calendarDays(now, format.dayOf), [now, format])
+  const log = useRef<HTMLDivElement>(null)
+  const scroll = useTimelineScroll({
+    items: state.items,
+    earlier: state.earlier,
+    loadEarlier: feed.loadEarlier,
   })
 
   return (
-    <div className="dshb-mv" data-dshb-main-view="" data-state="ready" ref={root}>
+    <div className="dshb-mv" data-dshb-main-view="" data-state="ready" ref={scroll.root}>
       <div
         className="dshb-mv-column"
         role="log"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: -
+        tabIndex={0}
+        ref={log}
         aria-label={t("mainView.label", { name: props.bot.name })}
       >
-        <EarlierRow t={t} bot={props.bot} earlier={earlier} retry={feed.loadEarlier} />
+        <EarlierRow t={t} bot={props.bot} earlier={state.earlier} retry={feed.loadEarlier} />
         {rows.map((row) => (
           <Fragment key={row.key}>
-            <Row {...props} row={row} format={format} />
+            <Row {...props} row={row} format={format} days={days} />
           </Fragment>
         ))}
         {state.replying && <Typing t={t} bot={props.bot} />}
@@ -120,6 +106,46 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
           </p>
         )}
       </div>
+      {!scroll.following && (
+        <ToBottom
+          t={t}
+          format={format}
+          unseen={scroll.unseen}
+          onClick={() => {
+            scroll.returnToTail()
+            log.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function ToBottom(props: {
+  readonly t: Translate
+  readonly format: LocaleFormat
+  readonly unseen: number
+  onClick(): void
+}) {
+  const { t, format, unseen } = props
+  const label = unseen === 0 ? t("mainView.toBottom") : format.count("mainView.toBottomNew", unseen)
+  return (
+    <div className="dshb-mv-tail">
+      <button
+        type="button"
+        className="dshb-mv-tail-button"
+        aria-label={label}
+        title={label}
+        data-unseen={unseen > 0 ? "" : undefined}
+        onClick={props.onClick}
+      >
+        <IconChevronDown size={18} />
+        {unseen > 0 && (
+          <span className="dshb-mv-tail-count" aria-hidden="true">
+            {format.number(unseen)}
+          </span>
+        )}
+      </button>
     </div>
   )
 }
@@ -161,22 +187,28 @@ function EarlierRow(props: {
 interface RowProps extends MainTimelineProps {
   readonly row: TimelineRow
   readonly format: LocaleFormat
+  readonly days: CalendarDays
 }
 
-function dayLabel(t: Translate, format: LocaleFormat, day: string): string {
-  const now = Date.now()
-  if (day === format.dayOf(now)) return t("mainView.today")
-  if (day === format.dayOf(now - DAY_MS)) return t("mainView.yesterday")
-  return format.day(day)
+function MessageTime({ format, at }: { readonly format: LocaleFormat; readonly at: number }) {
+  return (
+    <time
+      className="dshb-mv-time"
+      dateTime={new Date(at).toISOString()}
+      title={format.instant(at, "dateTime")}
+    >
+      {format.instant(at, "clock")}
+    </time>
+  )
 }
 
 function Row(props: RowProps) {
-  const { t, row, format } = props
+  const { t, row, format, days } = props
   switch (row.kind) {
     case "day":
       return (
         <div className="dshb-mv-day">
-          <span>{dayLabel(t, format, row.day)}</span>
+          <span>{dayLabel(t, format, days, row.day)}</span>
         </div>
       )
     case "person":
@@ -216,9 +248,7 @@ function PersonGroup(
         {author.kind === "channel" && author.owner && <Tag>{t("mainView.owner")}</Tag>}
         {author.kind === "channel" && author.bot && <Tag>{t("mainView.botSender")}</Tag>}
         <span className="dshb-mv-route">{routeOf(t, author)}</span>
-        <time className="dshb-mv-time" dateTime={new Date(props.at).toISOString()}>
-          {format.instant(props.at, "clock")}
-        </time>
+        <MessageTime format={format} at={props.at} />
       </header>
       {props.messages.map((message) => (
         <div key={message.id} className="dshb-mv-message" data-dshb-main-view-item={message.id}>
@@ -242,7 +272,12 @@ function PersonGroup(
               ))}
             </div>
           )}
-          {message.text !== "" && <div className="dshb-mv-bubble">{message.text}</div>}
+          {message.text !== "" && (
+            <div className="dshb-mv-bubble">
+              <LinkedText text={message.text} />
+            </div>
+          )}
+          <MessageActions t={t} text={message.text} side="end" />
         </div>
       ))}
     </section>
@@ -354,16 +389,18 @@ function BotGroup(
       <div className="dshb-mv-bot-body">
         <header className="dshb-mv-meta">
           <span className="dshb-mv-name">{bot.name}</span>
-          <time className="dshb-mv-time" dateTime={new Date(props.at).toISOString()}>
-            {format.instant(props.at, "clock")}
-          </time>
+          <MessageTime format={format} at={props.at} />
         </header>
         {props.entries.map((entry) =>
           entry.kind === "reply" ? (
             <div key={entry.id} className="dshb-mv-reply" data-dshb-main-view-item={entry.id}>
               <div className="dshb-mv-markdown">
-                <MarkdownView source={entry.text} />
+                <MarkdownView
+                  source={entry.text}
+                  code={(code) => <CodeBlockView t={t} code={code} />}
+                />
               </div>
+              <MessageActions t={t} text={entry.text} side="start" />
               {entry.interrupted && <p className="dshb-mv-note">{t("mainView.interrupted")}</p>}
             </div>
           ) : (
@@ -465,11 +502,15 @@ function PresentedImage(
 function TurnLine({ t, item }: { readonly t: Translate; readonly item: MainTurnOutcome }) {
   const { outcome } = item
   return (
-    <p className="dshb-mv-turn" data-outcome={outcome.kind}>
+    <p
+      className="dshb-mv-turn"
+      data-outcome={outcome.kind}
+      data-by={outcome.kind === "stopped" ? outcome.by : undefined}
+    >
       <span className="dshb-mv-turn-dot" aria-hidden="true" />
       {outcome.kind === "failed"
         ? t("mainView.failedTurn", { message: outcome.message })
-        : t("mainView.stoppedTurn")}
+        : t(STOPPED_KEYS[outcome.by])}
     </p>
   )
 }
