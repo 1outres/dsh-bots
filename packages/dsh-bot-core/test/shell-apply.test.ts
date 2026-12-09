@@ -757,6 +757,38 @@ describe("client apply(): the bot session shell", () => {
     })
   }
 
+  it("takes DSH's queue entry out of the dock on the current Main only", async () => {
+    const fake = fakeContext()
+    fake.ctx.slots.register(
+      { name: "conversation.input.dock", id: "queue", order: 20 },
+      "QueueDock",
+    )
+    fake.ctx.slots.register({ name: "conversation.input.dock", id: "goal", order: 10 }, "GoalBar")
+    apply(fake.ctx)
+    const entries = () =>
+      fake.ctx.slots.entriesOfSlot("conversation.input.dock") as unknown as {
+        id: string
+        priority?: number
+      }[]
+    fake.stream.push(LISTED)
+    fake.current.set({ key: "w1" })
+    await settle()
+    expect(entries().map((entry) => entry.id)).toEqual(["queue", "goal"])
+    expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "idle" })
+
+    fake.current.set({ key: "m1" })
+    expect(entries().filter((entry) => entry.priority === BOT_SESSION_PRIORITY)).toMatchObject([
+      { id: "queue", order: 20 },
+    ])
+    expect(entries().map((entry) => entry.id)).toContain("goal")
+    expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "active" })
+
+    fake.current.set({ key: "s1" })
+    expect(entries().filter((entry) => entry.priority === BOT_SESSION_PRIORITY)).toEqual([])
+    expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "idle" })
+    fake.dispose()
+  })
+
   it("takes the shell and the right sidebar over plugins that replace them at -100", async () => {
     const fake = fakeContext({ sidebar: true })
     fake.registerDsh({ create() {} })

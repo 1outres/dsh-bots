@@ -1,0 +1,36 @@
+import type {
+  MainBotQuestion,
+  MainQuestionAnswerPart,
+  MainTimelineItem,
+} from "../../shared/main-view"
+
+export interface AnswerLine {
+  readonly id: string
+  readonly header: string | undefined
+  readonly parts: readonly string[]
+}
+
+export function questionsByCall(
+  items: readonly MainTimelineItem[],
+): ReadonlyMap<string, MainBotQuestion> {
+  return new Map(
+    items.flatMap((item): [string, MainBotQuestion][] =>
+      item.kind === "question" ? [[item.callId, item]] : [],
+    ),
+  )
+}
+
+export function answerLines(
+  parts: readonly MainQuestionAnswerPart[],
+  question: MainBotQuestion | undefined,
+): readonly AnswerLine[] {
+  return parts.map((part) => {
+    const asked = question?.questions.find((candidate) => candidate.id === part.id)
+    const custom = part.custom === undefined || part.custom === "" ? [] : [part.custom]
+    return {
+      id: part.id,
+      header: asked === undefined ? undefined : (asked.header ?? asked.question),
+      parts: [...part.selected, ...custom],
+    }
+  })
+}

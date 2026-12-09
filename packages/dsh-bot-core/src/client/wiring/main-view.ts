@@ -1,3 +1,4 @@
+import type { ConnectorsHub } from "../connectors-hub"
 import { createBotFilesClient } from "../files"
 import { createPanelWidth, SESSION_LOG_PANEL_WIDTH } from "../files/panel-width"
 import type { MainBinding } from "../main-session"
@@ -16,6 +17,7 @@ export interface MainViewSources {
   readonly remote: Promise<RemoteMount>
   readonly bots: Observable<BotsState>
   readonly binding: Observable<MainBinding>
+  readonly connectors: ConnectorsHub
 }
 
 export function wireMainView(ctx: ClientContext, sources: MainViewSources): MainViewFace {
@@ -53,5 +55,7 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     presentedImages,
     seats: createSessionLogSeats(),
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
+    connectors: sources.connectors,
+    decide: client.decide,
   }
 }

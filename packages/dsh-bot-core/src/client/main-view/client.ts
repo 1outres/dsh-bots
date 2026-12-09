@@ -1,12 +1,14 @@
+import type { ConnectorDecision } from "../../shared/connectors"
 import type {
   MainTimelineCursor,
   MainTimelineFrame,
   MainTimelineImageData,
   MainTimelinePage,
 } from "../../shared/main-view"
+import { type DecisionOutcome, decideThrough } from "../approvals/actions-model"
 import type { Observable } from "../observable"
 import type { BotMainViewRemote, RemoteMount } from "../remote"
-import { mountedRemote, unwrap } from "../remote-feed"
+import { messageOf, mountedRemote, unwrap } from "../remote-feed"
 import type { StreamHandle } from "../types"
 
 export interface MainViewClient {
@@ -14,6 +16,7 @@ export interface MainViewClient {
   watch(botId: string): Promise<() => StreamHandle<MainTimelineFrame>>
   page(botId: string, before: MainTimelineCursor): Promise<MainTimelinePage>
   image(botId: string, sessionId: string, attachmentId: string): Promise<MainTimelineImageData>
+  decide(botId: string, actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
 }
 
 export function createMainViewClient(
@@ -30,5 +33,13 @@ export function createMainViewClient(
     page: async (botId, before) => unwrap(await (await face()).page(botId, before)),
     image: async (botId, sessionId, attachmentId) =>
       unwrap(await (await face()).image(botId, sessionId, attachmentId)),
+    async decide(botId, actionId, decision) {
+      try {
+        const remote = (await mountedRemote(mount)).botConnectorActions
+        return await decideThrough(remote, botId, actionId, decision)
+      } catch (error) {
+        return { kind: "unreachable", message: messageOf(error) }
+      }
+    },
   }
 }

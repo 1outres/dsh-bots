@@ -65,9 +65,9 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     path: "src/client/contract/slots.ts",
     sha256: "6f193dc25809173d1047ac2ca7c4abff7a49f355c17467234addf2bd1ea55da4",
     reason:
-      "main.conversation and conversation.content props; conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
+      "main.conversation and conversation.content props (the views position gets the session kit, so useChat); conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
     reliedOnBy:
-      "dsh/conversation.ts, shell/BotSessionShell.tsx, wiring/composer-seats.ts, main-input/MainComposer.tsx",
+      "dsh/conversation.ts, main-view/MainConversationView.tsx, shell/BotSessionShell.tsx, wiring/composer-seats.ts, main-input/MainComposer.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
@@ -128,16 +128,17 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/contract/snapshot.ts",
     sha256: "a4a656f65bc4321bdb424d519a469628be394db6456911a660a03b05a641926d",
-    reason: "the useChat snapshot: nodes.values() lists the loaded Chat nodes",
-    reliedOnBy: "dsh/approval.ts",
+    reason:
+      "the useChat snapshot: nodes.values() lists the loaded Chat nodes; nodes.turnDataSource and legacy.partial / legacy.runningCalls (the Main view's progress row and streaming reply)",
+    reliedOnBy: "dsh/approval.ts, dsh/chat.ts, main-view/use-live-turn.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/contract/records.ts",
     sha256: "de889e87adce7d61d7efed32be549d30d4ab229a2c53e87a3699aa031b2485b9",
     reason:
-      "ToolCallBlock: a preparing call, a started call with argsRaw, or a tool-result, each with callId, name and subCalls (the calls made from run_code)",
-    reliedOnBy: "dsh/approval.ts, workspace-connectors/approval-call.ts",
+      "ToolCallBlock: a preparing call, a started call with argsRaw, or a tool-result (isError, error, call, content, meta), each with callId, name and subCalls (the calls made from run_code); PartialAssistant and AssistantBlock",
+    reliedOnBy: "dsh/approval.ts, dsh/chat.ts, workspace-connectors/approval-call.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-approval",
@@ -420,5 +421,97 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     reason:
       "pin() opens the provider stream at once (a Host stat for a routed bot file address; README)",
     reliedOnBy: "sidebar/sweep-run.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/message-chrome.ts",
+    sha256: "861a573c299317e5359f735a1c33381f93537e286a1b4fbd6ad0a0c01c98629a",
+    reason:
+      "formatRunDuration: minutes from 60 seconds and hours from 60 minutes, a whole-second clock",
+    reliedOnBy: "main-view/run-duration.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/RunningStatus.tsx",
+    sha256: "53971b4e146b701d5a11e9473df79dea51934079f771597af2af7f831d746a20",
+    reason:
+      "the live run clock ticks every second and freezes while the Client cannot observe the Session",
+    reliedOnBy: "main-view/ProgressRow.tsx",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/ReasoningRow.tsx",
+    sha256: "5ff9e4f02929bf58ce091b1a0f009753685336b0437b8af4684c3a23a31f651d",
+    reason: "the reasoning disclosure: think icon and title, a one-line summary, the body under it",
+    reliedOnBy: "main-view/ProcessView.tsx",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/chat/ReasoningRow.module.css",
+    sha256: "5c28a61623c3bda67513c728422141921909d5227dbfb6c2e8a1a2e7e59079b1",
+    reason:
+      "the reasoning row: 24px row, 2px separator dot, secondary text tier, body indent of 22px",
+    reliedOnBy: "styles-main-view.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/conversation-nodes/chat-snapshot-builder.ts",
+    sha256: "e3b6173efc12ce5b147d8fdf9f2cd3309f28ef002d7bac4d29480905b64dbb2d",
+    reason:
+      "nodes.turnDataSource(turn, kind): an identity-stable source of the data of one node kind in a turn, hidden nodes included",
+    reliedOnBy: "main-view/use-turn-data.ts, dsh/chat.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/conversation-nodes/assistant.ts",
+    sha256: "7dbf13220a118ccd74955b14e69460ce03972468c27fe4b15b5eef1b7f4c6929",
+    reason: 'the "assistant-step" node: AssistantChatData { status, turn, step, blocks }',
+    reliedOnBy: "dsh/chat.ts, main-view/process.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-chat",
+    path: "src/client/conversation-nodes/tool.ts",
+    sha256: "c84a92259d7a9d34c43e1ab36724ecc4f6aed8eec41a668eaed998b1cf19e893",
+    reason: 'the "tool-call" node: ToolChatData { root } with recursively nested subCalls',
+    reliedOnBy: "dsh/chat.ts, main-view/process.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-tool",
+    path: "src/client/tool/models/tool-call-model.ts",
+    sha256: "c356274604dabbb6b1eae5f285f52d76fb7a4b870399ddae7ff7fd7c41d82170",
+    reason:
+      "classifyTool (copied: TOOL_VARIANTS), the one-line summary keys, formatToolBody and the flattened result text",
+    reliedOnBy: "main-view/tool-kind.ts, main-view/tool-row.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-tool",
+    path: "src/client/tool/components/ToolRow.tsx",
+    sha256: "a979ccb04fd38cfd1e8e45e2c0bb2fadbcc4aa693ba6402428dc3bcde405015f",
+    reason:
+      "the tool row: leading icon, title, 2px dot, summary, and the IN/OUT card of the expanded body",
+    reliedOnBy: "main-view/ProcessView.tsx",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-tool",
+    path: "src/client/tool/components/ToolRow.module.css",
+    sha256: "d93b55cec45aa2919bbfdeacfcffebf20e044c7f892e043b03597af0b86523d6",
+    reason:
+      "the tool row and IN/OUT card measures and tokens (24px row, radius-lg card, 150px sections)",
+    reliedOnBy: "styles-main-view.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-tool",
+    path: "src/client/tool/ToolCallTree.module.css",
+    sha256: "7247f04ee77725aa59ed3621634fd4ac7b4ea63ae35cd5e647fdc8a6ae374dbb",
+    reason: "the sub call tree: 22px indent, 8px padding, 0.5px l2 rule",
+    reliedOnBy: "styles-main-view.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-conversation",
+    path: "src/client/queue/QueueDock.tsx",
+    sha256: "cad2bf1e58d07408f425f276e4eec69a48b4e92bfd4b33cc9711d37079fa6506",
+    reason:
+      'QueueDock is registered in conversation.input.dock with id "queue" and order 20; bot-core registers the same id at BOT_SESSION_PRIORITY so the Main shows the pending messages itself',
+    reliedOnBy: "wiring/queue-dock.ts",
   },
 ]

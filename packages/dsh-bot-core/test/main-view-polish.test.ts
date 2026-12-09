@@ -6,15 +6,15 @@ import type { TimelineFeed } from "../src/client/main-view/model"
 import { applyFrame, LOADING_TIMELINE, type TimelineState } from "../src/client/main-view/state"
 import { MAIN_VIEW_CSS } from "../src/client/styles-main-view"
 import type { MainTimelineItem } from "../src/shared/main-view"
-import { bot, t, value } from "./support/client"
+import { value } from "./support/client"
+import { timelineProps } from "./support/main-view"
 
 const feedOf = (state: TimelineState): TimelineFeed => ({ ...value(state), loadEarlier() {} })
 
 const draw = (items: MainTimelineItem[]) =>
   renderToStaticMarkup(
     createElement(MainTimeline, {
-      t,
-      bot: bot("x", "m"),
+      ...timelineProps(),
       feed: feedOf(
         applyFrame(LOADING_TIMELINE, {
           kind: "start",
@@ -23,9 +23,6 @@ const draw = (items: MainTimelineItem[]) =>
           pending: [],
         }),
       ),
-      images: { load: () => new Promise<string>(() => {}), dispose() {} },
-      presentedImages: { load: () => new Promise<string | undefined>(() => {}), dispose() {} },
-      openFile() {},
     }),
   )
 

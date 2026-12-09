@@ -1,5 +1,4 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import type { MainTimelineItem } from "../../shared/main-view"
 import type { EarlierState } from "./state"
 import {
   followedTail,
@@ -7,6 +6,7 @@ import {
   itemsSettled,
   nearTail,
   scrolledTo,
+  type TailEntry,
   type TailState,
   unseenCount,
 } from "./tail"
@@ -14,7 +14,7 @@ import {
 const EARLIER_SLACK_PX = 480
 
 export interface TimelineScrollOptions {
-  readonly items: readonly MainTimelineItem[]
+  readonly entries: readonly TailEntry[]
   readonly earlier: EarlierState
   loadEarlier(): void
 }
@@ -31,7 +31,7 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 }
 
 export function useTimelineScroll(options: TimelineScrollOptions): TimelineScroll {
-  const { items, earlier, loadEarlier } = options
+  const { entries, earlier, loadEarlier } = options
   const root = useRef<HTMLDivElement>(null)
   const tailRef = useRef<TailState>(INITIAL_TAIL)
   const measured = useRef<{ first?: string; height: number }>({ height: 0 })
@@ -66,12 +66,12 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     return () => observer.disconnect()
   }, [])
 
-  const first = items[0]?.id
+  const first = entries[0]?.id
   useLayoutEffect(() => {
     const scroller = scrollerOf(root.current)
     if (scroller === null) return
     const previous = measured.current
-    const settled = itemsSettled(tailRef.current, items)
+    const settled = itemsSettled(tailRef.current, entries)
     if (settled.pin) {
       scroller.scrollTop = scroller.scrollHeight
     } else if (previous.first !== undefined && previous.first !== first) {
@@ -80,7 +80,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     measured.current = { ...(first === undefined ? {} : { first }), height: scroller.scrollHeight }
     commit(settled.tail)
     if (scroller.scrollTop < EARLIER_SLACK_PX && earlier.kind === "more") loadEarlier()
-  }, [items, first, earlier.kind, loadEarlier, commit])
+  }, [entries, first, earlier.kind, loadEarlier, commit])
 
   const returnToTail = useCallback(() => {
     const scroller = scrollerOf(root.current)
@@ -89,5 +89,5 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     commit(followedTail(tailRef.current))
   }, [commit])
 
-  return { root, following: tail.following, unseen: unseenCount(tail, items), returnToTail }
+  return { root, following: tail.following, unseen: unseenCount(tail, entries), returnToTail }
 }

@@ -156,3 +156,17 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 - 書いている途中の文と展開の中身は、今開いている Main のものだけ（`useChat` は開いているセッションのもの）。過去の Main では `activity` を開けない。
 - 途中の文はログに残らないので、ページを開き直すと、そのターンの途中からしか出ない。
 - 答えた人の記録より前の答えは、作者無しで出る。
+
+## 12. 第 2 版の client の実装メモ
+
+- **データの入口**: `conversation.content` の `views` 位置の `MainConversationView` の props に `useChat` が入る。型は `client/dsh/chat.ts` に最小の形で宣言した（`nodes.turnDataSource(turn, kind)`、`legacy.partial`、`legacy.runningCalls`）。展開の中身は `locations.getTurn` と `nodes.get` ではなく、`turnDataSource` の `assistant-step` と `tool-call`（ターンごとに購読でき、セレクタが新しい配列を返して再描画が止まらなくなる心配が無い）から `main-view/process.ts` が作る。
+- **ターンと Main の対応**: ターン番号は Main をまたいで重なるので、`running.sessionId` / `activity.sessionId` が開いている Main と同じときだけ `useChat` のデータを使う。違うときは進み具合の行は「考えています」で、開けない。
+- **進み具合の文**（`main-view/live-turn.ts`）: 書いている途中の最後のブロックが text なら「書いています」、reasoning なら「考えています」、tool-call ならそのツール。途中の文が無ければ、走っているツール（`run_code` は走っている subCalls の中）、無ければそのターンの最後のツール、それも無ければ「考えています」。
+- **ツールの種類**（`main-view/tool-kind.ts`）: bot-core の種類（質問、Web、セッション、ノート、スケジュール）→ コネクター（`<connectorId>_` の前置き。一番長い id）→ DSH の `classifyTool` の写し、の順。コネクターの名前は `connectors` のフィード（Connectors パネルと同じ）から取る。
+- **展開の見た目**: DSH の `DisclosureRow`（`dsh-client-ui-primitives`）はソースが無いので、24px の行、2px の点、secondary の文字の段、IN / OUT のカードを `ToolRow.module.css` から写して `<details>` で組んだ。ツール行の表題はツールの名前、要約は引数の一行。ツール専用のカード（差分、端末、読み取りなど）は写さず、すべて IN / OUT のカードで出す。
+- **進み具合の時計**: `useNow` で 1 秒ごと。`reconnecting` の間は止める。経過時間は最低 1 秒。
+- **承認**: `MainViewClient.decide` が `botConnectorActions.decide` を呼ぶ（`approvals/actions-model.ts` の `decideThrough`。Actions パネルと同じ）。押したときの忙しい・失敗の状態は `approvals/use-decision.ts` を Actions パネルのカードと共有する。
+- **pending と追従**: `tail.ts` の末尾の印は項目と pending を合わせた `TailEntry` で、自分（Web）の pending が出たときも末尾へ移る。
+- **QueueDock**: `wiring/queue-dock.ts` が `conversation.input.dock` に、DSH の QueueDock と同じ id `queue` の空の項目を `BOT_SESSION_PRIORITY` で登録する（現在の Main を開いている間だけ。ゴールなどほかの項目は残る）。list の項目は id ごとに先の優先度のものが勝つ（DSH の slot の説明）。登録を断られたときは設定の画面に出る（`registration.refused.queueDock`）。実際の DSH での確認はまだ。
+- **ストリーミング**: `rows.ts` の `timelineRows` が、書いている途中の文を末尾のボットのグループ（5 分以内なら同じグループ）の最後の返信として足す。
+- **前に載せていた仕様から変えたところ**: 展開のデータを `locations.getTurn` / `nodes.get` から `nodes.turnDataSource` に変えた（上のとおり）。

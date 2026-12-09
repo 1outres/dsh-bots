@@ -1,16 +1,16 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import type { BotView } from "../../shared/bots"
+import type { ConnectorDecision } from "../../shared/connectors"
 import type {
-  MainBotReply,
+  MainBotQuestion,
   MainMessageAuthor,
   MainPersonMessage,
   MainPresentedFile,
-  MainPresentedFiles,
-  MainTimelineFile,
-  MainTimelineImage,
   MainTurnOutcome,
 } from "../../shared/main-view"
 import { Avatar } from "../Avatar"
+import type { DecisionOutcome } from "../approvals/actions-model"
+import type { UseTurnChat } from "../dsh/chat"
 import { MarkdownView } from "../files/MarkdownView"
 import { imageMimeType } from "../files/preview"
 import { useObservable } from "../hooks"
@@ -19,17 +19,29 @@ import { IconChevronDown, IconImage } from "../icons"
 import { type LocaleFormat, localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, ErrorText, Tag } from "../ui"
+import { ActivityLine } from "./ActivityLine"
+import { AnswerRow } from "./AnswerRow"
+import { ApprovalCard } from "./ApprovalCard"
+import { questionsByCall } from "./answers"
 import { CodeBlockView } from "./CodeBlockView"
 import { MessageActions } from "./CopyAction"
 import { type CalendarDays, calendarDays, dayLabel } from "./days"
 import { ImageViewer } from "./ImageViewer"
 import type { TimelineImages } from "./images"
-import { LinkedText } from "./LinkedText"
+import { authorName, MessageBubbles, MessageTime, routeOf } from "./message-parts"
 import type { TimelineFeed } from "./model"
+import { NoticeLine } from "./NoticeLine"
+import { PendingMessage } from "./PendingMessage"
+import { ProgressRow } from "./ProgressRow"
 import type { PresentedImages } from "./presented-images"
-import { type TimelineRow, timelineRows } from "./rows"
+import { QuestionCard } from "./QuestionCard"
+import { type BotEntry, STREAMING_ID, type TimelineRow, timelineRows } from "./rows"
 import type { EarlierState, ReadyTimeline } from "./state"
+import { tailEntries } from "./tail"
+import type { ConnectorName } from "./tool-kind"
+import { UndeliveredLines } from "./UndeliveredLines"
 import { useDayClock } from "./use-day-clock"
+import { useLiveTurn } from "./use-live-turn"
 import { useTimelineScroll } from "./use-timeline-scroll"
 
 export interface MainTimelineProps {
@@ -38,6 +50,10 @@ export interface MainTimelineProps {
   readonly feed: TimelineFeed
   readonly images: TimelineImages
   readonly presentedImages: PresentedImages
+  readonly sessionId: string
+  readonly useChat: UseTurnChat
+  readonly connectors: readonly ConnectorName[]
+  decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
   openFile(path: string): void
 }
 
@@ -73,12 +89,33 @@ export function MainTimeline(props: MainTimelineProps) {
 function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimeline }) {
   const { t, state, feed } = props
   const format = useMemo(() => localeFormat(t), [t])
-  const rows = useMemo(() => timelineRows(state.items, format.dayOf), [state.items, format])
+  const live = useLiveTurn(props.useChat, state.running, props.sessionId, props.connectors)
+  const streaming = useMemo(
+    () =>
+      live?.streaming === undefined || state.running === undefined
+        ? undefined
+        : {
+            kind: "streaming" as const,
+            id: STREAMING_ID,
+            at: state.running.startedAt,
+            text: live.streaming,
+          },
+    [live?.streaming, state.running],
+  )
+  const rows = useMemo(
+    () => timelineRows(state.items, format.dayOf, streaming),
+    [state.items, format, streaming],
+  )
+  const questions = useMemo(() => questionsByCall(state.items), [state.items])
+  const entries = useMemo(
+    () => tailEntries(state.items, state.pending),
+    [state.items, state.pending],
+  )
   const now = useDayClock()
   const days = useMemo(() => calendarDays(now, format.dayOf), [now, format])
   const log = useRef<HTMLDivElement>(null)
   const scroll = useTimelineScroll({
-    items: state.items,
+    entries,
     earlier: state.earlier,
     loadEarlier: feed.loadEarlier,
   })
@@ -96,10 +133,22 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
         <EarlierRow t={t} bot={props.bot} earlier={state.earlier} retry={feed.loadEarlier} />
         {rows.map((row) => (
           <Fragment key={row.key}>
-            <Row {...props} row={row} format={format} days={days} />
+            <Row {...props} row={row} format={format} days={days} questions={questions} />
           </Fragment>
         ))}
-        {state.running !== undefined && <Typing t={t} bot={props.bot} />}
+        {state.running !== undefined && live !== undefined && (
+          <ProgressRow
+            t={t}
+            bot={props.bot}
+            running={state.running}
+            live={live}
+            paused={state.reconnecting}
+            useChat={props.useChat}
+          />
+        )}
+        {state.pending.map((message) => (
+          <PendingMessage key={message.id} {...props} format={format} message={message} />
+        ))}
         {state.reconnecting && (
           <p className="dshb-mv-status" role="status">
             {t("mainView.reconnecting")}
@@ -188,18 +237,7 @@ interface RowProps extends MainTimelineProps {
   readonly row: TimelineRow
   readonly format: LocaleFormat
   readonly days: CalendarDays
-}
-
-function MessageTime({ format, at }: { readonly format: LocaleFormat; readonly at: number }) {
-  return (
-    <time
-      className="dshb-mv-time"
-      dateTime={new Date(at).toISOString()}
-      title={format.instant(at, "dateTime")}
-    >
-      {format.instant(at, "clock")}
-    </time>
-  )
+  readonly questions: ReadonlyMap<string, MainBotQuestion>
 }
 
 function Row(props: RowProps) {
@@ -217,15 +255,18 @@ function Row(props: RowProps) {
       return <BotGroup {...props} at={row.at} entries={row.entries} />
     case "turn":
       return <TurnLine t={t} item={row.item} />
+    case "notice":
+      return <NoticeLine t={t} format={format} item={row.item} />
+    case "answer":
+      return (
+        <AnswerRow
+          t={t}
+          format={format}
+          item={row.item}
+          question={props.questions.get(row.item.callId)}
+        />
+      )
   }
-}
-
-function authorName(t: Translate, author: MainMessageAuthor): string {
-  return author.kind === "web" ? t("mainView.you") : author.name
-}
-
-function routeOf(t: Translate, author: MainMessageAuthor): string {
-  return author.kind === "web" ? t("mainView.web") : `${author.channel} · ${author.place}`
 }
 
 function PersonGroup(
@@ -252,135 +293,17 @@ function PersonGroup(
       </header>
       {props.messages.map((message) => (
         <div key={message.id} className="dshb-mv-message" data-dshb-main-view-item={message.id}>
-          {message.images.length > 0 && (
-            <div className="dshb-mv-images">
-              {message.images.map((image) => (
-                <Thumbnail
-                  key={image.attachmentId}
-                  {...props}
-                  sessionId={message.sessionId}
-                  image={image}
-                  single={message.images.length === 1}
-                />
-              ))}
-            </div>
-          )}
-          {message.files.length > 0 && (
-            <div className="dshb-mv-files">
-              {message.files.map((file, index) => (
-                <FileChip key={`${file.name}:${index}`} {...props} file={file} />
-              ))}
-            </div>
-          )}
-          {message.text !== "" && (
-            <div className="dshb-mv-bubble">
-              <LinkedText text={message.text} />
-            </div>
-          )}
-          <MessageActions t={t} text={message.text} side="end" />
+          <MessageBubbles {...props} message={message} />
         </div>
       ))}
     </section>
   )
 }
 
-function thumbnailSize(image: MainTimelineImage, single: boolean) {
-  if (!single) return { width: 96, height: 96 }
-  const scale = Math.min(1, 240 / Math.max(image.width, image.height))
-  return {
-    width: Math.max(1, Math.round(image.width * scale)),
-    height: Math.max(1, Math.round(image.height * scale)),
-  }
-}
-
-function Thumbnail(
-  props: RowProps & {
-    readonly sessionId: string
-    readonly image: MainTimelineImage
-    readonly single: boolean
-  },
-) {
-  const { t, image, images, bot, sessionId } = props
-  const [url, setUrl] = useState<string | "failed" | undefined>(undefined)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    let live = true
-    images.load(bot.id, sessionId, image.attachmentId).then(
-      (loaded) => {
-        if (live) setUrl(loaded)
-      },
-      () => {
-        if (live) setUrl("failed")
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [images, bot.id, sessionId, image.attachmentId])
-  const size = thumbnailSize(image, props.single)
-  const label = image.name ?? t("mainView.image")
-  if (url === undefined || url === "failed") {
-    return (
-      <span
-        className="dshb-mv-thumb"
-        data-state={url ?? "loading"}
-        style={size}
-        title={label}
-        role="img"
-        aria-label={label}
-      >
-        <IconImage size={20} />
-      </span>
-    )
-  }
-  return (
-    <>
-      <button
-        type="button"
-        className="dshb-mv-thumb"
-        style={size}
-        title={label}
-        onClick={() => setOpen(true)}
-      >
-        <img src={url} alt={label} width={size.width} height={size.height} draggable={false} />
-      </button>
-      {open && <ImageViewer t={t} src={url} alt={label} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-function FileChip(props: RowProps & { readonly file: MainTimelineFile }) {
-  const { file } = props
-  const path = file.path
-  const body = (
-    <>
-      <span className="dshb-mv-file-name">{file.name}</span>
-      <span className="dshb-mv-file-meta">{file.size}</span>
-    </>
-  )
-  return path === undefined ? (
-    <span className="dshb-mv-file" title={file.name}>
-      {body}
-    </span>
-  ) : (
-    <button
-      type="button"
-      className="dshb-mv-file"
-      title={path}
-      onClick={() => props.openFile(path)}
-    >
-      {body}
-    </button>
-  )
-}
-
 function BotGroup(
-  props: RowProps & {
-    readonly at: number
-    readonly entries: readonly (MainBotReply | MainPresentedFiles)[]
-  },
+  props: RowProps & { readonly at: number; readonly entries: readonly BotEntry[] },
 ) {
-  const { t, bot, format } = props
+  const { bot, format } = props
   return (
     <section className="dshb-mv-bot" data-dshb-main-view-bot="">
       <span className="dshb-mv-avatar">
@@ -391,38 +314,69 @@ function BotGroup(
           <span className="dshb-mv-name">{bot.name}</span>
           <MessageTime format={format} at={props.at} />
         </header>
-        {props.entries.map((entry) =>
-          entry.kind === "reply" ? (
-            <div key={entry.id} className="dshb-mv-reply" data-dshb-main-view-item={entry.id}>
-              <div className="dshb-mv-markdown">
-                <MarkdownView
-                  source={entry.text}
-                  code={(code) => <CodeBlockView t={t} code={code} />}
-                />
-              </div>
-              <MessageActions t={t} text={entry.text} side="start" />
-              {entry.interrupted && <p className="dshb-mv-note">{t("mainView.interrupted")}</p>}
-            </div>
-          ) : (
-            <div key={entry.id} className="dshb-mv-files" data-dshb-main-view-item={entry.id}>
-              {entry.files.map((file) =>
-                imageMimeType(file.path) === undefined ? (
-                  <PresentedChip key={file.path} {...props} file={file} />
-                ) : (
-                  <PresentedImage
-                    key={file.path}
-                    {...props}
-                    sessionId={entry.sessionId}
-                    file={file}
-                  />
-                ),
-              )}
-            </div>
-          ),
-        )}
+        {props.entries.map((entry) => (
+          <BotEntryView key={entry.id} {...props} entry={entry} />
+        ))}
       </div>
     </section>
   )
+}
+
+function Reply(
+  props: RowProps & { readonly id: string; readonly text: string; readonly children?: ReactNode },
+) {
+  const { t } = props
+  return (
+    <div className="dshb-mv-reply" data-dshb-main-view-item={props.id}>
+      <div className="dshb-mv-markdown">
+        <MarkdownView source={props.text} code={(code) => <CodeBlockView t={t} code={code} />} />
+      </div>
+      <MessageActions t={t} text={props.text} side="start" />
+      {props.children}
+    </div>
+  )
+}
+
+function BotEntryView(props: RowProps & { readonly entry: BotEntry }) {
+  const { t, bot, format, entry } = props
+  switch (entry.kind) {
+    case "reply":
+      return (
+        <Reply {...props} id={entry.id} text={entry.text}>
+          {entry.interrupted && <p className="dshb-mv-note">{t("mainView.interrupted")}</p>}
+          <UndeliveredLines t={t} format={format} entries={entry.undelivered} />
+        </Reply>
+      )
+    case "streaming":
+      return <Reply {...props} id={entry.id} text={entry.text} />
+    case "presented":
+      return (
+        <div className="dshb-mv-files" data-dshb-main-view-item={entry.id}>
+          {entry.files.map((file) =>
+            imageMimeType(file.path) === undefined ? (
+              <PresentedChip key={file.path} {...props} file={file} />
+            ) : (
+              <PresentedImage key={file.path} {...props} sessionId={entry.sessionId} file={file} />
+            ),
+          )}
+        </div>
+      )
+    case "question":
+      return <QuestionCard t={t} bot={bot} item={entry} />
+    case "approval":
+      return <ApprovalCard t={t} action={entry.action} itemId={entry.id} decide={props.decide} />
+    case "activity":
+      return (
+        <ActivityLine
+          t={t}
+          bot={bot}
+          format={format}
+          item={entry}
+          sessionId={props.sessionId}
+          useChat={props.useChat}
+        />
+      )
+  }
 }
 
 function PresentedChip(props: RowProps & { readonly file: MainPresentedFile }) {
@@ -512,24 +466,5 @@ function TurnLine({ t, item }: { readonly t: Translate; readonly item: MainTurnO
         ? t("mainView.failedTurn", { message: outcome.message })
         : t(STOPPED_KEYS[outcome.by])}
     </p>
-  )
-}
-
-function Typing({ t, bot }: { readonly t: Translate; readonly bot: BotView }) {
-  return (
-    <div
-      className="dshb-mv-typing"
-      role="status"
-      aria-label={t("mainView.typing", { name: bot.name })}
-    >
-      <span className="dshb-mv-avatar">
-        <Avatar avatar={bot.avatar} size={28} />
-      </span>
-      <span className="dshb-mv-dots" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-    </div>
   )
 }

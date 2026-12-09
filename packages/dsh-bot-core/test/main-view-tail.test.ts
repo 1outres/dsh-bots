@@ -4,13 +4,20 @@ import {
   INITIAL_TAIL,
   isOwnMessage,
   itemsAfter,
-  itemsSettled,
   nearTail,
   scrolledTo,
+  itemsSettled as settled,
   type TailState,
-  unseenCount,
+  tailEntries,
+  unseenCount as unseen,
 } from "../src/client/main-view/tail"
-import type { MainTimelineItem } from "../src/shared/main-view"
+import type { MainPendingMessage, MainTimelineItem } from "../src/shared/main-view"
+
+const itemsSettled = (tail: TailState, items: readonly MainTimelineItem[]) =>
+  settled(tail, tailEntries(items, []))
+
+const unseenCount = (tail: TailState, items: readonly MainTimelineItem[]) =>
+  unseen(tail, tailEntries(items, []))
 
 const base = { sessionId: "m", seq: 0, at: 0 }
 
@@ -161,5 +168,44 @@ describe("unseenCount", () => {
         ...items.slice(0, 2),
       ]),
     ).toBe(0)
+  })
+})
+
+describe("pending messages in the tail", () => {
+  const pending = (id: string, author: MainPendingMessage["author"]): MainPendingMessage => ({
+    id,
+    sessionId: "m",
+    at: 0,
+    mode: "steer",
+    author,
+    text: id,
+    images: [],
+    files: [],
+  })
+
+  it("lists the pending messages after the items and marks the owner's own", () => {
+    const entries = tailEntries(
+      [reply("a")],
+      [
+        pending("p", { kind: "web" }),
+        pending(
+          "q",
+          channel("c").kind === "person"
+            ? (channel("c") as { author: MainPendingMessage["author"] }).author
+            : { kind: "web" },
+        ),
+      ],
+    )
+    expect(entries).toEqual([
+      { id: "a", own: false },
+      { id: "p", own: true },
+      { id: "q", own: false },
+    ])
+  })
+
+  it("pins when the owner's own pending message appears", () => {
+    const away: TailState = { following: false, seenId: "a", lastId: "a" }
+    const entries = tailEntries([reply("a")], [pending("p", { kind: "web" })])
+    expect(settled(away, entries).pin).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import type { MainTimelineItem } from "../../shared/main-view"
+import type { MainPendingMessage, MainTimelineItem } from "../../shared/main-view"
 
 export const TAIL_SLACK_PX = 96
 
@@ -19,16 +19,21 @@ export interface TailSettled {
   readonly pin: boolean
 }
 
+export interface TailEntry {
+  readonly id: string
+  readonly own: boolean
+}
+
 export const INITIAL_TAIL: TailState = { following: true, seenId: undefined, lastId: undefined }
 
 export function nearTail(metrics: ScrollMetrics): boolean {
   return metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight < TAIL_SLACK_PX
 }
 
-export function itemsAfter(
-  items: readonly MainTimelineItem[],
+export function itemsAfter<Entry extends { readonly id: string }>(
+  items: readonly Entry[],
   id: string | undefined,
-): readonly MainTimelineItem[] {
+): readonly Entry[] {
   if (id === undefined) return []
   const index = items.findIndex((item) => item.id === id)
   return index === -1 ? [] : items.slice(index + 1)
@@ -36,6 +41,16 @@ export function itemsAfter(
 
 export function isOwnMessage(item: MainTimelineItem): boolean {
   return item.kind === "person" && item.author.kind === "web"
+}
+
+export function tailEntries(
+  items: readonly MainTimelineItem[],
+  pending: readonly MainPendingMessage[],
+): readonly TailEntry[] {
+  return [
+    ...items.map((item) => ({ id: item.id, own: isOwnMessage(item) })),
+    ...pending.map((message) => ({ id: message.id, own: message.author.kind === "web" })),
+  ]
 }
 
 export function followedTail(tail: TailState): TailState {
@@ -47,9 +62,9 @@ export function scrolledTo(tail: TailState, near: boolean): TailState {
   return tail.following && tail.seenId === tail.lastId ? tail : followedTail(tail)
 }
 
-export function itemsSettled(tail: TailState, items: readonly MainTimelineItem[]): TailSettled {
-  const lastId = items.at(-1)?.id
-  const own = itemsAfter(items, tail.lastId).some(isOwnMessage)
+export function itemsSettled(tail: TailState, entries: readonly TailEntry[]): TailSettled {
+  const lastId = entries.at(-1)?.id
+  const own = itemsAfter(entries, tail.lastId).some((entry) => entry.own)
   if (tail.following || own) {
     const unchanged = tail.following && tail.seenId === lastId && tail.lastId === lastId
     return { tail: unchanged ? tail : { following: true, seenId: lastId, lastId }, pin: true }
@@ -57,6 +72,6 @@ export function itemsSettled(tail: TailState, items: readonly MainTimelineItem[]
   return { tail: tail.lastId === lastId ? tail : { ...tail, lastId }, pin: false }
 }
 
-export function unseenCount(tail: TailState, items: readonly MainTimelineItem[]): number {
-  return tail.following ? 0 : itemsAfter(items, tail.seenId).length
+export function unseenCount(tail: TailState, entries: readonly TailEntry[]): number {
+  return tail.following ? 0 : itemsAfter(entries, tail.seenId).length
 }

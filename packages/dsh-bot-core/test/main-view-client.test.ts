@@ -27,7 +27,8 @@ import type {
   MainTimelineItem,
   MainTimelinePage,
 } from "../src/shared/main-view"
-import { bot, t, value } from "./support/client"
+import { t, value } from "./support/client"
+import { timelineProps } from "./support/main-view"
 
 const ALICE: MainMessageAuthor = {
   kind: "channel",
@@ -213,6 +214,7 @@ function client(
     watch: async () => () => handle,
     page: vi.fn(async () => pages.shift() as MainTimelinePage),
     image: async () => ({ mediaType: "image/png", data: "" }),
+    decide: async () => ({ kind: "unreachable", message: "idle" }),
     frames: {
       push(frame) {
         queue.push(frame)
@@ -256,12 +258,8 @@ const pendingImages: PresentedImages = {
 const draw = (state: TimelineState) =>
   renderToStaticMarkup(
     createElement(MainTimeline, {
-      t,
-      bot: bot("x", "m"),
+      ...timelineProps({ presentedImages: pendingImages }),
       feed: feedOf(state),
-      images: { load: () => new Promise<string>(() => {}), dispose() {} },
-      presentedImages: pendingImages,
-      openFile() {},
     }),
   )
 
@@ -304,7 +302,7 @@ describe("MainTimeline", () => {
     expect(html).toContain("notes.txt")
     expect(html).toContain("<strong>reply</strong>")
     expect(html).toContain("mainView.failedTurn(boom)")
-    expect(html).toContain("mainView.typing(Bot x)")
+    expect(html).toContain("data-dshb-main-view-progress")
   })
 
   it("shows a presented image in place and keeps the other files as chips", () => {

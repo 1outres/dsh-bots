@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import type { UseTurnChat } from "./chat"
 import type { SessionListState, Translate } from "./context"
 import type { RenderFactory } from "./slots"
 
@@ -37,5 +38,6 @@ export interface ConversationContentInput {
 }
 
 export interface ConversationViewsProps {
+  readonly useChat: UseTurnChat
   renderSlot(key: string, owner: object): ReactNode
 }

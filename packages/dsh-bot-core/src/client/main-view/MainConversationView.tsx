@@ -1,12 +1,16 @@
-import { createContext, useContext } from "react"
+import { createContext, useContext, useMemo } from "react"
 import { createPortal } from "react-dom"
 import type { BotView } from "../../shared/bots"
+import type { ConnectorsHub } from "../connectors-hub"
 import type { ConversationViewsProps } from "../dsh/conversation"
 import { SLOT } from "../dsh/slots"
 import { useObservable } from "../hooks"
 import type { Translate } from "../types"
 import type { MainViewFace } from "./face"
 import { MainTimeline } from "./MainTimeline"
+import type { ConnectorName } from "./tool-kind"
+
+const NO_CONNECTORS: readonly ConnectorName[] = []
 
 export interface MainViewScope {
   readonly t: Translate
@@ -18,10 +22,25 @@ export interface MainViewScope {
 
 export const MainViewContext = createContext<MainViewScope | undefined>(undefined)
 
+function useConnectorNames(hub: ConnectorsHub, botId: string): readonly ConnectorName[] {
+  const state = useObservable(hub.feed(botId))
+  return useMemo(
+    () =>
+      state.status === "ready"
+        ? state.snapshot.connectors.map(({ connector }) => ({
+            id: connector.id,
+            name: connector.name,
+          }))
+        : NO_CONNECTORS,
+    [state],
+  )
+}
+
 export function MainConversationView(props: ConversationViewsProps) {
   const scope = useContext(MainViewContext)
   if (scope === undefined) throw new Error("bot-core: the Main view is drawn outside its scope")
   const seat = useObservable(scope.face.seats)[scope.sessionId]
+  const connectors = useConnectorNames(scope.face.connectors, scope.bot.id)
   return (
     <>
       <MainTimeline
@@ -31,6 +50,10 @@ export function MainConversationView(props: ConversationViewsProps) {
         images={scope.face.images}
         presentedImages={scope.face.presentedImages}
         openFile={scope.openFile}
+        sessionId={scope.sessionId}
+        useChat={props.useChat}
+        connectors={connectors}
+        decide={(actionId, decision) => scope.face.decide(scope.bot.id, actionId, decision)}
       />
       {seat !== undefined &&
         createPortal(props.renderSlot(SLOT.conversationSession, { view: "chat" }), seat)}

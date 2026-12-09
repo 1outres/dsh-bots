@@ -1,18 +1,11 @@
 import { useState } from "react"
-import type {
-  ConnectorActionView,
-  ConnectorDecision,
-  ConnectorDecisionResult,
-} from "../../shared/connectors"
+import type { ConnectorActionView, ConnectorDecision } from "../../shared/connectors"
 import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, StatusPill } from "../ui"
 import type { DecisionOutcome } from "./actions-model"
+import { useDecision } from "./use-decision"
 import { actionTone, deciderOf, decisionOf, foldBody, resultText } from "./view"
-
-function refusalKey(result: Extract<ConnectorDecisionResult, { accepted: false }>): string {
-  return `approvals.refused.${result.reason}`
-}
 
 function LongText(props: {
   readonly t: Translate
@@ -74,21 +67,9 @@ export function ActionCard(props: ActionCardProps) {
   const { t, action, now } = props
   const { status } = action
   const format = localeFormat(t)
-  const [busy, setBusy] = useState<ConnectorDecision | undefined>(undefined)
-  const [error, setError] = useState<string | undefined>(undefined)
+  const { busy, error, run } = useDecision(t, props.decide)
   const pending = status.state === "pending"
-
-  const decide = async (decision: ConnectorDecision) => {
-    setBusy(decision)
-    setError(undefined)
-    const outcome = await props.decide(action.id, decision)
-    setBusy(undefined)
-    if (outcome.kind === "unreachable") {
-      setError(t("approvals.refused.unreachable", { message: outcome.message }))
-    } else if (!outcome.result.accepted && outcome.result.reason !== "settled") {
-      setError(t(refusalKey(outcome.result)))
-    }
-  }
+  const decide = (decision: ConnectorDecision) => run(action.id, decision)
 
   return (
     <article

@@ -33,6 +33,22 @@ export interface ActionsModelDeps {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+export async function decideThrough(
+  face: BotConnectorActionsRemote,
+  botId: string,
+  actionId: string,
+  decision: ConnectorDecision,
+): Promise<DecisionOutcome> {
+  try {
+    const result = await face.decide(botId, actionId, decision)
+    return result.ok
+      ? { kind: "result", result: result.value }
+      : { kind: "unreachable", message: result.error.message ?? "the decision was refused" }
+  } catch (error) {
+    return { kind: "unreachable", message: messageOf(error) }
+  }
+}
+
 export function createActionsModel(deps: ActionsModelDeps, botId: string): ActionsModel {
   const state = createStore<ActionsState>({ status: "loading" })
   let disposed = false
@@ -67,14 +83,7 @@ export function createActionsModel(deps: ActionsModelDeps, botId: string): Actio
     subscribe: state.subscribe,
     async decide(actionId, decision) {
       if (face === undefined) return { kind: "unreachable", message: "not connected yet" }
-      try {
-        const result = await face.decide(botId, actionId, decision)
-        return result.ok
-          ? { kind: "result", result: result.value }
-          : { kind: "unreachable", message: result.error.message ?? "the decision was refused" }
-      } catch (error) {
-        return { kind: "unreachable", message: messageOf(error) }
-      }
+      return decideThrough(face, botId, actionId, decision)
     },
     dispose() {
       disposed = true

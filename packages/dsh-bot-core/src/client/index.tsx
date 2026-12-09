@@ -65,6 +65,7 @@ import { wireNotifyMute } from "./wiring/notify"
 import { wireOnboarding } from "./wiring/onboarding"
 import { wirePanels } from "./wiring/panels"
 import { NAMESPACE } from "./wiring/plugin"
+import { wireQueueDock } from "./wiring/queue-dock"
 import { wireRightbar } from "./wiring/rightbar"
 import { createSettingsScreens } from "./wiring/screens"
 import { wireSettingChanges } from "./wiring/setting-changes"
@@ -191,7 +192,7 @@ export function apply(ctx: ClientContext): void {
     settingsStack: screens.stack,
     connectorPanels: wireConnectorPanels(ctx, { remote, connectors, surfaces }),
     incidents,
-    mainView: wireMainView(ctx, { remote, bots, binding: classification.binding }),
+    mainView: wireMainView(ctx, { remote, bots, binding: classification.binding, connectors }),
   })
 
   const spaces = wireSpaces(ctx, { remote, bots, screens })
@@ -201,6 +202,7 @@ export function apply(ctx: ClientContext): void {
       shell,
       rightbar,
       mainComposer: wireMainComposer(ctx, { remote, bots, binding: classification.binding }),
+      queueDock: wireQueueDock(ctx, { bots, binding: classification.binding }),
       ...wireComposerSeats(ctx, classification.occupies),
     },
     actions,

@@ -47,6 +47,8 @@ function mainViewFace(): MainViewFace {
     presentedImages: { load: () => new Promise(() => {}), dispose() {} },
     seats: createSessionLogSeats(),
     width: { ...value(640), resize: () => {} },
+    connectors: idleConnectorPanels.connectors,
+    decide: async () => ({ kind: "unreachable", message: "idle" }),
   }
 }
 
