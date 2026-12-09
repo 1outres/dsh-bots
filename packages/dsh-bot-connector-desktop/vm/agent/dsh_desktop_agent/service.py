@@ -13,8 +13,9 @@ from .limits import (ACT_MAX_MS, ACT_MIN_MS, DEFAULT_TREE, FIND_LIMIT, FIND_VISI
                      SECRET_FOCUS_MS, SEQUENCE_MAX_STEPS, TEXT_LIMIT, TreeLimits)
 from .loop import pump
 from .model import Node, Rect
-from .observer import Observer, x_active_window
+from .observer import Observer
 from .snapshots import SnapshotStore
+from .windows import x_active_pid
 
 FORMATS = ("text", "json")
 PASTE_COMBOS = ("ctrl+v", "ctrl+shift+v")
@@ -277,7 +278,7 @@ class DesktopService:
         element = params.text(p, "element", None, max_len=24)
         acc = self._focus_for_secret(element, field)
         target = secret_input.new_target(acc, field)
-        secret_input.require_focus(target, _active_pid())
+        secret_input.require_focus(target, x_active_pid())
         self.secret_targets.put(target)
         return {"token": target.token, "application": target.application, **ax.describe(acc)}
 
@@ -306,12 +307,12 @@ class DesktopService:
                                          "(only printable ASCII is typed: no letters like ü or パ, no control "
                                          "characters), or is empty or too long; nothing was typed. A person can "
                                          "type it (desktop_request_handoff)")
-        secret_input.require_focus(target, _active_pid())
+        secret_input.require_focus(target, x_active_pid())
         secret_input.clear(target.acc)
         secret_input.type_value(value)
         pump(INPUT_SETTLE_MS)
         try:
-            secret_input.require_focus(target, _active_pid())
+            secret_input.require_focus(target, x_active_pid())
         except RpcError as e:
             raise RpcError(e.code, f"the focus moved while typing, so part of the value may have gone elsewhere "
                                    f"({e.message})")
@@ -331,11 +332,6 @@ class DesktopService:
                          params.integer(p, "max_cells", 480, 1, sheet.MAX_CELLS), self.observer.active_descendant)
         out["window"] = {"id": snapshot.add(window), **info.label()}
         return out
-
-
-def _active_pid() -> Optional[int]:
-    active = x_active_window()
-    return active[0] if active is not None else None
 
 
 def _ms(started: float) -> int:

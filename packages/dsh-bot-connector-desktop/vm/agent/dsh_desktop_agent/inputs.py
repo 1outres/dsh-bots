@@ -4,6 +4,7 @@ import subprocess
 import time
 
 from .errors import RpcError, invalid_params
+from .limits import WINDOW_ACTIVATE_TIMEOUT_MS
 
 BUTTONS = {"left": "1", "middle": "2", "right": "3"}
 SCROLL_BUTTONS = {"up": "4", "down": "5", "left": "6", "right": "7"}
@@ -11,8 +12,8 @@ MODIFIERS = {"ctrl": "ctrl", "shift": "shift", "alt": "alt", "super": "super"}
 KEY_COMBO = re.compile(r"^[A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*$")
 
 
-def _run(argv: list[str], stdin: bytes = b""):
-    proc = subprocess.run(argv, input=stdin, capture_output=True, timeout=30)
+def _run(argv: list[str], stdin: bytes = b"", timeout_s: float = 30):
+    proc = subprocess.run(argv, input=stdin, capture_output=True, timeout=timeout_s)
     if proc.returncode != 0:
         raise RpcError("input_failed", f"{argv[0]} failed: {proc.stderr.decode(errors='replace').strip()}")
     return proc.stdout.decode(errors="replace")
@@ -113,14 +114,21 @@ def cursor() -> tuple[int, int]:
     return int(values["X"]), int(values["Y"])
 
 
-def activate_window(pid: int, title: str):
-    pattern = "^" + re.escape(title) + "$"
-    proc = subprocess.run(["xdotool", "search", "--all", "--onlyvisible", "--pid", str(pid), "--name", pattern],
+def visible_windows(pid: int) -> list[str]:
+    proc = subprocess.run(["xdotool", "search", "--all", "--onlyvisible", "--pid", str(pid)],
                           capture_output=True, text=True, timeout=10)
-    windows = proc.stdout.split()
-    if len(windows) != 1:
-        raise RpcError("action_failed", f"{len(windows)} X windows match pid {pid} title {title!r}")
-    _run(["xdotool", "windowactivate", "--sync", windows[0]])
+    if proc.returncode == 1:
+        return []
+    if proc.returncode != 0:
+        raise RpcError("input_failed", f"xdotool search failed: {proc.stderr.strip()}")
+    return proc.stdout.split()
+
+
+def activate_window(window: str):
+    try:
+        _run(["xdotool", "windowactivate", "--sync", window], timeout_s=WINDOW_ACTIVATE_TIMEOUT_MS / 1000)
+    except subprocess.TimeoutExpired:
+        return
 
 
 def display_size() -> tuple[int, int]:

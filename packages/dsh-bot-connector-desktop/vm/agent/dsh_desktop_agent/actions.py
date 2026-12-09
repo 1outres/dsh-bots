@@ -2,7 +2,7 @@
 import pyatspi
 
 from . import atspi_access as ax
-from . import inputs
+from . import inputs, windows
 from .errors import RpcError, invalid_params, unsupported
 
 ACTIONS = ("press", "focus", "set_text", "set_value", "select", "click", "activate", "scroll_into_view")
@@ -65,7 +65,7 @@ def click(acc, screen, button: str, count: int):
 def activate_window(acc):
     if acc.parent is None or ax.role(acc.parent) != "application":
         raise invalid_params("activate needs a window id from desktop_windows")
-    inputs.activate_window(acc.parent.get_process_id(), ax.name(acc))
+    windows.bring_to_front(acc)
 
 
 def scroll_into_view(acc):

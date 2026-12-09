@@ -161,6 +161,9 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 | desktop_sheet                                                                                        | LibreOffice Calc のシート: セルの読み取り・書き込み                 | Allow |
 | desktop_request_handoff                                                                              | 人に操作の引き継ぎを頼み、返されるまで待つ（12 章）。exclusive なし | Allow |
 
+- **アクティブなウィンドウの決め方**: X のアクティブウィンドウの pid がアプリの pid と同じで、AT-SPI のウィンドウが `STATE_ACTIVE` を持つとき、そのウィンドウをアクティブとみなす。タイトルは比べない（Chrome はタブの状態を名前に足すので、X のタイトルと一致しない）。
+- **desktop_focus_window の動き**: その pid の可視の X ウィンドウを順に `windowactivate --sync` し、対象の AT-SPI ウィンドウが `STATE_ACTIVE` になった時点で止める。どれでもならなければ `action_failed` で、前面に出せなかったことを返す。
+
 ### ブラウザ（id `browser`、sessions `bot`、minimumSpec なし（bot-vm-spec.md §9）、requires `desktop`、creationOption `workstation`、preparation あり、attachment = VM 内の Playwright MCP、exclusive `page`。15 章）
 
 | ツール                                                                                                                                                                                                                                                        | 既定         |

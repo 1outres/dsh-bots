@@ -1,5 +1,4 @@
 """Desktop state that changes underneath us: windows (polled; X decides which is active) and focus (AT-SPI events)."""
-import subprocess
 from collections import deque
 from dataclasses import dataclass
 from typing import Optional
@@ -8,6 +7,7 @@ import pyatspi
 from gi.repository import GLib
 
 from . import atspi_access as ax
+from . import windows
 from .limits import FOCUS_SEARCH_BUDGET
 from .model import Rect
 
@@ -25,15 +25,6 @@ class WindowInfo:
 
     def label(self) -> dict:
         return {"app": self.app, "role": self.role, "name": self.name}
-
-
-def x_active_window() -> Optional[tuple[int, str]]:
-    proc = subprocess.run(["xdotool", "getactivewindow", "getwindowpid", "getwindowname"],
-                          capture_output=True, text=True, timeout=5)
-    lines = proc.stdout.splitlines()
-    if proc.returncode != 0 or len(lines) < 2:
-        return None
-    return int(lines[0]), lines[1]
 
 
 class Observer:
@@ -71,7 +62,7 @@ class Observer:
         return ax.describe(focused) if focused is not None else None
 
     def windows(self) -> list[tuple[WindowInfo, object]]:
-        active = x_active_window()
+        active_pid = windows.x_active_pid()
         desktop = pyatspi.Registry.getDesktop(0)
         out = []
         for i in range(desktop.childCount):
@@ -93,7 +84,7 @@ class Observer:
                 if r is None or not r.intersects(self.screen):
                     continue
                 name = ax.name(win)
-                is_active = active is not None and active[0] == pid and active[1] == name
+                is_active = windows.in_front(win, pid, active_pid)
                 out.append((WindowInfo(app_name, ax.role(win), name, is_active, pid), win))
         return out
 

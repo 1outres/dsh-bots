@@ -155,7 +155,7 @@ class TypeSecret(unittest.TestCase):
         self.run.field = self.field
         self.patches = [
             (service, "pump", lambda _ms: None),
-            (service, "x_active_window", lambda: (self.active_pid, "Password")),
+            (service, "x_active_pid", lambda: self.active_pid),
             (secret_input, "_executable", lambda pid: self.executables[pid]),
             (secret_input.subprocess, "run", self.run),
         ]
