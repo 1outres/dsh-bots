@@ -613,7 +613,9 @@ describe("building a VM host", () => {
       })
       await second.settled()
     }
-    expect(readdirSync(join(first.stateDir, "setup", "jobs"))).toHaveLength(5)
+    await vi.waitFor(() =>
+      expect(readdirSync(join(first.stateDir, "setup", "jobs"))).toHaveLength(5),
+    )
     const shown = second.setup.view()
     expect(shown?.project).toBe("p5")
     second.setup.dismiss(shown?.id as string)

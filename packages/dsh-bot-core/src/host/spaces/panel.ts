@@ -5,6 +5,7 @@ import {
   type BotSpaceErrorDetails,
   type BotSpaceFrame,
   type BotSpaceLinkCreated,
+  type BotSpaceSourceRequest,
   type BotSpacesSettings,
   type BotSpacesView,
   type BotSpaceView,
@@ -38,6 +39,11 @@ export interface SpacesPanel {
     spaceId: unknown,
     pinned: unknown,
   ): Promise<BotSpaceView>
+  setSource(
+    caller: RemoteCaller | undefined,
+    spaceId: unknown,
+    source: unknown,
+  ): Promise<BotSpaceView>
   setVisibility(
     caller: RemoteCaller | undefined,
     spaceId: unknown,
@@ -66,7 +72,7 @@ export interface SpacesPanel {
 export interface SpacesPanelDeps {
   readonly store: Pick<
     SpaceStore,
-    "list" | "get" | "revision" | "kvStats" | "settings" | "setSettings" | "subscribe"
+    "list" | "get" | "revision" | "revisions" | "kvStats" | "settings" | "setSettings" | "subscribe"
   >
   readonly access: Pick<SpaceAccess, "frame" | "links" | "publicToken">
   readonly live: Pick<SpaceLive, "count" | "subscribe">
@@ -104,10 +110,11 @@ export function createSpacesPanel(deps: SpacesPanelDeps): SpacesPanel {
 
   const viewOf = (space: SpaceRecord): BotSpaceView => {
     const spaceId = spaceIdOf(space.botId, space.slug)
-    const revision =
-      space.source.revision === null
-        ? undefined
-        : deps.store.revision(spaceId, space.source.revision)
+    const number =
+      space.source.kind === "snapshot"
+        ? space.source.revision
+        : (deps.store.revisions(spaceId)[0]?.number ?? null)
+    const revision = number === null ? undefined : deps.store.revision(spaceId, number)
     const base = baseUrl()
     const token = deps.access.publicToken(spaceId)
     return {
@@ -119,6 +126,7 @@ export function createSpacesPanel(deps: SpacesPanelDeps): SpacesPanel {
       pinned: space.pinned,
       visibility: space.visibility,
       visitorWrites: space.visitorWrites,
+      source: space.source,
       revision:
         revision === undefined
           ? null
@@ -162,6 +170,23 @@ export function createSpacesPanel(deps: SpacesPanelDeps): SpacesPanel {
       const space = require(spaceId)
       const grant = deps.access.frame(spaceIdOf(space.botId, space.slug))
       return { url: contentPathOf(grant.token), expiresAt: grant.expiresAt as number }
+    },
+    async setSource(caller, spaceId, source) {
+      owner(caller)
+      const space = require(spaceId)
+      const kind =
+        typeof source === "object" && source !== null
+          ? (source as { kind?: unknown }).kind
+          : undefined
+      if (kind !== "snapshot") {
+        throw bad("the Web UI can only switch a Space back to its last published revision")
+      }
+      const request: BotSpaceSourceRequest = { kind: "snapshot" }
+      await deps.manager.setSource(spaceIdOf(space.botId, space.slug), {
+        kind: request.kind,
+        revision: null,
+      })
+      return fresh(space)
     },
     async setPinned(caller, spaceId, pinned) {
       owner(caller)

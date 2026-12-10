@@ -468,7 +468,11 @@ describe("BotService", () => {
   it("hands a files row's environment services to the backend", () => {
     const backend = fakeBackend()
     const bot = new BotService(new Context(), backend)
-    const services: BotEnvironmentServices = { fs: () => undefined, subprocess: () => undefined }
+    const services: BotEnvironmentServices = {
+      fs: () => undefined,
+      subprocess: () => undefined,
+      tcp: () => undefined,
+    }
     bot[ATTACH_ENVIRONMENT_SERVICES]("a", "token", services)()
     expect(backend.calls).toEqual(["attach a token", "detach a"])
   })

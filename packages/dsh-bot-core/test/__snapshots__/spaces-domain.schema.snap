@@ -1,6 +1,6 @@
 {
   "name": "dsh_bot_spaces",
-  "version": 1,
+  "version": 2,
   "tables": {
     "spaces": {
       "botId": {
@@ -33,7 +33,7 @@
       },
       "source": {
         "required": true,
-        "type": "{ kind: \"snapshot\"; revision: number | null }"
+        "type": "{ kind: \"snapshot\"; revision: number | null } | { kind: \"environment-http\"; port: number }"
       },
       "createdAt": {
         "required": true,

@@ -1,3 +1,4 @@
+import type { Duplex } from "node:stream"
 import type { PostToolDecision, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import type { BotChannelStatus } from "./shared/channels"
 import type { ConnectorReadiness } from "./shared/connectors"
@@ -9,9 +10,14 @@ export const ATTACH_ENVIRONMENT_SERVICES: unique symbol = Symbol.for(
   "@1outres/dsh-bot-core#attachEnvironmentServices",
 ) as never
 
+export interface BotEnvironmentTcp {
+  open(port: number, signal?: AbortSignal): Promise<Duplex>
+}
+
 export interface BotEnvironmentServices {
   fs(): object | undefined
   subprocess(): object | undefined
+  tcp(): BotEnvironmentTcp | undefined
 }
 
 export type AttachEnvironmentServices = (

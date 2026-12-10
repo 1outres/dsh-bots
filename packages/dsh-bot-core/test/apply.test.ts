@@ -1114,6 +1114,7 @@ describe("bot-core apply", () => {
       service[ATTACH_ENVIRONMENT_SERVICES]?.call(service, "a", with_, {
         fs: () => vmFs,
         subprocess: () => undefined,
+        tcp: () => undefined,
       }) ?? (() => {})
     const forged = attach("0".repeat(64))
     expect(await codeOf(files.stat("m", "notes.md"))).toBe("bot-file/unavailable")
@@ -1154,6 +1155,7 @@ describe("bot-core apply", () => {
       service[ATTACH_ENVIRONMENT_SERVICES]?.call(service, "a", with_, {
         fs: () => vmFs,
         subprocess: () => undefined,
+        tcp: () => undefined,
       }) ?? (() => {})
     const forged = attach("0".repeat(64))
     expect(await codeOf(panel.list("m", undefined))).toBe("bot-note/unavailable")
@@ -1889,12 +1891,17 @@ describe("bot-core apply", () => {
       path: string
       handler(request: unknown, response: unknown): Promise<void>
     }[] = []
+    const upgrades: string[] = []
     const h = await start(new Map([["a", bot()]]), [], {
       before: (harness) => {
         Object.assign(harness.services, {
           webServer: {
             register(route: (typeof routes)[number]) {
               routes.push(route)
+              return () => {}
+            },
+            registerUpgrade(route: { path: string }) {
+              upgrades.push(route.path)
               return () => {}
             },
           },
@@ -1911,6 +1918,7 @@ describe("bot-core apply", () => {
         timeout: 2_000,
         interval: 10,
       })
+      expect(upgrades).toEqual(["/bot-spaces/ws"])
       expect(existsSync(join(home, "bot-core", "spaces", "blobs"))).toBe(true)
       expect(botOf(h.ctx).spaces("a")).toEqual([])
     } finally {

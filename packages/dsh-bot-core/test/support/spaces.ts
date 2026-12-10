@@ -11,10 +11,28 @@ import type { SpaceBlobIo } from "../../src/host/spaces/blobs"
 import type { SpaceWorkspaceFs } from "../../src/host/spaces/manage"
 import { type BotSpaces, openBotSpaces } from "../../src/host/spaces/system"
 import type { BotSessionKind } from "../../src/internal"
+import type { SpaceRecord, SpaceSourceRef } from "../../src/shared/spaces"
 import { memoryTable } from "./skills-fs"
 import { operationLock, writeQueue } from "./storage"
 
 export const WORKSPACE = "/home/bot"
+
+export const spaceRecord = (
+  source: SpaceSourceRef,
+  overrides: Partial<SpaceRecord> = {},
+): SpaceRecord => ({
+  botId: "b1",
+  slug: "demo",
+  title: "Demo",
+  description: "",
+  pinned: false,
+  visibility: "owner",
+  visitorWrites: false,
+  source,
+  createdAt: 0,
+  updatedAt: 0,
+  ...overrides,
+})
 
 export interface MemoryWorkspace extends SpaceWorkspaceFs {
   readonly files: Map<string, Uint8Array>
@@ -156,10 +174,12 @@ export interface SpacesHarness {
     visibility: ScriptedApprovals
     visitorWrites: ScriptedApprovals
     link: ScriptedApprovals
+    serve: ScriptedApprovals
   }
   readonly timers: { ms: number; work: () => void; cancelled: boolean }[]
   readonly bots: Set<string>
   clock: { now: number }
+  readonly ports: Set<number>
   turn: SettingsTurn | undefined
   kind: BotSessionKind
   flush(): void
@@ -177,6 +197,7 @@ export async function spacesHarness(
     visibility: scriptedApprovals(),
     visitorWrites: scriptedApprovals(),
     link: scriptedApprovals(),
+    serve: scriptedApprovals(),
   }
   const harness = {
     fs,
@@ -186,6 +207,7 @@ export async function spacesHarness(
     timers,
     bots,
     clock: { now: 1_000_000 },
+    ports: new Set<number>(),
     turn: { startedBy: "owner", mixed: false } as SettingsTurn | undefined,
     kind: "main" as BotSessionKind,
     flush() {
@@ -210,6 +232,8 @@ export async function spacesHarness(
     randomToken: () => randomBytes(32).toString("base64url"),
     wrapperScriptHash: "HASH",
     place: () => ({ fs, workspace: WORKSPACE }),
+    tcp: () => undefined,
+    portAnswers: async (_botId, port) => harness.ports.has(port),
     exists: (botId) => bots.has(botId),
     bot: (botId) => (bots.has(botId) ? { name: `Bot ${botId}` } : undefined),
     avatar: async () => "data:image/png;base64,AAAA",

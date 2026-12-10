@@ -181,6 +181,7 @@ import type {
   BotSpaceFrame,
   BotSpaceLinkCreated,
   BotSpaceLinkRequest,
+  BotSpaceSourceRequest,
   BotSpacesApi,
   BotSpacesSettings,
   BotSpacesView,
@@ -1798,6 +1799,11 @@ export class BotSpacesRemoteService extends TypertRemoteService implements BotSp
   @Remote
   frame(spaceId: string): Promise<BotSpaceFrame> {
     return this[SPACES].frame(this.ctx.invocation?.peer.principal, spaceId)
+  }
+
+  @Remote
+  setSource(spaceId: string, source: BotSpaceSourceRequest): Promise<BotSpaceView> {
+    return this[SPACES].setSource(this.ctx.invocation?.peer.principal, spaceId, source)
   }
 
   @Remote

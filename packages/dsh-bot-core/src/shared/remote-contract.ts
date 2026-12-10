@@ -367,6 +367,7 @@ export const REMOTE_METHODS: {
   botSpaces: {
     watch: { parameters: [], stream: true, cancellable: true },
     frame: { parameters: [{ name: "spaceId" }] },
+    setSource: { parameters: [{ name: "spaceId" }, { name: "source" }] },
     setPinned: { parameters: [{ name: "spaceId" }, { name: "pinned" }] },
     setVisibility: { parameters: [{ name: "spaceId" }, { name: "visibility" }] },
     setVisitorWrites: { parameters: [{ name: "spaceId" }, { name: "allowed" }] },

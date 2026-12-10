@@ -10,7 +10,7 @@ import type { SpacesFace } from "../spaces/face"
 import { spaceErrorText } from "../spaces/failure-text"
 import { spacesViewOf, watchSpaces } from "../spaces/feed"
 import { createSpaceFlows, type SpaceTab } from "../spaces/flows"
-import { createSpaceFrame } from "../spaces/frame"
+import { createSpaceFrame, sameFrameTarget } from "../spaces/frame"
 import { createSpaceMenuOpener, registerSpaceMenu } from "../spaces/menu"
 import { findSpace, type SpaceSlotEntry, spacePanelId, spaceSlotEntries } from "../spaces/model"
 import { SPACES_GLOBAL_SECTION, SPACES_SECTION, spaceDetailOf } from "../spaces/pages"
@@ -88,10 +88,15 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
     openFrame: (spaceId) =>
       createSpaceFrame({
         fetch: () => feed.frame(spaceId),
-        revision: derive(
+        target: derive(
           [feed],
-          (state) =>
-            findSpace(spacesViewOf(state)?.spaces ?? [], spaceId)?.revision?.number ?? null,
+          (state) => {
+            const space = findSpace(spacesViewOf(state)?.spaces ?? [], spaceId)
+            return space?.source.kind === "environment-http"
+              ? { kind: "environment-http" as const }
+              : { kind: "snapshot" as const, revision: space?.revision?.number ?? null }
+          },
+          sameFrameTarget,
         ),
         generation: ctx.connection.generation,
         now: () => Date.now(),

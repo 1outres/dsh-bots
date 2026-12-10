@@ -51,6 +51,7 @@ export interface SshConnectionConfig {
   maxFrameBytes?: number
   maxPending?: number
   leaseMs?: number
+  tcpForwardIdleMs?: number
 }
 
 export type PtcLaunch =
@@ -90,6 +91,7 @@ const configSchema = z
       .max(64 * 1024 * 1024),
     maxPending: z.number().int().positive().max(128),
     leaseMs: z.number().int().min(3000).max(600_000),
+    tcpForwardIdleMs: z.number().int().min(0).max(600_000),
   })
   .strict()
 
@@ -98,7 +100,16 @@ export const SSH_CONNECTION_DEFAULTS = {
   maxFrameBytes: 64 * 1024 * 1024,
   maxPending: 128,
   leaseMs: 30_000,
+  tcpForwardIdleMs: 60_000,
 } as const
+
+interface TcpForward {
+  readonly local: string
+  readonly sockets: Set<Socket>
+  opening: Promise<void>
+  idle: NodeJS.Timeout | undefined
+  cancelled: boolean
+}
 
 export class SshConnection {
   readonly ready: Promise<Hello>
@@ -113,6 +124,7 @@ export class SshConnection {
   private disposal: Promise<void> | undefined
   private failure: Error | undefined
   private readonly sockets = new Set<Socket>()
+  private readonly tcpForwards = new Map<number, TcpForward>()
   private nextSocket = 0
   private readonly config: Required<SshConnectionConfig>
   private remote: Hello | undefined
@@ -170,6 +182,125 @@ export class SshConnection {
 
   async connectStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
     return this.track(this.establishStream(endpoint, signal))
+  }
+
+  async connectTcp(port: number, given?: AbortSignal): Promise<Socket> {
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      throw new Error("a TCP forward needs a port from 1 to 65535")
+    }
+    this.assertOpen()
+    await this.ready
+    this.assertOpen()
+    const signal =
+      given === undefined ? this.lifetime.signal : AbortSignal.any([given, this.lifetime.signal])
+    signal.throwIfAborted()
+    const forward = await this.tcpForward(port, signal)
+    if (forward.idle !== undefined) {
+      clearTimeout(forward.idle)
+      forward.idle = undefined
+    }
+    const socket = createConnection({ path: forward.local, allowHalfOpen: true })
+    this.sockets.add(socket)
+    forward.sockets.add(socket)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = (): void => {
+          signal.removeEventListener("abort", aborted)
+          socket.off("connect", connected)
+          socket.off("error", failed)
+          socket.off("close", closed)
+        }
+        const connected = (): void => {
+          cleanup()
+          resolve()
+        }
+        const failed = (error: Error): void => {
+          cleanup()
+          reject(error)
+        }
+        const closed = (): void => {
+          failed(new Error("SSH TCP forward closed before it was connected"))
+        }
+        const aborted = (): void => {
+          socket.destroy(
+            signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
+          )
+        }
+        socket.once("connect", connected)
+        socket.once("error", failed)
+        socket.once("close", closed)
+        signal.addEventListener("abort", aborted, { once: true })
+      })
+    } catch (error) {
+      forward.sockets.delete(socket)
+      this.sockets.delete(socket)
+      socket.destroy()
+      this.scheduleTcpIdle(port, forward)
+      throw error
+    }
+    socket.once("close", () => {
+      forward.sockets.delete(socket)
+      this.sockets.delete(socket)
+      this.scheduleTcpIdle(port, forward)
+    })
+    return socket
+  }
+
+  private async tcpForward(port: number, signal: AbortSignal): Promise<TcpForward> {
+    const existing = this.tcpForwards.get(port)
+    if (existing !== undefined) {
+      await existing.opening
+      if (this.tcpForwards.get(port) !== existing || existing.cancelled) {
+        return this.tcpForward(port, signal)
+      }
+      return existing
+    }
+    const local = join(this.directory as string, `t${port}-${this.nextSocket++}`)
+    const forward: TcpForward = {
+      local,
+      sockets: new Set<Socket>(),
+      opening: Promise.resolve(),
+      cancelled: false,
+      idle: undefined,
+    }
+    const opening = this.controlCommand(
+      ["-O", "forward", "-o", "ExitOnForwardFailure=yes", "-L", `${local}:127.0.0.1:${port}`],
+      signal,
+    ).catch(async (error: unknown) => {
+      if (this.tcpForwards.get(port) === forward) this.tcpForwards.delete(port)
+      await this.controlCommand(["-O", "cancel", "-L", `${local}:127.0.0.1:${port}`]).catch(
+        () => {},
+      )
+      await rm(local, { force: true })
+      throw error
+    })
+    forward.opening = opening
+    this.tcpForwards.set(port, forward)
+    await opening
+    if (this.tcpForwards.get(port) !== forward) return this.tcpForward(port, signal)
+    return forward
+  }
+
+  private scheduleTcpIdle(port: number, forward: TcpForward): void {
+    if (this.closed || forward.cancelled || forward.sockets.size > 0) return
+    if (forward.idle !== undefined) clearTimeout(forward.idle)
+    forward.idle = setTimeout(() => {
+      forward.idle = undefined
+      void this.cancelTcpForward(port, forward).catch(() => {})
+    }, this.config.tcpForwardIdleMs)
+    forward.idle.unref()
+  }
+
+  private async cancelTcpForward(port: number, forward: TcpForward): Promise<void> {
+    if (forward.sockets.size > 0 || this.tcpForwards.get(port) !== forward) return
+    forward.cancelled = true
+    this.tcpForwards.delete(port)
+    if (!this.closed && this.failure === undefined) {
+      await this.controlCommand(["-O", "cancel", "-L", `${forward.local}:127.0.0.1:${port}`]).catch(
+        () => {},
+      )
+    }
+    await rm(forward.local, { force: true })
   }
 
   private async establishStream(endpoint: SshStreamEndpoint, given?: AbortSignal): Promise<Socket> {
@@ -255,6 +386,11 @@ export class SshConnection {
 
   private async disposeOnce(): Promise<void> {
     this.closed = true
+    for (const forward of this.tcpForwards.values()) {
+      if (forward.idle !== undefined) clearTimeout(forward.idle)
+      forward.idle = undefined
+    }
+    this.tcpForwards.clear()
     this.lifetime.abort(new Error("SSH connection is closing"))
     if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
     try {

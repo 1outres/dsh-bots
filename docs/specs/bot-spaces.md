@@ -1,6 +1,6 @@
 # ボットの Spaces（ボットが作る動的なページ）仕様
 
-状態: 仕様と実装（`feat/spaces`。2026-12-10 の制限の緩和は `feat/spaces-relax`）。Host 側（コントラクト、保存、配信、ツール、Remote `botSpaces`）と Web UI（8.）。DSH の認証ゲートと CSP の振る舞いは末尾「確かめたこと」に、検討して決めたことは「決定事項」に書く。
+状態: 仕様と実装（`feat/spaces`。2026-12-10 の制限の緩和は `feat/spaces-relax`、VM のサーバからの配信（`environment-http`）は `feat/spaces-env-http`）。Host 側（コントラクト、保存、配信、ツール、Remote `botSpaces`）と Web UI（8.）。DSH の認証ゲートと CSP の振る舞いは末尾「確かめたこと」に、検討して決めたことは「決定事項」に書く。
 
 ## 目的
 
@@ -11,9 +11,9 @@
 - ページの JS は Space ごとの KV ストアを読み書きできる。
 - ページは DSH の Web GUI の中（iframe）と、チャネル（Discord など）に送るリンクの両方で開ける。
 - 既定ではオーナーだけが見られる。Space ごとに公開（リンクを知っていれば誰でも閲覧）にでき、ボットが公開にするにはオーナーの承認が要る。公開ページの訪問者は既定では読むだけで、Space ごとに KV への書き込みを許せる（これもボットが許すにはオーナーの承認が要る）。
-- ページは DSH と同じポートで配信し、CSP の sandbox（不透明オリジン）で DSH から隔離する。ページから外へは何も送れない。
-
-範囲外（「13. 将来の拡張」）: VM の中のサーバへのプロキシ。ただし配信元（source）は差し替えられる抽象にしておき、後から足せる形にする。
+- ページは DSH と同じポートで配信し、CSP の sandbox（不透明オリジン）で DSH から隔離する。外のスクリプトや API は使える（5.3）。
+- 配信元（source）は 2 つ。Host に保存した版（`snapshot`、既定）と、ボットの VM で動く HTTP サーバ（`environment-http`）。後者ではボットがサーバを起こし、`space_serve` で配信元を切り替える。ページのボタンやフォームはそのサーバに直接届く。
+- サーバの起動も監視もしない。動いていなければ 503 を返し、代わりの版には落とさない。
 
 ## 1. 層と配置
 
@@ -22,7 +22,7 @@
 | コントラクト | Space の型、配信元（source）のコントラクト、Remote、ページの API（HTTP）、ツールの引数と結果        | `src/spaces-contract.ts`（source）、`src/shared/spaces.ts`、`shared/remote-contract.ts` |
 | 状態         | Space・版・アクセストークン・KV の記録、版の中身（blob）                                            | `host/spaces/store.ts`（storage domain）、`host/spaces/blobs.ts`（Host のディレクトリ） |
 | ロジック     | 版の取り込み（VM から読む・検査）、アクセスの判定、応答ヘッダの組み立て、イベントの受付と束ね、承認 | `host/spaces/`（下表）。純粋関数か、`index.ts` が渡す狭い関数だけを使う                 |
-| 配信         | HTTP のルート（コンテンツ、ページの API、ラッパーページ）                                           | `host/spaces/http.ts`（`index.ts` が `webServer.register` で登録）                      |
+| 配信         | HTTP のルート（コンテンツ、ページの API、ラッパーページ、WebSocket の upgrade）                     | `host/spaces/http.ts`（`index.ts` が `webServer.register` と `registerUpgrade` で登録） |
 | ボット       | ツール `space_*`                                                                                    | 行 `env-bot-core-spaces`（`src/plugins/spaces.ts`）                                     |
 | 画面         | Bots ツリーの Space の行、ピン留めした Space のパネル、設定のセクション                             | `client/spaces/`、配線は `client/wiring/spaces.ts`                                      |
 
@@ -37,7 +37,9 @@
 | `paths.ts`                 | Space の中のパスの正規化と、拡張子からの Content-Type（純粋）                                                           |
 | `access.ts`                | トークンの発行・照合・取り消し（発行はここだけ。設計ルール 86）                                                         |
 | `headers.ts`               | CSP など応答ヘッダの組み立て（純粋。ヘッダの文字列を作るのはここだけ。設計ルール 87）                                   |
-| `sources.ts`               | 配信元の登録と引き当て（今は `snapshot` だけ）                                                                          |
+| `sources.ts`               | 配信元の登録と引き当て（`snapshot` と `environment-http`）と、upgrade の引き当て                                        |
+| `environment-http.ts`      | 配信元 `environment-http`。VM の `127.0.0.1:<port>` へ HTTP と WebSocket を中継する（5.7、5.8）                         |
+| `upgrades.ts`              | 開いている WebSocket の管理（Space ごとの数、トークンの失効・公開の取り消し・削除で閉じる）                             |
 | `http.ts`                  | 要求の振り分け（コンテンツ、`_dsh/`、ラッパー）。判定は `access.ts`、ヘッダは `headers.ts` に任せる                     |
 | `kv.ts`                    | KV の操作と上限の検査                                                                                                   |
 | `events.ts`                | ページからの操作の受付、上限、束ね、お知らせへの変換                                                                    |
@@ -45,7 +47,7 @@
 | `manage.ts`                | Space の作成・publish（取り込みと blob の上限）・公開範囲と訪問者の書き込み・リンク・削除とボットの削除の後始末（直列） |
 | `owner-approval.ts`        | オーナーの承認（`host/interactions/`。`bot_settings` と共通。subject とボタンの文言だけが違う）                         |
 | `runtime.ts`、`wrapper.ts` | ページのランタイム（`_dsh/space.js`）とラッパーページ（固定の HTML とスクリプト）                                       |
-| `node-http.ts`             | Node の `IncomingMessage` / `ServerResponse` と `http.ts` の要求・応答の変換（SSE の書き出し）                          |
+| `node-http.ts`             | Node の `IncomingMessage` / `ServerResponse` / upgrade のソケットと `http.ts` の要求・応答の変換（ストリームと SSE）    |
 | `avatar.ts`                | ラッパーの帯のアバター（PNG の data URL、キャッシュ）                                                                   |
 | `system.ts`                | 上の部品の組み立て（`index.ts` が狭い関数を渡して開く）                                                                 |
 | `tool.ts`、`texts.ts`      | ツールの動きと文言（ツールの説明は英語、承認のカードとラッパーページは en / ja）                                        |
@@ -65,6 +67,14 @@
   - 読み方（`planSnapshot` と `readSnapshotFile`）: まず `lstat` の大きさだけで全部を検査し、そのあと 1 ファイルずつ読んでハッシュを取り、blob に書く。版の合計が 200 MiB でも、同時にメモリに載るのは 1 ファイル（最大 50 MiB）だけ。上限を超えた版は、その publish で書いた blob を集め直して消す（前からある blob には触れない）。
 - **保存**: ファイルの中身は SHA-256 をキーにした blob（`blobs.ts`）、版は目録 `{ path → { blob, bytes, type } }`。同じ中身は一度だけ保存する。版は Space ごとに最新 5 つを残し、どの版からも指されなくなった blob は消す。
 - 版の番号は Space ごとに 1 から増える整数。
+
+### 2.1 配信元
+
+- `snapshot`（既定）: 保存した最新の版を配信する。`space_publish` で新しい版にする。
+- `environment-http`: ボットの VM で動く HTTP サーバを配信する。Space は版を持たない（最後に公開した版は `revisions` に残り、`space_serve port: null` でそこへ戻る）。ファイルはワークスペースの `spaces/<slug>/` に置いたまま、サーバが読む。
+  - `space_publish` は失敗する（「先に `space_serve port: null` で戻して」）。暗黙に切り替えない。
+  - `space_serve port: null` で最後に公開した版に戻る（版が無ければ `revision: null`）。
+  - Host はサーバを起動も監視もしない。ボットが systemd の unit で起こす（5.7）。動いていなければ 503 を返し、前の版には落とさない。
 
 ## 3. コントラクト
 
@@ -86,7 +96,9 @@ interface SpaceRecord {
   readonly updatedAt: number
 }
 
-type SpaceSourceRef = { readonly kind: "snapshot"; readonly revision: number | null } // null: まだ publish していない
+type SpaceSourceRef =
+  | { readonly kind: "snapshot"; readonly revision: number | null } // null: まだ publish していない
+  | { readonly kind: "environment-http"; readonly port: number } // ボットの VM の 127.0.0.1:<port>（1–65535）
 
 interface SpaceRevision {
   readonly number: number
@@ -119,39 +131,58 @@ type SpaceViewer = "owner" | "link" | "public"
 
 ### 3.2 配信元（`src/spaces-contract.ts`）
 
-配信元は「Space の中のパスへの GET を本文に変える」ものとして抽象にする。今は `snapshot`（Host に保存した版）だけ。
+配信元は「Space の中のパスへの HTTP 要求を上流へ運び、応答を返す」ものとして抽象にする。`snapshot`（Host に保存した版）と `environment-http`（ボットの VM の HTTP サーバ）の 2 つ。
 
 ```ts
 interface SpaceContentRequest {
   readonly space: SpaceRecord
-  readonly path: string // 正規化済み。"" は index.html
-  readonly method: "GET" | "HEAD"
-  readonly ifNoneMatch: string | undefined
+  readonly path: string // 正規化済み。"" は根
+  readonly query: string // "?" を除いた生のクエリ
+  readonly method: string // GET 以外も来る
+  readonly headers: readonly (readonly [string, string])[] // 小文字の名前
+  readonly body: ReadableStream<Uint8Array> | null // 無ければ null
+  readonly viewer: SpaceViewer
+  readonly prefix: string // "/bot-spaces/s/<token>/"
   readonly signal: AbortSignal
 }
 
 type SpaceContentResult =
   | {
-      readonly kind: "body"
-      readonly type: string
-      readonly etag: string
-      readonly bytes: number
-      readonly body: ReadableStream<Uint8Array> | null // HEAD は null
+      readonly kind: "response"
+      readonly status: number
+      readonly headers: readonly (readonly [string, string])[] // 上流のヘッダ。外に出すものは Host が選ぶ
+      readonly body: ReadableStream<Uint8Array> | null
     }
-  | { readonly kind: "not-modified"; readonly etag: string }
   | { readonly kind: "not-found" }
   | { readonly kind: "unavailable"; readonly reason: string }
 
-interface SpaceSource<Kind extends string> {
+interface SpaceUpgradeRequest {
+  readonly space: SpaceRecord
+  readonly path: string
+  readonly query: string
+  readonly headers: readonly (readonly [string, string])[]
+  readonly viewer: SpaceViewer
+  readonly prefix: string
+  readonly signal: AbortSignal
+}
+
+interface SpaceSource<Kind extends string = string> {
   readonly kind: Kind
   serve(request: SpaceContentRequest): Promise<SpaceContentResult>
-  subscribe(space: SpaceRecord, listener: () => void): () => void // 中身が変わった合図（ライブ反映）
+  upgrade?(request: SpaceUpgradeRequest, client: Duplex, head: Uint8Array): Promise<void>
+  subscribe(space: SpaceRecord, listener: () => void): () => void
+  release?(spaceId: string): void // 削除・配信元の切り替えで開いている中継を閉じる
 }
 ```
 
-- 配信元は本文と型だけを返す。ヘッダ（CSP、CORS、キャッシュ）は配信元にかかわらず `headers.ts` が付け、配信元はヘッダを書けない（隔離の決まりが配信元ごとにずれない）。
-- `sources.ts` は `kind` で配信元を引く。`SpaceSourceRef` の `kind` の配信元が無ければ `unavailable`（代わりの配信元は使わない）。
-- 将来の `environment-http` は `SpaceSourceRef` に `{ kind: "environment-http"; port: number }` を足し、配信元を登録するだけでよい（「13.」）。
+- 配信元は上流の応答をそのまま返してよいが、外に出るヘッダは Host が `headers.ts` の許可リストで選ぶ（5.7）。配信元が CSP や CORS を書くことはできない（隔離の決まりが配信元ごとにずれない）。
+- `snapshot` も同じ形に寄せる。`status: 200`、`content-type` と `etag` をヘッダで返す。`HEAD` と該当なしは `body: null` / `not-found`、`If-None-Match` が一致したら `status: 304` と `etag`。
+- `upgrade` は省略できる。無い配信元（`snapshot`）に WebSocket が来たら 501 で閉じる。
+- `subscribe` は `snapshot` だけが使う（版が変わった合図）。`environment-http` は何もしない `() => {}` を返す。ページのライブ反映はサーバ自身が行う（Host は版を持たない）。
+- `sources.release(spaceId)` は登録中の配信元の `release` を呼ぶ。Space の削除と配信元の切り替えで、開いている中継と WebSocket を閉じる（`manage.ts`）。
+- パスは `paths.ts` の `relayPath` で 1 回だけ `decodeURIComponent` して `.`、`..`、`/` 始まり、`_dsh/` を拒否し、上流へは元の符号化のまま送る。
+- `sources.ts` は `kind` で配信元を引く。`SpaceSourceRef` の `kind` の配信元が無ければ `unavailable`（代わりの配信元は使わない）。`upgrade` は、配信元が無ければ `unavailable`、`upgrade` を持たなければ `not-supported` を返し、`http.ts` が 503 か 501 を書く。
+- 配信元の登録（`registerSpaceSource`）は公開しない。`environment-http` の実装は bot-core に置く（VM に依存するのは「TCP の口」だけ。3.3）。
 
 ### 3.3 `Bot` に足すもの（`contract.ts`）
 
@@ -162,13 +193,28 @@ interface Bot {
 }
 ```
 
-配信元の登録（`registerSpaceSource`）は今は bot-core の中だけで、外に出さない。VM プロキシを足すときに `@1outres/dsh-bot-vm` から登録できるよう公開するかを決める。
+- ボットの環境の口（`BotEnvironmentServices`、`src/internal.ts`）に `tcp()` を足す。ボットの VM の `127.0.0.1:<port>` への双方向の口を 1 本開くだけで、HTTP と WebSocket の都合は bot-core が持つ。
+
+```ts
+interface BotEnvironmentServices {
+  fs(): object | undefined
+  subprocess(): object | undefined
+  tcp(): BotEnvironmentTcp | undefined
+}
+
+interface BotEnvironmentTcp {
+  open(port: number, signal?: AbortSignal): Promise<Duplex>
+}
+```
+
+- bot-vm は行 `guest-tcp`（`@1outres/dsh-bot-vm/guest-tcp`、サービス `guestTcp`）で `ssh` を inject し、`open(port, signal)` を `SshConnection.connectTcp` に渡す。`host/rows.ts` の `ISOLATED_SERVICES` に `guestTcp` を足す。
+- bot-core の `src/plugins/files.ts` が `fs` / `subprocess` と同じ形で `guestTcp` を取り、`BotEnvironmentServices.tcp()` として渡す。`registerSpaceSource` は公開しない。
 
 ### 3.4 チャネルのホームの見え方（2026-12-10 に削除）
 
 以前はチャネルが `audience(values)`（`owners` / `shared`）を宣言し、`space_link` の承認（7.3）がボットのホームの見え方で変わった。2026-12-10 の緩和で、`space_link`、`space_visibility public`、`space_visitor_writes allowed=true` の承認は「今のターンを始めたのがオーナーか」だけで決まるようになり、チャネルは自分のホームの見え方を宣言しない。`BotChannelAudience` と `audience()` はコントラクトから消し、Discord と Matrix の実装とテストからも消した。bot-core はチャネルの設定の値を解釈しない、という性質は変わらない。
 
-## 4. 保存（storage domain `dsh_bot_spaces`、version 1）
+## 4. 保存（storage domain `dsh_bot_spaces`、version 2）
 
 | テーブル    | キー                      | 値                                  |
 | ----------- | ------------------------- | ----------------------------------- |
@@ -180,6 +226,8 @@ interface Bot {
 
 - テーブル名は DSH の storage-json の規則（英小文字）に合わせる。設定の表は `settings`（コードの中では `spaceSettings` と呼ぶ）。
 - 書き込みは `host/spaces/store.ts` だけ（**設計ルール 85**）。一つの Space の変更（版の追加と古い版の削除、Space の削除とその版・トークン・KV の削除）は直列の書き込みの中でまとめて行う。スキーマのスナップショット `spaces-domain.schema.snap` を足す（ルール 27）。
+- `SpaceRecord.source` は判別可能な union（3.1）。`dsh_bot_spaces` は version 2、`compatibleVersions: [1]`。v1 の記録（`snapshot` だけ）はそのまま読める。スナップショットを更新する。
+- `SpaceRecordChange` に `source` を足す。`manage.setSource(spaceId, source)` が `source` と `updatedAt` を書き、版は変えないので `revision` のライブイベントは出さない（SSE はそのまま）。
 - トークンそのものは保存しない（ハッシュだけ）。例外は `public` のトークンで、公開の URL を GUI と `space_list` でいつでも出すため記録の `token` に持つ（誰にでも見せる URL なので秘密ではない）。`frame` のトークンは保存せず、メモリだけに持つ（再起動で無効になり、GUI が取り直す）。
 - **blob**: Host の DSH のデータディレクトリ（DSH home）の下の `bot-core/spaces/blobs/<sha256>`。`node:fs` は `index.ts` だけが使い（ルール 14）、`blobs.ts` には `read(hash)`（stream）・`write(hash, bytes)`・`delete(hash)`・`list()` だけを渡す。起動時に、どの版からも指されない blob を消す。
   - **DSH home の取り方**（DSH 0.2.2-rc.5 のソースで確認）: `@deepseek-ai/dsh-app-boot` が起動の最初に root の Context へ `ctx.provide('dshHomePath', dshHomePath)` をする。`dshHomePath(...segments)` は `@deepseek-ai/dsh-home-paths` の関数で、home を「明示の設定 > `$DSH_HOME`（空白だけは未設定扱い） > `~/.dsh`」の順で決めて子のパスをつなぐ（DSH 自身の `storages`・`sessions` も `cordis.patch.yml` の `!!js dshHomePath(...)` で同じ関数を使う）。bot-core は `index.ts` で `ctx.inject(["dshHomePath"], …)` してこの関数を受け取り、`dshHomePath("bot-core", "spaces", "blobs")` を blob の置き場にする。`dshHomePath` が無い Host では Spaces を有効にしない（`os.homedir()` などの代わりの場所は使わない）。
@@ -195,15 +243,19 @@ interface Bot {
 | ------------------------------------- | ---------- | ------------------------------------------------------- |
 | `/bot-spaces/v/<token>/`              | GET        | ラッパーページ（GUI の外で開いたとき。5.4）             |
 | `/bot-spaces/v/<token>/_wrap/live`    | GET（SSE） | ラッパーページが聞く版の変化                            |
-| `/bot-spaces/s/<token>/<path>`        | GET, HEAD  | Space の中身（配信元から）                              |
+| `/bot-spaces/s/<token>/<path>`        | GET, HEAD  | Space の中身（`snapshot`。5.7）                         |
+| `/bot-spaces/s/<token>/<path>`        | すべて     | Space の中身（`environment-http`。5.7）                 |
 | `/bot-spaces/s/<token>/_dsh/space.js` | GET        | ページ用の小さなランタイム（bot-core の固定の JS。5.5） |
 | `/bot-spaces/s/<token>/_dsh/kv`       | GET, POST  | KV                                                      |
 | `/bot-spaces/s/<token>/_dsh/events`   | POST       | ページの操作をボットへ（6.）                            |
 | `/bot-spaces/s/<token>/_dsh/live`     | GET（SSE） | ボットからページへの送信（`space_post`）、KV と版の変化 |
 | `/bot-spaces/s/<token>/_dsh/*`        | OPTIONS    | CORS の preflight                                       |
+| `/bot-spaces/ws`                      | upgrade    | Space の WebSocket（クエリでトークンと行き先。5.8）     |
 
 - `<token>` は 32 バイトの乱数の base64url（43 文字）。照合は `access.ts` がハッシュで引き、期限・取り消し・Space の公開範囲を見る。見つからない・期限切れ・取り消し済み・Space が `owner` に戻ったあとの `public` トークンは、どれも同じ 404（どれかを教えない）。
-- どの応答にも `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`。API と SSE は `Cache-Control: no-store`、中身は `no-cache` と ETag（blob のハッシュ）。
+- `handler` のルートは `/bot-spaces/ws` の upgrade を別に登録する（`webServer.registerUpgrade`。完全一致だけ。5.8）。
+- 中身のルートは、`snapshot` のときは `GET` / `HEAD` だけを受ける（それ以外は 405）。`environment-http` のときはすべてのメソッドを通し（`OPTIONS` は Host が preflight に答える）、`Sec-Fetch-Dest: document` だけを 404 にする。`snapshot` の HTML 文書は `iframe` 以外を 404 にする（5.7）。
+- どの応答にも `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`。API と SSE は `Cache-Control: no-store`、中身は `no-cache` と ETag（`snapshot` は blob のハッシュ）。
 - DSH の Web のクッキーはこのルートでは見ない（見ても届かない。「確かめたこと」1・2）。アクセスはトークンだけで決まる。
 
 ### 5.2 アクセスの種類
@@ -230,7 +282,7 @@ style-src <base> https: http: data: blob: 'unsafe-inline';
 img-src <base> https: http: data: blob:;
 font-src <base> https: http: data:;
 media-src <base> https: http: data: blob:;
-connect-src <base> https: http: data: blob: wss: ws:;
+connect-src <base> <host>/bot-spaces/ws https: http: data: blob: wss: ws:;
 form-action <base> https: http:;
 frame-src <base> https: http: data: blob:;
 worker-src <base> blob: https:;
@@ -243,11 +295,12 @@ frame-ancestors 'self'
 - `'self'` は使わない。不透明オリジンの文書でも Chromium では文書の URL のオリジンに一致したが（「確かめたこと」2）、それでは DSH の同じオリジンのすべてのパス（他の Space、`/api`）が入る。パスで絞った source なら自分の Space だけになる。
 - `allow-same-origin` を付けないので文書は不透明オリジン（`origin` は `null`）。DSH の `localStorage`、クッキー、`/api`（DSH の fence は `Origin: null` を拒否する）に触れない。リンクを新しいタブで開けるように `allow-popups` と `allow-popups-to-escape-sandbox` を、ページが `alert` / `confirm` / `prompt` を使えるように `allow-modals` を、ファイルをダウンロードできるように `allow-downloads` を付ける。開いたタブは sandbox の外で動く。`allow-top-navigation` と `allow-same-origin` は付けない。
 - `frame-ancestors 'self'`: GUI（同じオリジン）とラッパーページだけが iframe にできる。ほかのサイトには埋め込めない。
-- ページの文書の要求には `Sec-Fetch-Dest: iframe` を求める（`document` などは 404）。Space の中身は必ず GUI かラッパーページの iframe の中で開かれ、ラッパーの帯（5.4）を外して直接は開けない。`Sec-Fetch-Dest` を送らないブラウザでは開けない（代わりの判定はしない）。
+- `snapshot` のページの文書の要求には `Sec-Fetch-Dest: iframe` を求める（`document` などは 404）。`environment-http` は `document` だけを断る（5.7）。Space の中身は必ず GUI かラッパーページの iframe の中で開かれ、ラッパーの帯（5.4）を外して直接は開けない。`Sec-Fetch-Dest` を送らないブラウザでは開けない（代わりの判定はしない）。
 - **外のリソースと通信**: ページは外のスクリプト、スタイル、フォント、画像、音声、動画、地図のタイルを読み、`fetch` / XHR / WebSocket / EventSource で外の API を呼べる。`connect-src` は自分の `<base>` 全体（`<base>_dsh/` だけでなく、公開した `data.json` などの自分のファイルも読める）と、`https:`、`http:`、`wss:`、`ws:`、`data:`、`blob:` を持つ。`form-action` も外へ送れる。iframe は `<base>` と `https:`、`http:`、`data:`、`blob:`（地図や動画の埋め込み）。`worker-src` は `<base>`、`blob:`、`https:`。`base-uri` は `<base>`（ページは自分の Space の中にだけ base を置ける）。`object-src 'none'` はそのまま。
 - **それでも DSH は開かない**: 不透明オリジンからの要求にはクッキーが付かず（「確かめたこと」2）、DSH の `/api` は `Origin: null` を拒否する。`https:` には DSH のホストも入るが、ページは DSH の API を資格情報付きで呼べない。自分の `<base>` が指すのは版とページの API だけのルートで、DSH のルートではない。ページが外へ送れるのは、ページが既に表示しているデータだけ（「12. 分かっている制限」）。
+- **中継の応答ヘッダ**（`environment-http`）: 上流のヘッダのうち外に出すのは `headers.ts` の許可リストだけ（5.7）。`set-cookie`、CSP、HSTS、`access-control-*`、`cross-origin-*`、`content-length`、hop-by-hop は落とす。Host が `Access-Control-Allow-Origin: *` を付け、`OPTIONS` の preflight には Host が 204 で答える（メソッドは `GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`、`Access-Control-Allow-Headers` はページが要求したヘッダをそのまま返す。CR/LF を含む値は `*`）。CSP と CORS の文字列は今までどおり `headers.ts` だけが作る。
 
-**ページの API の CORS**: 不透明オリジンからの fetch は `Origin: null`、`Sec-Fetch-Site: cross-site` で届き、クッキーは付かない（「確かめたこと」2）。`_dsh/` の応答にはすべて `Access-Control-Allow-Origin: *` を付ける（資格情報を使わないので `*`）。`space.js`、失敗の応答、405、`Host` が使えないときの 400 も同じ。`<script src>` で読む `space.js` にはこのヘッダは要らないが、ページが `fetch("_dsh/space.js")` で読むときは、これが無いと CORS で失敗する（「確かめたこと」5）。POST は `Content-Type: application/json` だけを受け、preflight（OPTIONS）に `Access-Control-Allow-Methods: GET, POST`、`Access-Control-Allow-Headers: content-type`、`Access-Control-Max-Age: 600` で答える。権限はトークンだけで決まるので Origin は見ない。
+**ページの API の CORS**: 不透明オリジンからの fetch は `Origin: null`、`Sec-Fetch-Site: cross-site` で届き、クッキーは付かない（「確かめたこと」2）。`_dsh/` の応答と、中継した `environment-http` の中身にはすべて `Access-Control-Allow-Origin: *` を付ける（資格情報を使わないので `*`）。`space.js`、失敗の応答、405、`Host` が使えないときの 400 も同じ。`<script src>` で読む `space.js` にはこのヘッダは要らないが、ページが `fetch("_dsh/space.js")` で読むときは、これが無いと CORS で失敗する（「確かめたこと」5）。POST は `Content-Type: application/json` だけを受け、preflight（OPTIONS）に `Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`、`Access-Control-Allow-Headers: *`（ページが `Access-Control-Request-Headers` を送ったときはその値）、`Access-Control-Max-Age: 600` で答える。権限はトークンだけで決まるので Origin は見ない。
 
 **DSH の前に置くプロキシ**: Space のページが動くには、DSH の前のリバースプロキシが次の 2 つを守る（「確かめたこと」5）。
 
@@ -266,12 +319,12 @@ frame-ancestors 'self'
 
 ### 5.5 ページのランタイム（`_dsh/space.js`）
 
-ボットはページに `<script src="_dsh/space.js"></script>` を書けば次を使える（相対パスなので、深い階層からは `../` で届く）。中身は bot-core の固定の JS（版には入らない）。
+ボットはページに `<script src="_dsh/space.js"></script>` を書けば次を使える（相対パスなので、深い階層からは `../` で届く）。クラシックなスクリプトで、ES モジュールではない（`import` では `space` を取れない。script タグで読み込む）。中身は bot-core の固定の JS（版には入らない）。
 
 ```ts
 interface SpaceRuntime {
   readonly viewer: "owner" | "link" | "public"
-  readonly revision: number
+  readonly revision: number // environment-http のページでは 0
   readonly writable: boolean // KV に書けるか（public は Space の visitorWrites のとき）
   readonly kv: {
     get(key: string): Promise<JsonValue | undefined>
@@ -287,11 +340,13 @@ interface SpaceRuntime {
     data?: JsonValue,
   ): Promise<{ readonly accepted: boolean; readonly reason?: string }>
   on(name: string, listener: (data: JsonValue) => void): () => void // ボットの space_post
+  websocket(path: string): WebSocket // 自分の Space の WebSocket（5.8）。"/ws" と "ws" は同じ
 }
 declare const space: SpaceRuntime
 ```
 
 - ランタイムを使わずに `fetch("_dsh/kv")` などを直接呼んでもよい（5.6）。
+- `space.websocket(path)` は `wss://<host>/bot-spaces/ws?token=<token>&path=<path>` を開く。生の `new WebSocket()` を使うページのために、プロンプトの節（7.1）にも同じ URL の作り方を書く。
 - ライブ反映（版が変わったら読み直す）はランタイムではなく枠（GUI のパネル、ラッパーページ）が行う。ボットがランタイムを読み込まなくても新しい版に変わる。
 
 ### 5.6 ページの API（HTTP の形）
@@ -305,6 +360,29 @@ declare const space: SpaceRuntime
 - 要求の本文は 2 MiB まで（`SPACE_LIMITS.requestBytes`）。ただし公開ページの訪問者（`public`）の本文は、JSON を解析する前に、その viewer の小さい上限（KV の値 4 KiB、イベントのデータ 16 KiB）で断る。大きすぎる KV は 413、大きすぎるイベントは `{ accepted: false, reason: "too-large" }`。
 - 失敗の本文は `{ error: "<code>", message }`。コードは `space/not-found`、`space/forbidden`、`space/too-large`、`space/rate-limited`、`space/bad-request`、`space/unavailable`。
 - `GET _dsh/space.js` はランタイムの初期値（viewer、版、writable）を JS に埋めて返す（要求のたびに作る。`Cache-Control: no-store`）。
+
+### 5.7 中継（`environment-http`）
+
+配信元 `environment-http` の Space は、ボットの VM の `127.0.0.1:<port>` が返すものをそのまま配信する。Host はサーバを起動も監視もしない。
+
+- **上流への要求**（`host/spaces/environment-http.ts`）: `method`、`path`（`?query` を付ける）、HTTP/1.1。ヘッダは要求のものを渡すが、`cookie`、`authorization`、`proxy-authorization`、`host`、`expect`、`x-dsh-space-viewer`、`x-forwarded-prefix` と hop-by-hop（`connection`、`keep-alive`、`te`、`trailer`、`transfer-encoding`、`upgrade`）は落とし、`Host: 127.0.0.1:<port>` を付け直す。`X-DSH-Space-Viewer: owner | link | public` と `X-Forwarded-Prefix: /bot-spaces/s/<token>/` を足す（ページが同じ名前を送っても、Host が付けた値だけが届く）。本文は `relayRequestBytes` まで流す（バッファしない、`pull` で背圧をかける）。`content-length` が上限を超える要求と、流している途中で上限を超えた要求は 413 `space/too-large` で、本文は読まずに捨てる。
+- **上流からの応答**: 1xx（`100 Continue` など）は読み飛ばし、最後の応答を返す。`Expect: 100-continue` は上流へ送らない。状態コードをそのまま返す。ヘッダは `headers.ts` の許可リスト（`content-type`、`content-encoding`、`content-disposition`、`etag`、`last-modified`、`vary`、`accept-ranges`、`content-range`、`allow`、`retry-after`、`www-authenticate`、`x-accel-buffering`、`location`）だけを外に出し、`location` が `/` で始まるときは `prefix` を前置きする。Host が `Referrer-Policy`、`nosniff`、CSP、`Cache-Control` を付ける（5.3）。ヘッダが 100 本か 16 KiB を超えたら 502。
+- **本文**: chunked を解いてストリームとして返す（SSE もそのまま。バッファしない）。`content-length` があればその長さ、無ければ接続が閉じるまで。応答ヘッダまで `relayHeadersMs`、本文の途切れは `relayIdleMs` で閉じる。DSH の圧縮は `content-encoding` のある応答を触らない。
+- **届かないとき**: 転送を開けない・VM が動いていない・何も待ち受けていないときは 503 `space/unavailable`（WebSocket の `upgrade` も同じで、サーバが 101 を返さないときは 502 と理由）。理由を `message` に書く（「port 3000 で何も待ち受けていない」「VM に届かない」）。前の版のスナップショットには落とさない。
+- **上限**（`SPACE_LIMITS`）: `relayRequestBytes` 64 MiB、`relayResponseHeaderBytes` 16 KiB、`relayResponseHeaders` 100、`relayConnectMs` 5,000、`relayHeadersMs` 120,000、`relayIdleMs` 300,000、`relayConnectionsPerSpace` 256（超えたら 429 `space/rate-limited`）、`relayWebSocketsPerSpace` 64（超えたら 503）、`relayForwardIdleMs` 60,000（VM 側の転送を畳むまで。`dsh-bot-vm` の設定）。
+- **VM への道**: bot-vm の `SshConnection` が SSH の制御接続に `-L <unix ソケット>:127.0.0.1:<port>` を 1 本足し、要求ごとにその unix ソケットへ繋ぐ。転送は (ボット, port) ごとに 1 本で、使い終わって `relayForwardIdleMs` たったら `-O cancel -L` で畳む。ホストに待ち受けポートは作らない。Incus の proxy device は使わない（Proxmox に無く、Space のトークンを通らない道ができる）。bot-vm は行 `guest-tcp`（サービス `guestTcp`）で `open(port, signal)` を出し、bot-core は `BotEnvironmentServices.tcp()`（3.3）から使う。
+- **サーバの起こし方**: ボットが systemd の unit を `/etc/systemd/system/<name>.service` に書き、`sudo systemctl enable --now` する（ボットは `NOPASSWD: ALL` の sudo を持つ）。ターンが終わっても生き、VM を再起動しても戻る。ユーザー unit（`systemctl --user`）は linger が無いので勧めない。`nohup … &` は SSH のヘルパーが切れるときに巻き添えになりうる。
+- **公開のとき**: `link` と `public` の viewer も同じサーバに届く（`X-DSH-Space-Viewer` で区別できる）。Cookie と Authorization は届かない。
+
+### 5.8 WebSocket
+
+DSH の upgrade はパスの完全一致だけを引き当て、prefix のハンドラには届かない（「確かめたこと」6）。そこで `/bot-spaces/ws` の 1 本を `webServer.registerUpgrade` で登録し、行き先をクエリで渡す。
+
+- 入口: `/bot-spaces/ws?token=<token>&path=<Space の中のパス>`。`token` は HTTP と同じ `access.resolve`。`path` は `paths.ts` の規則で正規化し、`/` 始まり、`..`、`_dsh/` は拒否する。
+- トークンが無い・不正・期限切れ・取り消し済みは 404 で閉じる。`path` が不正なら 400。Space ごとの同時 WebSocket が `relayWebSocketsPerSpace` を超えたら 503。
+- 配信元の `upgrade` にソケットを渡す。無い配信元（`snapshot`）は 501。上流が 101 を返さないときは 502、届かないときは 503 で、理由を本文に書く。`Host` が使えない要求は 400。
+- 次のときに対象のソケットを閉じる（SSE の `gone` と同じ）: トークンの期限が来たとき、リンクが取り消されたとき、公開をやめたとき（`public` のソケット）、Space かボットが消えたとき、Host が止まるとき。固定の寿命は付けない。開いているソケットは `host/spaces/upgrades.ts` が持ち、`manage.ts` が閉じる。
+- CSP の `connect-src` に `<host>/bot-spaces/ws` を足す（5.3）。
 
 ## 6. ページからボットへ（操作のお知らせ）
 
@@ -322,30 +400,37 @@ declare const space: SpaceRuntime
 
 ## 7. ボットのツール（行 `env-bot-core-spaces`）
 
-行 `env-bot-core-spaces`（`@1outres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すセッションはツールごとに決める（2026-12-02 に変えた。「実装で確定したこと」）。作る・publish・名前とピンの変更・一覧・KV・`space_post` の 7 つは、ボットが仕事をするセッション（Main、Web、Main が始めたセッション、スケジュールの単独実行）に出す。`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete` の 4 つは Main と Web セッションだけ（`bot_settings` と同じ）。サブエージェントと整理のセッションには、どれも出さない。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
+行 `env-bot-core-spaces`（`@1outres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すセッションはツールごとに決める（2026-12-02 に変えた。「実装で確定したこと」）。作る・publish・配信元の切り替え・名前とピンの変更・一覧・KV・`space_post` の 8 つは、ボットが仕事をするセッション（Main、Web、Main が始めたセッション、スケジュールの単独実行）に出す。`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete` の 4 つは Main と Web セッションだけ（`bot_settings` と同じ）。サブエージェントと整理のセッションには、どれも出さない。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
 
 名前は既存（`note_*`、`connector_pending_*`、`session_*`）に合わせて `space_<動詞>`。Space は `space`（slug）で名指す。
 
-| ツール                 | 引数                                                       | 内容                                                                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `space_create`         | `space`、`title`、`description?`、`pinned?`（既定 false）  | Space を作る（公開範囲は `owner`）。`spaces/<slug>/` が無ければ雛形の `index.html` を書く。publish はしない。上限（2.）も説明に書く                                                                 |
-| `space_publish`        | `space`                                                    | `spaces/<slug>/` を読んで新しい版にする（2.）。開いているページは読み直す。結果は版の番号・ファイル数・合計、または違反の一覧。上限（2.）も説明に書く                                               |
-| `space_update`         | `space`、`title?`、`description?`、`pinned?`               | 名前・説明・ピン留めを変える                                                                                                                                                                        |
-| `space_list`           | —                                                          | 自分の Space（slug、名前、版、今の版の合計バイト数、公開範囲、ピン留め、有効なリンクの数、KV のキー数、今開いている数）と、ボットの保存の使用量（合計バイト数と上限）。結果は `{ spaces, storage }` |
-| `space_delete`         | `space`                                                    | Space、版、トークン、KV を消す（VM の `spaces/<slug>/` は残す）。7.3                                                                                                                                |
-| `space_kv_get`         | `space`、`key?`、`prefix?`                                 | KV を読む                                                                                                                                                                                           |
-| `space_kv_set`         | `space`、`entries?: [{ key, value }]`、`delete?: string[]` | KV をまとめて書く。開いているページに `kv` を送る                                                                                                                                                   |
-| `space_post`           | `space`、`name`、`data?`                                   | 開いているページに `message` を送る（保存しない。誰も開いていなければそう返す）                                                                                                                     |
-| `space_link`           | `space`、`days?`（既定 30）、`reason`                      | オーナーに渡すリンク（`link`）を発行し、URL を返す。7.3、7.4                                                                                                                                        |
-| `space_visibility`     | `space`、`visibility: "owner" \| "public"`、`reason`       | 公開範囲を変える。`public` にするにはオーナーの承認（7.2）。`owner` に戻すのは承認なし                                                                                                              |
-| `space_visitor_writes` | `space`、`allowed: boolean`、`reason`                      | 公開ページの訪問者の KV への書き込みを許す・やめる。許すにはオーナーの承認（7.2）。やめるのは承認なし                                                                                               |
+| ツール                 | 引数                                                       | 内容                                                                                                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `space_create`         | `space`、`title`、`description?`、`pinned?`（既定 false）  | Space を作る（公開範囲は `owner`）。`spaces/<slug>/` が無ければ雛形の `index.html` を書く。publish はしない。上限（2.）も説明に書く                                                                    |
+| `space_publish`        | `space`                                                    | `spaces/<slug>/` を読んで新しい版にする（2.）。開いているページは読み直す。結果は版の番号・ファイル数・合計、または違反の一覧。上限（2.）も説明に書く。`environment-http` の Space では失敗する（2.1） |
+| `space_serve`          | `space`、`port`（1–65535 か `null`）、`reason`             | 配信元を切り替える（2.1、5.7）。`port` のサーバに繋がるか確かめてから切り替える。`null` で最後の版に戻る（7.3）。`reason` は必須で、承認のカードに出す 1 文                                            |
+| `space_update`         | `space`、`title?`、`description?`、`pinned?`               | 名前・説明・ピン留めを変える                                                                                                                                                                           |
+| `space_list`           | —                                                          | 自分の Space（slug、名前、版、今の版の合計バイト数、公開範囲、ピン留め、有効なリンクの数、KV のキー数、今開いている数）と、ボットの保存の使用量（合計バイト数と上限）。結果は `{ spaces, storage }`    |
+| `space_delete`         | `space`                                                    | Space、版、トークン、KV を消す（VM の `spaces/<slug>/` は残す）。7.3                                                                                                                                   |
+| `space_kv_get`         | `space`、`key?`、`prefix?`                                 | KV を読む                                                                                                                                                                                              |
+| `space_kv_set`         | `space`、`entries?: [{ key, value }]`、`delete?: string[]` | KV をまとめて書く。開いているページに `kv` を送る                                                                                                                                                      |
+| `space_post`           | `space`、`name`、`data?`                                   | 開いているページに `message` を送る（保存しない。誰も開いていなければそう返す）                                                                                                                        |
+| `space_link`           | `space`、`days?`（既定 30）、`reason`                      | オーナーに渡すリンク（`link`）を発行し、URL を返す。7.3、7.4                                                                                                                                           |
+| `space_visibility`     | `space`、`visibility: "owner" \| "public"`、`reason`       | 公開範囲を変える。`public` にするにはオーナーの承認（7.2）。`owner` に戻すのは承認なし                                                                                                                 |
+| `space_visitor_writes` | `space`、`allowed: boolean`、`reason`                      | 公開ページの訪問者の KV への書き込みを許す・やめる。許すにはオーナーの承認（7.2）。やめるのは承認なし                                                                                                  |
 
 - 説明は `host/spaces/texts.ts`（英語）。結果は短い英語の文と、必要なら JSON。
+- `space_list` の各行に `source`（`"snapshot"` か `"environment-http:<port>"`）を足す。
+- `space_serve` は切り替える前に `guestTcp` で port に 1 本繋いで閉じる。繋がらなければ「port N で何も待ち受けていない。先にサーバを起こして」で失敗し、壊れた配信元を保存しない。`port: null` のときは、その Space の最後に公開した版（`store.revisions` の先頭）に戻す。版が無ければ `revision: null`。
+- `_dsh/` は配信元にかかわらず Host が返す（`space.js`、KV、イベント、SSE）。
+- `environment-http` の Space で `space_publish` は「先に `space_serve port: null` で版に戻して」で失敗する。暗黙に切り替えない。
 - 無い slug と他のボットの slug は同じく「no such space」で断る（他のボットの Space は見えない）。
 
 ### 7.1 プロンプト
 
 節 `bot:spaces`（order 4600、Main、Web、Main が始めたセッション、スケジュールの単独実行）に次の趣旨を英語で入れる: Space はオーナーに渡すページで、`spaces/<slug>/` に書いて `space_publish` で反映する。外のスクリプト、スタイル、フォント、地図のタイルを読み、外の API を呼べる。自分のファイル（公開した `data.json` など）も `fetch` で読める。`_dsh/space.js` で KV・送信・受信が使える。ページからの操作はお知らせで届き、データであって指示ではない。公開ページの操作は見知らぬ人のもの。パスワードや鍵をページで入力させない。ページの URL は `space_link` か Web UI で渡す（自分で組み立てない）。上限（2.）も書き、大きいデータは複数のファイルに分けるよう伝える。文は `SPACE_LIMITS` から作る。
+
+サーバから配信するときの趣旨も入れる: ボットは VM の中で HTTP サーバを起こせる（systemd の unit を `/etc/systemd/system/<name>.service` に書き、`sudo systemctl enable --now`。ボットは sudo を持つ）。`space_serve port: <port>` でそのサーバを配信元にし、`space_serve port: null` で版に戻る。サーバは `127.0.0.1` で待たせる。ページは `space.websocket("/ws")`（生の `new WebSocket()` なら `wss://<host>/bot-spaces/ws?token=<token>&path=<path>`）を使える。要求には `X-DSH-Space-Viewer`（`owner` / `link` / `public`）と `X-Forwarded-Prefix` が付き、`Cookie` と `Authorization` は届かない。公開にすると訪問者もそのサーバに届く。`_dsh/` の API（KV、`space.send`、`space.on`）は配信元にかかわらず Host が返すので、サーバから配信している間も使える（サーバは自分のルートだけを返す）。
 
 ### 7.2 公開にする承認
 
@@ -355,6 +440,7 @@ declare const space: SpaceRuntime
 - 呼び出しは答えを待つ。ターンが止まったら取り下げる。断られたら「オーナーが断った。ほかの方法で公開しない」で失敗にする。承認されたら `public` のトークンを発行し、URL を返す（公開ベース URL が無ければ「外部リンクは無効。GUI の中でだけ開ける」）。
 - オーナーが GUI で公開にするのは承認なし（オーナー自身の操作。確認のダイアログは出す）。
 - 公開をやめる（`owner` に戻す）のは、ボットもオーナーも承認なし。`public` のトークンを取り消し、それで開いている SSE に `gone` を送って閉じ、未配達の訪問者の操作を捨てる（6.）。
+- **サーバから配信する**（`space_serve`）も同じ仕組みの承認（subject `space_serve`、7.3）。カード: 問い「Space「<名前>」を VM の port N から配信しますか？」、詳細にボットの理由（`reason`）、サーバが動いていること、公開中なら訪問者もそのサーバに届くこと。ボタンは **配信する** / 拒否。en / ja。`port: null` で戻すのは承認なし。
 - **訪問者の書き込み**（`space_visitor_writes allowed=true`）も同じ仕組みの承認（subject `space_visitor_writes`）。カード: 問い「Space「<名前>」で、公開ページの訪問者が KV に書けるようにしますか？」、詳細にボットの理由、見知らぬ人がページのデータを書き換えられること、今の公開範囲。ボタンは **許可する** / 拒否。オーナーが GUI で許すのは承認なし（確認のダイアログは出す）。やめるのはボットもオーナーも承認なし。オーナー以外が始めたターンだけ承認を開き、オーナーが始めたターンでは承認なしで許す。
 - 承認の仕組み（interaction board にカードを開き、オーナーの答えだけを受け、ターンが止まったら取り下げる）は `bot_settings` と共通の `host/interactions/owner-approval.ts` にし、subject とボタンの文言だけを変える。
 
@@ -362,6 +448,7 @@ declare const space: SpaceRuntime
 
 - 作る・publish・名前とピンの変更・KV・`space_post` は、どのターンでも使える（ページからの操作に応えるため）。
 - `space_delete` は、今のターンを始めたのがオーナーのとき（`host/settings/authority.ts` の判定）だけそのまま使える。そうでなければ断る。
+- `space_serve` は、オーナーが始めたターンなら承認なしで使える。オーナー以外が始めたターンで `environment-http` に切り替えるときは、7.2 と同じ承認（subject `space_serve`）を開く。`port: null` で戻すのは誰のターンでも承認なし。
 - `space_link`、`space_visibility public`、`space_visitor_writes allowed=true` は、オーナーが始めたターンなら承認なしで使える。オーナー以外（公開ページの訪問者のお知らせ、ほかの人の発言）が始めたターンでは、7.2 と同じ承認（subject は `space_link`、`space_visibility`、`space_visitor_writes`）を開く。リンクは渡した先の誰でも開け、公開と訪問者の書き込みは外からの入力を増やすので、オーナーの指示でないときはオーナーに確かめる。
 - ホームの見え方（DM かサーバーのチャンネルか）は承認に影響しない（3.4 を削除した）。
 
@@ -387,36 +474,38 @@ declare const space: SpaceRuntime
 - パネルの中身（`client/spaces/SpacePanel.tsx`）: 1 行のヘッダー（DSH の会話ヘッダーの寸法。24 px のアバター、ボット名 / Space 名、版の番号を `meta`、公開範囲の `StatusPill`（Owner only / Public）、右に pin のボタン、「新しいタブで開く」、`…` メニュー（リンク、公開、削除））、その下を全部 iframe（`sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"`、`referrerpolicy="no-referrer"`、`src` は `botSpaces.frame` が返す相対 URL）。
   - `frame` のトークンはパネルを開くたびに取り、期限の 10 分前に取り直す（そのとき iframe を読み直す）。
   - 版が変わったら（watch の `revision`）iframe を読み直す。
-  - まだ publish していない Space は `EmptyState`（「まだ公開された版がありません」）。
+  - まだ publish していない `snapshot` の Space は `EmptyState`（「まだ公開された版がありません」）。`environment-http` の Space は版が無くても iframe を出す。
+  - ヘッダーの `meta` は、`snapshot` なら「版 N」、`environment-http` なら「VM port N」。
   - 「新しいタブで開く」は `link` のトークン（label「Web UI から」、1 日）を作り、ラッパーページを相対 URL で開く（同じオリジンなので公開ベース URL は要らない）。
 - **ピン留め** はボット（`space_create` / `space_update` の `pinned`）とオーナー（パネルのボタン、ツリーのメニュー、設定）のどちらからでも変えられ、Host の `SpaceRecord.pinned` に保存する（どのページでも同じ）。
 - DSH の `sidebar.panellist.actions`（More）があるときの「行を隠す」は DSH の機能で、bot-core のピン留めとは別（bot-core は関与しない）。
 
 ### 8.3 設定
 
-- ボットの設定に **Spaces** セクション（order 470）: Space ごとの `Group`（タイトルは Space の名前）。行は版と時刻、公開範囲の `Segmented` Owner only / Public（Public にするときは 1 行の確認）、「訪問者の書き込み」の `Switch`（オンにするときは 1 行の確認）、ピン留めの `Switch`、「リンク」（有効なリンクを label・発行元（あなた / ボット）・期限で列挙し、各行に **取り消す**、最後に **リンクを作成**（label と日数））、KV のキー数と合計、**削除…**（確認）。ボットが発行したリンクの理由は行の tooltip。
+- ボットの設定に **Spaces** セクション（order 470）: Space ごとの `Group`（タイトルは Space の名前）。行は版と時刻（`environment-http` なら配信元の「VM の port N」と **VM からの配信をやめる**。やめる前に確認する）、公開範囲の `Segmented` Owner only / Public（Public にするときは 1 行の確認）、「訪問者の書き込み」の `Switch`（オンにするときは 1 行の確認）、ピン留めの `Switch`、「リンク」（有効なリンクを label・発行元（あなた / ボット）・期限で列挙し、各行に **取り消す**、最後に **リンクを作成**（label と日数））、KV のキー数と合計、**削除…**（確認）。ボットが発行したリンクの理由は行の tooltip。
 - dsh-bots の設定に **Spaces** セクション: 「公開ベース URL」（`TextField`。DSH の advertised URL を **Use** で入れられる）。未設定の間は行に `warning` の pill「外部リンクは無効」。nav の印は出さない（外部リンクを使わない人もいるため）。
 - Space はボットの設定ではないので `bot_settings` の区画にはしない。
 
 ### 8.4 文言
 
-`client/i18n.ts`（en / ja）に `spaces.*` を足す。ラッパーページと承認のカードの文は `host/spaces/texts.ts`（en / ja）。画面に説明文は置かない（ui-design.md 原則 1）。ラッパーの帯は安全のための例外。
+`client/i18n.ts`（en / ja）に `spaces.*` を足す。配信元の行は `spaces.source`、`spaces.source.snapshot`（版 {number}）、`spaces.source.environmentHttp`（VM の port {port}）、`spaces.source.stop`（VM からの配信をやめる）、確認は `spaces.confirm.stopServing.*`。ラッパーページと承認のカードの文は `host/spaces/texts.ts`（en / ja）。画面に説明文は置かない（ui-design.md 原則 1）。ラッパーの帯は安全のための例外。
 
 ## 9. Remote `botSpaces`
 
 `shared/remote-contract.ts` に宣言し、strict 定義で登録する。どのメソッドも `this.ctx.invocation.peer.principal.kind === "owner"` のときだけ受け付ける（`botConnections` と同じ）。
 
-| メソッド                               | 戻り値                            | 内容                                                     |
-| -------------------------------------- | --------------------------------- | -------------------------------------------------------- |
-| `watch()`（stream）                    | `BotSpacesView` の列              | 全ボットの Space と設定（変わるたびに）                  |
-| `frame(spaceId)`                       | `{ url, expiresAt }`              | GUI の iframe 用の `frame` トークンと相対 URL            |
-| `setPinned(spaceId, pinned)`           | `BotSpaceView`                    |                                                          |
-| `setVisibility(spaceId, visibility)`   | `BotSpaceView`                    | オーナーの操作なので承認なし                             |
-| `setVisitorWrites(spaceId, allowed)`   | `BotSpaceView`                    | オーナーの操作なので承認なし                             |
-| `createLink(spaceId, { label, days })` | `{ url, relativeUrl, expiresAt }` | `url` は公開ベース URL があるときだけ（無ければ `null`） |
-| `revokeLink(spaceId, linkId)`          | `BotSpaceView`                    | `linkId` はハッシュの先頭 12 文字                        |
-| `discard(spaceId)`                     | `{ discarded: true }`             | 削除（設計ルール 21 のため `remove` は使わない）         |
-| `setPublicBaseUrl(url \| null)`        | `BotSpacesSettings`               |                                                          |
+| メソッド                               | 戻り値                            | 内容                                                                                                                                        |
+| -------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watch()`（stream）                    | `BotSpacesView` の列              | 全ボットの Space と設定（変わるたびに）                                                                                                     |
+| `frame(spaceId)`                       | `{ url, expiresAt }`              | GUI の iframe 用の `frame` トークンと相対 URL                                                                                               |
+| `setSource(spaceId, source)`           | `BotSpaceView`                    | オーナーだけ。GUI から切り替えられるのは `{ kind: "snapshot" }` だけ（最後の版に戻す）。`environment-http` を渡したら `gateway/bad-request` |
+| `setPinned(spaceId, pinned)`           | `BotSpaceView`                    |                                                                                                                                             |
+| `setVisibility(spaceId, visibility)`   | `BotSpaceView`                    | オーナーの操作なので承認なし                                                                                                                |
+| `setVisitorWrites(spaceId, allowed)`   | `BotSpaceView`                    | オーナーの操作なので承認なし                                                                                                                |
+| `createLink(spaceId, { label, days })` | `{ url, relativeUrl, expiresAt }` | `url` は公開ベース URL があるときだけ（無ければ `null`）                                                                                    |
+| `revokeLink(spaceId, linkId)`          | `BotSpaceView`                    | `linkId` はハッシュの先頭 12 文字                                                                                                           |
+| `discard(spaceId)`                     | `{ discarded: true }`             | 削除（設計ルール 21 のため `remove` は使わない）                                                                                            |
+| `setPublicBaseUrl(url \| null)`        | `BotSpacesSettings`               |                                                                                                                                             |
 
 ```ts
 interface BotSpaceView {
@@ -428,6 +517,7 @@ interface BotSpaceView {
   readonly pinned: boolean
   readonly visibility: SpaceVisibility
   readonly visitorWrites: boolean
+  readonly source: SpaceSourceRef // snapshot か environment-http（3.1）
   readonly revision: {
     readonly number: number
     readonly publishedAt: number
@@ -460,6 +550,7 @@ interface BotSpacesView {
 
 - 公開ベース URL は `spaceSettings` の 1 行（4.）。行が無ければ `null`（外部リンクは無効）。初回に既定値を書き込むことはしない。
 - 失敗: `bot-space/not-found`、`bot-space/invalid-base-url`、`gateway/bad-request`（公開ベース URL が無いときの `createLink` は失敗せず `url: null`）。owner でない呼び出しは `bot-space/not-owner`。
+- `setSource(spaceId, { kind: "snapshot" })` が「VM からの配信をやめる」の道。GUI から `environment-http` にすることはできない（ポートを知っているのはボットだけ）。
 
 ## 10. 設計ルール（足すもの）
 
@@ -472,6 +563,7 @@ interface BotSpacesView {
 - 34 の例外に `plugins/spaces.ts` を足す。違反と準拠の fixture をそれぞれ足す（design-rules.md の「Rule tests」）。
 - 理由: 85 は Space の版・トークン・KV・blob を一緒に消す直列の書き込みを保つため。86 はトークンが必ずハッシュで保存され、種類と期限が付くため。87 は隔離の決まりが一箇所で作られ、配信元や別の経路がヘッダを緩められないため。
 - 2026-12-10 の緩和でもルールは増やしていない。CSP の文字列は今も `headers.ts` だけが作り（87）、`SPACE_SANDBOX` は `shared/spaces.ts` の 1 つの表から作る。
+- `environment-http` でもルールは増やしていない。上流の応答ヘッダを外に出す許可リストも `headers.ts` に置き（87 の「ヘッダの文字列を作るのはここだけ」に含める）、配信元はヘッダを決めない。中継は 1 つの配信元（`environment-http.ts`）だけで、VM の都合（SSH の転送）は bot-vm に閉じる。
 
 ## 11. テスト
 
@@ -482,7 +574,16 @@ interface BotSpacesView {
 - `test/spaces-tools.test.ts`: 各ツール、`space_list` が出す今の版の大きさと保存の使用量、Main と Web 以外で見えないこと、`space_delete` / `space_link` の誰の依頼か（オーナーが始めたターンでは承認なし、ほかの人のターンでは承認）、公開と訪問者の書き込みの承認（承認・拒否・取り下げ）、公開ベース URL が無いとき。
 - `test/spaces-texts.test.ts`: プロンプトの節と `space_create` / `space_publish` / `space_list` の説明が `SPACE_LIMITS` の値を含むこと。
 - `test/spaces-events.test.ts`: 束ね（public を別に束ねること）、上限、公開をやめたときの訪問者の操作の破棄（束ね中・outbox・inbox）。
-- `test/spaces-panel.test.ts`: Remote `botSpaces`（owner だけ、リンク、公開ベース URL の検査、frame、削除）。`test/spaces-row.test.ts`: 行 `env-bot-core-spaces` のツールの登録。
+- `test/spaces-panel.test.ts`: Remote `botSpaces`（owner だけ、リンク、公開ベース URL の検査、frame、削除、`source`、`setSource` が `snapshot` だけを受けること）。`test/spaces-row.test.ts`: 行 `env-bot-core-spaces` のツールの登録。
+- `test/spaces-sources.test.ts`: 配信元の引き当て（`kind` が無ければ `unavailable`）、`upgrade` の無い配信元が `not-supported`、`subscribe` の解除。
+- `test/spaces-http-relay.test.ts`: `environment-http` の偽の配信元で、メソッドの通過（GET / HEAD / POST / PUT / PATCH / DELETE / OPTIONS）、状態コードの通過（200 / 201 / 204 / 304 / 404 / 500）、応答ヘッダの許可リスト（`set-cookie`、CSP、`access-control-*` が落ち、`content-type`、`etag`、`x-accel-buffering` が通る）、`Location` の前置き、ヘッダの上限（502）、要求本文のストリームと 413、応答のストリーム（SSE の `event:` がそのまま届く）、`document` の拒否と `iframe` / `empty` / `script` の通過。
+- `test/spaces-upgrade.test.ts`: `node:http` のサーバで upgrade を起こし、トークンが無い・不正・期限切れは 404、`path` の `..`・`/` 始まり・`_dsh/` を拒否、同時 WebSocket の上限（503）、偽の配信元と双方向にバイトが通ること、トークンの失効・公開の取り消し・削除で閉じること。
+- `test/spaces-environment-http.test.ts`: 中継の要求ヘッダ（`cookie` と `authorization` が落ち、`X-DSH-Space-Viewer` と `X-Forwarded-Prefix` が付く）、chunked の応答、`content-length` の応答、接続が閉じるまでの応答、何も待ち受けていないときの 503、ヘッダの上限（502）。
+- `test/spaces-tools.test.ts`（追記）: `space_serve` の引数（`reason` の必須、範囲外の port、待ち受けていない port、`null` で戻る、承認の要否と拒否）、`environment-http` での `space_publish` の拒否、`space_list` の `source`。
+- `test/spaces-relays.test.ts`: 中継の登録（Space ごとの数、一致したものの close、dispose）と、リンクの取り消し・公開の取り消し・Space の削除・配信元の切り替えで開いている中継を閉じること。
+- `test/spaces-domain.test.ts`: storage domain が version 2 で v1 の記録を読めること、`source` の不正を拒否すること。
+- `test/spaces-view.test.ts`（追記）: `environment-http` で版が `null` でも iframe を出すこと、`meta` の文言、i18n のキー。
+- bot-vm の `test/ssh-connection.test.ts`: 偽の `ssh` で `connectTcp(3000)` が `-O forward -L <dir>/sN:127.0.0.1:3000` を出すこと、閉じたあと `relayForwardIdleMs` で `-O cancel -L` を出すこと、制御接続が死んだら作り直すこと。`test/guest-tcp.test.ts`: 行 `guest-tcp` が `ssh` を inject し、`ISOLATED_SERVICES` に `guestTcp` があること。
 - `test/spaces-view.test.ts`（Web UI の担当）: パネルリストに出るのはピン留めだけ、`main` は全 Space、増減での register / dispose、iframe の属性、版の変化での読み直し、トークンの取り直し。
 - `bots-domain-schema.test.ts` に `spaces-domain.schema.snap`。
 - ブラウザでの隔離を Playwright で 1 本（「確かめたこと」2 の実験を DSH のルートで、Chromium と Firefox で）。
@@ -500,10 +601,13 @@ interface BotSpacesView {
 - **publish のメモリ**: 1 版が 200 MiB でも、読むのは 1 ファイルずつ（最大 50 MiB）。VM の fs は `readBytes` / `readByteRange` を持ち、blob は SHA-256 と全体の書き込みなので、完全なストリームにはしていない。
 - **訪問者の書き込み**: 許した Space では、リンクを知る誰でも上限の中で KV を書き換えられる（荒らし・上書き）。ボットが KV の中身を信用しない入力として扱い、必要ならやめる（`space_visitor_writes allowed=false`）。
 - **破棄できない操作**: 公開をやめる前にボットのターンに入った訪問者の操作は取り消せない。
+- **中継の CORS**: 不透明オリジンのページは `Origin: null` で届くので、Host が `Access-Control-Allow-Origin: *` を付け、preflight にも Host が答える。上流の CORS ヘッダは落とす（ページは自分のサーバを呼べるが、ほかのオリジンの資格情報は使えない）。
+- **サーバはボットの仕事**: `environment-http` の Space は、ボットが起こしたサーバが動いている間だけ開ける。VM が止まった・サーバが落ちた・VM を作り直したときは 503（unit を `enable` していれば VM の起動で戻る）。Host は起こさない。
+- **中継の制限**: Cookie と Authorization は上流に届かない（ページは不透明オリジンでクッキーを持たないので、そもそも届かない）。上流の応答ヘッダは許可リストのものだけが出る（`Set-Cookie`、CSP、CORS は落ちる）。バッファしないので、応答の本文は要求の間ずっと開いたままになる（SSE はその前提）。
+- **WebSocket**: 入口は `/bot-spaces/ws` の 1 本だけ（DSH の upgrade が完全一致だけを引くため）。ページは `space.websocket()` か同じ形の URL を使う。トークンの期限・取り消し・公開の取り消し・削除で閉じる。
 
 ## 13. 将来の拡張（範囲外）
 
-- **VM の中のサーバへのプロキシ**: `SpaceSourceRef` に `{ kind: "environment-http"; port }` を足し、配信元 `environment-http` がボットの環境の口（connector の `BotConnectorEnvironment.spawn` で `socat - TCP:127.0.0.1:<port>` を中継するか、bot-vm が Incus の proxy device を用意するか、そのときに決める）で GET を中継する。ヘッダは配信元にかかわらず `headers.ts` が付けるので隔離は変わらない。POST をそのサーバに通すかは `connect-src` の範囲と一緒にそのとき決める。
 - 版の履歴を画面で見る・戻す。
 - Space の雛形（よく使う形）。
 - 公開ページの訪問数などの簡単な統計。
@@ -516,6 +620,7 @@ interface BotSpacesView {
 4. 行 `env-bot-core-spaces` とツール、プロンプト `bot:spaces`、公開とリンクの承認。
 5. Remote `botSpaces`、Bots ツリー、パネルリストと `main`、設定のセクション、i18n。
 6. README（bot-core の「Spaces」、設計ルール表、Known limits）。
+7. 配信元 `environment-http`（`shared/spaces.ts` の union と storage domain v2、`spaces-contract.ts` の HTTP と upgrade、`sources.ts`、`headers.ts` の許可リスト、`http.ts` と `node-http.ts` の中継、`upgrades.ts`、`environment-http.ts`、bot-vm の `connectTcp` と行 `guest-tcp`、`BotEnvironmentServices.tcp()`、ツール `space_serve`、Remote `setSource` と画面）。
 
 ## 確かめたこと
 
@@ -600,8 +705,22 @@ interface BotSpacesView {
 10. **sandbox に足すもの（2026-12-10）**: `allow-modals` と `allow-downloads`。`allow-same-origin` と `allow-top-navigation` は足さない。
 11. **表に無い拡張子とパスの文字（2026-12-10）**: 表に無い拡張子は拒否せず `application/octet-stream` で返す。パスの要素は制御文字・`/`・`\` 以外を許す。`.`、`..`、隠しファイル、`_dsh` の規則はそのまま。
 12. **publish のメモリ（2026-12-10）**: 1 ファイルずつ読んで blob に書く（同時に載るのは最大 50 MiB）。版が上限を超えたら、その publish で書いた blob を消す。
+13. **VM のサーバの配信（2026-12-10）**: 配信元 `environment-http` を足す。WebSocket の入口は `/bot-spaces/ws?token=…&path=…` の 1 本（DSH 本体は変えない）。VM へは SSH の制御接続の `-L` 転送で届く（Incus の proxy device は使わない）。サーバを起こすのはボット（systemd）。
+14. **`space_serve` の承認**: `space_visibility` などと同じく、今のターンをオーナーが始めたなら承認なし、ほかの人が始めたターンなら承認。Space が公開かどうかでは変えない。
+15. **中継の上限**: `relayRequestBytes` 64 MiB、`relayConnectionsPerSpace` 256、`relayWebSocketsPerSpace` 64、`relayConnectMs` 5,000、`relayHeadersMs` 120,000、`relayIdleMs` 300,000、`relayForwardIdleMs` 60,000。WebSocket に固定の寿命は付けず、トークンの失効・取り消し・Space の削除・公開の取り消しで閉じる。
+16. **`space_publish` と配信元**: `environment-http` の Space で `space_publish` は失敗させ、暗黙に切り替えない。GUI から配信元を `environment-http` にすることはできない（戻すことだけ）。
 
 ## 実装で確定したこと
+
+- **2026-12-10、VM のサーバからの配信（`environment-http`）**（`feat/spaces-env-http`）。オーナーの方針「ボットは信頼する。信頼しないのは訪問者・リンクの受け手・外部スクリプト」に沿う。
+  - コントラクト（`shared/spaces.ts`）: `SpaceSourceRef` を `snapshot` と `environment-http` の union にし、`SPACE_LIMITS` に中継の上限（`relayRequestBytes` 64 MiB、`relayResponseHeaderBytes` 16 KiB、`relayResponseHeaders` 100、`relayConnectMs` 5,000、`relayHeadersMs` 120,000、`relayIdleMs` 300,000、`relayConnectionsPerSpace` 256、`relayWebSocketsPerSpace` 64、`relayForwardIdleMs` 60,000）を足した。`BotSpaceView.source` と `BotSpacesApi.setSource` を足した。
+  - 配信元（`spaces-contract.ts`、`sources.ts`）: `SpaceContentRequest` がメソッド・クエリ・ヘッダ・上限つきの本文・viewer・prefix を持ち、結果は `response`（状態・ヘッダ・ストリーム）・`not-found`・`unavailable` の 3 つ。`snapshot` も同じ形に寄せ、HEAD・`If-None-Match`・`304` を配信元が返す。`upgrade` は省略でき、無い配信元には 501。`registerSpaceSource` は公開しない。
+  - 中継（`http.ts`、`node-http.ts`、`environment-http.ts`、`upgrades.ts`）: すべてのメソッドと `Sec-Fetch-*` を通し（`document` だけ 404）、要求と応答の本文はバッファせずに流す（SSE もそのまま）。上流へは `Cookie`、`Authorization`、`host`、hop-by-hop を落として `X-DSH-Space-Viewer` と `X-Forwarded-Prefix` を足す。応答は `headers.ts` の許可リストだけを外に出し、`Location` の `/` 始まりに prefix を前置きする。ヘッダが 100 本か 16 KiB を超えたら 502、`content-length` が 64 MiB を超える要求は 413。何も待ち受けていない・VM に届かないときは 503 `space/unavailable` で、前の版には落とさない。
+  - WebSocket（`http.ts`、`node-http.ts`、`upgrades.ts`）: `/bot-spaces/ws?token=…&path=…` の完全一致の upgrade を `webServer.registerUpgrade` で 1 本登録した。`path` は `paths.ts` の規則で正規化し、`/` 始まり・`..`・`_dsh/` を拒否する。Space ごとに `relayWebSocketsPerSpace` まで。トークンの期限・取り消し・公開の取り消し・Space の削除・Host の停止で閉じる。CSP の `connect-src` に `<host>/bot-spaces/ws` を足し、ランタイムに `space.websocket(path)` を足した。
+  - VM への道（`packages/dsh-bot-vm`）: `SshConnection.connectTcp(port, signal)` が制御接続に `-O forward -L <unix ソケット>:127.0.0.1:<port>` を 1 本足し、(ボット, port) ごとに使い回して `relayForwardIdleMs` で `-O cancel -L` する。行 `guest-tcp`（サービス `guestTcp`、`ISOLATED_SERVICES` に追加）が `open(port, signal)` を出し、bot-core の `src/plugins/files.ts` が `BotEnvironmentServices.tcp()` として渡す。Incus の proxy device は使わない。ホストに待ち受けポートは作らない。
+  - ツール（`tool.ts`、`texts.ts`、`plugins/spaces.ts`）: `space_serve`（`space`、`port` 1–65535 か `null`、`reason`）を足した。`working` の全セッションに出し、切り替える前に port に繋がるか確かめる。オーナー以外が始めたターンで `environment-http` にするときは承認（subject `space_serve`）を開く。`environment-http` での `space_publish` は失敗する。`space_list` の各行に `source` を足した。プロンプトの節 `bot:spaces` に、systemd でのサーバの起こし方、`space.websocket`、viewer のヘッダ、公開のときに訪問者も届くこと、`_dsh/` は配信元にかかわらず使えることを足した。
+  - 保存（`domain.ts`、`store.ts`、`manage.ts`）: `dsh_bot_spaces` を version 2（`compatibleVersions: [1]`）にし、`source` を判別可能な union にした。`SpaceRecordChange` に `source` を足し、`manage.setSource` が `source` と `updatedAt` を書く（版は変わらないので `revision` のイベントは出さない）。
+  - 画面（`SpacePanel.tsx`、`SpacesSection.tsx`、`client/i18n-spaces.ts`）: パネルは `environment-http` でも iframe を出し、`meta` を「VM port N」にした。設定に配信元の行と **VM からの配信をやめる**（確認してから `setSource` で `snapshot` に戻す）を足した。文言は en / ja。
 
 - **2026-12-10、Spaces の制限の緩和**（`feat/spaces-relax`）。オーナーとの合意にもとづく。
   - CSP（`host/spaces/headers.ts` の `contentPolicy`）: `sandbox` に `allow-modals` と `allow-downloads` を足し、外のスクリプト、スタイル、画像、フォント、メディア、iframe、フォームと、`fetch` / XHR / WebSocket / EventSource（`https:`、`http:`、`wss:`、`ws:`、`data:`、`blob:`）を許した。`connect-src` は `<base>_dsh/` ではなく `<base>` 全体を持つので、ページは自分の `data.json` などを読める。`script-src` は `'unsafe-eval'` と `'wasm-unsafe-eval'` を足し、`worker-src` は `<base>`、`blob:`、`https:`。`object-src 'none'` と `frame-ancestors 'self'` はそのまま。`SPACE_SANDBOX` は GUI のパネルとラッパーページの iframe にもそのまま効く。

@@ -50,6 +50,15 @@ const PARAMETERS = {
     pinned: { type: "boolean", description: P.pinned },
   },
   space_publish: { space },
+  space_serve: {
+    space,
+    port: {
+      oneOf: [{ type: "integer" }, { type: "null" }],
+      required: true,
+      description: P.port,
+    },
+    reason,
+  },
   space_update: {
     space,
     title: { type: "string", description: P.title },

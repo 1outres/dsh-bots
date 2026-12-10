@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs"
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { join } from "node:path"
-import { Readable } from "node:stream"
+import { type Duplex, Readable } from "node:stream"
 import type { Context } from "@deepseek-ai/cordis"
 import { installModelSelection } from "@deepseek-ai/dsh-agent"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
@@ -443,13 +443,20 @@ import { createSkillStore } from "./host/skills/store"
 import { CURATION_REFUSAL, REVIEW_REFUSAL } from "./host/skills/texts"
 import { createSpaceAvatars } from "./host/spaces/avatar"
 import { SPACES_DOMAIN } from "./host/spaces/domain"
+import { portAnswers as tcpPortAnswers } from "./host/spaces/environment-http"
 import type { SpaceWorkspaceFs } from "./host/spaces/manage"
-import { spaceRequestOf, writeSpaceResponse } from "./host/spaces/node-http"
+import {
+  spaceRequestOf,
+  spaceUpgradeAttemptOf,
+  writeSpaceResponse,
+  writeUpgradeResult,
+} from "./host/spaces/node-http"
 import { type BotSpaces, openBotSpaces } from "./host/spaces/system"
 import {
   ALLOW_WRITES_LABEL,
   LINK_LABEL,
   PUBLISH_LABEL,
+  SERVE_LABEL,
   SPACE_TOOL_NAMES,
   SPACE_TOOL_OFFERS,
   type SpaceToolName,
@@ -521,7 +528,7 @@ import type {
   SpaceRevision,
   SpaceSettingsRecord,
 } from "./shared/spaces"
-import { parseSpaceId, SPACE_ROUTE } from "./shared/spaces"
+import { parseSpaceId, SPACE_ROUTE, SPACE_WS_PATH } from "./shared/spaces"
 import type { BotToolExecution } from "./shared/tool-execution"
 import type { BotWebSettings } from "./shared/web"
 import type { DshWorkspace } from "./shared/workspaces"
@@ -1028,6 +1035,14 @@ interface EventsDomain {
 
 interface WebServerServices {
   webServer: {
+    registerUpgrade(route: {
+      readonly path: string
+      readonly handler: (
+        request: IncomingMessage,
+        socket: Duplex,
+        head: Buffer,
+      ) => void | Promise<void>
+    }): () => void
     register(
       route:
         | {
@@ -2434,7 +2449,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     const services = environmentServices.get(botId, token)
     const fs = services?.fs()
     if (services === undefined || fs === undefined) return undefined
-    return { fs, subprocess: services.subprocess() }
+    return { fs, subprocess: services.subprocess(), tcp: services.tcp() }
   }
   const workspaceFiles = createWorkspaceFiles({
     fsOf: (botId) => environmentOf(botId)?.fs as WritableFileSystem | undefined,
@@ -5088,10 +5103,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         },
         turn: (sessionId) => settingsTurns.of(sessionId),
       },
+      tcp: (botId) => environmentOf(botId)?.tcp,
+      async portAnswers(botId, port, signal) {
+        const tcp = environmentOf(botId)?.tcp
+        return tcp === undefined
+          ? false
+          : tcpPortAnswers(tcp, port, (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)), signal)
+      },
       approvals: {
         visibility: spaceApprovals("space_visibility", PUBLISH_LABEL),
         visitorWrites: spaceApprovals("space_visitor_writes", ALLOW_WRITES_LABEL),
         link: spaceApprovals("space_link", LINK_LABEL),
+        serve: spaceApprovals("space_serve", SERVE_LABEL),
       },
       newNonce: () => randomBytes(8).toString("hex"),
       now: Date.now,
@@ -5140,6 +5163,28 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
             },
           }),
         "bot-core: Spaces route",
+      )
+      webCtx.effect(
+        () =>
+          webServer.registerUpgrade({
+            path: SPACE_WS_PATH,
+            async handler(request, socket, head) {
+              const aborted = new AbortController()
+              socket.once("close", () => aborted.abort())
+              try {
+                const result = await opened.upgrade(
+                  spaceUpgradeAttemptOf(request, aborted.signal),
+                  socket,
+                  head,
+                )
+                writeUpgradeResult(socket, result)
+              } catch (error) {
+                warn(`bot-core: a Space WebSocket failed: ${String(error)}`)
+                socket.destroy()
+              }
+            },
+          }),
+        "bot-core: Spaces WebSocket route",
       )
     })
   })

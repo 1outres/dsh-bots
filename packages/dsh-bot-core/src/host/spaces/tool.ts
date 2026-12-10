@@ -1,6 +1,7 @@
 import type { BotSessionKind } from "../../internal"
 import {
   isSpaceJson,
+  isSpacePort,
   linkIdOf,
   publicUrlOf,
   revisionBytes,
@@ -10,6 +11,7 @@ import {
   type SpaceRecord,
   spaceBytesText,
   spaceIdOf,
+  spaceSourceText,
 } from "../../shared/spaces"
 import type { InteractionPlace } from "../interactions/board"
 import type { OwnerApprovals } from "../interactions/owner-approval"
@@ -25,6 +27,7 @@ import {
   NO_SUCH_SPACE,
   NOT_THE_OWNER_DELETE,
   type SpaceToolName,
+  serveApproval,
   spaceToolNotOffered,
   spaceToolOffered,
   visibilityApproval,
@@ -48,6 +51,7 @@ export interface SpaceToolApprovals {
   readonly visibility: OwnerApprovals
   readonly visitorWrites: OwnerApprovals
   readonly link: OwnerApprovals
+  readonly serve: OwnerApprovals
 }
 
 export interface SpaceToolsDeps {
@@ -60,8 +64,9 @@ export interface SpaceToolsDeps {
   publicBaseUrl(): string | null
   readonly approvals: SpaceToolApprovals
   readonly manager: SpaceManager
-  readonly store: Pick<SpaceStore, "botBlobs" | "kvStats" | "list" | "revision">
+  readonly store: Pick<SpaceStore, "botBlobs" | "kvStats" | "list" | "revision" | "revisions">
   readonly access: Pick<SpaceAccess, "links">
+  portAnswers(botId: string, port: number, signal: AbortSignal): Promise<boolean>
   readonly kv: Pick<SpaceKv, "get" | "list" | "fromBot">
   readonly live: Pick<SpaceLive, "publish" | "count">
 }
@@ -163,8 +168,13 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
     }
   }
 
+  const lastRevision = (space: SpaceRecord) => {
+    if (space.source.kind === "snapshot") return space.source.revision
+    return deps.store.revisions(idOf(space))[0]?.number ?? null
+  }
+
   const currentRevisionBytes = (space: SpaceRecord) => {
-    const number = space.source.revision
+    const number = lastRevision(space)
     if (number === null) return 0
     const revision = deps.store.revision(idOf(space), number)
     if (revision === undefined) {
@@ -179,7 +189,8 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
     return {
       space: space.slug,
       title: space.title,
-      revision: space.source.revision,
+      source: spaceSourceText(space.source),
+      revision: lastRevision(space),
       bytes: currentRevisionBytes(space),
       visibility: space.visibility,
       visitorWrites: space.visitorWrites,
@@ -218,11 +229,44 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
       }
       case "space_publish": {
         const space = spaceOf(botId, args)
+        if (space.source.kind === "environment-http") {
+          throw new SpaceToolError(
+            `"${space.slug}" is served from port ${space.source.port} of your VM, so there is no revision to publish. Call space_serve with port: null first.`,
+          )
+        }
         const result = await deps.manager.publish(botId, space.slug, signal)
         if (!result.ok) {
           return `Nothing was published; fix these and publish again:\n${result.violations.map((line) => `- ${line}`).join("\n")}`
         }
         return `Published revision ${result.revision} of "${space.slug}": ${result.files} file(s), ${result.bytes} bytes. ${result.viewers} open page(s) reload with it.`
+      }
+      case "space_serve": {
+        const space = spaceOf(botId, args)
+        const reason = reasonArg(args)
+        const port = args.port
+        if (port === null) {
+          const revision = lastRevision(space)
+          await deps.manager.setSource(idOf(space), { kind: "snapshot", revision })
+          return revision === null
+            ? `"${space.slug}" is no longer served from your VM. Publish a revision to show a page.`
+            : `"${space.slug}" is served by its last published revision (${revision}) again.`
+        }
+        if (!isSpacePort(port)) {
+          throw new SpaceToolError("port must be a whole number from 1 to 65535, or null")
+        }
+        if (space.source.kind === "environment-http" && space.source.port === port) {
+          return `"${space.slug}" is already served from port ${port} of your VM.`
+        }
+        if (!(await deps.portAnswers(botId, port, signal))) {
+          throw new SpaceToolError(
+            `nothing answers on port ${port} of your VM. Start the server first, listening on 127.0.0.1, and try again.`,
+          )
+        }
+        if (!startedByOwner(session.sessionId)) {
+          await ask(deps.approvals.serve, place, serveApproval(space, port, reason), signal)
+        }
+        await deps.manager.setSource(idOf(space), { kind: "environment-http", port })
+        return `"${space.slug}" is served from port ${port} of your VM now. Open pages show it; space_publish is off until you call space_serve with port: null.`
       }
       case "space_update": {
         const space = spaceOf(botId, args)

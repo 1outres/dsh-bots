@@ -5,6 +5,7 @@ import {
   type BotSpaceFrame,
   type BotSpaceLinkCreated,
   type BotSpaceLinkRequest,
+  type BotSpaceSourceRequest,
   type BotSpacesSettings,
   type BotSpacesView,
   type BotSpaceView,
@@ -44,6 +45,7 @@ export const spacesViewOf = (state: SpacesState): BotSpacesView | undefined =>
 
 export interface SpacesApi {
   frame(spaceId: string): Promise<BotSpaceFrame>
+  setSource(spaceId: string, source: BotSpaceSourceRequest): Promise<BotSpaceView>
   setPinned(spaceId: string, pinned: boolean): Promise<BotSpaceView>
   setVisibility(spaceId: string, visibility: SpaceVisibility): Promise<BotSpaceView>
   setVisitorWrites(spaceId: string, allowed: boolean): Promise<BotSpaceView>
@@ -132,6 +134,7 @@ export function watchSpaces(
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
     frame: (spaceId) => call((remote) => remote.frame(spaceId)),
+    setSource: (spaceId, source) => call((remote) => remote.setSource(spaceId, source)),
     setPinned: (spaceId, pinned) => call((remote) => remote.setPinned(spaceId, pinned)),
     setVisibility: (spaceId, visibility) =>
       call((remote) => remote.setVisibility(spaceId, visibility)),

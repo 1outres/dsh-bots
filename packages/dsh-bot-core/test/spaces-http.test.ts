@@ -110,7 +110,10 @@ describe("the Spaces route", () => {
     const { content, h } = await published()
     const preflight = await fetch(`${content}_dsh/kv`, { method: "OPTIONS" })
     expect(preflight.status).toBe(204)
-    expect(preflight.headers.get("access-control-allow-methods")).toBe("GET, POST")
+    expect(preflight.headers.get("access-control-allow-methods")).toBe(
+      "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+    )
+    expect(preflight.headers.get("access-control-allow-headers")).toBe("*")
     const post = (body: unknown, base = content) =>
       fetch(`${base}_dsh/kv`, {
         method: "POST",
@@ -250,11 +253,59 @@ describe("the Spaces route", () => {
     )
   })
 
+  it("serves a runtime that parses, runs and builds the WebSocket URL", async () => {
+    const { content, token } = await published()
+    const script = await (await fetch(`${content}_dsh/space.js`)).text()
+    class FakeEventSource {
+      addEventListener() {}
+      close() {}
+    }
+    class FakeWebSocket {
+      static readonly urls: string[] = []
+      constructor(url: string) {
+        FakeWebSocket.urls.push(String(url))
+      }
+    }
+    const fakeWindow: { space?: { websocket(path: string): unknown } } = {}
+    const run = new Function(
+      "window",
+      "document",
+      "location",
+      "fetch",
+      "EventSource",
+      "WebSocket",
+      script,
+    )
+    run(
+      fakeWindow,
+      { currentScript: { src: `${content}_dsh/space.js` } },
+      { protocol: "https:", host: "dsh.example", href: content },
+      async () => new Response("{}", { status: 200 }),
+      FakeEventSource,
+      FakeWebSocket,
+    )
+    expect(fakeWindow.space).toBeDefined()
+    fakeWindow.space?.websocket("/ws")
+    fakeWindow.space?.websocket("chat/room")
+    expect(FakeWebSocket.urls).toEqual([
+      `wss://dsh.example/bot-spaces/ws?token=${token}&path=ws`,
+      `wss://dsh.example/bot-spaces/ws?token=${token}&path=chat%2Froom`,
+    ])
+    expect(Object.keys(fakeWindow.space as object)).toEqual(
+      expect.arrayContaining(["viewer", "revision", "writable", "kv", "send", "on", "websocket"]),
+    )
+  })
+
   it("serves the runtime and the wrapper page", async () => {
     const { content, h, origin } = await published()
     const runtime = await fetch(`${content}_dsh/space.js`)
     expect(runtime.headers.get("cache-control")).toBe("no-store")
-    expect(await runtime.text()).toContain('{"viewer":"owner","revision":1,"writable":true}')
+    expect(await runtime.text()).toContain(
+      '"viewer":"owner","revision":1,"writable":true,"token":"',
+    )
+    expect(await (await fetch(`${content}_dsh/space.js`)).text()).toContain(
+      '"websocketPath":"/bot-spaces/ws"',
+    )
     const link = await h.spaces.manager.link(ID, {
       label: "x",
       days: 1,

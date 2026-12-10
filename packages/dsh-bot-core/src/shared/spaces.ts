@@ -10,7 +10,22 @@ export type SpaceVisibility = "owner" | "public"
 
 export const SPACE_VISIBILITIES: readonly SpaceVisibility[] = ["owner", "public"]
 
-export type SpaceSourceRef = { readonly kind: "snapshot"; readonly revision: number | null }
+export type SpaceSourceRef =
+  | { readonly kind: "snapshot"; readonly revision: number | null }
+  | { readonly kind: "environment-http"; readonly port: number }
+
+export const SPACE_PORT_MIN = 1
+
+export const SPACE_PORT_MAX = 65535
+
+export const isSpacePort = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= SPACE_PORT_MIN &&
+  value <= SPACE_PORT_MAX
+
+export const spaceSourceText = (source: SpaceSourceRef): string =>
+  source.kind === "snapshot" ? "snapshot" : `environment-http:${source.port}`
 
 export interface SpaceRecord {
   readonly botId: string
@@ -104,6 +119,15 @@ export const SPACE_LIMITS = {
   reasonLength: 300,
   requestBytes: 2 * MIB,
   requestEnvelopeBytes: 4 * KIB,
+  relayRequestBytes: 64 * MIB,
+  relayResponseHeaderBytes: 16 * KIB,
+  relayResponseHeaders: 100,
+  relayConnectMs: 5_000,
+  relayHeadersMs: 120_000,
+  relayIdleMs: 300_000,
+  relayConnectionsPerSpace: 256,
+  relayWebSocketsPerSpace: 64,
+  relayForwardIdleMs: 60_000,
 } as const
 
 const rounded = (value: number) => Math.round(value * 10) / 10
@@ -176,6 +200,12 @@ export const SPACE_CONTENT_PATH = "/bot-spaces/s/"
 
 export const SPACE_ROUTE = "/bot-spaces"
 
+export const SPACE_WS_PATH = "/bot-spaces/ws"
+
+export const SPACE_FORWARDED_PREFIX = "x-forwarded-prefix"
+
+export const SPACE_VIEWER_HEADER = "x-dsh-space-viewer"
+
 export const wrapperPathOf = (token: string) => `${SPACE_WRAPPER_PATH}${token}/`
 
 export const contentPathOf = (token: string) => `${SPACE_CONTENT_PATH}${token}/`
@@ -231,6 +261,10 @@ export interface BotSpaceLinkView {
   readonly expiresAt: number
 }
 
+export interface BotSpaceSourceRequest {
+  readonly kind: "snapshot"
+}
+
 export interface BotSpaceView {
   readonly id: string
   readonly botId: string
@@ -240,6 +274,7 @@ export interface BotSpaceView {
   readonly pinned: boolean
   readonly visibility: SpaceVisibility
   readonly visitorWrites: boolean
+  readonly source: SpaceSourceRef
   readonly revision: BotSpaceRevisionView | null
   readonly links: readonly BotSpaceLinkView[]
   readonly publicUrl: string | null
@@ -293,6 +328,7 @@ export type BotSpaceErrorDetails = { readonly [Code in BotSpaceErrorCode]: Recor
 export interface BotSpacesApi {
   watch(signal?: AbortSignal): AsyncIterable<BotSpacesView>
   frame(spaceId: string): Promise<BotSpaceFrame>
+  setSource(spaceId: string, source: BotSpaceSourceRequest): Promise<BotSpaceView>
   setPinned(spaceId: string, pinned: boolean): Promise<BotSpaceView>
   setVisibility(spaceId: string, visibility: SpaceVisibility): Promise<BotSpaceView>
   setVisitorWrites(spaceId: string, allowed: boolean): Promise<BotSpaceView>
@@ -351,4 +387,6 @@ export interface SpaceRuntimeBoot {
   readonly viewer: SpaceViewer
   readonly revision: number
   readonly writable: boolean
+  readonly token: string
+  readonly websocketPath: string
 }

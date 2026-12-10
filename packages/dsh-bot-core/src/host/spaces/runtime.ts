@@ -55,6 +55,13 @@ const RUNTIME = `(() => {
       return () => changes.delete(listener);
     },
   });
+  const websocketUrl = (path) => {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    const query =
+      "token=" + encodeURIComponent(boot.token) +
+      "&path=" + encodeURIComponent(String(path || "").replace(/^[/]+/, ""));
+    return scheme + "//" + location.host + boot.websocketPath + "?" + query;
+  };
   const space = Object.freeze({
     viewer: boot.viewer,
     revision: boot.revision,
@@ -68,6 +75,9 @@ const RUNTIME = `(() => {
       listeners.add(listener);
       named.set(name, listeners);
       return () => listeners.delete(listener);
+    },
+    websocket(path) {
+      return new WebSocket(websocketUrl(path));
     },
   });
   Object.defineProperty(window, "space", { value: space, enumerable: true });

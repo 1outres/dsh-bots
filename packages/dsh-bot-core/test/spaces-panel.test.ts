@@ -20,6 +20,31 @@ describe("the botSpaces Remote", () => {
     })
   })
 
+  it("shows where a Space is served and switches back to the last revision", async () => {
+    const h = await ready()
+    h.fs.write("spaces/demo/index.html", "hello")
+    await call(h, "space_publish", { space: "demo" })
+    expect(h.spaces.panel.view(OWNER).spaces[0]?.source).toEqual({
+      kind: "snapshot",
+      revision: 1,
+    })
+    await expect(
+      h.spaces.panel.setSource(OWNER, ID, { kind: "environment-http", port: 3000 }),
+    ).rejects.toMatchObject({ code: "gateway/bad-request" })
+    await expect(
+      h.spaces.panel.setSource(OWNER, ID, { kind: "environment-http", port: 99_999 }),
+    ).rejects.toMatchObject({ code: "gateway/bad-request" })
+    await h.spaces.manager.setSource(ID, { kind: "environment-http", port: 3000 })
+    const serving = h.spaces.panel.view(OWNER).spaces[0]
+    expect(serving?.source).toEqual({ kind: "environment-http", port: 3000 })
+    expect(serving?.revision?.number).toBe(1)
+    const back = await h.spaces.panel.setSource(OWNER, ID, { kind: "snapshot" })
+    expect(back.source).toEqual({ kind: "snapshot", revision: 1 })
+    await expect(
+      h.spaces.panel.setSource({ kind: "guest" }, ID, { kind: "snapshot" }),
+    ).rejects.toMatchObject({ code: "bot-space/not-owner" })
+  })
+
   it("lists Spaces with links, the public URL and the settings", async () => {
     const h = await ready()
     expect(h.spaces.panel.view(OWNER).settings).toEqual({

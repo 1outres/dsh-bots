@@ -240,6 +240,7 @@ describe("Reconnector handle table", () => {
       ptcLaunch: undefined,
       request: (async () => ({ id: `p${next++}`, streams: {} })) as never,
       connectStream: async () => new EventEmitter(),
+      connectTcp: async () => new EventEmitter(),
     }
     const front = new Reconnector({
       host: "h",
@@ -277,6 +278,7 @@ describe("idle connections", () => {
             return params?.id ?? null
           }) as never,
           connectStream: async () => new EventEmitter(),
+          connectTcp: async () => new EventEmitter(),
         }
         const close = async () => {
           state.closed = true

@@ -8,7 +8,11 @@ import type { FrameConfirmation } from "../src/client/settings-frame/flow"
 import { spaceErrorText, spaceFailureText } from "../src/client/spaces/failure-text"
 import { SpaceRequestError } from "../src/client/spaces/feed"
 import { createSpaceFlows, type SpaceTab } from "../src/client/spaces/flows"
-import { createSpaceFrame } from "../src/client/spaces/frame"
+import {
+  createSpaceFrame,
+  type SpaceFrameTarget,
+  sameFrameTarget,
+} from "../src/client/spaces/frame"
 import { spaceMenuActions } from "../src/client/spaces/menu"
 import {
   activeSpaceId,
@@ -162,7 +166,7 @@ describe("reconcileSpaceSlots", () => {
 
 describe("the Space frame", () => {
   function scene(revision: number | null, frames: BotSpaceFrame[]) {
-    const revisions = createStore<number | null>(revision)
+    const targets = createStore<SpaceFrameTarget>({ kind: "snapshot", revision })
     const generation = createStore<object | undefined>({})
     const timers: { ms: number; run: () => void; cancelled: boolean }[] = []
     const fetch = vi.fn(async () => {
@@ -172,7 +176,7 @@ describe("the Space frame", () => {
     })
     const frame = createSpaceFrame({
       fetch,
-      revision: revisions,
+      target: targets,
       generation,
       now: () => 0,
       later(ms, run) {
@@ -183,28 +187,61 @@ describe("the Space frame", () => {
         }
       },
     })
-    return { frame, fetch, revisions, generation, timers }
+    return { frame, fetch, targets, generation, timers }
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
   const HOURS_12 = 12 * 60 * 60_000
 
   it("shows the empty state until a revision is published", async () => {
-    const { frame, fetch, revisions } = scene(null, [
+    const { frame, fetch, targets } = scene(null, [
       { url: "/bot-spaces/s/A/", expiresAt: HOURS_12 },
     ])
     expect(frame.getSnapshot()).toEqual({ status: "unpublished" })
     expect(fetch).not.toHaveBeenCalled()
-    revisions.set(1)
+    targets.set({ kind: "snapshot", revision: 1 })
     await settle()
     expect(frame.getSnapshot()).toEqual({ status: "ready", url: "/bot-spaces/s/A/", load: 1 })
   })
 
   it("reloads the iframe with the same token when the revision changes", async () => {
-    const { frame, fetch, revisions } = scene(1, [{ url: "/bot-spaces/s/A/", expiresAt: HOURS_12 }])
+    const { frame, fetch, targets } = scene(1, [{ url: "/bot-spaces/s/A/", expiresAt: HOURS_12 }])
     await settle()
-    revisions.set(2)
+    targets.set({ kind: "snapshot", revision: 2 })
     expect(frame.getSnapshot()).toEqual({ status: "ready", url: "/bot-spaces/s/A/", load: 2 })
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it("shows a page served from the VM without a revision, and reloads when the source changes", async () => {
+    const { frame, fetch, targets } = scene(null, [
+      { url: "/bot-spaces/s/A/", expiresAt: HOURS_12 },
+      { url: "/bot-spaces/s/B/", expiresAt: HOURS_12 },
+    ])
+    expect(frame.getSnapshot()).toEqual({ status: "unpublished" })
+    targets.set({ kind: "environment-http" })
+    await settle()
+    expect(frame.getSnapshot()).toEqual({ status: "ready", url: "/bot-spaces/s/A/", load: 1 })
+    targets.set({ kind: "snapshot", revision: 1 })
+    await settle()
+    expect(frame.getSnapshot()).toEqual({ status: "ready", url: "/bot-spaces/s/A/", load: 2 })
+    targets.set({ kind: "snapshot", revision: null })
+    expect(frame.getSnapshot()).toEqual({ status: "unpublished" })
+    targets.set({ kind: "environment-http" })
+    await settle()
+    expect(frame.getSnapshot()).toEqual({ status: "ready", url: "/bot-spaces/s/B/", load: 3 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("treats two equal targets as one", () => {
+    expect(sameFrameTarget({ kind: "environment-http" }, { kind: "environment-http" })).toBe(true)
+    expect(
+      sameFrameTarget({ kind: "snapshot", revision: 1 }, { kind: "snapshot", revision: 1 }),
+    ).toBe(true)
+    expect(
+      sameFrameTarget({ kind: "snapshot", revision: 1 }, { kind: "snapshot", revision: 2 }),
+    ).toBe(false)
+    expect(sameFrameTarget({ kind: "snapshot", revision: 1 }, { kind: "environment-http" })).toBe(
+      false,
+    )
   })
 
   it("takes a new token ten minutes before it expires, and after a reconnection", async () => {
@@ -228,7 +265,7 @@ describe("the Space frame", () => {
   })
 
   it("reports a refused frame and retries on request", async () => {
-    const { frame, fetch, revisions } = scene(null, [])
+    const { frame, fetch, targets } = scene(null, [])
     fetch.mockRejectedValueOnce(
       new SpaceRequestError({
         kind: "refused",
@@ -236,7 +273,7 @@ describe("the Space frame", () => {
         message: "no such space",
       }),
     )
-    revisions.set(1)
+    targets.set({ kind: "snapshot", revision: 1 })
     await settle()
     expect(frame.getSnapshot()).toMatchObject({ status: "failed", failure: { kind: "refused" } })
     fetch.mockResolvedValueOnce({ url: "/bot-spaces/s/D/", expiresAt: HOURS_12 })
@@ -281,6 +318,7 @@ describe("Space flows", () => {
     return {
       ...idleFlows,
       frame: vi.fn(),
+      setSource: vi.fn(async () => space),
       setPinned: vi.fn(async () => space),
       setVisibility: vi.fn(async () => space),
       setVisitorWrites: vi.fn(async () => space),
@@ -314,6 +352,18 @@ describe("Space flows", () => {
       "spaces.confirm.public.title(Space demo)",
       "spaces.confirm.writes.title(Space demo)",
     ])
+  })
+
+  it("asks before it stops serving a Space from the VM", async () => {
+    const remote = api()
+    const flows = createSpaceFlows({ api: remote, t, openTab: () => null })
+    const refuse = vi.fn(async (_request: FrameConfirmation) => false)
+    await flows.stopServing(space, refuse)
+    expect(remote.setSource).not.toHaveBeenCalled()
+    expect(refuse.mock.calls[0]?.[0].title).toBe("spaces.confirm.stopServing.title(Space demo)")
+    const accept = vi.fn(async () => true)
+    await flows.stopServing(space, accept)
+    expect(remote.setSource).toHaveBeenCalledWith("a:demo", { kind: "snapshot" })
   })
 
   it("deletes only after a danger confirmation", async () => {

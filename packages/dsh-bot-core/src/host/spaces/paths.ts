@@ -140,3 +140,33 @@ export function requestedPath(raw: string): string | undefined {
 const DOCUMENT_TYPES = [`text/html${TEXT}`, `application/xhtml+xml${TEXT}`]
 
 export const isDocumentPath = (path: string) => DOCUMENT_TYPES.includes(contentTypeOf(path))
+
+function relaySegmentsOk(decoded: string): boolean {
+  if (decoded === "") return true
+  if (decoded.startsWith("/")) return false
+  const segments = decoded.split("/")
+  for (const [index, segment] of segments.entries()) {
+    const last = index === segments.length - 1
+    if (segment === "" && last) continue
+    if (segment === "" || segment === "." || segment === "..") return false
+    if (SEPARATOR.test(segment) || CONTROL.test(segment)) return false
+    if (index === 0 && segment === RESERVED_SEGMENT) return false
+  }
+  return true
+}
+
+export function relayDecodedPath(decoded: string): string | undefined {
+  if (/[?#]/u.test(decoded)) return undefined
+  return relaySegmentsOk(decoded) ? decoded : undefined
+}
+
+export function relayPath(raw: string): string | undefined {
+  if (/[?#]/u.test(raw)) return undefined
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    return undefined
+  }
+  return relaySegmentsOk(decoded) ? raw : undefined
+}

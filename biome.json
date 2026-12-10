@@ -511,6 +511,7 @@
         "!packages/dsh-bot-core/src/plugins/web.ts",
         "!packages/dsh-bot-core/src/plugins/compaction.ts",
         "!packages/dsh-bot-vm/src/index.ts",
+        "!packages/dsh-bot-vm/src/plugins/guest-tcp.ts",
         "!packages/dsh-bot-discord/src/index.ts",
         "!packages/dsh-bot-matrix/src/index.ts",
         "!packages/dsh-bot-connector-google/src/index.ts",

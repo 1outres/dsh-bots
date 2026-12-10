@@ -22,7 +22,7 @@ export interface SpaceStoreDeps {
 }
 
 export type SpaceRecordChange = Partial<
-  Pick<SpaceRecord, "title" | "description" | "pinned" | "visibility" | "visitorWrites">
+  Pick<SpaceRecord, "title" | "description" | "pinned" | "visibility" | "visitorWrites" | "source">
 >
 
 export type SpaceKvWrite =

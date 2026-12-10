@@ -26,6 +26,10 @@ export const SPACES_EN = {
   "spaces.revision.label": "Published",
   "spaces.revision.meta": "Revision {number} · {time} · {size}",
   "spaces.unpublished": "Not published yet",
+  "spaces.source": "Source",
+  "spaces.source.snapshot": "Published revision {number}",
+  "spaces.source.environmentHttp": "VM port {port}",
+  "spaces.source.stop": "Stop serving from the VM",
   "spaces.size.bytes": "{value} B",
   "spaces.size.kib": "{value} KB",
   "spaces.size.mib": "{value} MB",
@@ -64,6 +68,10 @@ export const SPACES_EN = {
   "spaces.confirm.discard.description":
     "Its revisions, links and stored data are deleted; the files in the bot's workspace stay.",
   "spaces.confirm.discard.accept": "Delete",
+  "spaces.confirm.stopServing.title": "Stop serving “{title}” from the VM?",
+  "spaces.confirm.stopServing.description":
+    "Open pages go back to the last published revision. The server in the VM keeps running.",
+  "spaces.confirm.stopServing.accept": "Stop serving",
   "spaces.confirm.cancel": "Cancel",
   "spaces.baseUrl": "Public base URL",
   "spaces.baseUrl.use": "Use",
@@ -108,6 +116,10 @@ export const SPACES_JA: { readonly [Key in keyof typeof SPACES_EN]: string } = {
   "spaces.revision.label": "公開した版",
   "spaces.revision.meta": "版 {number} · {time} · {size}",
   "spaces.unpublished": "まだ公開された版がありません",
+  "spaces.source": "配信元",
+  "spaces.source.snapshot": "公開した版 {number}",
+  "spaces.source.environmentHttp": "VM の port {port}",
+  "spaces.source.stop": "VM からの配信をやめる",
   "spaces.size.bytes": "{value} B",
   "spaces.size.kib": "{value} KB",
   "spaces.size.mib": "{value} MB",
@@ -146,6 +158,10 @@ export const SPACES_JA: { readonly [Key in keyof typeof SPACES_EN]: string } = {
   "spaces.confirm.discard.description":
     "版・リンク・保存データが削除されます。ボットのワークスペースのファイルは残ります。",
   "spaces.confirm.discard.accept": "削除",
+  "spaces.confirm.stopServing.title": "「{title}」の VM からの配信をやめますか？",
+  "spaces.confirm.stopServing.description":
+    "開いているページは最後に公開した版に戻ります。VM のサーバは動いたままです。",
+  "spaces.confirm.stopServing.accept": "配信をやめる",
   "spaces.confirm.cancel": "キャンセル",
   "spaces.baseUrl": "公開ベース URL",
   "spaces.baseUrl.use": "使う",

@@ -1,10 +1,18 @@
 import type { BotEnvironmentBot, BotToolExecution, PluginRow } from "@1outres/dsh-bot-core"
 
-export const ISOLATED_SERVICES = ["ssh", "fs", "subprocess", "shell", "sandboxPolicy"] as const
+export const ISOLATED_SERVICES = [
+  "ssh",
+  "guestTcp",
+  "fs",
+  "subprocess",
+  "shell",
+  "sandboxPolicy",
+] as const
 
 export const TOOL_EXECUTIONS: readonly BotToolExecution[] = ["native", "ptc"]
 
 export const SSH_PLUGIN = "@1outres/dsh-bot-vm/ssh"
+export const GUEST_TCP_PLUGIN = "@1outres/dsh-bot-vm/guest-tcp"
 export const POLICY_PLUGIN = "@1outres/dsh-bot-vm/full-access-policy"
 export const FS_PLUGIN = "@1outres/dsh-bot-vm/fs"
 export const SANDBOX_PLUGIN = "@1outres/dsh-bot-vm/sandbox"
@@ -83,6 +91,7 @@ export function environmentRows(
       name: POLICY_PLUGIN,
       config: { workspaceRoot: settings.workspace },
     },
+    { id: "env-guest-tcp", name: GUEST_TCP_PLUGIN },
     { id: "env-fs", name: FS_PLUGIN },
     { id: "env-subprocess", name: SUBPROCESS_PLUGIN },
     { id: "env-shell", name: SHELL_PLUGIN, config: { cwd: settings.workspace } },

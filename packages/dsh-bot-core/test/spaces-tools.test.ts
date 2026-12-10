@@ -57,6 +57,79 @@ describe("the space tools", () => {
     expect(listed.storage).toEqual({ usedBytes: 105, limitBytes: SPACE_LIMITS.blobBytesPerBot })
   })
 
+  it("switches to a VM server that answers, and back to the last revision", async () => {
+    const h = await ready()
+    h.fs.write("spaces/demo/index.html", "hello")
+    await call(h, "space_publish", { space: "demo" })
+    h.ports.add(3000)
+    expect(
+      (await call(h, "space_serve", { space: "demo", port: 3000, reason: "Serve the demo page" }))
+        .text,
+    ).toContain("port 3000")
+    expect(h.spaces.store.get(ID)?.source).toEqual({ kind: "environment-http", port: 3000 })
+    const listed = JSON.parse((await call(h, "space_list", {})).text)
+    expect(listed.spaces[0].source).toBe("environment-http:3000")
+    expect(
+      (await call(h, "space_serve", { space: "demo", port: null, reason: "Back to the revision" }))
+        .text,
+    ).toContain("revision (1)")
+    expect(h.spaces.store.get(ID)?.source).toEqual({ kind: "snapshot", revision: 1 })
+    expect(JSON.parse((await call(h, "space_list", {})).text).spaces[0].source).toBe("snapshot")
+  })
+
+  it("refuses a port that nothing answers on, and a port that is not a port", async () => {
+    const h = await ready()
+    await expect(
+      call(h, "space_serve", { space: "demo", port: 3000, reason: "Serve the demo page" }),
+    ).rejects.toThrow("nothing answers on port 3000")
+    expect(h.spaces.store.get(ID)?.source).toEqual({ kind: "snapshot", revision: null })
+    for (const port of [0, 65_536, 1.5, "3000"]) {
+      await expect(
+        call(h, "space_serve", { space: "demo", port, reason: "Serve it" }),
+      ).rejects.toThrow("port must be")
+    }
+  })
+
+  it("always asks for a reason, like the other approved Space tools", async () => {
+    const h = await ready()
+    h.ports.add(3000)
+    await expect(call(h, "space_serve", { space: "demo", port: 3000 })).rejects.toThrow(
+      "reason is required",
+    )
+    await expect(
+      call(h, "space_serve", { space: "demo", port: 3000, reason: "  " }),
+    ).rejects.toThrow("reason is empty")
+    expect(h.spaces.store.get(ID)?.source).toEqual({ kind: "snapshot", revision: null })
+  })
+
+  it("refuses space_publish while a Space is served from the VM", async () => {
+    const h = await ready()
+    h.ports.add(3000)
+    await call(h, "space_serve", { space: "demo", port: 3000, reason: "Serve the demo page" })
+    await expect(call(h, "space_publish", { space: "demo" })).rejects.toThrow(
+      "space_serve with port: null first",
+    )
+  })
+
+  it("asks the owner for a VM server unless they started the turn", async () => {
+    const h = await ready()
+    h.ports.add(3000)
+    h.turn = { startedBy: "other", mixed: false }
+    await call(h, "space_serve", { space: "demo", port: 3000, reason: "Serve the demo page" })
+    expect(h.approvals.serve.asked).toHaveLength(1)
+    expect(h.approvals.serve.asked[0]?.question.en).toContain("port 3000")
+    expect(h.approvals.serve.asked[0]?.question.ja).toContain("port 3000")
+    h.ports.add(3001)
+    h.approvals.serve.answer = "rejected"
+    await expect(
+      call(h, "space_serve", { space: "demo", port: 3001, reason: "Serve on another port" }),
+    ).rejects.toThrow("your owner declined")
+    h.turn = { startedBy: "owner", mixed: false }
+    const asked = h.approvals.serve.asked.length
+    await call(h, "space_serve", { space: "demo", port: 3001, reason: "Serve on another port" })
+    expect(h.approvals.serve.asked).toHaveLength(asked)
+  })
+
   it("list nothing before the bot made a Space", async () => {
     const h = await spacesHarness()
     expect(JSON.parse((await call(h, "space_list", {})).text)).toEqual({
@@ -113,6 +186,7 @@ describe("the space tools", () => {
     const building = [
       "space_create",
       "space_publish",
+      "space_serve",
       "space_update",
       "space_list",
       "space_kv_get",

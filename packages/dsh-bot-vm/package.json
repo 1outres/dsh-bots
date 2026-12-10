@@ -12,6 +12,7 @@
   "exports": {
     ".": "./lib/index.js",
     "./ssh": "./lib/ssh.js",
+    "./guest-tcp": "./lib/guest-tcp.js",
     "./full-access-policy": "./lib/full-access-policy.js",
     "./fs": "./lib/fs.js",
     "./sandbox": "./lib/sandbox.js",

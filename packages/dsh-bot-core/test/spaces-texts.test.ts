@@ -34,6 +34,13 @@ describe("the Space texts", () => {
     }
   })
 
+  it("says a served page keeps _dsh/ and that space_serve needs a reason", () => {
+    expect(SPACES_SECTION).toContain("`_dsh/` (KV, space.send, space.on)")
+    expect(SPACES_SECTION).not.toContain("is not available")
+    expect(SPACE_TOOL_DESCRIPTIONS.space_serve).toContain("_dsh/")
+    expect(SPACE_TOOL_DESCRIPTIONS.space_serve).toContain("reason")
+  })
+
   it("says that space_list reports sizes and the storage the bot keeps", () => {
     expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain("bytes")
     expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain("1 GiB")

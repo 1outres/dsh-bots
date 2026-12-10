@@ -50,6 +50,10 @@ export default class BotVmSsh extends Service {
       .description(
         "Connections opened for one call before it fails: a VM that just booted can miss the first handshake deadline while it reads everything cold.",
       ),
+    tcpForwardIdleMs: z
+      .number()
+      .default(SSH_CONNECTION_DEFAULTS.tcpForwardIdleMs)
+      .description("An unused TCP forward to the VM is closed after this long (0: at once)."),
     idleMs: z
       .number()
       .default(300_000)
@@ -104,6 +108,10 @@ export default class BotVmSsh extends Service {
 
   connectStream(...args: Parameters<ConnectStream>): ReturnType<ConnectStream> {
     return this[FRONT].connectStream(...args)
+  }
+
+  connectTcp(port: number, signal?: AbortSignal): ReturnType<SshConnection["connectTcp"]> {
+    return this[FRONT].connectTcp(port, signal)
   }
 
   dispose(): Promise<void> {

@@ -13,6 +13,17 @@ const json: z.ZodType<unknown> = z.lazy(() =>
   ]),
 )
 
+export const spaceSourceSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("snapshot"),
+    revision: z.number().int().positive().nullable(),
+  }),
+  z.object({
+    kind: z.literal("environment-http"),
+    port: z.number().int().min(1).max(65535),
+  }),
+])
+
 export const spaceRecordSchema = z.object({
   botId: z.string().min(1),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
@@ -21,10 +32,7 @@ export const spaceRecordSchema = z.object({
   pinned: z.boolean(),
   visibility: z.enum(["owner", "public"]),
   visitorWrites: z.boolean(),
-  source: z.object({
-    kind: z.literal("snapshot"),
-    revision: z.number().int().positive().nullable(),
-  }),
+  source: spaceSourceSchema,
   createdAt: z.number(),
   updatedAt: z.number(),
 })
@@ -60,8 +68,8 @@ export const spaceSettingsRecordSchema = z.object({ publicBaseUrl: z.string().nu
 
 export const SPACES_DOMAIN = {
   name: "dsh_bot_spaces",
-  version: 1,
-  compatibleVersions: [],
+  version: 2,
+  compatibleVersions: [1],
   invalidRecords: "backup-and-skip",
   tables: {
     spaces: { valueSchema: spaceRecordSchema },

@@ -1,7 +1,11 @@
 import type { Context } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
 import { BOT_SERVICE } from "../contract"
-import { ATTACH_ENVIRONMENT_SERVICES, type AttachEnvironmentServices } from "../internal"
+import {
+  ATTACH_ENVIRONMENT_SERVICES,
+  type AttachEnvironmentServices,
+  type BotEnvironmentTcp,
+} from "../internal"
 
 const ISOLATE: unique symbol = Symbol.for("cordis.isolate") as never
 
@@ -41,6 +45,7 @@ export default class BotEnvironmentFiles {
       return (attach as AttachEnvironmentServices).call(bot, config.botId, config.token, {
         fs: () => isolated("fs"),
         subprocess: () => isolated("subprocess"),
+        tcp: () => isolated("guestTcp") as BotEnvironmentTcp | undefined,
       })
     }, `bot-core: environment files of bot "${config.botId}"`)
   }

@@ -6,6 +6,8 @@ import {
   contentPolicy,
   hostSourceOf,
   preflightHeaders,
+  relayRequestHeaders,
+  relayUpgradeRequestHeaders,
   runtimeHeaders,
   wrapperHeaders,
 } from "../src/host/spaces/headers"
@@ -29,7 +31,9 @@ describe("Space headers", () => {
     const base = `dsh.example/bot-spaces/s/${TOKEN}/`
     expect(policy).toContain(`sandbox ${SPACE_SANDBOX};`)
     expect(policy).toContain(`default-src ${base} https: http: data: blob:;`)
-    expect(policy).toContain(`connect-src ${base} https: http: data: blob: wss: ws:;`)
+    expect(policy).toContain(
+      `connect-src ${base} dsh.example/bot-spaces/ws https: http: data: blob: wss: ws:;`,
+    )
     expect(policy).toContain(`form-action ${base} https: http:;`)
     expect(policy).toContain(
       `script-src ${base} https: http: data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval';`,
@@ -44,13 +48,32 @@ describe("Space headers", () => {
   })
 
   it("sends content with the policy, an ETag and no-cache; the API with CORS and no-store", () => {
-    expect(contentHeaders("h", TOKEN, { type: "text/css", etag: '"x"', bytes: 3 })).toMatchObject({
+    expect(
+      contentHeaders("h", TOKEN, [
+        ["content-type", "text/css"],
+        ["etag", '"x"'],
+        ["content-length", "3"],
+        ["set-cookie", "a=b"],
+      ]),
+    ).toMatchObject({
       "Cache-Control": "no-cache",
-      ETag: '"x"',
-      "Content-Length": "3",
+      "content-type": "text/css",
+      etag: '"x"',
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     })
+    expect(
+      contentHeaders("h", TOKEN, [
+        ["set-cookie", "a=b"],
+        ["content-length", "3"],
+      ]),
+    ).not.toHaveProperty("set-cookie")
+    expect(
+      contentHeaders("h", TOKEN, [
+        ["set-cookie", "a=b"],
+        ["location", "/login"],
+      ]),
+    ).toMatchObject({ location: `/bot-spaces/s/${TOKEN}/login` })
     expect(apiHeaders()).toMatchObject({
       "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store",
@@ -60,11 +83,43 @@ describe("Space headers", () => {
       "Cache-Control": "no-store",
       "Content-Type": "text/javascript; charset=utf-8",
     })
+    expect(contentHeaders("h", TOKEN, [["content-type", "text/plain"]])).toMatchObject({
+      "Access-Control-Allow-Origin": "*",
+    })
     expect(preflightHeaders()).toMatchObject({
-      "Access-Control-Allow-Methods": "GET, POST",
-      "Access-Control-Allow-Headers": "content-type",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
       "Access-Control-Max-Age": "600",
     })
+    expect(preflightHeaders("x-custom, content-type")).toMatchObject({
+      "Access-Control-Allow-Headers": "x-custom, content-type",
+    })
+    expect(preflightHeaders("x-bad\r\nX-Injected: 1")).toMatchObject({
+      "Access-Control-Allow-Headers": "*",
+    })
+  })
+
+  it("drops the headers the relay writes itself, whatever case the page used", () => {
+    const pageHeaders = [
+      ["X-DSH-Space-Viewer", "owner"],
+      ["X-Forwarded-Prefix", "/elsewhere/"],
+      ["Expect", "100-continue"],
+      ["Cookie", "dsh=1"],
+      ["Accept", "text/plain"],
+    ] as const
+    expect(relayRequestHeaders(pageHeaders, "public", "/bot-spaces/s/T/", 3000)).toEqual([
+      ["Accept", "text/plain"],
+      ["host", "127.0.0.1:3000"],
+      ["x-dsh-space-viewer", "public"],
+      ["x-forwarded-prefix", "/bot-spaces/s/T/"],
+    ])
+    expect(relayUpgradeRequestHeaders(pageHeaders, "link", "/bot-spaces/s/T/", 3000)).toEqual([
+      ["Accept", "text/plain"],
+      ["host", "127.0.0.1:3000"],
+      ["x-dsh-space-viewer", "link"],
+      ["x-forwarded-prefix", "/bot-spaces/s/T/"],
+    ])
   })
 
   it("lets the wrapper run only its fixed script and frame only its Space", () => {

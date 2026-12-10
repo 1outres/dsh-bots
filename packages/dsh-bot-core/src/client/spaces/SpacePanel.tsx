@@ -95,10 +95,19 @@ function SpaceHeader(props: {
           <h1 className="dshb-shell-name dshb-space-title" title={space.title} tabIndex={-1}>
             {space.title}
           </h1>
-          {space.revision !== null && (
-            <span className="dshb-space-meta" data-dshb-space-revision={space.revision.number}>
-              {t("spaces.revision", { number: space.revision.number })}
+          {space.source.kind === "environment-http" ? (
+            <span
+              className="dshb-space-meta"
+              data-dshb-space-source={`environment-http:${space.source.port}`}
+            >
+              {t("spaces.source.environmentHttp", { port: space.source.port })}
             </span>
+          ) : (
+            space.revision !== null && (
+              <span className="dshb-space-meta" data-dshb-space-revision={space.revision.number}>
+                {t("spaces.revision", { number: space.revision.number })}
+              </span>
+            )
           )}
           <StatusPill
             tone={space.visibility === "public" ? "warning" : "idle"}
@@ -126,7 +135,7 @@ function SpaceHeader(props: {
           className="dshb-shell-button"
           aria-label={t("spaces.openTab")}
           title={t("spaces.openTab")}
-          disabled={space.revision === null}
+          disabled={space.source.kind === "snapshot" && space.revision === null}
           data-dshb-space-open-tab=""
           onClick={() => run(() => spaces.flows.openInNewTab(space))}
         >

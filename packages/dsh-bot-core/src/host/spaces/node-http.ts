@@ -1,37 +1,78 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import type { SpaceHttpRequest, SpaceHttpResponse } from "./http"
+import type { Duplex } from "node:stream"
+import type { SpacePageErrorCode } from "../../shared/spaces"
+import type { SpaceHttpRequest, SpaceHttpResponse, SpaceUpgradeResult } from "./http"
 import type { LiveSink } from "./live"
 
-const readBody = (request: IncomingMessage, maxBytes: number): Promise<Uint8Array | undefined> =>
-  new Promise((resolve, reject) => {
-    const chunks: Uint8Array[] = []
-    let size = 0
-    let over = false
-    request.on("data", (chunk: Uint8Array) => {
-      if (over) return
-      size += chunk.length
-      if (size > maxBytes) {
-        over = true
-        resolve(undefined)
-        return
-      }
-      chunks.push(chunk)
-    })
-    request.on("end", () => {
-      if (over) return
-      const bytes = new Uint8Array(size)
-      let offset = 0
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset)
-        offset += chunk.length
-      }
-      resolve(bytes)
-    })
-    request.on("error", reject)
-  })
+const hasBody = (request: IncomingMessage): boolean => {
+  const length = request.headers["content-length"]
+  return (
+    request.headers["transfer-encoding"] !== undefined || (length !== undefined && length !== "0")
+  )
+}
+
+function bodyStream(request: IncomingMessage): ReadableStream<Uint8Array> | null {
+  if (!hasBody(request)) return null
+  let pending: Uint8Array[] = []
+  let ended = false
+  let closed = false
+  const flush = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (closed) return
+    while (pending.length > 0 && (controller.desiredSize ?? 0) > 0) {
+      controller.enqueue(pending.shift() as Uint8Array)
+    }
+    if (ended && pending.length === 0) {
+      closed = true
+      controller.close()
+      return
+    }
+    if (pending.length === 0) request.resume()
+    else request.pause()
+  }
+  return new ReadableStream(
+    {
+      start(controller) {
+        request.on("data", (chunk: Buffer) => {
+          if (closed) return
+          pending.push(new Uint8Array(chunk))
+          flush(controller)
+        })
+        request.once("end", () => {
+          ended = true
+          flush(controller)
+        })
+        request.once("error", (error) => {
+          if (closed) return
+          closed = true
+          controller.error(error)
+        })
+        request.pause()
+      },
+      pull(controller) {
+        flush(controller)
+      },
+      cancel() {
+        closed = true
+        pending = []
+        request.resume()
+      },
+    },
+    { highWaterMark: 1 },
+  )
+}
+
+function headersOf(request: IncomingMessage): readonly (readonly [string, string])[] {
+  const pairs: [string, string][] = []
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (value === undefined) continue
+    for (const item of Array.isArray(value) ? value : [value]) pairs.push([name, item])
+  }
+  return pairs
+}
 
 export function spaceRequestOf(request: IncomingMessage, signal: AbortSignal): SpaceHttpRequest {
   const url = new URL(request.url ?? "/", "http://space.invalid")
+  const headers = headersOf(request)
   return {
     method: request.method ?? "GET",
     path: url.pathname,
@@ -40,7 +81,28 @@ export function spaceRequestOf(request: IncomingMessage, signal: AbortSignal): S
       const value = request.headers[name.toLowerCase()]
       return Array.isArray(value) ? value[0] : value
     },
-    body: (maxBytes) => readBody(request, maxBytes),
+    headers: () => headers,
+    body: bodyStream(request),
+    signal,
+  }
+}
+
+export function spaceUpgradeAttemptOf(
+  request: IncomingMessage,
+  signal: AbortSignal,
+): {
+  readonly token: string
+  readonly path: string
+  readonly query: URLSearchParams
+  readonly headers: readonly (readonly [string, string])[]
+  readonly signal: AbortSignal
+} {
+  const url = new URL(request.url ?? "/", "http://space.invalid")
+  return {
+    token: url.searchParams.get("token") ?? "",
+    path: url.searchParams.get("path") ?? "",
+    query: url.searchParams,
+    headers: headersOf(request),
     signal,
   }
 }
@@ -105,4 +167,40 @@ export async function writeSpaceResponse(
   } finally {
     response.off("close", stop)
   }
+}
+
+const STATUS_TEXT: Readonly<Record<number, string>> = {
+  400: "Bad Request",
+  404: "Not Found",
+  429: "Too Many Requests",
+  501: "Not Implemented",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
+}
+
+const errorCodeOf = (status: number): SpacePageErrorCode => {
+  if (status === 404) return "space/not-found"
+  if (status === 400) return "space/bad-request"
+  if (status === 429) return "space/rate-limited"
+  return "space/unavailable"
+}
+
+export function writeUpgradeRefusal(socket: Duplex, status: number, message: string): void {
+  if (socket.destroyed) return
+  const body = JSON.stringify({ error: errorCodeOf(status), message })
+  const head = [
+    `HTTP/1.1 ${status} ${STATUS_TEXT[status] ?? "Error"}`,
+    "Content-Type: application/json; charset=utf-8",
+    `Content-Length: ${Buffer.byteLength(body)}`,
+    "Cache-Control: no-store",
+    "Connection: close",
+    "",
+    "",
+  ].join("\r\n")
+  socket.end(`${head}${body}`)
+}
+
+export function writeUpgradeResult(socket: Duplex, result: SpaceUpgradeResult): void {
+  if (result.kind === "upgraded") return
+  writeUpgradeRefusal(socket, result.status, result.message)
 }

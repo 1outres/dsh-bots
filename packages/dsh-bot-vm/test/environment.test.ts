@@ -353,7 +353,14 @@ describe("incus-vm environment", () => {
     const { environment } = setup()
     expect(environment.id).toBe("incus-vm")
     expect(environment.workspace).toBe("/home/bot/workspace")
-    expect(environment.isolate).toEqual(["ssh", "fs", "subprocess", "shell", "sandboxPolicy"])
+    expect(environment.isolate).toEqual([
+      "ssh",
+      "guestTcp",
+      "fs",
+      "subprocess",
+      "shell",
+      "sandboxPolicy",
+    ])
     expect(environment.toolExecutions).toEqual(["native", "ptc"])
   })
 
@@ -388,6 +395,7 @@ describe("incus-vm environment", () => {
         name: "@1outres/dsh-bot-vm/full-access-policy",
         config: { workspaceRoot: "/home/bot/workspace" },
       },
+      { id: "env-guest-tcp", name: "@1outres/dsh-bot-vm/guest-tcp" },
       { id: "env-fs", name: "@1outres/dsh-bot-vm/fs" },
       { id: "env-subprocess", name: "@deepseek-ai/dsh-subprocess-ssh" },
       {

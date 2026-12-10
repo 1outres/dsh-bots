@@ -34,6 +34,7 @@ export interface SpaceFlows {
     confirm: SpaceConfirm,
   ): Promise<void>
   setVisitorWrites(space: BotSpaceView, allowed: boolean, confirm: SpaceConfirm): Promise<void>
+  stopServing(space: BotSpaceView, confirm: SpaceConfirm): Promise<void>
   discard(space: BotSpaceView, confirm: SpaceConfirm): Promise<boolean>
   createLink(space: BotSpaceView, request: BotSpaceLinkRequest): Promise<BotSpaceLinkCreated>
   revokeLink(space: BotSpaceView, linkId: string): Promise<void>
@@ -58,6 +59,16 @@ export function createSpaceFlows(deps: SpaceFlowDeps): SpaceFlows {
         if (!confirmed) return
       }
       await api.setVisibility(space.id, visibility)
+    },
+    async stopServing(space, confirm) {
+      const confirmed = await confirm({
+        title: t("spaces.confirm.stopServing.title", { title: space.title }),
+        description: t("spaces.confirm.stopServing.description"),
+        confirm: t("spaces.confirm.stopServing.accept"),
+        tone: "danger",
+      })
+      if (!confirmed) return
+      await api.setSource(space.id, { kind: "snapshot" })
     },
     async setVisitorWrites(space, allowed, confirm) {
       if (allowed === space.visitorWrites) return

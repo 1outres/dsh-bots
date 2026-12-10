@@ -104,6 +104,7 @@ function SpaceGroup(
           }
           marks={{ "data-dshb-space-revision-row": "" }}
         />
+        <SourceRow t={t} space={space} spaces={spaces} confirm={settingsConfirm} />
         <Row
           label={t("spaces.visibility")}
           trailing={
@@ -160,6 +161,44 @@ function SpaceGroup(
       </Group>
       {error !== undefined && <ErrorText>{error}</ErrorText>}
     </>
+  )
+}
+
+function SourceRow(props: {
+  readonly t: Translate
+  readonly space: BotSpaceView
+  readonly spaces: SpacesFace
+  readonly confirm: SpaceConfirm
+}) {
+  const { t, space, spaces, confirm } = props
+  return (
+    <Row
+      label={t("spaces.source")}
+      meta={
+        space.source.kind === "environment-http"
+          ? t("spaces.source.environmentHttp", { port: space.source.port })
+          : space.revision === null
+            ? undefined
+            : t("spaces.source.snapshot", { number: space.revision.number })
+      }
+      trailing={
+        space.source.kind === "environment-http" && (
+          <Button
+            variant="row"
+            onClick={() => spaces.run(space, () => spaces.flows.stopServing(space, confirm))}
+            marks={{ "data-dshb-space-stop-serving": "" }}
+          >
+            {t("spaces.source.stop")}
+          </Button>
+        )
+      }
+      marks={{
+        "data-dshb-space-source":
+          space.source.kind === "environment-http"
+            ? `environment-http:${space.source.port}`
+            : "snapshot",
+      }}
+    />
   )
 }
 

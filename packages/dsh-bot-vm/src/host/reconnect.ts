@@ -13,6 +13,7 @@ export interface SshLike<Stream extends ClosableStream = ClosableStream> {
     wait?: boolean,
   ): Promise<T>
   connectStream(endpoint: { readonly path: string }, signal?: AbortSignal): Promise<Stream>
+  connectTcp(port: number, signal?: AbortSignal): Promise<Stream>
 }
 
 export interface OpenedConnection<C> {
@@ -154,6 +155,24 @@ export class Reconnector<C extends SshLike> {
       this.settle(entry)
     })
     return stream as Awaited<ReturnType<C["connectStream"]>>
+  }
+
+  async connectTcp(
+    port: number,
+    signal?: AbortSignal,
+  ): Promise<Awaited<ReturnType<C["connectTcp"]>>> {
+    const entry = await this.live(signal)
+    const socket = await this.call(
+      entry,
+      (connection) => connection.connectTcp(port, signal),
+      signal,
+    )
+    entry.active++
+    socket.once("close", () => {
+      entry.active--
+      this.settle(entry)
+    })
+    return socket as Awaited<ReturnType<C["connectTcp"]>>
   }
 
   async reset(): Promise<void> {

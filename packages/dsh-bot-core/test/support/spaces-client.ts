@@ -18,6 +18,7 @@ export const spaceView = (botId: string, slug: string, fields: Partial<BotSpaceV
     pinned: false,
     visibility: "owner",
     visitorWrites: false,
+    source: { kind: "snapshot", revision: 1 },
     revision: { number: 1, publishedAt: 0, files: 1, bytes: 100 },
     links: [],
     publicUrl: null,
@@ -39,6 +40,7 @@ export const spacesReady = (spaces: readonly BotSpaceView[]): SpacesState => ({
 const refuse = () => Promise.reject(new Error("idle"))
 
 export const idleFlows: SpaceFlows = {
+  stopServing: refuse,
   setPinned: refuse,
   setVisibility: refuse,
   setVisitorWrites: refuse,

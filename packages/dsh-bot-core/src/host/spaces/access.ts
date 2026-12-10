@@ -23,6 +23,7 @@ export interface ResolvedAccess {
   readonly kind: SpaceAccessKind
   readonly viewer: SpaceViewer
   readonly hash: string
+  readonly expiresAt: number | null
 }
 
 export interface SpaceLinkGrant {
@@ -94,7 +95,14 @@ export function createSpaceAccess(deps: SpaceAccessDeps): SpaceAccess {
       const space = deps.store.get(frame.spaceId)
       return space === undefined
         ? undefined
-        : { spaceId: frame.spaceId, space, kind: "frame", viewer: "owner", hash }
+        : {
+            spaceId: frame.spaceId,
+            space,
+            kind: "frame",
+            viewer: "owner",
+            hash,
+            expiresAt: frame.expiresAt,
+          }
     }
     const record = deps.store.access(hash)
     if (record === undefined || !live(record, now)) return undefined
@@ -107,6 +115,7 @@ export function createSpaceAccess(deps: SpaceAccessDeps): SpaceAccess {
       kind: record.kind,
       viewer: spaceViewerOf(record.kind),
       hash,
+      expiresAt: record.expiresAt,
     }
   }
 

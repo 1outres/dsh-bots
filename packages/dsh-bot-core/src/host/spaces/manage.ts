@@ -4,6 +4,7 @@ import {
   type SpaceIssuer,
   type SpaceRecord,
   type SpaceRevision,
+  type SpaceSourceRef,
   type SpaceVisibility,
   spaceBytesText,
   spaceIdOf,
@@ -16,9 +17,12 @@ import type { SpaceEvents } from "./events"
 import type { SpaceKv } from "./kv"
 import type { SpaceLive } from "./live"
 import { SPACE_ENTRY, spaceDirectoryOf } from "./paths"
+import type { SpaceRelays } from "./relays"
 import { planSnapshot, readSnapshotFile, type SnapshotFs } from "./snapshot"
+import type { SpaceSources } from "./sources"
 import type { SpaceStore } from "./store"
 import { STARTER_PAGE } from "./texts"
+import type { SpaceUpgrades } from "./upgrades"
 
 export class SpaceError extends Error {
   readonly code: "not-found" | "invalid" | "limit" | "unavailable"
@@ -65,6 +69,9 @@ export interface SpaceManagerDeps {
   readonly blobs: SpaceBlobs
   readonly access: SpaceAccess
   readonly live: SpaceLive
+  readonly upgrades: Pick<SpaceUpgrades, "close">
+  readonly relays: Pick<SpaceRelays, "close">
+  readonly sources: Pick<SpaceSources, "release">
   readonly events: Pick<SpaceEvents, "discard">
   readonly kv: Pick<SpaceKv, "forget">
   readonly lock: OperationLock
@@ -91,6 +98,7 @@ export interface SpaceManager {
     issuedBy: SpaceIssuer,
   ): Promise<{ readonly space: SpaceRecord; readonly token: string | undefined }>
   setVisitorWrites(spaceId: string, allowed: boolean): Promise<SpaceRecord>
+  setSource(spaceId: string, source: SpaceSourceRef): Promise<SpaceRecord>
   link(spaceId: string, grant: SpaceLinkGrant): Promise<SpaceGrant>
   revokeLink(spaceId: string, linkId: string): Promise<boolean>
   discard(spaceId: string): Promise<boolean>
@@ -129,6 +137,9 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
     const spaceId = spaceIdOf(space.botId, space.slug)
     await deps.events.discard(spaceId, "all")
     closeStreams(spaceId, () => true)
+    deps.upgrades.close((connection) => connection.spaceId === spaceId)
+    deps.relays.close((relay) => relay.spaceId === spaceId)
+    deps.sources.release(spaceId)
     access.forgetFrames(spaceId)
     deps.kv.forget(spaceId)
   }
@@ -262,6 +273,10 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
           ? space
           : await store.update(spaceId, { visibility }, deps.now())
       closeStreams(spaceId, (viewer) => viewer === "public")
+      deps.upgrades.close(
+        (connection) => connection.spaceId === spaceId && connection.viewer === "public",
+      )
+      deps.relays.close((relay) => relay.spaceId === spaceId && relay.viewer === "public")
       await deps.events.discard(spaceId, "public")
       return { space: next, token: undefined }
     },
@@ -270,6 +285,25 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
       return space.visitorWrites === allowed
         ? space
         : store.update(spaceId, { visitorWrites: allowed }, deps.now())
+    },
+    async setSource(spaceId, source) {
+      const space = require(spaceId)
+      const target =
+        source.kind === "snapshot"
+          ? { kind: "snapshot" as const, revision: store.revisions(spaceId)[0]?.number ?? null }
+          : source
+      if (
+        space.source.kind === target.kind &&
+        (target.kind === "snapshot"
+          ? space.source.kind === "snapshot" && space.source.revision === target.revision
+          : space.source.kind === "environment-http" && space.source.port === target.port)
+      ) {
+        return space
+      }
+      deps.upgrades.close((connection) => connection.spaceId === spaceId)
+      deps.relays.close((relay) => relay.spaceId === spaceId)
+      deps.sources.release(spaceId)
+      return store.update(spaceId, { source: target }, deps.now())
     },
     link(spaceId, grant) {
       require(spaceId)
@@ -281,6 +315,10 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
       live.close(
         (subscriber) => subscriber.spaceId === spaceId && !access.stillValid(subscriber.access),
       )
+      deps.upgrades.close(
+        (connection) => connection.spaceId === spaceId && !access.stillValid(connection.access),
+      )
+      deps.relays.close((relay) => relay.spaceId === spaceId && !access.stillValid(relay.access))
       return revoked
     },
     discard: (spaceId) =>
