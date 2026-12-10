@@ -67,31 +67,33 @@ export interface SpaceSettingsRecord {
   readonly publicBaseUrl: string | null
 }
 
-export const MIB = 1024 * 1024
-const KIB = 1024
+export const KIB = 1024
+export const MIB = 1024 * KIB
+export const GIB = 1024 * MIB
 
 export const SPACE_LIMITS = {
-  filesPerRevision: 200,
-  fileBytes: 2 * MIB,
-  revisionBytes: 10 * MIB,
-  spacesPerBot: 20,
-  blobBytesPerBot: 100 * MIB,
+  filesPerRevision: 2000,
+  fileBytes: 50 * MIB,
+  revisionBytes: 200 * MIB,
+  spacesPerBot: 100,
+  blobBytesPerBot: GIB,
   revisionsKept: 5,
   kvKeyLength: 128,
-  kvValueBytes: 64 * KIB,
+  kvValueBytes: MIB,
   kvVisitorValueBytes: 4 * KIB,
-  kvKeys: 1000,
-  kvBytes: 2 * MIB,
-  kvListEntries: 500,
+  kvKeys: 10_000,
+  kvBytes: 50 * MIB,
+  kvListEntries: 1000,
   kvVisitorWritesPerMinute: 30,
   eventNameLength: 64,
-  eventDataBytes: 16 * KIB,
-  eventsPerMinute: 30,
+  eventDataBytes: 256 * KIB,
+  publicEventDataBytes: 16 * KIB,
+  eventsPerMinute: 120,
   publicEventsPerMinute: 10,
   eventBatchMs: 3000,
   eventsPerNotice: 20,
-  pendingEvents: 50,
-  liveStreams: 50,
+  pendingEvents: 200,
+  liveStreams: 200,
   liveKeepAliveMs: 15_000,
   frameMs: 12 * 60 * 60_000,
   linkDaysDefault: 30,
@@ -100,14 +102,25 @@ export const SPACE_LIMITS = {
   descriptionLength: 300,
   labelLength: 80,
   reasonLength: 300,
-  requestBytes: 96 * KIB,
+  requestBytes: 2 * MIB,
+  requestEnvelopeBytes: 4 * KIB,
 } as const
+
+const rounded = (value: number) => Math.round(value * 10) / 10
+
+export function spaceBytesText(bytes: number): string {
+  if (bytes >= GIB) return `${rounded(bytes / GIB)} GiB`
+  if (bytes >= MIB) return `${rounded(bytes / MIB)} MiB`
+  return `${rounded(bytes / KIB)} KiB`
+}
 
 export const SPACE_SANDBOX_TOKENS = [
   "allow-scripts",
   "allow-forms",
   "allow-popups",
   "allow-popups-to-escape-sandbox",
+  "allow-modals",
+  "allow-downloads",
 ] as const
 
 export const SPACE_SANDBOX = SPACE_SANDBOX_TOKENS.join(" ")

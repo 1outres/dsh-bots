@@ -6,6 +6,7 @@ import {
   type SpaceJson,
   type SpaceRecord,
   type SpaceViewer,
+  spaceBytesText,
   spaceIdOf,
 } from "../../shared/spaces"
 import type { NoticeSpace } from "../notices/domain"
@@ -33,7 +34,11 @@ export function parseSpaceEvent(input: unknown): SpaceEventInput {
   const value = data === undefined ? null : data
   if (!isSpaceJson(value)) return { ok: false, reason: "bad-request", message: "data must be JSON" }
   if (jsonBytes(value) > SPACE_LIMITS.eventDataBytes) {
-    return { ok: false, reason: "too-large", message: "data may have at most 16 KiB" }
+    return {
+      ok: false,
+      reason: "too-large",
+      message: `data may have at most ${spaceBytesText(SPACE_LIMITS.eventDataBytes)}`,
+    }
   }
   return { ok: true, name, data: value }
 }
@@ -109,6 +114,9 @@ export function createSpaceEvents(deps: SpaceEventsDeps): SpaceEvents {
   return {
     accept(space, viewer, name, data) {
       if (disposed) return { accepted: false, reason: "queue-full" }
+      const maxBytes =
+        viewer === "public" ? SPACE_LIMITS.publicEventDataBytes : SPACE_LIMITS.eventDataBytes
+      if (jsonBytes(data) > maxBytes) return { accepted: false, reason: "too-large" }
       const spaceId = spaceIdOf(space.botId, space.slug)
       const window = windowOf(spaceId)
       const visitors = viewer === "public"

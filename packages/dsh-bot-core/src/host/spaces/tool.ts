@@ -8,6 +8,7 @@ import {
   type SpaceJson,
   type SpaceKvEntry,
   type SpaceRecord,
+  spaceBytesText,
   spaceIdOf,
 } from "../../shared/spaces"
 import type { InteractionPlace } from "../interactions/board"
@@ -56,7 +57,6 @@ export interface SpaceToolsDeps {
     agentId: string,
   ): { readonly sessionId: string; readonly kind: BotSessionKind } | undefined
   turn(sessionId: string): SettingsTurn | undefined
-  homeShared(botId: string): boolean
   publicBaseUrl(): string | null
   readonly approvals: SpaceToolApprovals
   readonly manager: SpaceManager
@@ -282,7 +282,9 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
         const name = textArg(args, "name", SPACE_LIMITS.eventNameLength, true) as string
         const data = args.data ?? null
         if (!isSpaceJson(data) || jsonBytes(data) > SPACE_LIMITS.eventDataBytes) {
-          throw new SpaceToolError("data must be JSON of at most 16 KiB")
+          throw new SpaceToolError(
+            `data must be JSON of at most ${spaceBytesText(SPACE_LIMITS.eventDataBytes)}`,
+          )
         }
         const reached = deps.live.publish(idOf(space), { event: "message", data: { name, data } })
         return reached === 0
@@ -295,9 +297,8 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
         const days = daysArg(args.days)
         const base = deps.publicBaseUrl()
         if (base === null) throw new SpaceToolError(NO_BASE_URL)
-        const shared = deps.homeShared(botId)
-        if (shared || !startedByOwner(session.sessionId)) {
-          await ask(deps.approvals.link, place, linkApproval(space, days, reason, shared), signal)
+        if (!startedByOwner(session.sessionId)) {
+          await ask(deps.approvals.link, place, linkApproval(space, days, reason), signal)
         }
         const grant = await deps.manager.link(idOf(space), {
           label: reason,
@@ -318,7 +319,7 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
           await deps.manager.setVisibility(idOf(space), "owner", "bot")
           return `"${space.slug}" is owner only again; its public link no longer works.`
         }
-        if (space.visibility !== "public") {
+        if (space.visibility !== "public" && !startedByOwner(session.sessionId)) {
           await ask(deps.approvals.visibility, place, visibilityApproval(space, reason), signal)
         }
         const { token } = await deps.manager.setVisibility(idOf(space), "public", "bot")
@@ -332,7 +333,7 @@ export function createSpaceTools(deps: SpaceToolsDeps): SpaceTools {
         const reason = reasonArg(args)
         const allowed = boolArg(args, "allowed")
         if (allowed === undefined) throw new SpaceToolError("allowed is required: true or false")
-        if (allowed && !space.visitorWrites) {
+        if (allowed && !space.visitorWrites && !startedByOwner(session.sessionId)) {
           await ask(
             deps.approvals.visitorWrites,
             place,

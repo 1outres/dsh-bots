@@ -28,17 +28,18 @@ export function contentPolicy(host: string, token: string): string {
   const base = contentSource(host, token)
   return [
     `sandbox ${SPACE_SANDBOX}`,
-    `default-src ${base}`,
-    `script-src ${base} 'unsafe-inline'`,
-    `style-src ${base} 'unsafe-inline'`,
-    `img-src ${base} data: blob:`,
-    `font-src ${base} data:`,
-    `connect-src ${base}_dsh/`,
-    `form-action ${base}_dsh/`,
-    "frame-src 'none'",
-    "worker-src 'none'",
+    `default-src ${base} https: http: data: blob:`,
+    `script-src ${base} https: http: data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'`,
+    `style-src ${base} https: http: data: blob: 'unsafe-inline'`,
+    `img-src ${base} https: http: data: blob:`,
+    `font-src ${base} https: http: data:`,
+    `media-src ${base} https: http: data: blob:`,
+    `connect-src ${base} https: http: data: blob: wss: ws:`,
+    `form-action ${base} https: http:`,
+    `frame-src ${base} https: http: data: blob:`,
+    `worker-src ${base} blob: https:`,
     "object-src 'none'",
-    "base-uri 'none'",
+    `base-uri ${base}`,
     "frame-ancestors 'self'",
   ].join("; ")
 }

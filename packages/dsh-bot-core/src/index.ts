@@ -14,7 +14,6 @@ import type { SubprocessRuntime } from "@deepseek-ai/dsh-subprocess"
 import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
 import z from "@deepseek-ai/schemastery"
 import manifest from "../package.json"
-import type { BotChannelAudience } from "./channel-contract"
 import type { BotPresetChange } from "./contract"
 import { createAccountReconciler } from "./host/channels/accounts"
 import { createChannelCatalog } from "./host/channels/catalog"
@@ -5088,7 +5087,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
           return { sessionId: agentId, kind: sessionKindOf(sessionKinds, botId, agent) }
         },
         turn: (sessionId) => settingsTurns.of(sessionId),
-        homeShared: (botId) => channelAudiences(botId).includes("shared"),
       },
       approvals: {
         visibility: spaceApprovals("space_visibility", PUBLISH_LABEL),
@@ -5482,7 +5480,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   )
 
   let channelStatus: (botId: string) => readonly BotStatusChannel[] = () => []
-  let channelAudiences: (botId: string) => readonly BotChannelAudience[] = () => []
 
   ctx.inject(["credentials"], async (channelsCtx) => {
     const channelStorage = createStorageLifetime()
@@ -5714,16 +5711,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         channelStatus = () => []
       }
     }, "bot-core: channels in the bots' status")
-    channelsCtx.effect(() => {
-      channelAudiences = (botId) =>
-        channelCatalog
-          .list()
-          .filter((channel) => settings.readiness(botId, channel).state === "ready")
-          .map((channel) => channel.audience(settings.view(botId, channel).values))
-      return () => {
-        channelAudiences = () => []
-      }
-    }, "bot-core: who sees the bots' homes")
     channelsCtx.effect(
       () =>
         settingsCatalog.include(

@@ -1,4 +1,10 @@
-import type { SpaceJson, SpacePageError, SpacePageErrorCode } from "../../shared/spaces"
+import {
+  SPACE_LIMITS,
+  type SpaceJson,
+  type SpacePageError,
+  type SpacePageErrorCode,
+  type SpaceViewer,
+} from "../../shared/spaces"
 import type { ResolvedAccess, SpaceAccess } from "./access"
 import type { SpaceEvents } from "./events"
 import { parseSpaceEvent } from "./events"
@@ -87,23 +93,38 @@ const decoder = new TextDecoder("utf-8", { fatal: true })
 
 type Parsed =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly response: SpaceHttpResponse }
+  | { readonly ok: false; readonly tooLarge: boolean; readonly response: SpaceHttpResponse }
 
-async function jsonBody(request: SpaceHttpRequest): Promise<Parsed> {
+async function jsonBody(request: SpaceHttpRequest, maxBytes: number): Promise<Parsed> {
   const type = request.header("content-type")?.split(";")[0]?.trim().toLowerCase()
   if (type !== "application/json") {
-    return { ok: false, response: failure(415, "space/bad-request", "send application/json") }
+    return {
+      ok: false,
+      tooLarge: false,
+      response: failure(415, "space/bad-request", "send application/json"),
+    }
   }
-  const bytes = await request.body(MAX_REQUEST_BYTES)
+  const bytes = await request.body(maxBytes)
   if (bytes === undefined) {
-    return { ok: false, response: failure(413, "space/too-large", "the request is too large") }
+    return {
+      ok: false,
+      tooLarge: true,
+      response: failure(413, "space/too-large", "the request is too large"),
+    }
   }
   try {
     return { ok: true, value: JSON.parse(decoder.decode(bytes)) }
   } catch {
-    return { ok: false, response: failure(400, "space/bad-request", "the body is not JSON") }
+    return {
+      ok: false,
+      tooLarge: false,
+      response: failure(400, "space/bad-request", "the body is not JSON"),
+    }
   }
 }
+
+const bodyLimit = (viewer: SpaceViewer, publicBytes: number) =>
+  viewer === "public" ? publicBytes + SPACE_LIMITS.requestEnvelopeBytes : MAX_REQUEST_BYTES
 
 export function createSpaceHttp(deps: SpaceHttpDeps) {
   const stream = (
@@ -163,7 +184,7 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
           return json(200, deps.kv.list(spaceId, request.query.get("prefix") ?? ""))
         }
         if (request.method !== "POST") return apiNotAllowed("GET, POST, OPTIONS")
-        const parsed = await jsonBody(request)
+        const parsed = await jsonBody(request, bodyLimit(viewer, SPACE_LIMITS.kvVisitorValueBytes))
         if (!parsed.ok) return parsed.response
         const outcome = await deps.kv.fromPage(space, viewer, parsed.value)
         return outcome.ok
@@ -172,8 +193,12 @@ export function createSpaceHttp(deps: SpaceHttpDeps) {
       }
       case "events": {
         if (request.method !== "POST") return apiNotAllowed("POST, OPTIONS")
-        const parsed = await jsonBody(request)
-        if (!parsed.ok) return parsed.response
+        const parsed = await jsonBody(request, bodyLimit(viewer, SPACE_LIMITS.publicEventDataBytes))
+        if (!parsed.ok) {
+          return parsed.tooLarge
+            ? json(200, { accepted: false, reason: "too-large" })
+            : parsed.response
+        }
         const event = parseSpaceEvent(parsed.value)
         if (!event.ok) {
           return event.reason === "too-large"

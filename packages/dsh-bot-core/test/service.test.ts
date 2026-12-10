@@ -319,7 +319,6 @@ function channel(id: string): BotChannel<typeof fields> {
     id,
     name: "Example",
     fields,
-    audience: () => "owners",
     capabilities: { turns: false, interactions: [], commands: [] },
     connect: () => ({ receive: async () => {}, close: async () => {} }),
   }

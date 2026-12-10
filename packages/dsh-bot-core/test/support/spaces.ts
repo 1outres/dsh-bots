@@ -162,7 +162,6 @@ export interface SpacesHarness {
   clock: { now: number }
   turn: SettingsTurn | undefined
   kind: BotSessionKind
-  shared: boolean
   flush(): void
 }
 
@@ -189,7 +188,6 @@ export async function spacesHarness(
     clock: { now: 1_000_000 },
     turn: { startedBy: "owner", mixed: false } as SettingsTurn | undefined,
     kind: "main" as BotSessionKind,
-    shared: false,
     flush() {
       for (const timer of [...timers]) {
         if (timer.cancelled) continue
@@ -239,7 +237,6 @@ export async function spacesHarness(
       session: (botId, agentId) =>
         bots.has(botId) ? { sessionId: agentId, kind: harness.kind } : undefined,
       turn: () => harness.turn,
-      homeShared: () => harness.shared,
     },
     approvals,
     newNonce: () => "nonce",

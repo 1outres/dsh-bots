@@ -24,17 +24,22 @@ describe("Space headers", () => {
     expect(hostSourceOf("a b")).toBeUndefined()
   })
 
-  it("confines the content to its own path, never 'self'", () => {
+  it("confines the content to its own path, never 'self', and lets it reach outside", () => {
     const policy = contentPolicy("dsh.example", TOKEN)
     const base = `dsh.example/bot-spaces/s/${TOKEN}/`
     expect(policy).toContain(`sandbox ${SPACE_SANDBOX};`)
-    expect(policy).toContain(`default-src ${base};`)
-    expect(policy).toContain(`connect-src ${base}_dsh/;`)
-    expect(policy).toContain(`form-action ${base}_dsh/;`)
+    expect(policy).toContain(`default-src ${base} https: http: data: blob:;`)
+    expect(policy).toContain(`connect-src ${base} https: http: data: blob: wss: ws:;`)
+    expect(policy).toContain(`form-action ${base} https: http:;`)
+    expect(policy).toContain(
+      `script-src ${base} https: http: data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval';`,
+    )
+    expect(policy).toContain(`worker-src ${base} blob: https:;`)
+    expect(policy).toContain(`base-uri ${base};`)
+    expect(policy).toContain("object-src 'none'")
     expect(policy).toContain("frame-ancestors 'self'")
     expect(policy).not.toContain("allow-same-origin")
     expect(policy).not.toContain("allow-top-navigation")
-    expect(policy).not.toContain("allow-modals")
     expect(policy.replace("frame-ancestors 'self'", "")).not.toContain("'self'")
   })
 

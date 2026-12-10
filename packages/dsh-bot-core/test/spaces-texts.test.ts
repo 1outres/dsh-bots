@@ -13,9 +13,15 @@ describe("the Space texts", () => {
     expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.fileBytes / MIB} MiB`)
     expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.revisionBytes / MIB} MiB`)
     expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.filesPerRevision} files`)
-    expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.blobBytesPerBot / MIB} MiB`)
+    expect(SPACE_LIMITS_TEXT).toContain("1 GiB")
     expect(SPACE_LIMITS_TEXT).toContain(`${SPACE_LIMITS.spacesPerBot} Spaces`)
     expect(SPACE_LIMITS_TEXT).toContain("more files")
+  })
+
+  it("say that the page may load things from outside and read its own files", () => {
+    expect(SPACES_SECTION).toContain("external scripts")
+    expect(SPACES_SECTION).toContain("fetch its own files")
+    expect(SPACES_SECTION).not.toContain("cannot load anything from outside")
   })
 
   it("put the limits in the prompt and in the create and publish tools", () => {
@@ -30,9 +36,7 @@ describe("the Space texts", () => {
 
   it("says that space_list reports sizes and the storage the bot keeps", () => {
     expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain("bytes")
-    expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain(
-      `${SPACE_LIMITS.blobBytesPerBot / MIB} MiB`,
-    )
+    expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain("1 GiB")
     expect(SPACE_TOOL_DESCRIPTIONS.space_list).toContain(`${SPACE_LIMITS.revisionsKept} revisions`)
   })
 })

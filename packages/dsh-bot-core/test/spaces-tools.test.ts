@@ -67,17 +67,35 @@ describe("the space tools", () => {
 
   it("lists violations instead of publishing, and keeps 5 revisions", async () => {
     const h = await ready()
-    h.fs.write("spaces/demo/tool.exe", "x")
+    h.fs.write("spaces/demo/_dsh/tool.js", "x")
     expect((await call(h, "space_publish", { space: "demo" })).text).toContain(
-      "- tool.exe has an extension",
+      "- _dsh uses the reserved name _dsh",
     )
-    h.fs.files.delete("/home/bot/spaces/demo/tool.exe")
+    h.fs.files.delete("/home/bot/spaces/demo/_dsh/tool.js")
     for (let index = 0; index < 7; index += 1) {
       h.fs.write("spaces/demo/index.html", `v${index}`)
       await call(h, "space_publish", { space: "demo" })
     }
     expect(h.spaces.store.revisions(ID).map((revision) => revision.number)).toEqual([7, 6, 5, 4, 3])
     expect(h.io.blobs.size).toBe(5)
+  })
+
+  it("reads the files of a revision one at a time", async () => {
+    const h = await ready()
+    for (let index = 0; index < 5; index += 1) h.fs.write(`spaces/demo/f${index}.txt`, "x")
+    const readBytes = h.fs.readBytes.bind(h.fs)
+    let active = 0
+    let most = 0
+    h.fs.readBytes = async (target, signal, maxBytes) => {
+      active += 1
+      most = Math.max(most, active)
+      await new Promise((done) => setTimeout(done, 5))
+      const data = await readBytes(target, signal, maxBytes)
+      active -= 1
+      return data
+    }
+    await call(h, "space_publish", { space: "demo" })
+    expect(most).toBe(1)
   })
 
   it("hide other bots' Spaces behind no such space", async () => {
@@ -168,22 +186,22 @@ describe("the space tools", () => {
     expect(h.spaces.store.list("b1")).toEqual([])
   })
 
-  it("make links without approval for the owner at a private home, with approval otherwise", async () => {
+  it("make links without approval in a turn the owner started, with approval otherwise", async () => {
     const h = await ready()
     expect((await call(h, "space_link", { space: "demo", reason: "to check" })).text).toMatch(
       /^Link \(works until .*\): https:\/\/dsh\.example\/bot-spaces\/v\/[A-Za-z0-9_-]{43}\/$/,
     )
     expect(h.approvals.link.asked).toHaveLength(0)
-    h.shared = true
-    await call(h, "space_link", { space: "demo", reason: "share" })
-    expect(h.approvals.link.asked).toHaveLength(1)
-    expect(h.approvals.link.asked[0]?.detail.en).toContain("shared with other people")
-    h.shared = false
     h.turn = { startedBy: "other", mixed: false }
     h.approvals.link.answer = "rejected"
     await expect(call(h, "space_link", { space: "demo", reason: "visitor" })).rejects.toThrow(
       "declined",
     )
+    expect(h.spaces.access.links(ID)).toHaveLength(1)
+    h.approvals.link.answer = "approved"
+    await call(h, "space_link", { space: "demo", reason: "visitor" })
+    expect(h.approvals.link.asked).toHaveLength(2)
+    expect(h.approvals.link.asked[0]?.detail.en).not.toContain("shared with other people")
     expect(h.spaces.access.links(ID)).toHaveLength(2)
   })
 
@@ -200,8 +218,18 @@ describe("the space tools", () => {
     expect(made.text).toContain("is public. outside links are off")
   })
 
-  it("make a Space public only when the owner approves, and owner only again freely", async () => {
+  it("make a Space public without approval in a turn the owner started, with approval otherwise", async () => {
     const h = await ready()
+    expect(
+      (await call(h, "space_visibility", { space: "demo", visibility: "public", reason: "show" }))
+        .text,
+    ).toContain("https://dsh.example/bot-spaces/v/")
+    expect(h.approvals.visibility.asked).toHaveLength(0)
+    expect(
+      (await call(h, "space_visibility", { space: "demo", visibility: "owner", reason: "done" }))
+        .text,
+    ).toContain("owner only")
+    h.turn = { startedBy: "other", mixed: false }
     h.approvals.visibility.answer = "withdrawn"
     await expect(
       call(h, "space_visibility", { space: "demo", visibility: "public", reason: "show" }),
@@ -212,15 +240,17 @@ describe("the space tools", () => {
         .text,
     ).toContain("https://dsh.example/bot-spaces/v/")
     expect(h.approvals.visibility.asked[1]?.question.en).toContain('Make the Space "Demo" public?')
-    expect(
-      (await call(h, "space_visibility", { space: "demo", visibility: "owner", reason: "done" }))
-        .text,
-    ).toContain("owner only")
     expect(h.approvals.visibility.asked).toHaveLength(2)
   })
 
-  it("let visitors write only with approval and stop them freely", async () => {
+  it("let visitors write without approval in a turn the owner started, with approval otherwise", async () => {
     const h = await ready()
+    await call(h, "space_visitor_writes", { space: "demo", allowed: true, reason: "poll" })
+    expect(h.spaces.store.get(ID)?.visitorWrites).toBe(true)
+    expect(h.approvals.visitorWrites.asked).toHaveLength(0)
+    await call(h, "space_visitor_writes", { space: "demo", allowed: false, reason: "stop" })
+    expect(h.spaces.store.get(ID)?.visitorWrites).toBe(false)
+    h.turn = { startedBy: "other", mixed: false }
     h.approvals.visitorWrites.answer = "rejected"
     await expect(
       call(h, "space_visitor_writes", { space: "demo", allowed: true, reason: "poll" }),
@@ -229,8 +259,6 @@ describe("the space tools", () => {
     h.approvals.visitorWrites.answer = "approved"
     await call(h, "space_visitor_writes", { space: "demo", allowed: true, reason: "poll" })
     expect(h.spaces.store.get(ID)?.visitorWrites).toBe(true)
-    await call(h, "space_visitor_writes", { space: "demo", allowed: false, reason: "stop" })
-    expect(h.spaces.store.get(ID)?.visitorWrites).toBe(false)
     expect(h.approvals.visitorWrites.asked).toHaveLength(2)
   })
 

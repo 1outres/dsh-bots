@@ -9,6 +9,7 @@ import {
   type SpacePageErrorCode,
   type SpaceRecord,
   type SpaceViewer,
+  spaceBytesText,
   spaceIdOf,
 } from "../../shared/spaces"
 import type { SpaceLive } from "./live"
@@ -48,8 +49,6 @@ const refuse = (
 })
 
 const bad = (message: string) => refuse(400, "space/bad-request", message)
-
-const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`
 
 export function parseKvOperation(input: unknown): SpaceKvOperation | KvRefusal {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
@@ -94,7 +93,7 @@ export function createSpaceKv(deps: {
       return refuse(
         413,
         "space/too-large",
-        `a Space keeps at most ${kib(SPACE_LIMITS.kvBytes)} of values`,
+        `a Space keeps at most ${spaceBytesText(SPACE_LIMITS.kvBytes)} of values`,
       )
     }
     return undefined
@@ -149,7 +148,7 @@ export function createSpaceKv(deps: {
         const max =
           viewer === "public" ? SPACE_LIMITS.kvVisitorValueBytes : SPACE_LIMITS.kvValueBytes
         if (size > max)
-          return refuse(413, "space/too-large", `a value may have at most ${kib(max)}`)
+          return refuse(413, "space/too-large", `a value may have at most ${spaceBytesText(max)}`)
       }
       const write: SpaceKvWrite =
         operation.op === "set"
@@ -178,7 +177,7 @@ export function createSpaceKv(deps: {
           return refuse(
             413,
             "space/too-large",
-            `the value of "${entry.key}" is larger than ${kib(SPACE_LIMITS.kvValueBytes)}`,
+            `the value of "${entry.key}" is larger than ${spaceBytesText(SPACE_LIMITS.kvValueBytes)}`,
           )
         }
         if (keys.has(entry.key)) return bad(`"${entry.key}" is named twice`)

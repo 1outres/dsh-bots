@@ -260,7 +260,7 @@ describe("SpaceFrameView", () => {
     expect(html).toContain('src="/bot-spaces/s/TOKEN/"')
     expect(html).toContain(`sandbox="${SPACE_SANDBOX}"`)
     expect(SPACE_SANDBOX).toBe(
-      "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox",
+      "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads",
     )
     expect(html).toContain('referrerPolicy="no-referrer"')
     expect(html).not.toContain("allow-same-origin")

@@ -9,7 +9,6 @@ export interface SpaceBlobIo {
 
 export interface SpaceBlobs {
   put(bytes: Uint8Array): Promise<string>
-  hashOf(bytes: Uint8Array): string
   open(hash: string): ReadableStream<Uint8Array>
   collect(referenced: ReadonlySet<string>): Promise<number>
 }
@@ -25,7 +24,6 @@ const BLOB = /^[0-9a-f]{64}$/
 export async function openSpaceBlobs(deps: SpaceBlobsDeps): Promise<SpaceBlobs> {
   const known = new Set((await deps.io.list()).filter((hash) => BLOB.test(hash)))
   return {
-    hashOf: (bytes) => deps.sha256(bytes),
     put(bytes) {
       const hash = deps.sha256(bytes)
       return deps.queue.run(async () => {

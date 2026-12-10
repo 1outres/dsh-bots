@@ -54,7 +54,7 @@ export interface BotSpacesDeps {
     withdraw(matches: (space: NoticeSpace) => boolean): Promise<number>
     pending(spaceId: string): number
   }
-  readonly tool: Pick<SpaceToolsDeps, "sealed" | "session" | "turn" | "homeShared">
+  readonly tool: Pick<SpaceToolsDeps, "sealed" | "session" | "turn">
   readonly approvals: {
     readonly visibility: OwnerApprovals
     readonly visitorWrites: OwnerApprovals

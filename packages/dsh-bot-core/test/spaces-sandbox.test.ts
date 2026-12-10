@@ -18,6 +18,8 @@ describe("Space sandbox", () => {
       "allow-forms",
       "allow-popups",
       "allow-popups-to-escape-sandbox",
+      "allow-modals",
+      "allow-downloads",
     ])
     expect(SPACE_SANDBOX).toBe(SPACE_SANDBOX_TOKENS.join(" "))
   })

@@ -1,11 +1,11 @@
 import {
   isSpaceSlug,
-  MIB,
   SPACE_LIMITS,
   type SpaceIssuer,
   type SpaceRecord,
   type SpaceRevision,
   type SpaceVisibility,
+  spaceBytesText,
   spaceIdOf,
 } from "../../shared/spaces"
 import type { FileTarget } from "../files"
@@ -16,7 +16,7 @@ import type { SpaceEvents } from "./events"
 import type { SpaceKv } from "./kv"
 import type { SpaceLive } from "./live"
 import { SPACE_ENTRY, spaceDirectoryOf } from "./paths"
-import { readSnapshot, type SnapshotFs } from "./snapshot"
+import { planSnapshot, readSnapshotFile, type SnapshotFs } from "./snapshot"
 import type { SpaceStore } from "./store"
 import { STARTER_PAGE } from "./texts"
 
@@ -190,7 +190,7 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
       spaceOf(botId, slug)
       const spaceId = spaceIdOf(botId, slug)
       const place = placeOf(botId)
-      const snapshot = await readSnapshot(place.fs, place.workspace, slug, signal)
+      const snapshot = await planSnapshot(place.fs, place.workspace, slug, signal)
       if (!snapshot.ok) return snapshot
       return deps.lock.run(async () => {
         require(spaceId)
@@ -203,22 +203,31 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
             for (const file of Object.values(revision.files)) own.set(file.blob, file.bytes)
           }
         }
+        const fail = async (violations: readonly string[]) => {
+          await collect()
+          return { ok: false as const, violations }
+        }
         const files: Record<string, SpaceRevision["files"][string]> = {}
+        let bytes = 0
         for (const file of snapshot.files) {
-          const blob = blobs.hashOf(file.data)
-          own.set(blob, file.data.length)
-          files[file.path] = { blob, bytes: file.data.length, type: file.type }
-        }
-        const total = [...own.values()].reduce((sum, bytes) => sum + bytes, 0)
-        if (total > SPACE_LIMITS.blobBytesPerBot) {
-          return {
-            ok: false as const,
-            violations: [
-              `your Spaces would keep ${Math.ceil(total / MIB)} MiB, more than ${SPACE_LIMITS.blobBytesPerBot / MIB} MiB per bot; make files smaller or delete Spaces`,
-            ],
+          const read = await readSnapshotFile(place.fs, file, signal)
+          if (!read.ok) return fail([read.violation])
+          bytes += read.data.length
+          if (bytes > SPACE_LIMITS.revisionBytes) {
+            return fail([
+              `${spaceBytesText(bytes)} in all, more than ${spaceBytesText(SPACE_LIMITS.revisionBytes)} per revision`,
+            ])
           }
+          const blob = await blobs.put(read.data)
+          own.set(blob, read.data.length)
+          files[file.path] = { blob, bytes: read.data.length, type: file.type }
         }
-        for (const file of snapshot.files) await blobs.put(file.data)
+        const total = [...own.values()].reduce((sum, size) => sum + size, 0)
+        if (total > SPACE_LIMITS.blobBytesPerBot) {
+          return fail([
+            `your Spaces would keep ${spaceBytesText(total)}, more than ${spaceBytesText(SPACE_LIMITS.blobBytesPerBot)} per bot; make files smaller or delete Spaces`,
+          ])
+        }
         const number = (store.revisions(spaceId)[0]?.number ?? 0) + 1
         const at = deps.now()
         await store.publish(spaceId, { number, publishedAt: at, files }, at)
@@ -228,7 +237,7 @@ export function createSpaceManager(deps: SpaceManagerDeps): SpaceManager {
           ok: true as const,
           revision: number,
           files: snapshot.files.length,
-          bytes: snapshot.bytes,
+          bytes,
           viewers,
         }
       })

@@ -71,7 +71,7 @@ describe("the Spaces route", () => {
     expect(page.status).toBe(200)
     expect(await page.text()).toBe("<p>hello</p>")
     expect(page.headers.get("content-security-policy")).toContain(`127.0.0.1:`)
-    expect(page.headers.get("content-security-policy")).toContain(`/bot-spaces/s/${token}/_dsh/`)
+    expect(page.headers.get("content-security-policy")).toContain(`/bot-spaces/s/${token}/`)
     expect(page.headers.get("referrer-policy")).toBe("no-referrer")
     const etag = page.headers.get("etag") as string
     expect((await fetch(content, { headers: { ...IFRAME, "if-none-match": etag } })).status).toBe(
@@ -147,6 +147,31 @@ describe("the Spaces route", () => {
       await post({ op: "set", key: "v", value: index }, visitor)
     }
     expect((await post({ op: "set", key: "v", value: 0 }, visitor)).status).toBe(429)
+  })
+
+  it("checks a public viewer against its own smaller limits before parsing the body", async () => {
+    const { content, h } = await published()
+    await h.spaces.manager.setVisitorWrites(ID, true)
+    const { token } = await h.spaces.manager.setVisibility(ID, "public", "owner")
+    const visitor = `${new URL(content).origin}${contentPathOf(token as string)}`
+    const post = (path: string, body: string) =>
+      fetch(`${visitor}_dsh/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      })
+    const event = await post(
+      "events",
+      `"${"x".repeat(SPACE_LIMITS.publicEventDataBytes + SPACE_LIMITS.requestEnvelopeBytes)}"`,
+    )
+    expect(event.status).toBe(200)
+    expect(await event.json()).toEqual({ accepted: false, reason: "too-large" })
+    const kv = await post(
+      "kv",
+      `"${"x".repeat(SPACE_LIMITS.kvVisitorValueBytes + SPACE_LIMITS.requestEnvelopeBytes)}"`,
+    )
+    expect(kv.status).toBe(413)
+    expect(await kv.json()).toMatchObject({ error: "space/too-large" })
   })
 
   it("answers every _dsh/ request with CORS, refusals and the runtime too", async () => {

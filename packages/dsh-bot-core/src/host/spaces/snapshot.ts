@@ -1,4 +1,4 @@
-import { SPACE_LIMITS } from "../../shared/spaces"
+import { SPACE_LIMITS, spaceBytesText } from "../../shared/spaces"
 import type { FileTarget } from "../files"
 import {
   contentTypeOf,
@@ -39,27 +39,27 @@ export interface SnapshotFs {
 export interface SnapshotFile {
   readonly path: string
   readonly type: string
-  readonly data: Uint8Array
+  readonly bytes: number
+  readonly target: FileTarget
 }
 
 export type SnapshotResult =
   | { readonly ok: true; readonly files: readonly SnapshotFile[]; readonly bytes: number }
   | { readonly ok: false; readonly violations: readonly string[] }
 
+export type SnapshotFileRead =
+  | { readonly ok: true; readonly data: Uint8Array }
+  | { readonly ok: false; readonly violation: string }
+
 const MAX_DEPTH = 16
 
 const PROBLEM_TEXT: Readonly<Record<SpacePathProblem, string>> = {
-  segment: "has a name outside A-Z, a-z, 0-9, '.', '_' and '-'",
+  segment: "has a name with a control character, '/' or '\\'",
   hidden: "is hidden",
   reserved: "uses the reserved name _dsh",
-  type: "has an extension Spaces do not serve",
 }
 
-const MIB = 1024 * 1024
-
-const mib = (bytes: number) => `${Math.round((bytes / MIB) * 10) / 10} MiB`
-
-export async function readSnapshot(
+export async function planSnapshot(
   fs: SnapshotFs,
   workspace: string,
   slug: string,
@@ -72,7 +72,7 @@ export async function readSnapshot(
   }
   const root = await fs.resolve(directory, { cwd: workspace, signal })
   const violations: string[] = []
-  const found: { path: string; type: string; target: FileTarget }[] = []
+  const found: SnapshotFile[] = []
   let total = 0
 
   const walk = async (target: FileTarget, prefix: string, depth: number): Promise<void> => {
@@ -107,20 +107,15 @@ export async function readSnapshot(
         violations.push(`${path} is not a regular file`)
         continue
       }
-      const type = contentTypeOf(path)
-      if (type === undefined) {
-        violations.push(`${path} ${PROBLEM_TEXT.type}`)
-        continue
-      }
       const size = info.size ?? entry.size ?? 0
       if (size > SPACE_LIMITS.fileBytes) {
         violations.push(
-          `${path} has ${mib(size)}, more than ${mib(SPACE_LIMITS.fileBytes)} per file`,
+          `${path} has ${spaceBytesText(size)}, more than ${spaceBytesText(SPACE_LIMITS.fileBytes)} per file`,
         )
         continue
       }
       total += size
-      found.push({ path, type, target: child })
+      found.push({ path, type: contentTypeOf(path), bytes: size, target: child })
     }
   }
 
@@ -132,33 +127,30 @@ export async function readSnapshot(
   }
   if (total > SPACE_LIMITS.revisionBytes) {
     violations.push(
-      `${mib(total)} in all, more than ${mib(SPACE_LIMITS.revisionBytes)} per revision`,
+      `${spaceBytesText(total)} in all, more than ${spaceBytesText(SPACE_LIMITS.revisionBytes)} per revision`,
     )
   }
   if (!found.some((file) => file.path === SPACE_ENTRY)) {
     violations.push(`there is no ${directory}/${SPACE_ENTRY}, the page a Space opens with`)
   }
   if (violations.length > 0) return { ok: false, violations }
-  const files: SnapshotFile[] = []
-  let bytes = 0
-  for (const file of found.sort((left, right) => (left.path < right.path ? -1 : 1))) {
-    const data = await fs.readBytes(file.target, signal, SPACE_LIMITS.fileBytes + 1)
-    if (data.length > SPACE_LIMITS.fileBytes) {
-      return {
+  return {
+    ok: true,
+    files: found.sort((left, right) => (left.path < right.path ? -1 : 1)),
+    bytes: total,
+  }
+}
+
+export async function readSnapshotFile(
+  fs: SnapshotFs,
+  file: SnapshotFile,
+  signal: AbortSignal,
+): Promise<SnapshotFileRead> {
+  const data = await fs.readBytes(file.target, signal, SPACE_LIMITS.fileBytes + 1)
+  return data.length > SPACE_LIMITS.fileBytes
+    ? {
         ok: false,
-        violations: [`${file.path} grew past ${mib(SPACE_LIMITS.fileBytes)} while it was read`],
+        violation: `${file.path} grew past ${spaceBytesText(SPACE_LIMITS.fileBytes)} while it was read`,
       }
-    }
-    bytes += data.length
-    files.push({ path: file.path, type: file.type, data })
-  }
-  if (bytes > SPACE_LIMITS.revisionBytes) {
-    return {
-      ok: false,
-      violations: [
-        `${mib(bytes)} in all, more than ${mib(SPACE_LIMITS.revisionBytes)} per revision`,
-      ],
-    }
-  }
-  return { ok: true, files, bytes }
+    : { ok: true, data }
 }
