@@ -404,6 +404,39 @@ describe("markdown", () => {
     expect(unsafe).toContain("alt")
   })
 
+  it("keeps a single newline soft unless chat breaks are asked for", () => {
+    expect(markdownNodes("a\nb")).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "a\nb" }] },
+    ])
+    expect(markdownNodes("a\nb\nc", { breaks: true })).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "a" },
+          { kind: "break" },
+          { kind: "text", text: "b" },
+          { kind: "break" },
+          { kind: "text", text: "c" },
+        ],
+      },
+    ])
+    expect(inlineNodes("a\nb")).toEqual([{ kind: "text", text: "a\nb" }])
+    expect(inlineNodes("a\nb", { breaks: true })).toEqual([
+      { kind: "text", text: "a" },
+      { kind: "break" },
+      { kind: "text", text: "b" },
+    ])
+  })
+
+  it("draws a single newline as a line break only with breaks on", () => {
+    expect(renderToStaticMarkup(createElement(MarkdownView, { source: "a\nb" }))).toBe(
+      "<p>a\nb</p>",
+    )
+    expect(
+      renderToStaticMarkup(createElement(MarkdownView, { source: "a\nb", breaks: true })),
+    ).toBe("<p>a<br/>b</p>")
+  })
+
   it("reads strikethrough, hard breaks and inline code", () => {
     expect(inlineNodes("~~gone~~")).toEqual([
       { kind: "strike", children: [{ kind: "text", text: "gone" }] },

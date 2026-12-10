@@ -42,6 +42,10 @@ export interface NoteLinkMeta {
   readonly text?: string
 }
 
+export interface MarkdownNodeOptions {
+  readonly breaks?: boolean
+}
+
 interface ParsedBlocks {
   readonly nodes: MarkdownNode[]
   readonly next: number
@@ -57,18 +61,25 @@ interface InlineFrame {
   readonly build: (children: readonly MarkdownNode[]) => MarkdownNode
 }
 
-export function markdownBlocks(tokens: readonly Token[]): readonly MarkdownNode[] {
-  return parseBlocks(tokens, 0, undefined).nodes
+export function markdownBlocks(
+  tokens: readonly Token[],
+  options: MarkdownNodeOptions = {},
+): readonly MarkdownNode[] {
+  return parseBlocks(tokens, 0, undefined, options).nodes
 }
 
-export function markdownInlines(tokens: readonly Token[]): readonly MarkdownNode[] {
-  return inlineChildren(tokens)
+export function markdownInlines(
+  tokens: readonly Token[],
+  options: MarkdownNodeOptions = {},
+): readonly MarkdownNode[] {
+  return inlineChildren(tokens, options)
 }
 
 function parseBlocks(
   tokens: readonly Token[],
   start: number,
   stop: string | undefined,
+  options: MarkdownNodeOptions,
 ): ParsedBlocks {
   const nodes: MarkdownNode[] = []
   let index = start
@@ -83,7 +94,7 @@ function parseBlocks(
         nodes.push({
           kind: "heading",
           level: headingLevel(token.tag),
-          children: inlineChildren(inline.children ?? []),
+          children: inlineChildren(inline.children ?? [], options),
         })
         index += 3
         break
@@ -91,7 +102,7 @@ function parseBlocks(
       case "paragraph_open": {
         const inline = tokenAt(tokens, index + 1, "inline")
         tokenAt(tokens, index + 2, "paragraph_close")
-        const children = inlineChildren(inline.children ?? [])
+        const children = inlineChildren(inline.children ?? [], options)
         if (token.hidden) {
           nodes.push(...children)
         } else {
@@ -112,20 +123,20 @@ function parseBlocks(
         break
       }
       case "blockquote_open": {
-        const inner = parseBlocks(tokens, index + 1, "blockquote_close")
+        const inner = parseBlocks(tokens, index + 1, "blockquote_close", options)
         nodes.push({ kind: "quote", blocks: inner.nodes })
         index = inner.next
         break
       }
       case "bullet_list_open":
       case "ordered_list_open": {
-        const parsed = parseList(tokens, index)
+        const parsed = parseList(tokens, index, options)
         nodes.push(parsed.node)
         index = parsed.next
         break
       }
       case "table_open": {
-        const parsed = parseTable(tokens, index)
+        const parsed = parseTable(tokens, index, options)
         nodes.push(parsed.node)
         index = parsed.next
         break
@@ -149,6 +160,7 @@ function parseBlocks(
 function parseList(
   tokens: readonly Token[],
   start: number,
+  options: MarkdownNodeOptions,
 ): { readonly node: Extract<MarkdownNode, { kind: "list" }>; readonly next: number } {
   const opening = tokens[start]
   if (opening === undefined) throw new Error("Markdown list without its opening token")
@@ -158,7 +170,7 @@ function parseList(
   let index = start + 1
   while (tokens[index]?.type !== close) {
     tokenAt(tokens, index, "list_item_open")
-    const item = parseBlocks(tokens, index + 1, "list_item_close")
+    const item = parseBlocks(tokens, index + 1, "list_item_close", options)
     items.push(item.nodes)
     index = item.next
   }
@@ -174,7 +186,11 @@ function parseList(
   }
 }
 
-function parseTable(tokens: readonly Token[], start: number): ParsedTable {
+function parseTable(
+  tokens: readonly Token[],
+  start: number,
+  options: MarkdownNodeOptions,
+): ParsedTable {
   let index = start + 1
   let align: (MarkdownAlign | undefined)[] = []
   let head: MarkdownNode[][] = []
@@ -224,7 +240,7 @@ function parseTable(tokens: readonly Token[], start: number): ParsedTable {
         if (token.type === "th_open") rowAlign.push(alignmentOf(token))
         const inline = tokenAt(tokens, index + 1, "inline")
         tokenAt(tokens, index + 2, token.type === "th_open" ? "th_close" : "td_close")
-        row.push(inlineChildren(inline.children ?? []))
+        row.push(inlineChildren(inline.children ?? [], options))
         index += 3
         break
       }
@@ -235,7 +251,7 @@ function parseTable(tokens: readonly Token[], start: number): ParsedTable {
   throw new Error("Unclosed markdown table")
 }
 
-function inlineChildren(tokens: readonly Token[]): MarkdownNode[] {
+function inlineChildren(tokens: readonly Token[], options: MarkdownNodeOptions): MarkdownNode[] {
   const root: MarkdownNode[] = []
   const frames: InlineFrame[] = []
   const childrenOf = (): MarkdownNode[] => frames.at(-1)?.children ?? root
@@ -266,7 +282,11 @@ function inlineChildren(tokens: readonly Token[]): MarkdownNode[] {
         pushText(token.content)
         break
       case "softbreak":
-        pushText("\n")
+        if (options.breaks === true) {
+          push({ kind: "break" })
+        } else {
+          pushText("\n")
+        }
         break
       case "hardbreak":
         push({ kind: "break" })

@@ -118,6 +118,24 @@ describe("FilePreview", () => {
     ).toContain("files.error.too-large")
   })
 
+  it("keeps a single newline soft in a markdown file", () => {
+    const html = preview({
+      status: "ready",
+      request: REQUEST,
+      preview: {
+        kind: "text",
+        absolutePath: "/a.md",
+        markdown: true,
+        start: 1,
+        lines: ["one", "two"],
+        eof: true,
+      },
+      extension: { status: "idle" },
+    })
+    expect(html).toContain("<p>one\ntwo</p>")
+    expect(html).not.toContain("<br/>")
+  })
+
   it("renders a whole markdown file", () => {
     const html = preview({
       status: "ready",

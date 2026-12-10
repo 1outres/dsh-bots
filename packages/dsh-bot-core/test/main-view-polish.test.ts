@@ -103,6 +103,10 @@ describe("MainTimeline polish", () => {
     expect(html).toContain("dshb-mv-code-body")
   })
 
+  it("shows a single newline in a bot reply as a line break", () => {
+    expect(draw([reply("a\nb")])).toContain("<p>a<br/>b</p>")
+  })
+
   it("can take the keyboard focus on the log", () => {
     expect(draw([message("hi")])).toMatch(/<div class="dshb-mv-column" role="log" tabindex="0"/u)
   })

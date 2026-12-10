@@ -136,7 +136,7 @@ function MessageItem(props: {
         className="dshb-groups-message-body dshb-mv-markdown"
         data-folded={long && !open ? "" : undefined}
       >
-        <MarkdownView source={message.text} />
+        <MarkdownView source={message.text} breaks />
       </div>
       {long && (
         <div className="dshb-groups-message-fold">

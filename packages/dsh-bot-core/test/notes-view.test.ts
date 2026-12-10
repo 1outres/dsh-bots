@@ -158,6 +158,25 @@ describe("note links in Markdown", () => {
     ])
   })
 
+  it("keeps note links while chat breaks turn single newlines into breaks", () => {
+    expect(markdownNodes("a [[n1]]\nb", { noteLinks: true, breaks: true })).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "a " },
+          { kind: "note", target: "n1" },
+          { kind: "break" },
+          { kind: "text", text: "b" },
+        ],
+      },
+    ])
+    expect(inlineNodes("[[n1]]\n**b**", { noteLinks: true, breaks: true })).toEqual([
+      { kind: "note", target: "n1" },
+      { kind: "break" },
+      { kind: "strong", children: [{ kind: "text", text: "b" }] },
+    ])
+  })
+
   it("draws one line through its note renderer", () => {
     const html = renderToStaticMarkup(
       createElement(InlineMarkdown, {
@@ -280,6 +299,16 @@ describe("the notes screen", () => {
     expect(model.navigation.getSnapshot().trail).toEqual(["n2"])
     model.back()
     expect(model.navigation.getSnapshot().trail).toEqual([])
+    detach()
+  })
+
+  it("keeps a single newline soft in a note body", async () => {
+    const { html, model, detach } = screen()
+    model.open("n2")
+    await settle()
+    expect(html()).toContain("Lunch on")
+    expect(html()).toContain('data-dshb-note-link="n3"')
+    expect(html()).not.toContain("<br/>")
     detach()
   })
 

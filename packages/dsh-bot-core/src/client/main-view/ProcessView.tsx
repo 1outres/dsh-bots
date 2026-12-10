@@ -54,7 +54,7 @@ function ProcessEntryView({ t, entry }: { readonly t: Translate; readonly entry:
     case "text":
       return (
         <div className="dshb-mv-markdown dshb-mv-process-text">
-          <MarkdownView source={entry.text} />
+          <MarkdownView source={entry.text} breaks />
         </div>
       )
     case "tool":

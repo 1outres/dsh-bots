@@ -16,12 +16,13 @@ export interface MarkdownViewProps {
   readonly source: string
   readonly noteLink?: NoteLinkRenderer
   readonly code?: CodeRenderer
+  readonly breaks?: boolean
 }
 
-export function MarkdownView({ source, noteLink, code }: MarkdownViewProps) {
+export function MarkdownView({ source, noteLink, code, breaks }: MarkdownViewProps) {
   const nodes = useMemo(
-    () => markdownNodes(source, { noteLinks: noteLink !== undefined }),
-    [source, noteLink],
+    () => markdownNodes(source, { noteLinks: noteLink !== undefined, breaks: breaks === true }),
+    [source, noteLink, breaks],
   )
   return <>{renderNodes(nodes, { noteLink, code })}</>
 }

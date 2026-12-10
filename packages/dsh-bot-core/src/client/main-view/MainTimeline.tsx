@@ -345,7 +345,11 @@ function Reply(
   return (
     <div className="dshb-mv-reply" data-dshb-main-view-item={props.id}>
       <div className="dshb-mv-markdown">
-        <MarkdownView source={props.text} code={(code) => <CodeBlockView t={t} code={code} />} />
+        <MarkdownView
+          source={props.text}
+          breaks
+          code={(code) => <CodeBlockView t={t} code={code} />}
+        />
       </div>
       {activity === undefined && actions}
       {props.children}

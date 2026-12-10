@@ -76,6 +76,48 @@ describe("the heading of a reasoning row in an opened turn", () => {
   })
 })
 
+describe("a process text in an opened turn", () => {
+  it("shows a single newline as a line break", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProcessView, {
+        t,
+        turn: 1,
+        useChat: fakeChat({
+          steps: {
+            1: [
+              {
+                status: "settled",
+                turn: 1,
+                step: 1,
+                blocks: [
+                  { kind: "text", text: "a\nb" },
+                  { kind: "tool-call", callId: "c1", name: "bash", argsRaw: "{}" },
+                ],
+              },
+            ],
+          },
+          tools: {
+            1: [
+              {
+                root: {
+                  kind: "tool-result",
+                  callId: "c1",
+                  name: "bash",
+                  isError: false,
+                  call: null,
+                  content: [],
+                  subCalls: [],
+                },
+              },
+            ],
+          },
+        }),
+      }),
+    )
+    expect(html).toContain("<p>a<br/>b</p>")
+  })
+})
+
 describe("the layout of the Main view", () => {
   it("keeps the notice lines clear of the button back to the bottom on a narrow screen", () => {
     expect(MAIN_VIEW_CSS).toMatch(

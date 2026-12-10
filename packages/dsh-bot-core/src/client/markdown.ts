@@ -1,6 +1,7 @@
 import MarkdownItFactory, { type Env, type MarkdownIt, type StateInline } from "markdown-it"
 import {
   type MarkdownNode,
+  type MarkdownNodeOptions,
   markdownBlocks,
   markdownInlines,
   NOTE_LINK_TOKEN,
@@ -13,6 +14,7 @@ export const MARKDOWN_RENDER_LIMIT = 256 * 1024
 
 export interface MarkdownOptions {
   readonly noteLinks?: boolean
+  readonly breaks?: boolean
 }
 
 interface MarkdownEnv extends Env {
@@ -39,7 +41,7 @@ function noteRule(state: StateInline, silent: boolean): boolean {
 }
 
 function createParser(): MarkdownIt {
-  const parser = new MarkdownItFactory({ html: false, linkify: true, breaks: false })
+  const parser = new MarkdownItFactory({ html: false, linkify: true })
   parser.enable(["table", "strikethrough"])
   parser.inline.ruler.before("link", NOTE_LINK_TOKEN, noteRule)
   return parser
@@ -51,11 +53,15 @@ function envOf(options: MarkdownOptions): MarkdownEnv {
   return { noteLinks: options.noteLinks === true }
 }
 
+function nodeOptionsOf(options: MarkdownOptions): MarkdownNodeOptions {
+  return { breaks: options.breaks === true }
+}
+
 export function markdownNodes(
   source: string,
   options: MarkdownOptions = {},
 ): readonly MarkdownNode[] {
-  return markdownBlocks(MARKDOWN.parse(source, envOf(options)))
+  return markdownBlocks(MARKDOWN.parse(source, envOf(options)), nodeOptionsOf(options))
 }
 
 export function inlineNodes(
@@ -64,5 +70,5 @@ export function inlineNodes(
 ): readonly MarkdownNode[] {
   const inline = MARKDOWN.parseInline(source, envOf(options))[0]
   if (inline === undefined || inline.children === null) return []
-  return markdownInlines(inline.children)
+  return markdownInlines(inline.children, nodeOptionsOf(options))
 }
