@@ -21,6 +21,8 @@ export interface MailItem {
 
 export interface MailContent extends MailItem {
   readonly attachmentData: readonly Uint8Array[]
+  readonly raw: Uint8Array
+  readonly html?: string
 }
 
 export async function readContent(
@@ -44,6 +46,8 @@ export async function readOpenContent(imap: ImapSession, ref: MessageRef): Promi
     internalDate: fetched.internalDate,
     message: parsed.message,
     attachmentData: parsed.attachmentData,
+    raw: fetched.raw,
+    ...(parsed.html === undefined ? {} : { html: parsed.html }),
   }
 }
 

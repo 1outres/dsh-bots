@@ -24,6 +24,7 @@ describe("the mail tools", () => {
       get_message: "allow",
       get_thread: "allow",
       get_attachment: "allow",
+      save_message: "allow",
       list_folders: "allow",
       move: "allow",
       add_label: "allow",
@@ -49,6 +50,14 @@ describe("the mail tools", () => {
       delete_folder: "ask",
       delete_label: "ask",
     })
+  })
+
+  it("offer saving a message as an EML or HTML file", () => {
+    const save = tools.find((tool) => tool.name === "save_message")
+    expect(save?.permission).toBe("allow")
+    expect(save?.files).toBe("write")
+    expect(save?.description).toContain("protonmail_get_message")
+    expect(save?.description).toContain("It is not marked as read.")
   })
 
   it("take a snapshot for every tool that asks, and recheck deletes and the original of a reply or forward", () => {

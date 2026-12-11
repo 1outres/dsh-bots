@@ -97,7 +97,7 @@ interface BotConnectorFiles {
   - 拒否の合図とランナーの失敗の判定は、DSH の `@deepseek-ai/dsh-sandbox` の `sandboxDenialMarker`・`classifyRunnerFailure`・`matchesSignature`・`isRunnerSpawnFailure` を使う。写しを持たない。
   - ホストに `sh` が無い（`ctx.subprocess.terminalEnvironment()` の `platform` が `posix` でない）ときは、`writeFile` を作らず、`files: "write"` のツールを出さない。Windows のホストがこれにあたる。
   - `sandbox` / `sandboxPolicy` / `subprocess` のどれかが無い DSH でも、同じく `writeFile` を作らない。この決定の詳細は 13.9。
-- ファイルを書くことが目的のツール（Gmail の `gmail_get_attachment`、Proton の `get_attachment`、Outline の文書の添付を保存するツールなど。添付をファイルに保存する）は、定義に `files: "write"` と書く。Workspace では `writeFile` が無い間はそのツールを出さない。ファイルを読むだけのツール（添付を付けた送信、Outline の `outline_upload_attachment`）は出す。
+- ファイルを書くことが目的のツール（Gmail の `gmail_get_attachment`、Proton の `get_attachment`、メールを EML か HTML で保存する `save_message`、Outline の文書の添付を保存するツールなど。添付やメールをファイルに保存する）は、定義に `files: "write"` と書く。Workspace では `writeFile` が無い間はそのツールを出さない。ファイルを読むだけのツール（添付を付けた送信、Outline の `outline_upload_attachment`）は出す。
 
 ## 4. 設定と保存
 
@@ -218,7 +218,7 @@ interface BotConnectorFiles {
 - 実行の文脈: `BotConnectorContext` は `{ subject, settings, files, signal }`。ボット専用の `BotConnectorBotContext` は `subject` をボットに絞り、`environment`（VM の口）を足す。準備・常駐リソース・パネルの stream はこちらを受け取る。`BotConnectorRun<H>` は `trigger`・`caller`・`connection`・`senders` を足し、`BotConnectorBotRun<A, H>` はさらに `attachment`・`vault` を足す。
 - `BotConnectorFiles` の `readFile`・`writeFile` は `signal` も受け取る（VM の口と同じ）。ボットでは `files` と `environment` は同じ VM の口。
 - ツールの `files: "write"` はカタログが検査し、`ConnectorToolDescriptor.files` として Web UI にも渡す。`ConnectorDescriptor` には `subjects` を足した。
-- bot-mail は `writeFileOf(files, path, data)` を足した。`files.writeFile` が無いと「this session cannot save files」で断る。添付を保存する `get_attachment`（Gmail と bot-mail の共通ツール）と、Google ドライブのファイルを保存する `gdrive_save_file` は `files: "write"`。
+- bot-mail は `writeFileOf(files, path, data)` を足した。`files.writeFile` が無いと「this session cannot save files」で断る。添付を保存する `get_attachment`（Gmail と bot-mail の共通ツール）、メールを保存する `save_message`（同じく共通）、Google ドライブのファイルを保存する `gdrive_save_file` は `files: "write"`。
 
 ### 13.3 Host の部品
 

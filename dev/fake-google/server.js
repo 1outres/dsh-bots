@@ -105,11 +105,11 @@ export function createFakeGoogle(options = {}) {
 
   const deliver = (
     email,
-    { from, subject, text, to, verified, authenticationResults, threadId },
+    { from, subject, text, html: htmlBody, to, verified, authenticationResults, threadId },
   ) => {
     const account = accounts.get(email)
     if (account === undefined) throw new Error(`no account ${email}`)
-    const raw = [
+    const headers = [
       ...authenticationOf(from, verified, authenticationResults),
       `From: ${from}`,
       `To: ${to ?? email}`,
@@ -117,11 +117,27 @@ export function createFakeGoogle(options = {}) {
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: <${id("in")}@sender.example>`,
       "MIME-Version: 1.0",
-      'Content-Type: text/plain; charset="UTF-8"',
+    ]
+    const part = (type, body) => [
+      `Content-Type: ${type}; charset="UTF-8"`,
       "Content-Transfer-Encoding: base64",
       "",
-      Buffer.from(text).toString("base64"),
-    ].join("\r\n")
+      Buffer.from(body).toString("base64"),
+    ]
+    const raw = (
+      htmlBody === undefined
+        ? [...headers, ...part("text/plain", text)]
+        : [
+            ...headers,
+            'Content-Type: multipart/alternative; boundary="alt"',
+            "",
+            "--alt",
+            ...part("text/plain", text),
+            "--alt",
+            ...part("text/html", htmlBody),
+            "--alt--",
+          ]
+    ).join("\r\n")
     return store(account, raw, ["INBOX", "UNREAD"], threadId)
   }
 
@@ -173,15 +189,25 @@ export function createFakeGoogle(options = {}) {
       ],
     }
   }
-  const resource = (message, format = "full") => ({
-    id: message.id,
-    threadId: message.threadId,
-    labelIds: message.labelIds,
-    snippet: message.parsed.text.slice(0, 100),
-    internalDate: String(message.internalDate),
-    historyId: String(0),
-    payload: payloadOf(message, format),
-  })
+  const resource = (message, format = "full") => {
+    if (format === "raw") {
+      return {
+        id: message.id,
+        threadId: message.threadId,
+        labelIds: message.labelIds,
+        raw: b64url(message.raw),
+      }
+    }
+    return {
+      id: message.id,
+      threadId: message.threadId,
+      labelIds: message.labelIds,
+      snippet: message.parsed.text.slice(0, 100),
+      internalDate: String(message.internalDate),
+      historyId: String(0),
+      payload: payloadOf(message, format),
+    }
+  }
 
   const matches = (message, query) => {
     const words = (query ?? "").trim().split(/\s+/).filter(Boolean)

@@ -170,6 +170,17 @@ describe("Gmail under a sender policy", () => {
       ),
     ).rejects.toThrow("hidden by the sender policy")
     await expect(
+      setup.broker.call(
+        call("gmail", "save_message", {
+          account: "alice@example.com",
+          message_id: spam.id,
+          path: "spam.eml",
+          format: "eml",
+        }),
+        signal(),
+      ),
+    ).rejects.toThrow("hidden by the sender policy")
+    await expect(
       ask(
         setup,
         call("gmail", "reply", {

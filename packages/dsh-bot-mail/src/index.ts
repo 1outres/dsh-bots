@@ -104,6 +104,11 @@ export {
   outgoingTools,
 } from "./tools/outgoing-tools"
 export {
+  type SaveMessageBackend,
+  type SaveMessageFormat,
+  saveMessageTool,
+} from "./tools/save-message-tool"
+export {
   type DraftSendingBackend,
   draftSendingTool,
   SEND_DRAFT_DESCRIPTION,

@@ -51,6 +51,9 @@ describe("the sender policy in every tool", () => {
       run(setup, "get_attachment", { message_id: hidden, attachment: 1, path: "a" }),
     ).rejects.toThrow(refusal)
     await expect(
+      run(setup, "save_message", { message_id: hidden, path: "a.eml", format: "eml" }),
+    ).rejects.toThrow(refusal)
+    await expect(
       run(setup, "create_draft", { subject: "Re", body: "b", reply_to_message_id: hidden }),
     ).rejects.toThrow(refusal)
     await expect(

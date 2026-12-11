@@ -16,6 +16,7 @@ const SPEC = {
       "get_thread",
       "get_message",
       "get_attachment",
+      "save_message",
       "list_labels",
       "modify_labels",
       "create_label",
@@ -118,6 +119,11 @@ describe("the Google connectors", () => {
       expect(catalog.tool("gmail", tool)?.tool.snapshot).toBeTypeOf("function")
     }
     expect(catalog.tool("gmail", "send_draft")?.tool.recheck).toBeTypeOf("function")
+    expect(catalog.tool("gmail", "save_message")?.tool.files).toBe("write")
+    expect(catalog.tool("gmail", "save_message")?.tool.description).toContain("gmail_get_message")
+    expect(catalog.tool("gmail", "get_message")?.tool.description).toContain(
+      "It is not marked as read.",
+    )
     expect(catalog.tool("gmail", "create_draft")?.tool.description).toBe(
       "Save a draft (plain text). It is not sent: the user sends it from Gmail, or you send it with gmail_send_draft (asks first; the draft is removed after sending).",
     )

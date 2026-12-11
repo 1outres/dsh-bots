@@ -78,6 +78,7 @@ export interface FakeGoogle {
       readonly from: string
       readonly subject: string
       readonly text: string
+      readonly html?: string
       readonly to?: string
       readonly verified?: boolean
       readonly authenticationResults?: string

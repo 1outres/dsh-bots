@@ -5,7 +5,7 @@ Gives the bots of DeepSeek Harness their owner's Proton Mail. Proton has no OAut
 It adds:
 
 - the connection provider `proton` (Proton Mail, a managed sign-in: bot-core keeps the accounts, Bridge keeps the Proton sessions),
-- the connector `protonmail`: search, read, threads, attachments, folders and labels, drafts and the addresses it can send from (allowed); send, reply, forward, sending a saved draft, trash and deletes (they ask the owner first); new inbox mail as events,
+- the connector `protonmail`: search, read, threads, attachments, saving a message as EML or HTML, folders and labels, drafts and the addresses it can send from (allowed); send, reply, forward, sending a saved draft, trash and deletes (they ask the owner first); new inbox mail as events,
 - the sign-in screen of Proton (email and password, the human check, the two-step code, the mailbox password), drawn in bot-core's account settings.
 
 ## Requirements

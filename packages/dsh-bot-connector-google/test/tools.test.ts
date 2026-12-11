@@ -57,6 +57,14 @@ describe("every Gmail tool against the fake Google", () => {
     expect(
       new TextDecoder().decode(setup.environment.files.get("/home/bot/workspace/saved/notes.txt")),
     ).toBe("attached notes")
+    await run("gmail", "save_message", {
+      message_id: sent?.id,
+      path: "saved/notes.eml",
+      format: "eml",
+    })
+    expect(
+      new TextDecoder().decode(setup.environment.files.get("/home/bot/workspace/saved/notes.eml")),
+    ).toBe(sent?.raw)
     const thread = await run("gmail", "get_thread", { thread_id: sent?.threadId })
     expect(thread.text).toContain("Subject: Notes")
 
@@ -119,6 +127,53 @@ describe("every Gmail tool against the fake Google", () => {
     expect(
       fake.accounts.get("alice@example.com")?.messages.get(sent?.id ?? "")?.labelIds,
     ).not.toContain("TRASH")
+  })
+})
+
+describe("saving a message", () => {
+  it("saves its HTML body in UTF-8 and refuses a message without one, without marking it read", async () => {
+    const { setup, run } = await aliceSetup()
+    const body = '<p>café</p><label style="background:#000">Yes</label>'
+    const incoming = fake.deliver("alice@example.com", {
+      from: "Form <form@example.com>",
+      subject: "Answers",
+      text: "Choose one.",
+      html: body,
+      verified: true,
+    })
+    const labels = [
+      ...(fake.accounts.get("alice@example.com")?.messages.get(incoming.id)?.labelIds ?? []),
+    ]
+    const saved = await run("gmail", "save_message", {
+      message_id: incoming.id,
+      path: "mail/answers.html",
+      format: "html",
+    })
+    expect(
+      new TextDecoder().decode(
+        setup.environment.files.get("/home/bot/workspace/mail/answers.html"),
+      ),
+    ).toBe(body)
+    expect(saved.data).toMatchObject({
+      result: {
+        path: "/home/bot/workspace/mail/answers.html",
+        bytes: Buffer.byteLength(body),
+        format: "html",
+      },
+    })
+    expect(fake.accounts.get("alice@example.com")?.messages.get(incoming.id)?.labelIds).toEqual(
+      labels,
+    )
+    expect(labels).toContain("UNREAD")
+    const plain = fake.deliver("alice@example.com", {
+      from: "Plain <plain@example.com>",
+      subject: "Plain",
+      text: "only text",
+      verified: true,
+    })
+    await expect(
+      run("gmail", "save_message", { message_id: plain.id, path: "plain.html", format: "html" }),
+    ).rejects.toThrow(`message ${plain.id} has no HTML body`)
   })
 })
 

@@ -104,6 +104,17 @@ export function readMessage(message: gmail_v1.Schema$Message): ReadMessage {
   }
 }
 
+export function htmlOf(message: gmail_v1.Schema$Message): string | undefined {
+  let html: string | undefined
+  walk(message.payload ?? undefined, (part) => {
+    if (html !== undefined) return
+    if ((part.mimeType ?? "").toLowerCase() !== "text/html") return
+    if (part.filename || part.body?.attachmentId) return
+    html = decode(part.body?.data, charsetOf(part))
+  })
+  return html
+}
+
 export type Download = (attachmentId: string) => Promise<Uint8Array>
 
 interface DraftParts {

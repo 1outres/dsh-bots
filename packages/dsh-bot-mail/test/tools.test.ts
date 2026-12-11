@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { FakeMail } from "../../../dev/fake-mail/index.js"
 import { withImap } from "../src/imap/session"
 import { parseMessage } from "../src/mime/parse"
+import { sizeLabel } from "../src/model/preview"
 import {
   approve,
   ask,
@@ -78,6 +79,29 @@ const WITH_FILE = mail([
   "",
   Buffer.from("a,b\n1,2\n").toString("base64"),
   "--b1--",
+])
+
+const HTML_BODY = '<p>café</p><label style="background:#000">Yes</label>'
+
+const WITH_HTML = mail([
+  "X-Pm-Origin: external",
+  "Authentication-Results: mail.protonmail.ch; dmarc=pass header.from=example.com",
+  "From: Ann <ann@example.com>",
+  "To: bot@proton.me",
+  "Subject: Answers",
+  "Message-ID: <answers@example.com>",
+  'Content-Type: multipart/alternative; boundary="a1"',
+  "",
+  "--a1",
+  "Content-Type: text/plain; charset=utf-8",
+  "",
+  "Choose one.",
+  "--a1",
+  "Content-Type: text/html; charset=iso-8859-1",
+  "Content-Transfer-Encoding: base64",
+  "",
+  Buffer.from(HTML_BODY, "latin1").toString("base64"),
+  "--a1--",
 ])
 
 const decode = (raw: string) => parseMessage(new TextEncoder().encode(raw))
@@ -226,6 +250,49 @@ describe("reading mail", () => {
     await expect(
       run(setup, "get_attachment", { message_id: id, attachment: 2, path: "x" }),
     ).rejects.toThrow("has no attachment 2")
+  })
+
+  it("saves a message as its raw EML or its HTML body, without marking it read", async () => {
+    const { fake, setup } = await world()
+    const delivered = fake.deliver(BOT.username, WITH_HTML)
+    const id = `INBOX:${delivered.uidValidity}:${delivered.uid}`
+    const eml = await run(setup, "save_message", {
+      message_id: id,
+      path: "mail/answers.eml",
+      format: "eml",
+    })
+    const raw = fake.store.list(BOT.username, "INBOX")[0]?.raw ?? ""
+    const saved = setup.environment.files.get("/home/bot/workspace/mail/answers.eml")
+    expect(new TextDecoder().decode(saved)).toBe(raw)
+    expect(raw).toContain("Content-Type: multipart/alternative")
+    expect(resultOf(eml)).toEqual({
+      path: "/home/bot/workspace/mail/answers.eml",
+      bytes: saved?.byteLength,
+      format: "eml",
+    })
+    expect(eml.text).toContain(
+      `Saved ${sizeLabel(saved?.byteLength ?? 0)} (eml) to /home/bot/workspace/mail/answers.eml.`,
+    )
+    const html = await run(setup, "save_message", {
+      message_id: id,
+      path: "/tmp/answers.html",
+      format: "html",
+    })
+    expect(new TextDecoder().decode(setup.environment.files.get("/tmp/answers.html"))).toBe(
+      HTML_BODY,
+    )
+    expect(resultOf(html)).toMatchObject({ path: "/tmp/answers.html", format: "html" })
+    expect(fake.store.list(BOT.username, "INBOX")[0]?.flags).not.toContain("\\Seen")
+  })
+
+  it("refuses to save the HTML body of a message that has none", async () => {
+    const { fake, setup } = await world()
+    const delivered = fake.deliver(BOT.username, EXTERNAL("Plain", "plain1"))
+    const id = `INBOX:${delivered.uidValidity}:${delivered.uid}`
+    await expect(
+      run(setup, "save_message", { message_id: id, path: "answers.html", format: "html" }),
+    ).rejects.toThrow(`message ${id} has no HTML body`)
+    expect(setup.environment.files.has("/home/bot/workspace/answers.html")).toBe(false)
   })
 })
 

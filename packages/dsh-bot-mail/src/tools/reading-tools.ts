@@ -26,6 +26,7 @@ import {
   summaryOf,
   threadIdsOf,
 } from "./reading"
+import { saveMessageTool } from "./save-message-tool"
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const MAX_THREAD = 50
@@ -129,6 +130,16 @@ export function readingTools<H extends MailAccount>(
     const shown = items.filter((item) => screen.admits(senderOf(options, run, item.message)))
     return { shown, hidden: items.length - shown.length, note: screen.note() }
   }
+  const savedContent = (run: MailRun<H>, messageId: string) =>
+    withMailbox(options, run, async (imap) => {
+      const content = await readContent(imap, parseMessageId(messageId))
+      requireVisible(options, run, content)
+      return content
+    })
+  const saveMessage = saveMessageTool<H>(service, {
+    raw: async (run, messageId) => (await savedContent(run, messageId)).raw,
+    html: async (run, messageId) => (await savedContent(run, messageId)).html,
+  })
 
   return [
     tool({
@@ -294,5 +305,6 @@ export function readingTools<H extends MailAccount>(
           }
         }),
     }),
+    saveMessage,
   ]
 }

@@ -87,6 +87,7 @@ const GMAIL: [string, ConnectorPermission, boolean?][] = [
     "get_thread",
     "get_message",
     "get_attachment",
+    "save_message",
     "list_labels",
     "modify_labels",
     "create_label",

@@ -7,6 +7,7 @@ import { htmlText } from "../model/reading"
 export interface ParsedMessage {
   readonly message: ReadMessage
   readonly attachmentData: readonly Uint8Array[]
+  readonly html?: string
 }
 
 const SHOWN = {
@@ -84,5 +85,6 @@ export async function parseMessage(raw: Uint8Array): Promise<ParsedMessage> {
       attachments,
     },
     attachmentData,
+    ...(email.html === undefined ? {} : { html: email.html }),
   }
 }
