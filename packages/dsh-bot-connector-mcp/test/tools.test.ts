@@ -89,6 +89,31 @@ describe("the names of the tools", () => {
     for (const entry of planned) expect(entry.permission).toBeUndefined()
   })
 
+  it("marks only the tool unusable when the conversion cannot express its schema", () => {
+    const planned = planTools(
+      "notes",
+      [
+        tool("echo"),
+        tool("odd", { inputSchema: { type: "object", required: ["missing"] } }),
+        tool("cards", {
+          inputSchema: {
+            type: "object",
+            properties: {
+              card_ids: { type: ["null", "array"], items: { type: "string" } },
+            },
+          },
+        }),
+      ],
+      [],
+    )
+    expect(planned[0]).toMatchObject({ name: "echo", permission: "ask" })
+    expect(planned[1]?.name).toBeUndefined()
+    expect(planned[1]).toMatchObject({
+      unusable: expect.stringMatching(/cannot be converted: .*required names "missing"/),
+    })
+    expect(planned[2]).toMatchObject({ name: "cards", permission: "ask" })
+  })
+
   it("compares a pinned list with what the server answers now", () => {
     const before = [
       pinned("Echo", { description: 'The echo tool (MCP tool "Echo")', name: "echo" }),
