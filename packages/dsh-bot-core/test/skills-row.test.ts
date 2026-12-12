@@ -10,8 +10,10 @@ import {
   SKILL_TOOL_AVAILABLE,
   type SkillToolRequest,
   WATCH_SKILLS,
+  WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotSkills, { SKILL_PROVIDER } from "../src/plugins/skills"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 const ENTRY = {
   name: "weekly-report",
@@ -47,20 +49,7 @@ class FakeBot extends Service {
       this.listener = undefined
     }
   }
-}
-
-interface Registered {
-  readonly definition: { name: string; execute(args: unknown, exec: object): Promise<unknown> }
-  readonly options: { when(context: { agent: { id: string } }): boolean }
-}
-
-class FakeTools extends Service {
-  readonly registered: Registered[] = []
-  constructor(ctx: Context) {
-    super(ctx, "tools")
-  }
-  register(definition: Registered["definition"], options: Registered["options"]) {
-    this.registered.push({ definition, options })
+  [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
   }
 }
@@ -81,13 +70,14 @@ class FakeSkills extends Service {
 async function mounted() {
   const root = new Context()
   await root.plugin(FakeBot)
-  await root.plugin(FakeTools)
+  await root.plugin(TestTools)
+  await root.plugin(TestAgents)
   await root.plugin(FakeSkills)
   await root.plugin(BotSkills, { botId: "a", token: "t" })
   return {
     root,
     bot: root.get("bot") as unknown as FakeBot,
-    tools: root.get("tools") as unknown as FakeTools,
+    tools: root.get("tools") as unknown as TestTools,
     skills: root.get("skills") as unknown as FakeSkills,
   }
 }
@@ -122,16 +112,17 @@ describe("@loutres/dsh-bot-core/skills", () => {
   })
 
   it("registers skill_manage where the service shows it, and passes calls with the revision's token", async () => {
-    const { bot, tools } = await mounted()
-    const [tool] = tools.registered
-    expect(tool?.definition.name).toBe("skill_manage")
-    expect(tool?.options.when({ agent: { id: "main" } })).toBe(true)
-    expect(tool?.options.when({ agent: { id: "run" } })).toBe(false)
+    const { bot, root, tools } = await mounted()
+    const main = await agentRunning(root, { id: "main" })
+    const run = await agentRunning(root, { id: "run" })
+    const tool = tools.get("skill_manage", main as never)
+    expect(tool?.name).toBe("skill_manage")
+    expect(tools.get("skill_manage", run as never)).toBeUndefined()
     expect(
-      await tool?.definition.execute(
-        { action: "list" },
-        { agent: { id: "main" }, signal: new AbortController().signal },
-      ),
+      await tool?.execute({ action: "list" }, {
+        agent: { id: "main" },
+        signal: new AbortController().signal,
+      } as never),
     ).toEqual({
       text: "done",
     })

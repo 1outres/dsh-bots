@@ -23,6 +23,7 @@ export interface MainConversationSlotProps {
   readonly useSession: Select<PhaseSession | undefined>
   readonly useConversation: Select<PhaseConversation | undefined>
   readonly useSessions: Select<SessionListState>
+  openWorkspace(workspaceId: string, adopt: (sessionId: string) => void): Promise<void>
   readonly renderFactorySlot: RenderFactory
 }
 
@@ -35,6 +36,10 @@ export interface ConversationContentInput {
   readonly variant: "main"
   readonly phase: "settling" | "hero" | "active"
   readonly hero: boolean
+  readonly onWorkspaceSelected: (
+    workspaceId: string,
+    adopt: (sessionId: string) => void,
+  ) => Promise<void>
 }
 
 export interface ConversationViewsProps {

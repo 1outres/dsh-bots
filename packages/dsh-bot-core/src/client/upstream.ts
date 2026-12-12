@@ -1,4 +1,4 @@
-export const UPSTREAM_DSH_VERSION = "0.2.2-rc.5"
+export const UPSTREAM_DSH_VERSION = "0.3.0-rc.1"
 
 export interface UpstreamFile {
   readonly package: string
@@ -12,67 +12,68 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/ConversationMainPanel.tsx",
-    sha256: "d3af01d2d999d36c224bb124bad6b27f0371bd0932979237a51b00b19d9d9d05",
+    sha256: "7ecb198b0737439a3dc2cd18b3abc307be7bcdff0b382c2cffe3e209034b2da9",
     reason: "phase and hero derivation of the main panel",
     reliedOnBy: "shell-phase.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/contract/snapshot.ts",
-    sha256: "0c2abe05175c503093ae1e4c94ff85acf3f613df913bf68a0611fbc9e525abb7",
+    sha256: "656d60da599768c5925e33a39ee1803e0ff072fcc03d71e8d9c30d93c69fdbdb",
     reason: "conversationPhase",
     reliedOnBy: "shell-phase.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/ConversationWidthControls.tsx",
-    sha256: "b9ff87700b86826da6a1702b681b8dcac636b7ca43f1d3a7942bb6d4ad724fd5",
+    sha256: "465628b5aed9ef50ec1a421783a3ec97854a41131643958fd2f2d86bac10d51f",
     reason: "width handles",
     reliedOnBy: "ShellWidthControls.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/ConversationRoot.module.css",
-    sha256: "61b52c8daf686e98e379cb4f671ccee063ebace923cdbc15e88b6304078377e2",
+    sha256: "6cb7ba6f9a2abfd616561708c2a0fdffb07961d81a649e6bd33aef8494350674",
     reason: ".root and width-handle rules",
     reliedOnBy: "styles-shell.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/ConversationContent.tsx",
-    sha256: "7186bfddd4247173db76f407526f63bd206e383a8b257ab9e3347be2de57e93e",
+    sha256: "c08beb968279fc048a24318277cd233ad30a43853d3fa4332cf8a3b247f57c01",
     reason:
-      "content Factory markup (data-conversation-scroll, data-composer-seat, hero composer) and its views/widthControls positions; conversation.composer.bar rendered under conversation.input.dock with its owner props (disabled, blocked, placeholder), hidden under an elected conversation.composer entry",
+      "content Factory markup (data-conversation-scroll, data-composer-seat, data-conversation-variant, hero composer) and its views/widthControls positions; the hero Workspace pick calls the caller's onWorkspaceSelected; conversation.composer.bar rendered under conversation.input.dock with its owner props (disabled, blocked, placeholder), hidden under an elected conversation.composer entry",
     reliedOnBy: "styles-shell.ts, shell/BotSessionShell.tsx, wiring/main-composer.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/DefaultConversationViews.tsx",
-    sha256: "c4d76f4860134df110df58963778669a37ebbc1a4f42b1acf165b20304db2e01",
+    sha256: "69deca4aa7c57fa56d78e58cf0b93ae20d6835f10053938849a92ac913740710",
     reason: "the view area under the conversation.session anchor",
     reliedOnBy: "styles-shell.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/apply.ts",
-    sha256: "e7e605c7b5a1ea5383236397ac39d3d2cf4f5214028b7bde35a711cdf50f6540",
+    sha256: "62b0459d2ebd51a2bb287d4fbe3c8f0b948e7f88b340c4c8f720c7d729af1b3d",
     reason:
-      "ConversationRoot registered in main.conversation at the default priority, declaring conversation.header; the conversation.content Factory; InputBar registered in the single session-maybe conversation.composer.bar at the default priority",
-    reliedOnBy: "wiring/shell.ts, slot-priority.ts, wiring/main-composer.ts",
+      "ConversationRoot registered in main.conversation at the default priority, declaring conversation.header and injecting openWorkspace into the shell; the conversation.content Factory; InputBar registered in the single session-maybe conversation.composer.bar at the default priority",
+    reliedOnBy:
+      "wiring/shell.ts, shell/BotSessionShell.tsx, dsh/conversation.ts, slot-priority.ts, wiring/main-composer.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/contract/slots.ts",
-    sha256: "6f193dc25809173d1047ac2ca7c4abff7a49f355c17467234addf2bd1ea55da4",
+    sha256: "bb95c382e04e7b0b69d0f0582b1632a5ce41856fd016bbd60251433330fca244",
     reason:
-      "main.conversation and conversation.content props (the views position gets the session kit, so useChat); conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
+      "main.conversation and conversation.content props (the views position gets the session kit, so useChat; the content input takes onWorkspaceSelected); conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
     reliedOnBy:
       "dsh/conversation.ts, main-view/MainConversationView.tsx, shell/BotSessionShell.tsx, wiring/composer-seats.ts, main-input/MainComposer.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/InputBar.tsx",
-    sha256: "6832d81a8c45e515a41a0ef481b70441f433f26d1e858ac2647ab5dd8adb52a7",
+    sha256: "bc481f0ffd6937ca7e68c53ea3ff331407ba9026ea29d8091d52c0c2c975f327",
     reason:
       "the composer tool row renders the conversation.input.model and conversation.input.permission seats (and nothing in their place when they are empty); the stats dock, ContextMeter and conversation.input.overlay (/ and @ menus) live inside this bar, so replacing the bar removes them; its card markup is what main-input/MainComposer.tsx draws again",
     reliedOnBy: "wiring/composer-seats.ts, main-input/MainComposer.tsx, styles-main-composer.ts",
@@ -80,14 +81,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/InputBar.module.css",
-    sha256: "31528d1dfe9d4dc7b214f9b2bfcff82cb1b51f77dd1516f58fe4cce247ebe360",
+    sha256: "1723c376dbf666295c52ecf144bc2b8abb1642435d60b865b167cf468f7c6eba",
     reason: "the composer card's measures and tokens (card, input, row, add and primary buttons)",
     reliedOnBy: "styles-main-composer.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-model-selection",
     path: "src/client/index.ts",
-    sha256: "989435b6b350cbbdd9e1b57cbaf9cc9c70a4969d40e24345ad2a8c5f1f9f7e46",
+    sha256: "80f3d6e7f8782d656324adf7379c621bbf0daab18978757b554142f4442a1200",
     reason:
       "the model picker's two entries: the conversation.input.model seat (registered without a priority, so at 0, where a plugin replacing the picker shadows it from below and BOT_SESSION_PRIORITY shadows both) and the /model command contribution",
     reliedOnBy: "wiring/composer-seats.ts, slot-priority.ts",
@@ -95,7 +96,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-permission-presets",
     path: "src/client/index.ts",
-    sha256: "8820e7bfc0b519fb866dec3d9a335bcd4adc0471ee95ffee2fd4ac170d906e61",
+    sha256: "e252b62c439db0ae229d241f7135877a507bb60e6e7d80726efafd35aff73d8a",
     reason:
       "the permission selector's two entries: the conversation.input.permission seat (registered without a priority, so at 0, where BOT_SESSION_PRIORITY shadows it) and the /permission command decoration",
     reliedOnBy: "wiring/composer-seats.ts, slot-priority.ts",
@@ -103,16 +104,16 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/apply.ts",
-    sha256: "3f2824757df3fd343f3032a8d98b5f28e53b31e94ced7c56c9d3ac895ed0e424",
+    sha256: "424e6b3441d6271b0e7bdf88070f41281b4496be2ed2b3c1b3a323dd7cbf681c",
     reason:
-      "the Chat view id \"chat\"; file links open fileAddressFor(...) with params.line; external links openTab('browser', { params: { url } }) in 'sidebar' mode; ApprovalCommand registered in conversation.approval.detail at the default priority (0)",
+      "the Chat view id \"chat\"; file links open fileAddressFor(...) with params.line, carrying the absolute path where known; external links openTab('browser', { params: { url } }) in 'sidebar' mode; ApprovalCommand registered in conversation.approval.detail at the default priority (0)",
     reliedOnBy:
       "shell/BotSessionShell.tsx, sidebar/sweep-run.ts, sidebar/navigation-params.ts, wiring/approval-detail.ts, slot-priority.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/chat/ApprovalCommand.tsx",
-    sha256: "7179718fbed47cd59c88646cb6fb7a229f53dc79baad074f0bd44f78ff6d220d",
+    sha256: "8546b11450b7dc3aaa8519d2c451bd02187403d77e6814a61a94b7c31c3d775f",
     reason:
       "commandOf and the lookup of the root call that DSH's approval detail shows (copied, so a call that is not a Workspace connector call looks the same)",
     reliedOnBy: "dsh/approval-command.ts",
@@ -120,7 +121,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/contract/chat-nodes.ts",
-    sha256: "d8149515bae80a6114e95f2908aecdcaaa52588bf95829c6ba3606bedb5ba581",
+    sha256: "5a0d8429fef3145d63f7454496e4f9a91e3353f66c5fa288eb67dee689b16426",
     reason: "the tool-call node's data { root: ToolCallBlock }",
     reliedOnBy: "dsh/approval.ts",
   },
@@ -135,7 +136,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/contract/records.ts",
-    sha256: "de889e87adce7d61d7efed32be549d30d4ab229a2c53e87a3699aa031b2485b9",
+    sha256: "012d4168b2fa0b54eb14c748333e5746d325b629ea2bb891fa2d6fe2ada06c89",
     reason:
       "ToolCallBlock: a preparing call, a started call with argsRaw, or a tool-result (isError, error, call, content, meta), each with callId, name and subCalls (the calls made from run_code); PartialAssistant and AssistantBlock",
     reliedOnBy: "dsh/approval.ts, dsh/chat.ts, workspace-connectors/approval-call.ts",
@@ -143,7 +144,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-approval",
     path: "src/client/contract/slots.ts",
-    sha256: "cd57f226b78b402145e6b448edad6d3b2c10ba84a2078d4fd9945d5b8bd707bc",
+    sha256: "d01d3c1680e284a403ed1998edee72a1f760f810abb6bdfb670015dc400a3760",
     reason:
       "conversation.approval.detail: a single session-scoped slot whose owner props are { callId }; a single slot renders only its lowest-priority entry and has no select",
     reliedOnBy: "dsh/approval.ts, wiring/approval-detail.ts, slot-priority.ts",
@@ -151,7 +152,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-approval",
     path: "src/client/ApprovalCard.tsx",
-    sha256: "8195c1da052bed082880cb08ae442b34fcc8c127f1423098f97d7e7b18b007eb",
+    sha256: "50b69b0c640e09a99970fcc511e1bcfd2ebca5115b89c96d1a2c2d848ee1409b",
     reason:
       "the card renders conversation.approval.detail with the request's callId, only when it has one, inside its code-font .command block under the title",
     reliedOnBy: "workspace-connectors/ApprovalDetail.tsx, styles-approvals.ts",
@@ -159,7 +160,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/chat/MessageItem.tsx",
-    sha256: "b337fd86608b7c22406f794024af8bdc011bd0c51bfd16c575c3b1e7f8aa3d4e",
+    sha256: "871298b508acef58bfc4dd873e1481d2313f8a423ee5ceecbaff11433c1bcf78",
     reason:
       "a user row renders the conversation.chat.user.before chain with { source, kind } above its bubble (not for pending or echo rows)",
     reliedOnBy: "message-origin.tsx, wiring/message-origin.ts",
@@ -167,7 +168,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/contract/slots.ts",
-    sha256: "4f8e6e1b62b5aeda24c5750ded979eeed0a7ef9a2a00e9a4acd6df4d08da8597",
+    sha256: "eb7ef3c45fdaf0b3de7689aa58451862320c2addd87ddeb970022f86a7e85061",
     reason:
       "conversation.chat.user.before: a session-scoped chain whose select gets UserBeforeOwnerProps { source, kind } and whose match reaches the entry as matched",
     reliedOnBy: "message-origin.tsx, wiring/message-origin.ts",
@@ -175,21 +176,21 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-subagent",
     path: "src/client/sidebar-chat/index.tsx",
-    sha256: "3fd8c634e5cc7b3d87062b88571a9f67b8fb57ea32837d99fecebd260901a3f3",
+    sha256: "99fca0996a483f6c64d7a9e6ad0af6bd7af1d9606ea15415a0d010ee9c2139e5",
     reason: "FixedChatConversationView: the Chat-only views position",
     reliedOnBy: "shell/BotSessionShell.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-session",
     path: "src/client/index.ts",
-    sha256: "41f9e5fc5451d482812dd2f6f5044a92d5571a061d50c8baffa2d4308c610f2d",
+    sha256: "9f6e498558b099fe21b25bc842a7256ec6a938ad0441d239bd84af07940ece40",
     reason: "uiSession.adapter.current, the main binding",
     reliedOnBy: "main-session.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-workspace",
     path: "src/client/navigation.ts",
-    sha256: "f9a65b9e80b892219faf1be20631199f9be4f2348a31251167f309e3abcb7018",
+    sha256: "7e7991e573ffc8d118ec5837d3766a45ae8aba96185f182ad857e569638b5eea",
     reason:
       "the saved selection is restored only once the session and Workspace lists are ready (watchNavigation), synchronously for a non-blank or Workspace-less session",
     reliedOnBy: "main-session.ts",
@@ -197,7 +198,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-connection",
     path: "src/client/index.ts",
-    sha256: "b508d7ab09e83685336d1e9d3649f4c9cf77ca7825835069201b04a66e60c31d",
+    sha256: "035580123a3628417f08b5babb69394bff5a66798fdb912439ef783ecf66f313",
     reason:
       "ctx.connection.generation: undefined while reconnecting, a new value once re-established",
     reliedOnBy: "dsh/connection.ts, store.ts",
@@ -205,22 +206,22 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-renderer",
     path: "src/client/bindings.tsx",
-    sha256: "ceaf302fcb4eb4ec419fc92c5b39f3667d753e67584dffbaf4540a67fc4f6672",
+    sha256: "3a24151330d4890aadce7a2e44fecfe4799a75a7316246907f312e4d314ed173",
     reason: "ScopeProvider binds the session scope from adapter.current",
     reliedOnBy: "main-session.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-renderer",
     path: "src/client/scoped-slots.tsx",
-    sha256: "7f348afba3e4aa2882ee50c7a18800fe03c606bb87b61e02ee64b99d919450a1",
+    sha256: "b82401e1596e527daaf0c95738d0fc961a89f14316e64dde3de0c650dd5fe8bf",
     reason:
-      "renderSlot child authorization, [data-slot] anchors, session-maybe remount per session",
+      "renderSlot child authorization, [data-slot] anchors, Factory, list-item and hoc-children roots, session-maybe remount per session",
     reliedOnBy: "slot-registration.ts, styles-shell.ts, shell/BotSessionShell.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/index.ts",
-    sha256: "eee93e35d2972e562f4e33f9ed5c35c1c1d16625a8beb0e64bfcb6954d973925",
+    sha256: "8c725abe9eae50fb20f90152e74e02d58c67a8ed45c28c1237bfbb9b759bd2d9",
     reason:
       "rightbar.session registered with the sidebar store (its handle), children and inject; shortcut and seat wiring",
     reliedOnBy: "wiring/rightbar.ts, sidebar/store-handle.ts, sidebar/SessionRightbar.tsx",
@@ -228,7 +229,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/service.ts",
-    sha256: "b6b80c393ca67dc46b5854dad63a34a68000cab20b3fd65ad2cc1ed55c2329e9",
+    sha256: "1eaff5425f42c42dde8257466b0dde7f8b998b9ca86422b357920ac5624a3a61",
     reason:
       "openResource/openTab require() an adopted store; commandTarget/toggleExpanded; closeIn; tabDomain",
     reliedOnBy: "sidebar/sweep-run.ts, sidebar/SessionRightbar.tsx",
@@ -236,7 +237,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/stores.ts",
-    sha256: "1f3277b5bb3457efedae5b55cb1823de9344d40f75a4df81618b12585122b0f6",
+    sha256: "43b8eafa2d43f6575864535920840fae393a58379d966c9517ec6703e3fb5542",
     reason:
       "SidebarRightState/SurfaceState shape, actions open and setExpanded, the sole-guide close rule",
     reliedOnBy: "sidebar/sweep-plan.ts, sidebar/SessionRightbar.tsx",
@@ -244,42 +245,42 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/tab-registry.ts",
-    sha256: "5b58415daec7f9202bab494516bd20542ca938fbecef70b187414ac59b8b92d2",
+    sha256: "62db3177692a101bcfc68227197d45e0ae0985f8d3e4c80b1fce9dfb3052c35d",
     reason: "tab type definition, bands, patterns and canOpen",
     reliedOnBy: "sidebar/file-tab.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/tab-domain.ts",
-    sha256: "16c4e766051bb37e9c94bfe438ec12f7525fc683f97342185ddd42f08c105b46",
+    sha256: "f39373f27d4ba88b3aff316020d92641e7c46cf6d45253c2d81d431ac3e07c40",
     reason: "occurrence(...).navigation: a tab's address and params",
     reliedOnBy: "sidebar/sweep-run.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/contract/slots.ts",
-    sha256: "a6ef85dd2b5861b00467c8994c640356e346ea47e06ec67e95f291197a716ad9",
+    sha256: "eb5870668f97cda98a6365f4b8ad982b7b232f19eb039c0283be5934937ec8fd",
     reason: "rightbar.session owner props; sidebar.right.pane.tab body hook (useTabInfo)",
     reliedOnBy: "sidebar/SessionRightbar.tsx, sidebar/RefusedFileTab.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/contract/seed.ts",
-    sha256: "28c2cd8e27288df34f0953c507086c779c2ae326b47766756203b3561c513240",
+    sha256: "446f2fe013adc2f1d975d0058273cfb2ad04bb1ea3771e95961e5470202402f6",
     reason: "the guide kind and page addresses (the default page an expansion seeds)",
     reliedOnBy: "sidebar/sweep-plan.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/shell/RightbarRoot.tsx",
-    sha256: "1175fdf2dca59cee64e4e37d6eef3773998cc40166fbd7fe5002693bdfbe9a3a",
+    sha256: "fe336b20fb4e9d6d70a2cc2f2d1108723443c5cec156e6f6203280a7860d2662",
     reason: "every Session view renders through the one rightbar.session slot",
     reliedOnBy: "wiring/rightbar.ts, sidebar/SessionRightbar.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/shell/SidebarRight.tsx",
-    sha256: "3b55707af33c14d575d74b35335ad64a5607de425063548f28db3af11ab15a56",
+    sha256: "ee9991f8c8f1e778a1b5a8b7089c311a50ee33c219bb76d48c57fdb1c8928b99",
     reason: "the stock seat closes the frame track when it stops being active",
     reliedOnBy: "wiring/rightbar.ts",
   },
@@ -293,14 +294,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/shortcuts.ts",
-    sha256: "c2d13eaf2c8b81e4e26a489fcc249f0ef07b1ab03e60faa494e2564be48b2c4a",
+    sha256: "169dd88f0cdcae1ac056d0ed7ea080a391b2c7bbad622c0ea87eb0ddaaf109f6",
     reason: "sidebar.right.toggle acts through the controller",
     reliedOnBy: "sidebar/sweep-plan.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-terminal",
     path: "src/client/index.ts",
-    sha256: "0172d00b680623936444e79f21eeffd10b4cbd90993158998b07dbb2fafedea9",
+    sha256: "f86572a468eb588e496227e9bf183a4a92b5a5938ffcd55d68e796aef468fab4",
     reason: "terminal.new opens a tab through the controller; the close handler",
     reliedOnBy: "sidebar/sweep-plan.ts",
   },
@@ -314,7 +315,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-files",
     path: "src/client/index.ts",
-    sha256: "ae10ccbadea5768fb7c887a1a3d31b8963d5dc3c638434d07636bff73506f358",
+    sha256: "e8d94ebe1efd0eafc06675b696c8588df717793b923712dda8675e8dfcdd0b4c",
     reason:
       "workspace.files opens the files page through the controller; the tree Factory registration",
     reliedOnBy: "sidebar/sweep-plan.ts, files/FileTreeView.tsx",
@@ -322,14 +323,15 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-files",
     path: "src/client/FileTree.tsx",
-    sha256: "df51316fb0d8eb147b0877b42e3755036680e708da93b64e93da411f8f8eec6b",
-    reason: "sidebar.files.tree Factory input (FileTreeInput, current and currentRef)",
+    sha256: "7cd67b39f54da4170a3820fcd999a09bf22f1515f99e2069aac23102d3a243fb",
+    reason:
+      "sidebar.files.tree Factory input (FileTreeInput, current and currentRef; current also marks a revealed directory)",
     reliedOnBy: "dsh/sidebar-files.ts, files/FileTreeView.tsx, files/BrowseView.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
     path: "src/client/TextPreview.module.css",
-    sha256: "d67a94d5dc0bb4a816ff01b702b79ebde740cd21a4a9bcd5a7489d98a558882c",
+    sha256: "3c2b0a12888a0d877edc2e20d419f6992de6169f77a01f768ff060d30f3fa0f6",
     reason: "the navigated line's mark token (.lineMark)",
     reliedOnBy: "styles-files.ts",
   },
@@ -343,14 +345,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-plan",
     path: "src/client/index.ts",
-    sha256: "cc36cca800a2d9f4bf041985c2bb89c33e8f661d029e47dc37ed64c0365633d4",
+    sha256: "a34acf71e72efe5a220daadf55872bad8ba152b58fc0b533e97f0d39bcff08ec",
     reason: "the plan kind and plan-review { planReview: { markdown, title } } params",
     reliedOnBy: "sidebar/navigation-params.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-reference",
     path: "src/client/index.ts",
-    sha256: "c450a2f2a3f9b6e8054c85fbb4ed3b1f575590750c570c2f7e1698aa149c9b34",
+    sha256: "bce65b95eb4e506cb2a6a93550f7e980a3a68f4b224c19ceb675031d86326e08",
     reason: "@-file chips open fileAddressFor(...) through openResource",
     reliedOnBy: "sidebar/sweep-run.ts",
   },
@@ -364,7 +366,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-renderer",
     path: "src/client/registry.ts",
-    sha256: "6b8b6b969d8bcf0314ea20438a223f3a90e1bd516571faecae5c3c01008ecf21",
+    sha256: "c66a5ca95339692de1afa3e3e8edd3e82025833f74db4b48567511ab89568392",
     reason:
       "entriesOfSlot returns entries with their store; store instances minted per scope on render; a registration's numeric priority, its chain ordering too",
     reliedOnBy: "sidebar/store-handle.ts, wiring/rightbar.ts, slot-priority.ts",
@@ -372,7 +374,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/focus.ts",
-    sha256: "9f9147ba941389b22162a718863a3a1bcb2812fcfb34e2c8224898f85c04534d",
+    sha256: "d91009907277ee9bad639b260527540bf8683e3d893ee7d92f82ca9fde98fb59",
     reason:
       "commandTarget/focusedTarget: shortcuts find a target only while the session has a surface",
     reliedOnBy: "sidebar/SessionRightbar.tsx",
@@ -380,14 +382,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/persistence.ts",
-    sha256: "b080ae7b49ce1a609d4ad9fe0561a9450c88eef69928db9bad8d89f057dcf7c6",
+    sha256: "80076640f76a177382859a478112ac6675c655505960e583a3193556eba24811",
     reason: "the layout restored per session at store creation (closed unopened by the sweep)",
     reliedOnBy: "sidebar/sweep-plan.ts, sidebar/SessionRightbar.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-open-in-app",
     path: "src/client/context-menus.tsx",
-    sha256: "433db851b27a586b81aaa600a5a2311529be81f88aba322e077d7578f351bab1",
+    sha256: "e8eea518b7d16caaf1f9a15b7e338f63e7fcd0ed3a57cc9f356d2ba029bff439",
     reason:
       "the file context menu opens previews with openResourceIn (routed) and acts on Host paths (not routed; README known limits)",
     reliedOnBy: "sidebar/sweep-run.ts",
@@ -395,7 +397,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-deliverables",
     path: "src/client/index.ts",
-    sha256: "ece5a10b76e29a27a697dcd54d8cb65189fb8f8aedb8b43f0be0442b561db3db",
+    sha256: "8cea7e2b8e2e46091ae0cc35f510bff89cce0d38b9ee9d9cf35c4b6c1374fc90",
     reason:
       "deliverable cards open files through the chat openFile (routed); changes review opens its own resource (refused)",
     reliedOnBy: "sidebar/sweep-run.ts",
@@ -403,14 +405,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-deliverables",
     path: "src/client/Deliverables.tsx",
-    sha256: "3d7d7512f7da17a8918f4cd40d856828770472319102aaadb79ba83a20dd8e6c",
+    sha256: "27073de8f939e35a072d525c1f50f05a51d4341ac97d5fd88f2e8fb0c07ef09e",
     reason: "a card body click previews through openFile; presented-file open/reveal does not",
     reliedOnBy: "sidebar/sweep-run.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-skill",
     path: "src/client/index.ts",
-    sha256: "8446f1aca498bb4f7af7133f6022b77a3ce772d98ec4fc736d1e4084cf8d58fb",
+    sha256: "c99c6d28b23f6ab23a9434a4d096acf32381f37f9cae2869dde5a2605367bc84",
     reason: "skill file links open fileAddressFor(...) through openResource",
     reliedOnBy: "sidebar/sweep-run.ts",
   },
@@ -425,7 +427,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/chat/message-chrome.ts",
-    sha256: "861a573c299317e5359f735a1c33381f93537e286a1b4fbd6ad0a0c01c98629a",
+    sha256: "5a6c83b48f4219b4c96d558f6177b4a3135a69c17b2ef714847ca2b7fd459271",
     reason:
       "formatRunDuration: minutes from 60 seconds and hours from 60 minutes, a whole-second clock",
     reliedOnBy: "main-view/run-duration.ts",
@@ -433,7 +435,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/chat/RunningStatus.tsx",
-    sha256: "53971b4e146b701d5a11e9473df79dea51934079f771597af2af7f831d746a20",
+    sha256: "9e3faed8b6244d33ae6d6b8076a11ca05689489dbaf5616acc7bd2aca3543a4f",
     reason:
       "the live run clock ticks every second and freezes while the Client cannot observe the Session",
     reliedOnBy: "main-view/ProgressRow.tsx",
@@ -441,7 +443,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/chat/ReasoningRow.tsx",
-    sha256: "5ff9e4f02929bf58ce091b1a0f009753685336b0437b8af4684c3a23a31f651d",
+    sha256: "a70acff24c1ded8146c6a88bce9a3c59ffcc208dec789b94cafb7a3d8d215990",
     reason: "the reasoning disclosure: think icon and title, a one-line summary, the body under it",
     reliedOnBy: "main-view/ProcessView.tsx",
   },
@@ -456,7 +458,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/conversation-nodes/chat-snapshot-builder.ts",
-    sha256: "e3b6173efc12ce5b147d8fdf9f2cd3309f28ef002d7bac4d29480905b64dbb2d",
+    sha256: "a1dd1a9c276434039d866ee77766f1da89a945e5648a821e68a7f69e34fe37a9",
     reason:
       "nodes.turnDataSource(turn, kind): an identity-stable source of the data of one node kind in a turn, hidden nodes included",
     reliedOnBy: "main-view/use-turn-data.ts, dsh/chat.ts",
@@ -471,22 +473,22 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/conversation-nodes/tool.ts",
-    sha256: "c84a92259d7a9d34c43e1ab36724ecc4f6aed8eec41a668eaed998b1cf19e893",
+    sha256: "c970c8b442ebf4f5a646d707b9aef34823aaf7e6db46015faf00f77fd21da1e1",
     reason: 'the "tool-call" node: ToolChatData { root } with recursively nested subCalls',
     reliedOnBy: "dsh/chat.ts, main-view/process.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-tool",
     path: "src/client/tool/models/tool-call-model.ts",
-    sha256: "c356274604dabbb6b1eae5f285f52d76fb7a4b870399ddae7ff7fd7c41d82170",
+    sha256: "842bfe58676dc6175d3c7d833a6d4d183a47007fcbab778eb8caa82f8a2fe1bf",
     reason:
-      "classifyTool (copied: TOOL_VARIANTS), the one-line summary keys, formatToolBody and the flattened result text",
+      "classifyTool (copied: TOOL_VARIANTS), the one-line summary keys, formatToolBody and the flattened result text (result images stay JSON in the bot row)",
     reliedOnBy: "main-view/tool-kind.ts, main-view/tool-row.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-tool",
     path: "src/client/tool/components/ToolRow.tsx",
-    sha256: "a979ccb04fd38cfd1e8e45e2c0bb2fadbcc4aa693ba6402428dc3bcde405015f",
+    sha256: "7dc388f0c18663bd095231d747f59400d85e70655b91750842ab4a62be1ac321",
     reason:
       "the tool row: leading icon, title, 2px dot, summary, and the IN/OUT card of the expanded body",
     reliedOnBy: "main-view/ProcessView.tsx",
@@ -494,7 +496,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-tool",
     path: "src/client/tool/components/ToolRow.module.css",
-    sha256: "d93b55cec45aa2919bbfdeacfcffebf20e044c7f892e043b03597af0b86523d6",
+    sha256: "668b84bd07e9f7ed7de2f40b1afc819bed65f8813f46b1ff84dcfa8c4efe43f1",
     reason:
       "the tool row and IN/OUT card measures and tokens (24px row, radius-lg card, 150px sections)",
     reliedOnBy: "styles-main-view.ts",
@@ -502,14 +504,14 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-tool",
     path: "src/client/tool/ToolCallTree.module.css",
-    sha256: "7247f04ee77725aa59ed3621634fd4ac7b4ea63ae35cd5e647fdc8a6ae374dbb",
+    sha256: "e01a95c5647e9bf92ab7ab6abfff3d31ec081f19c0d5e58522360cc590e4296c",
     reason: "the sub call tree: 22px indent, 8px padding, 0.5px l2 rule",
     reliedOnBy: "styles-main-view.ts",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/queue/QueueDock.tsx",
-    sha256: "cad2bf1e58d07408f425f276e4eec69a48b4e92bfd4b33cc9711d37079fa6506",
+    sha256: "49450c7d748c9807ecc72a2136e959a2e3739d11991729bb30fb58a263d5f4a6",
     reason:
       'QueueDock is registered in conversation.input.dock with id "queue" and order 20; bot-core registers the same id at BOT_SESSION_PRIORITY so the Main shows the pending messages itself',
     reliedOnBy: "wiring/queue-dock.ts",

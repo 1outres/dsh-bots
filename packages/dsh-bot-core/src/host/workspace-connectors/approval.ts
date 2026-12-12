@@ -1,5 +1,5 @@
 import type { Agent } from "@deepseek-ai/dsh-agent"
-import { ToolCallId } from "@deepseek-ai/dsh-llm/brand"
+import { ToolCallId } from "@deepseek-ai/dsh-llm"
 import type { ApprovalOutcome, ApprovalRequest } from "@deepseek-ai/dsh-user-approval"
 import type { DshApprovalOutcome, DshLocalized } from "../interactions/dsh"
 

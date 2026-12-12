@@ -549,6 +549,16 @@ export const FEEDBACK_TOOL_AVAILABLE: unique symbol = Symbol.for(
 
 export type FeedbackToolAvailable = (botId: string, token: string, agentId: string) => boolean
 
+export const WATCH_TOOL_AVAILABILITY: unique symbol = Symbol.for(
+  "@loutres/dsh-bot-core#watchToolAvailability",
+) as never
+
+export type WatchToolAvailability = (
+  botId: string,
+  token: string,
+  listener: () => void,
+) => () => void
+
 export const CALL_FEEDBACK_TOOL: unique symbol = Symbol.for(
   "@loutres/dsh-bot-core#callFeedbackTool",
 ) as never

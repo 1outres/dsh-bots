@@ -34,7 +34,13 @@ function readWidthPreference(): number | null {
 export function resolveContentWidth(columnWidth: number, preference: number | null): number {
   const max = Math.max(CONTENT_MIN, columnWidth - CONTENT_EDGE_BUDGET)
   if (preference !== null) return Math.min(Math.max(preference, CONTENT_MIN), max)
-  return Math.max(680, Math.min(columnWidth * 0.64, 920))
+  return Math.max(680, Math.min(columnWidth * 0.64, 880))
+}
+
+function widthPerPixel(body: HTMLElement): number {
+  const scrollport = body.querySelector<HTMLElement>("[data-conversation-scroll]")
+  if (scrollport === null) return 2
+  return Number.parseFloat(getComputedStyle(scrollport).paddingInlineEnd) > 0 ? 1 : 2
 }
 
 function wheelDeltaY(event: ReactWheelEvent, scrollport: HTMLElement): number {
@@ -49,6 +55,7 @@ function wheelDeltaY(event: ReactWheelEvent, scrollport: HTMLElement): number {
 interface HandleProps {
   side: "left" | "right"
   onStart: () => number
+  scale: () => number
   onDrag: (width: number) => void
   onCommit: (width: number) => void
   onEnd: () => void
@@ -56,17 +63,20 @@ interface HandleProps {
 
 function WidthHandle(props: HandleProps) {
   const dragging = useRef(false)
-  const base = useRef(0)
+  const width = useRef(0)
   const origin = useRef(0)
   const latest = useRef(0)
+  const applied = useRef(0)
   const frame = useRef<number | null>(null)
   const callbacks = useRef(props)
   callbacks.current = props
 
   const outwardWidth = () => {
-    const dx = latest.current - origin.current
+    const dx = latest.current - applied.current
+    applied.current = latest.current
     const outward = callbacks.current.side === "right" ? dx : -dx
-    return base.current + outward * 2
+    width.current += outward * callbacks.current.scale()
+    return width.current
   }
   const cancelFrame = () => {
     if (frame.current !== null) {
@@ -80,7 +90,8 @@ function WidthHandle(props: HandleProps) {
     event.currentTarget.setPointerCapture(event.pointerId)
     origin.current = event.clientX
     latest.current = event.clientX
-    base.current = callbacks.current.onStart()
+    applied.current = event.clientX
+    width.current = callbacks.current.onStart()
     dragging.current = true
     event.currentTarget.toggleAttribute("data-dragging", true)
   }, [])
@@ -117,7 +128,7 @@ function WidthHandle(props: HandleProps) {
     callbacks.current.onEnd()
   }, [])
   const onWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
-    const body = event.currentTarget.parentElement
+    const body = event.currentTarget.closest("[data-conversation-content]")
     if (body === null) return
     const scrollport = body.querySelector<HTMLElement>("[data-conversation-scroll]")
     if (scrollport === null) return
@@ -140,15 +151,34 @@ function WidthHandle(props: HandleProps) {
   )
 }
 
+function WidthHandles(props: {
+  readonly container: HTMLDivElement
+  readonly onStart: () => number
+  readonly onDrag: (width: number) => void
+  readonly onCommit: (width: number) => void
+  readonly onEnd: () => void
+}) {
+  const scale = useCallback((): number => widthPerPixel(props.container), [props.container])
+  return (["left", "right"] as const).map((side) => (
+    <WidthHandle
+      key={side}
+      side={side}
+      onStart={props.onStart}
+      scale={scale}
+      onDrag={props.onDrag}
+      onCommit={props.onCommit}
+      onEnd={props.onEnd}
+    />
+  ))
+}
+
 export function ShellWidthControls({ container, phase }: ShellWidthControlsProps) {
-  const publishWidths = useCallback((element: HTMLDivElement): void => {
-    const target = element.parentElement ?? element
-    const column = element.offsetWidth
-    target.style.setProperty("--dsh-conversation-column-width", `${column}px`)
+  const publishWidths = useCallback((element: HTMLDivElement, column: number): void => {
+    element.style.setProperty("--dsh-conversation-column-width", `${column}px`)
     const preference = readWidthPreference()
-    if (preference === null) target.style.removeProperty("--dsh-chat-user-width")
+    if (preference === null) element.style.removeProperty("--dsh-chat-user-width")
     else
-      target.style.setProperty(
+      element.style.setProperty(
         "--dsh-chat-user-width",
         `${resolveContentWidth(column, preference)}px`,
       )
@@ -156,11 +186,15 @@ export function ShellWidthControls({ container, phase }: ShellWidthControlsProps
 
   useLayoutEffect(() => {
     if (container === null) return
-    const observer = new ResizeObserver(() => {
-      publishWidths(container)
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        for (const size of entry.borderBoxSize) {
+          publishWidths(container, Math.round(size.inlineSize))
+        }
+      }
     })
-    observer.observe(container)
-    publishWidths(container)
+    observer.observe(container, { box: "border-box" })
+    publishWidths(container, container.offsetWidth)
     return () => {
       observer.disconnect()
     }
@@ -173,8 +207,7 @@ export function ShellWidthControls({ container, phase }: ShellWidthControlsProps
   const onDrag = useCallback(
     (width: number): void => {
       if (container === null) return
-      const target = container.parentElement ?? container
-      target.style.setProperty(
+      container.style.setProperty(
         "--dsh-chat-user-width",
         `${resolveContentWidth(container.offsetWidth, width)}px`,
       )
@@ -191,18 +224,17 @@ export function ShellWidthControls({ container, phase }: ShellWidthControlsProps
     [container],
   )
   const onEnd = useCallback((): void => {
-    if (container !== null) publishWidths(container)
+    if (container !== null) publishWidths(container, container.offsetWidth)
   }, [container, publishWidths])
 
   if (container === null || phase !== "active") return null
-  return (["left", "right"] as const).map((side) => (
-    <WidthHandle
-      key={side}
-      side={side}
+  return (
+    <WidthHandles
+      container={container}
       onStart={onStart}
       onDrag={onDrag}
       onCommit={onCommit}
       onEnd={onEnd}
     />
-  ))
+  )
 }

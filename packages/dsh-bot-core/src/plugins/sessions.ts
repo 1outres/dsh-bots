@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import { OVERVIEW_CHARS, PAGE_CHARS } from "../host/paging/pages"
 import {
@@ -281,7 +282,7 @@ const methodOf = <T>(bot: Bot, key: symbol): T => {
 }
 
 export default class BotSessionTools {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -291,37 +292,37 @@ export default class BotSessionTools {
     const bot = botOf(ctx)
     const available = methodOf<SessionToolsAvailable>(bot, SESSION_TOOLS_AVAILABLE)
     const call = methodOf<CallSessionTool>(bot, CALL_SESSION_TOOL)
-    const when = ({ agent }: { readonly agent: { readonly id: string } }) =>
+    const offered = (agent: { readonly id: string }) =>
       available(config.botId, config.token, agent.id)
-    for (const [name, tool] of Object.entries(SESSION_TOOLS) as [
-      SessionToolName,
-      (typeof SESSION_TOOLS)[SessionToolName],
-    ][]) {
-      ctx.effect(
-        () =>
-          ctx.tools.register(
-            defineTool({
-              name,
-              description: tool.description,
-              parameters: tool.parameters as never,
-              output: OUTPUT,
-              async execute(args, exec) {
-                if (exec.agent === undefined) {
-                  throw new ToolContextUnavailableError(`${name} requires the calling Agent`)
-                }
-                const response = await call(
-                  config.botId,
-                  config.token,
-                  { agentId: exec.agent.id, tool: name, args },
-                  exec.signal,
-                )
-                return { text: response.text, data: response.data as never }
-              },
-            }),
-            { when },
-          ),
-        `bot-core: ${name} of bot "${config.botId}"`,
-      )
-    }
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      for (const [name, tool] of Object.entries(SESSION_TOOLS) as [
+        SessionToolName,
+        (typeof SESSION_TOOLS)[SessionToolName],
+      ][]) {
+        tools.register(
+          defineTool({
+            name,
+            description: tool.description,
+            parameters: tool.parameters as never,
+            output: OUTPUT,
+            async execute(args, exec) {
+              if (exec.agent === undefined) {
+                throw new ToolContextUnavailableError(`${name} requires the calling Agent`)
+              }
+              const response = await call(
+                config.botId,
+                config.token,
+                { agentId: exec.agent.id, tool: name, args },
+                exec.signal,
+              )
+              return { text: response.text, data: response.data as never }
+            },
+          }),
+          offered,
+        )
+      }
+      return () => dispose()
+    }, `bot-core: session tools of bot "${config.botId}"`)
   }
 }

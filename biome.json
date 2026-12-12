@@ -481,6 +481,7 @@
       "path": "./.biome/plugins/04-agent-created.grit",
       "includes": [
         "packages/*/src/**",
+        "!packages/dsh-bot-core/src/agent-tools.ts",
         "!packages/dsh-bot-core/src/host/preset/isolation.ts",
         "!packages/dsh-bot-core/src/index.ts"
       ]

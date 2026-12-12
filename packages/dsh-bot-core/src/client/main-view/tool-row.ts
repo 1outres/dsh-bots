@@ -89,7 +89,11 @@ function outputOf(call: ChatCall): string | null {
   if (parts.length === 0 && call.error !== undefined) {
     parts.push(`${call.error.name}: ${call.error.code}`)
   }
-  return parts.length === 0 ? null : parts.join("\n")
+  if (parts.length === 0) return null
+  return parts.reduce(
+    (text, part, index) => text + (index === 0 || text.endsWith("\n") ? "" : "\n") + part,
+    "",
+  )
 }
 
 export function toolRowModel(call: ChatCall): ToolRowModel {

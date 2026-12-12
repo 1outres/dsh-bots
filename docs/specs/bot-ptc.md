@@ -151,7 +151,7 @@ native は今と同じ。PTC では次のように変わる。
 
 - `bootstrapPath` / `bootstrapHash` を `env-ssh` に入れるのは PTC のボットだけ。helper は hello でそのファイルの sha256 を返し、接続は設定の値と比べる（違えば接続しない）。native のボットや、bootstrap の無い古いイメージの VM の接続は壊さない。
 - `./sandbox`（`BotVmSandbox`、`SandboxProvider`）: `confine` はいつも `SandboxUnavailableError` で断る。ボットの VM が境界で、VM の中のプログラムは閉じ込めない（ポリシーはいつも `danger-full-access`、`./full-access-policy`）。runtime はこのモードで `confine` を呼ばないので、この行は inject を満たすためと、もし呼ばれたときに閉じ込めずに動かさない（fail closed）ためにある。素通しはしない（`dsh-sandbox` の決まり）。
-- `./ptc-runtime`（`BotVmPtcRuntime`）: `@deepseek-ai/dsh-ptc-runtime-node` の `NodePtcRuntime` を継いで、`sandboxMode` を undefined にするだけのもの。`./fs` と同じ理由で、VM が要らない `sandbox_permissions` / `justification` を `run_code` に出させない（ボットのセッションの承認は `never` なので、出しても必ず断られる）。実行モードは DSH の既定（`per-call`）。時間の上限は「6. 設定」の `ptcTimeoutMs`（既定 600 秒）と `ptcMaxTimeoutMs`（最大 3600 秒）を行の `timeoutMs` / `maxTimeoutMs` に入れる。ほかの上限は DSH の既定。
+- `./ptc-runtime`（`BotVmPtcRuntime`）: `@deepseek-ai/dsh-ptc-runtime-node` の `NodePtcRuntime` を継いで、`sandboxMode` を undefined にするだけのもの。`./fs` と同じ理由で、VM が要らない `sandbox_permissions` / `justification` を `run_code` に出させない（ボットのセッションの承認は `never` なので、出しても必ず断られる）。実行モードは行の `executionMode` に `per-call` と書く（DSH 0.3.0-rc.1 から DSH の既定は scoped REPL の `persistent-in-memory` になった。プログラムの書き方が変わり、Agent ごとに Node のプロセスと VM への接続が残り続けるので、取らない）。時間の上限は「6. 設定」の `ptcTimeoutMs`（既定 600 秒）と `ptcMaxTimeoutMs`（最大 3600 秒）を行の `timeoutMs` / `maxTimeoutMs` に入れる。ほかの上限は DSH の既定。
 - `launch.executable` は `guestNode`、`bootstrapPath` は `ptcBootstrap`。`dsh-ssh` の README は `ctx.ssh.ptcLaunch` を `NodePtcRuntime` の `launch` に渡すとしているが、行の config は合成のときに決まるので、同じ値（helper の executable と `bootstrapPath`）を合成のときに書く。接続が確かめた sha256 と同じファイルを指す。
 - `toolExecutions` は `["native", "ptc"]`。`isolate` は今のまま（`sandbox` と `ptcRuntime` は bot-core がいつも isolate する）。
 
@@ -160,7 +160,7 @@ native は今と同じ。PTC では次のように変わる。
 | 項目               | 既定                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------- |
 | `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js`                  |
-| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.2.2-rc.5 の `lib/process.js` の sha256）                                |
+| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.3.0-rc.1 の `lib/process.js` の sha256）                                |
 | `ptcTimeoutMs`     | `PTC_TIMEOUT_MS`（600000）。`run_code` の既定の時間。プログラムの中のツール呼び出しと承認の待ちを含む |
 | `ptcMaxTimeoutMs`  | `PTC_MAX_TIMEOUT_MS`（3600000）。`run_code` の `timeoutMs` で頼める最大                               |
 
@@ -234,7 +234,7 @@ PTC の target では、今の手順（SSH が答える、helper を温める、
 - `./sandbox`（`src/plugins/sandbox.ts`）は `SandboxProvider` を継ぎ、`confine` は `SandboxUnavailableError(mode, "a bot's VM is its boundary: …")` を投げる。
 - `./ptc-runtime`（`src/plugins/ptc-runtime.ts`）は `NodePtcRuntime` を継ぎ、`sandboxMode` だけを undefined にした。`@deepseek-ai/dsh-ptc-runtime-node` と `@deepseek-ai/dsh-sandbox` は peerDependencies（DSH に入っている。`dsh-sandbox-policy` と同じ扱い）。
 - bootstrap の確かめ方は `sha256sum -- <ptcBootstrap>` の最初の欄と `ptcBootstrapHash` の比較。終了コードが 0 でない、または値が違えば ensure を失敗させる。
-- `PTC_BOOTSTRAP_SHA256` は `c01308c52fc52d5f13edd2b65008f3bbcf67bd753eb17af5e4bc023216eca6b4`（npm の `@deepseek-ai/dsh-ptc-runtime-node@0.2.2-rc.5` の `lib/process.js`。DSH の Host に入っているものとも同じ）。`test/ptc-runtime.test.ts` が devDependency の `process.js` と `build-base-image.sh` の既定値を確かめる。
+- `PTC_BOOTSTRAP_SHA256` は `0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40`（npm の `@deepseek-ai/dsh-ptc-runtime-node@0.3.0-rc.1` の `lib/process.js`。DSH の Host に入っているものとも同じ）。`test/ptc-runtime.test.ts` が devDependency の `process.js` と `build-base-image.sh` の既定値を確かめる。
 - `test/ptc-runtime.test.ts` は、bot-vm の `ssh`（`bootstrapPath` と `bootstrapHash` つき）、dsh-ssh の本物の helper、`dsh-subprocess-ssh`、`./sandbox`、`./ptc-runtime` を組んでプログラムを動かす（「前提」の spike をテストにしたもの）。
 
 **画面**

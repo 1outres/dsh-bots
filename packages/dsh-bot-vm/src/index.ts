@@ -68,14 +68,14 @@ function botOf(ctx: Context): Bot {
   return bot
 }
 
-export const HELPER_SHA256 = "8cf436d3657343765ea0031bcc6e78edb20580fb9c2595fd7bb08b193021f40e"
+export const HELPER_SHA256 = "9e407bc076074cd4a3e61093b57f852c537fd0572b0dfc9addeace6d0714e7fb"
 
 export const PTC_TIMEOUT_MS = 600_000
 
 export const PTC_MAX_TIMEOUT_MS = 3_600_000
 
 export const PTC_BOOTSTRAP_SHA256 =
-  "c01308c52fc52d5f13edd2b65008f3bbcf67bd753eb17af5e4bc023216eca6b4"
+  "0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40"
 
 export interface Config {
   stateDir: string

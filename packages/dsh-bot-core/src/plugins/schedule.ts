@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   CALL_SCHEDULE_TOOL,
@@ -59,7 +60,7 @@ const OUTPUT = {
 } as const
 
 export default class BotScheduleTools {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -69,10 +70,8 @@ export default class BotScheduleTools {
     const bot = botOf(ctx)
     const available = toolFor<ScheduleToolAvailable>(bot, SCHEDULE_TOOL_AVAILABLE)
     const call = toolFor<CallScheduleTool>(bot, CALL_SCHEDULE_TOOL)
-    const when =
-      (tool: ScheduleToolName) =>
-      ({ agent }: { readonly agent: { readonly id: string } }) =>
-        available(config.botId, config.token, agent.id, tool)
+    const offered = (tool: ScheduleToolName) => (agent: { readonly id: string }) =>
+      available(config.botId, config.token, agent.id, tool)
     const run = async (tool: ScheduleToolName, args: unknown, exec: { agent?: { id: string } }) => {
       if (exec.agent === undefined) {
         throw new ToolContextUnavailableError(`${tool} requires the calling Agent`)
@@ -84,94 +83,89 @@ export default class BotScheduleTools {
       })
       return { text: response.text, data: response.data as never }
     }
-    ctx.effect(
-      () =>
-        ctx.tools.register(
-          defineTool({
-            name: "schedule",
-            description: SCHEDULE_DESCRIPTION,
-            parameters: {
-              action: {
-                type: "string",
-                enum: ["create", "list", "update", "delete", "run"],
-                required: true,
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      tools.register(
+        defineTool({
+          name: "schedule",
+          description: SCHEDULE_DESCRIPTION,
+          parameters: {
+            action: {
+              type: "string",
+              enum: ["create", "list", "update", "delete", "run"],
+              required: true,
+            },
+            id: { type: "string", description: "The job (update, delete, run)." },
+            name: { type: "string", description: "A short name of the job." },
+            mode: { type: "string", enum: ["main", "separate"], description: MODE_RULE },
+            schedule: {
+              type: "object",
+              additionalProperties: false,
+              description:
+                'When it runs: { "kind": "at", "at": "2026-05-01T09:00" }, { "kind": "after", "delay": "30m" }, { "kind": "every", "interval": "1h" } or { "kind": "cron", "expr": "0 9 * * 1-5" }.',
+              properties: {
+                kind: { type: "string", enum: ["at", "after", "every", "cron"], required: true },
+                at: { type: "string" },
+                delay: { type: "string" },
+                interval: { type: "string" },
+                expr: { type: "string" },
               },
-              id: { type: "string", description: "The job (update, delete, run)." },
-              name: { type: "string", description: "A short name of the job." },
-              mode: { type: "string", enum: ["main", "separate"], description: MODE_RULE },
-              schedule: {
-                type: "object",
-                additionalProperties: false,
-                description:
-                  'When it runs: { "kind": "at", "at": "2026-05-01T09:00" }, { "kind": "after", "delay": "30m" }, { "kind": "every", "interval": "1h" } or { "kind": "cron", "expr": "0 9 * * 1-5" }.',
-                properties: {
-                  kind: { type: "string", enum: ["at", "after", "every", "cron"], required: true },
-                  at: { type: "string" },
-                  delay: { type: "string" },
-                  interval: { type: "string" },
-                  expr: { type: "string" },
-                },
-              },
-              instruction: {
-                type: "string",
-                description:
-                  "What to do when it runs; for separate it must stand on its own, without this conversation.",
-              },
-              check: {
-                description:
-                  "A command deciding whether a run goes ahead; null removes it (update).",
-                oneOf: [
-                  {
-                    type: "object",
-                    additionalProperties: false,
-                    properties: {
-                      command: { type: "string", required: true },
-                      timeout_seconds: {
-                        type: "integer",
-                        description: "Default 60, at most 300.",
-                      },
+            },
+            instruction: {
+              type: "string",
+              description:
+                "What to do when it runs; for separate it must stand on its own, without this conversation.",
+            },
+            check: {
+              description: "A command deciding whether a run goes ahead; null removes it (update).",
+              oneOf: [
+                {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    command: { type: "string", required: true },
+                    timeout_seconds: {
+                      type: "integer",
+                      description: "Default 60, at most 300.",
                     },
                   },
-                  { type: "null" },
-                ],
-              },
-              model: {
-                description:
-                  "For a separate job: one of your delegate models; without it the job runs on your main model. null removes it (update).",
-                oneOf: [{ type: "string" }, { type: "null" }],
-              },
-              timezone: {
-                type: "string",
-                description: "IANA time zone of the job; defaults to the bot's time zone setting.",
-              },
-              enabled: { type: "boolean", description: "Pause (false) or resume (true) the job." },
+                },
+                { type: "null" },
+              ],
             },
-            output: OUTPUT,
-            execute: (args, exec) => run("schedule", args, exec),
-          }),
-          { when: when("schedule") },
-        ),
-      `bot-core: schedule of bot "${config.botId}"`,
-    )
-    ctx.effect(
-      () =>
-        ctx.tools.register(
-          defineTool({
-            name: "schedule_result",
-            description: SCHEDULE_RESULT_DESCRIPTION,
-            parameters: {
-              outcome: { type: "string", enum: ["report", "nothing"], required: true },
-              report: {
-                type: "string",
-                description: "With outcome report: what the user should learn from this run.",
-              },
+            model: {
+              description:
+                "For a separate job: one of your delegate models; without it the job runs on your main model. null removes it (update).",
+              oneOf: [{ type: "string" }, { type: "null" }],
             },
-            output: OUTPUT,
-            execute: (args, exec) => run("schedule_result", args, exec),
-          }),
-          { when: when("schedule_result") },
-        ),
-      `bot-core: schedule_result of bot "${config.botId}"`,
-    )
+            timezone: {
+              type: "string",
+              description: "IANA time zone of the job; defaults to the bot's time zone setting.",
+            },
+            enabled: { type: "boolean", description: "Pause (false) or resume (true) the job." },
+          },
+          output: OUTPUT,
+          execute: (args, exec) => run("schedule", args, exec),
+        }),
+        offered("schedule"),
+      )
+      tools.register(
+        defineTool({
+          name: "schedule_result",
+          description: SCHEDULE_RESULT_DESCRIPTION,
+          parameters: {
+            outcome: { type: "string", enum: ["report", "nothing"], required: true },
+            report: {
+              type: "string",
+              description: "With outcome report: what the user should learn from this run.",
+            },
+          },
+          output: OUTPUT,
+          execute: (args, exec) => run("schedule_result", args, exec),
+        }),
+        offered("schedule_result"),
+      )
+      return () => dispose()
+    }, `bot-core: schedule tools of bot "${config.botId}"`)
   }
 }

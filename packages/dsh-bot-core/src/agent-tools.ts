@@ -1,0 +1,69 @@
+import type { Context } from "@deepseek-ai/cordis"
+import type { Agent } from "@deepseek-ai/dsh-agent"
+import type { SessionId } from "@deepseek-ai/dsh-session"
+import { BOT_SERVICE, botOf } from "./contract"
+import { AgentTools } from "./host/tools/agent-tools"
+import { WATCH_TOOL_AVAILABILITY, type WatchToolAvailability } from "./internal"
+
+export interface MountedAgentTools {
+  readonly tools: AgentTools
+  dispose(): void
+}
+
+interface PresetEvents {
+  on(name: "agent-preset/selected", listener: (sessionId: SessionId) => void): () => void
+}
+
+const presetEventsOf = (ctx: Context): PresetEvents => ctx.events as PresetEvents
+
+export type AgentToolsChanges = (listener: () => void) => () => void
+
+export function agentTools(ctx: Context, changes?: AgentToolsChanges): MountedAgentTools {
+  const tools = new AgentTools()
+  const refresh = (agent: Agent) => {
+    try {
+      tools.refresh(agent)
+    } catch (error) {
+      ctx.logger.warn(`bot-core: could not update the tools of Agent "${agent.id}": %o`, error)
+    }
+  }
+  const refreshAll = () => {
+    for (const agent of ctx.agents.list()) refresh(agent)
+  }
+  const offs = [
+    ctx.tools.include(tools.entries),
+    ctx.on("agent/created", ({ agent }) => {
+      refresh(agent)
+      return undefined
+    }),
+    presetEventsOf(ctx).on("agent-preset/selected", (sessionId) => {
+      const agent = ctx.agents.get(sessionId)
+      if (agent !== undefined) refresh(agent)
+    }),
+    ctx.on("agent/status", ({ agent, status }) => {
+      if (status === "running") refresh(agent)
+    }),
+    ctx.on("agent/disposed", ({ agent }) => {
+      tools.forget(agent)
+    }),
+    ...(changes === undefined ? [] : [changes(refreshAll)]),
+  ]
+  refreshAll()
+  return {
+    tools,
+    dispose() {
+      for (const off of offs.splice(0).reverse()) off()
+    },
+  }
+}
+
+export function botAgentTools(ctx: Context, botId: string, token: string): MountedAgentTools {
+  const bot = botOf(ctx)
+  const watch: unknown = Reflect.get(bot, WATCH_TOOL_AVAILABILITY)
+  if (typeof watch !== "function") {
+    throw new Error(`the "${BOT_SERVICE}" service cannot watch a bot's tool availability`)
+  }
+  return agentTools(ctx, (listener) =>
+    (watch as WatchToolAvailability).call(bot, botId, token, listener),
+  )
+}

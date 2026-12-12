@@ -61,6 +61,7 @@ function executionRows(settings: RowSettings, toolExecution: BotToolExecution): 
           executable: settings.guestNode,
           bootstrapPath: settings.ptcBootstrap,
         },
+        executionMode: "per-call",
         timeoutMs: settings.ptcTimeoutMs,
         maxTimeoutMs: settings.ptcMaxTimeoutMs,
       },

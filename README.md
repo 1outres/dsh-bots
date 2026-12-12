@@ -4,7 +4,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
 ## Install
 
-1. **In DSH** (DeepSeek Harness 0.2.2-rc.5 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): add `@loutres/dsh-bots` in DSH's **Plugins** screen, or
+1. **In DSH** (DeepSeek Harness 0.3.0-rc.1 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): add `@loutres/dsh-bots` in DSH's **Plugins** screen, or
 
    ```sh
    dsh plugin --profile web add @loutres/dsh-bots@0.5.0

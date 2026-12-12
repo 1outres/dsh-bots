@@ -1,14 +1,19 @@
-import type { Context } from "@deepseek-ai/cordis"
+import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { createCheckRunner } from "../src/host/schedule/check"
 import { jobRecordSchema } from "../src/host/schedule/domain"
 import { changedJob, newJob } from "../src/host/schedule/jobs"
 import { createScheduleTools, type ScheduleCaller } from "../src/host/schedule/tools"
-import { CALL_SCHEDULE_TOOL, SCHEDULE_TOOL_AVAILABLE } from "../src/internal"
+import {
+  CALL_SCHEDULE_TOOL,
+  SCHEDULE_TOOL_AVAILABLE,
+  WATCH_TOOL_AVAILABILITY,
+} from "../src/internal"
 import BotScheduleTools, { MODE_RULE, SCHEDULE_DESCRIPTION } from "../src/plugins/schedule"
 import { settle } from "./connectors-support"
 import { DEEP, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
 import { expectLosslessJson } from "./support/lossless"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 describe("schedule jobs", () => {
   const delegates = [LIGHT, DEEP, { kind: "profile-default" }] as const
@@ -308,68 +313,51 @@ describe("schedule tools", () => {
 })
 
 describe("schedule row", () => {
+  class FakeBot extends Service {
+    readonly calls: string[] = []
+    constructor(ctx: Context) {
+      super(ctx, "bot")
+    }
+    [SCHEDULE_TOOL_AVAILABLE](_b: string, _t: string, agentId: string, tool: string) {
+      return agentId === "main-1" && tool === "schedule"
+    }
+    async [CALL_SCHEDULE_TOOL](botId: string, token: string, request: { tool: string }) {
+      this.calls.push(`${botId} ${token} ${request.tool}`)
+      return { text: "done", data: null }
+    }
+    [WATCH_TOOL_AVAILABILITY](_b: string, _t: string, _listener: () => void) {
+      return () => {}
+    }
+  }
+
   it("registers both tools behind their availability and passes calls with its token", async () => {
-    const calls: string[] = []
-    const registered = new Map<
-      string,
-      {
-        definition: {
-          description: string
-          parameters: Record<string, unknown>
-          execute(args: unknown, exec: unknown): Promise<unknown>
-        }
-        when: (context: { agent: { id: string } }) => boolean
-      }
-    >()
-    const bot = {
-      [SCHEDULE_TOOL_AVAILABLE]: (_b: string, _t: string, agentId: string, tool: string) =>
-        agentId === "main-1" && tool === "schedule",
-      [CALL_SCHEDULE_TOOL]: async (botId: string, token: string, request: { tool: string }) => {
-        calls.push(`${botId} ${token} ${request.tool}`)
-        return { text: "done", data: null }
-      },
-    }
-    const disposers: (() => void)[] = []
-    const ctx = {
-      get: () => bot,
-      tools: {
-        register(
-          definition: {
-            name: string
-            description: string
-            parameters: Record<string, unknown>
-            execute(args: unknown, exec: unknown): Promise<unknown>
-          },
-          options: { when: (context: { agent: { id: string } }) => boolean },
-        ) {
-          registered.set(definition.name, { definition, when: options.when })
-          return () => registered.delete(definition.name)
-        },
-      },
-      effect(setup: () => () => void) {
-        disposers.push(setup())
-      },
-    }
-    new BotScheduleTools(ctx as unknown as Context, { botId: "b1", token: "tok" })
-    expect([...registered.keys()]).toEqual(["schedule", "schedule_result"])
-    expect(registered.get("schedule")?.when({ agent: { id: "main-1" } })).toBe(true)
-    expect(registered.get("schedule_result")?.when({ agent: { id: "main-1" } })).toBe(false)
-    expect(registered.get("schedule")?.definition.description).toContain(MODE_RULE)
+    const root = new Context()
+    await root.plugin(FakeBot)
+    await root.plugin(TestTools)
+    await root.plugin(TestAgents)
+    const plugin = root.plugin(BotScheduleTools, { botId: "b1", token: "tok" })
+    await plugin
+    const tools = root.get("tools") as unknown as TestTools
+    const bot = root.get("bot") as unknown as FakeBot
+    const main = await agentRunning(root, { id: "main-1" })
+    expect(tools.getAll().map((tool) => tool.name)).toEqual(["schedule", "schedule_result"])
+    const schedule = tools.get("schedule", main as never)
+    expect(schedule).toBeDefined()
+    expect(tools.get("schedule_result", main as never)).toBeUndefined()
+    expect(schedule?.description).toContain(MODE_RULE)
     expect(SCHEDULE_DESCRIPTION).toContain("use a background command instead of a schedule")
     expect(SCHEDULE_DESCRIPTION).toContain("delegate models")
-    expect(registered.get("schedule")?.definition.parameters).toMatchObject({
+    expect(schedule?.parameters).toMatchObject({
       properties: {
         model: { oneOf: [{ type: "string" }, { type: "null" }] },
         check: { oneOf: [{ type: "object" }, { type: "null" }] },
       },
     })
-    const result = await registered
-      .get("schedule")
-      ?.definition.execute({ action: "list" }, { agent: { id: "main-1" } })
+    const result = await schedule?.execute({ action: "list" }, { agent: { id: "main-1" } } as never)
     expect(result).toEqual({ text: "done", data: null })
-    expect(calls).toEqual(["b1 tok schedule"])
-    for (const dispose of disposers) dispose()
-    expect(registered.size).toBe(0)
+    expect(bot.calls).toEqual(["b1 tok schedule"])
+    await plugin.dispose()
+    expect(tools.getAll()).toEqual([])
   })
 })
 

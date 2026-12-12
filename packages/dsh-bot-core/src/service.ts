@@ -115,8 +115,10 @@ import {
   type StayChannelSilent,
   WATCH_CONNECTOR_TOOLS,
   WATCH_SKILLS,
+  WATCH_TOOL_AVAILABILITY,
   type WatchConnectorTools,
   type WatchSkills,
+  type WatchToolAvailability,
   WEB_FETCH,
   WEB_READY,
   WEB_SEARCH,
@@ -199,6 +201,7 @@ export interface BotBackend {
   readonly settings: BotSettingsBackend
   readonly spaces: BotSpacesBackend
   readonly feedback: BotFeedbackBackend
+  readonly watchToolAvailability: WatchToolAvailability
 }
 
 export interface BotFeedbackBackend {
@@ -731,6 +734,10 @@ export class BotService extends Service implements Bot {
 
   [FEEDBACK_TOOL_AVAILABLE](botId: string, token: string, agentId: string) {
     return this[BACKEND].feedback.available(botId, token, agentId)
+  }
+
+  [WATCH_TOOL_AVAILABILITY](botId: string, token: string, listener: () => void) {
+    return this[BACKEND].watchToolAvailability(botId, token, listener)
   }
 
   [CALL_FEEDBACK_TOOL](botId: string, token: string, request: FeedbackToolCall) {

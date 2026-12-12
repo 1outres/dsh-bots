@@ -4,7 +4,7 @@ Each plugin is its own npm package and its own bundle under `packages/`; `@loutr
 
 ## Requirements
 
-- DeepSeek Harness exactly 0.2.2-rc.5
+- DeepSeek Harness exactly 0.3.0-rc.1
 - Node.js 22 or newer, pnpm 12 (`nix develop` provides both)
 
 ## Development

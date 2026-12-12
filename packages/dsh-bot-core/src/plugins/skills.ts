@@ -3,6 +3,7 @@ import type { PreStepDecision } from "@deepseek-ai/dsh-agent"
 import type { SkillCandidate, SkillDefinition } from "@deepseek-ai/dsh-skill"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import { SKILL_ACTIONS, SKILL_MANAGE_TOOL } from "../host/skills/manage"
 import { SKILL_MANAGE_DESCRIPTION, SKILL_MANAGE_PARAMETERS } from "../host/skills/texts"
@@ -60,7 +61,7 @@ const summaryOf = (entry: BotSkillEntry) => ({
 const lookupSignal = (signal: AbortSignal | undefined) => signal ?? new AbortController().signal
 
 export default class BotSkills {
-  static inject = [BOT_SERVICE, "tools", "skills"]
+  static inject = [BOT_SERVICE, "tools", "agents", "skills"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -102,40 +103,40 @@ export default class BotSkills {
       `bot-core: skills of bot "${botId}"`,
     )
 
-    ctx.effect(
-      () =>
-        ctx.tools.register(
-          defineTool({
-            name: SKILL_MANAGE_TOOL,
-            description: SKILL_MANAGE_DESCRIPTION,
-            parameters: {
-              action: {
-                type: "string",
-                enum: [...SKILL_ACTIONS],
-                required: true,
-                description: SKILL_MANAGE_PARAMETERS.action,
-              },
-              name: { type: "string", description: SKILL_MANAGE_PARAMETERS.name },
-              file_path: { type: "string", description: SKILL_MANAGE_PARAMETERS.file_path },
-              version: { type: "string", description: SKILL_MANAGE_PARAMETERS.version },
-              content: { type: "string", description: SKILL_MANAGE_PARAMETERS.content },
-              old_text: { type: "string", description: SKILL_MANAGE_PARAMETERS.old_text },
-              new_text: { type: "string", description: SKILL_MANAGE_PARAMETERS.new_text },
-              reason: { type: "string", description: SKILL_MANAGE_PARAMETERS.reason },
-              absorbed_into: { type: "string", description: SKILL_MANAGE_PARAMETERS.absorbed_into },
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      tools.register(
+        defineTool({
+          name: SKILL_MANAGE_TOOL,
+          description: SKILL_MANAGE_DESCRIPTION,
+          parameters: {
+            action: {
+              type: "string",
+              enum: [...SKILL_ACTIONS],
+              required: true,
+              description: SKILL_MANAGE_PARAMETERS.action,
             },
-            output: OUTPUT,
-            async execute(args, exec) {
-              if (exec.agent === undefined) {
-                throw new ToolContextUnavailableError("skill_manage requires the calling Agent")
-              }
-              return call(botId, token, { agentId: exec.agent.id, args }, exec.signal)
-            },
-          }),
-          { when: ({ agent }) => available(botId, token, agent.id) },
-        ),
-      `bot-core: skill_manage of bot "${botId}"`,
-    )
+            name: { type: "string", description: SKILL_MANAGE_PARAMETERS.name },
+            file_path: { type: "string", description: SKILL_MANAGE_PARAMETERS.file_path },
+            version: { type: "string", description: SKILL_MANAGE_PARAMETERS.version },
+            content: { type: "string", description: SKILL_MANAGE_PARAMETERS.content },
+            old_text: { type: "string", description: SKILL_MANAGE_PARAMETERS.old_text },
+            new_text: { type: "string", description: SKILL_MANAGE_PARAMETERS.new_text },
+            reason: { type: "string", description: SKILL_MANAGE_PARAMETERS.reason },
+            absorbed_into: { type: "string", description: SKILL_MANAGE_PARAMETERS.absorbed_into },
+          },
+          output: OUTPUT,
+          async execute(args, exec) {
+            if (exec.agent === undefined) {
+              throw new ToolContextUnavailableError("skill_manage requires the calling Agent")
+            }
+            return call(botId, token, { agentId: exec.agent.id, args }, exec.signal)
+          },
+        }),
+        (agent) => available(botId, token, agent.id),
+      )
+      return () => dispose()
+    }, `bot-core: skill_manage of bot "${botId}"`)
 
     ctx.on("agent/pre-step", async (payload, next): Promise<PreStepDecision> => {
       await prepare(botId, token, payload.agent.id, payload.signal)

@@ -396,7 +396,8 @@ describe("markdown", () => {
     const html = renderToStaticMarkup(
       createElement(MarkdownView, { source: "![alt](https://x.y/i.png)" }),
     )
-    expect(html).toBe('<p><img src="https://x.y/i.png" alt="alt"/></p>')
+    expect(html).toContain('<p><img src="https://x.y/i.png" alt="alt"/></p>')
+    expect(html).toContain('<link rel="preload" as="image" href="https://x.y/i.png"/>')
     const unsafe = renderToStaticMarkup(
       createElement(MarkdownView, { source: "![alt](/local.png)" }),
     )

@@ -5,6 +5,7 @@ import {
   type ToolDefinition,
 } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   CALL_CONNECTOR_TOOL,
@@ -67,7 +68,7 @@ const methodOf = <T>(bot: Bot, key: symbol): T => {
 }
 
 export default class BotConnectorTools {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -78,8 +79,8 @@ export default class BotConnectorTools {
     const watch = methodOf<WatchConnectorTools>(bot, WATCH_CONNECTOR_TOOLS)
     const available = methodOf<ConnectorToolAvailable>(bot, CONNECTOR_TOOL_AVAILABLE)
     const call = methodOf<CallConnectorTool>(bot, CALL_CONNECTOR_TOOL)
-    const register = (description: ConnectorToolDescription) => {
-      const definition: ToolDefinition = {
+    const definitionOf = (description: ConnectorToolDescription): ToolDefinition => {
+      return {
         name: description.name,
         description: description.description,
         parameters: description.parameters as Record<string, unknown>,
@@ -104,11 +105,13 @@ export default class BotConnectorTools {
           }
         },
       }
-      return ctx.tools.register(definition, {
-        when: ({ agent }) => available(config.botId, config.token, agent.id, description.name),
-      })
     }
     ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const register = (description: ConnectorToolDescription) =>
+        tools.register(definitionOf(description), (agent) =>
+          available(config.botId, config.token, agent.id, description.name),
+        )
       const registered = new Map<string, Registered>()
       const off = watch(config.botId, config.token, (descriptions) => {
         const wanted = new Map(descriptions.map((description) => [description.name, description]))
@@ -127,11 +130,13 @@ export default class BotConnectorTools {
           if (registered.has(name)) continue
           registered.set(name, { description, dispose: register(description) })
         }
+        tools.refreshAll()
       })
       return () => {
         off()
         for (const entry of registered.values()) entry.dispose()
         registered.clear()
+        dispose()
       }
     }, `bot-core: connector tools of bot "${config.botId}"`)
   }

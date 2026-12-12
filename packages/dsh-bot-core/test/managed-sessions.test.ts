@@ -26,6 +26,7 @@ import {
   SESSION_TOOL_NAMES,
   SESSION_TOOLS_AVAILABLE,
   type SessionToolRequest,
+  WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotSessionTools from "../src/plugins/sessions"
 import type { BotInteraction, BotInteractionAnswer } from "../src/shared/interactions"
@@ -35,6 +36,7 @@ import type { BotWorkspaceGrant } from "../src/shared/workspaces"
 import { expectLosslessJson } from "./support/lossless"
 import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 import { toolPipeline } from "./support/tool-pipeline"
+import { TestAgents } from "./support/tools"
 
 const sessionBot = (tools: ManagedTools) =>
   class SessionBot extends Service {
@@ -51,6 +53,9 @@ const sessionBot = (tools: ManagedTools) =>
       signal: AbortSignal,
     ) {
       return tools.call(botId, token, request, signal)
+    }
+    [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
+      return () => {}
     }
   }
 
@@ -1440,6 +1445,7 @@ describe("session tools", () => {
     const root = new Context()
     const pipeline = await toolPipeline(root)
     await root.plugin(sessionBot(h.tools))
+    await root.plugin(TestAgents)
     await root.plugin(BotSessionTools, { botId: "a", token: "t" })
     await h.sessions.entrust("a", "s2")
     await h.sessions.entrust("a", "ws1")
@@ -1585,9 +1591,11 @@ describe("session tools", () => {
       ["session_unarchive", { session_id: "s2" }],
       ["session_release", { session_id: "s1" }],
     ]
+    const agent = { id: "m" }
+    await root.serial("agent/status" as never, { agent, status: "running" } as never)
     for (const [tool, args, prepare] of calls) {
       prepare?.()
-      const result = await pipeline.call({ id: "m" }, tool, args)
+      const result = await pipeline.call(agent, tool, args)
       expect(result.isError ? result.content : undefined, `${tool} ${JSON.stringify(args)}`).toBe(
         undefined,
       )

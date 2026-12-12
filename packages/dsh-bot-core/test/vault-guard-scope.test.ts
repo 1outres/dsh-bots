@@ -20,12 +20,14 @@ import {
   GUARD_TOOL_RESULT,
   type GuardArgumentsRequest,
   type GuardResultRequest,
+  WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotFeedbackTool from "../src/plugins/feedback"
 import BotVaultGuard from "../src/plugins/vault-guard"
 import { memoryTable } from "./support/skills-fs"
 import { writeQueue } from "./support/storage"
 import { toolPipeline } from "./support/tool-pipeline"
+import { TestAgents } from "./support/tools"
 import { EXAMPLE, OWNER, vaultHarness } from "./vaults-support"
 
 const SECRET = "hunter2-correct-horse"
@@ -117,6 +119,9 @@ class FakeBot extends Service {
   [FEEDBACK_TOOL_AVAILABLE](botId: string, token: string, agentId: string) {
     return feedback.tool.available(botId, token, agentId)
   }
+  [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
+    return () => {}
+  }
   [CALL_FEEDBACK_TOOL](botId: string, token: string, request: FeedbackToolCall) {
     return feedback.tool.call(botId, token, request)
   }
@@ -148,6 +153,7 @@ async function host() {
   const root = new Context()
   await root.plugin(TestLoader)
   const { tools, call } = await toolPipeline(root)
+  await root.plugin(TestAgents)
   await root.plugin(FakeBot)
   let owner: Context | undefined
   await root.plugin({
@@ -171,9 +177,21 @@ async function host() {
     if (parent !== undefined) bindScopeParent(agent, parent)
     return agent
   }
-  const run = async (agent: object | undefined, name: string) =>
-    JSON.stringify((await call(agent, name)).content)
-  return { tools, mount, agentOf, run, call }
+  const announced = new Set<object>()
+  const announce = async (agent: object | undefined) => {
+    if (agent === undefined || announced.has(agent)) return
+    announced.add(agent)
+    await root.serial("agent/status" as never, { agent, status: "running" } as never)
+  }
+  const run = async (agent: object | undefined, name: string) => {
+    await announce(agent)
+    return JSON.stringify((await call(agent, name)).content)
+  }
+  const callAgent = async (agent: object | undefined, name: string, args?: object) => {
+    await announce(agent)
+    return call(agent, name, args)
+  }
+  return { tools, mount, agentOf, run, call: callAgent }
 }
 
 describe("tools/post-execute from a row in a bot's preset group", () => {
@@ -339,10 +357,7 @@ describe("the vault guard row on DSH's tool registry", () => {
     h.tools.register(
       textTool(
         "program",
-        async (
-          _args,
-          exec: { agent?: object; token: symbol; signal: AbortSignal; toolSet?: unknown },
-        ) => {
+        async (_args, exec: { agent?: object; token: symbol; signal: AbortSignal }) => {
           const nested = await h.tools.execute({
             calls: [
               {
@@ -354,7 +369,6 @@ describe("the vault guard row on DSH's tool registry", () => {
             ],
             signal: exec.signal,
             ...(exec.agent === undefined ? {} : { agent: exec.agent as never }),
-            ...(exec.toolSet === undefined ? {} : { toolSet: exec.toolSet as never }),
           })
           return JSON.stringify(nested.results[0]?.result.content)
         },

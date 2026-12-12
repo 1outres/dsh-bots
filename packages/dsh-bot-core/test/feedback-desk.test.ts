@@ -15,6 +15,7 @@ import type {
 } from "../src/host/feedback/domain"
 import { createFeedbackStore } from "../src/host/feedback/store"
 import { createIsolation, type ToolCall, type ToolEntry } from "../src/host/preset/isolation"
+import { AgentTools } from "../src/host/tools/agent-tools"
 import { occurrence, report } from "./support/feedback"
 import { memoryTable } from "./support/skills-fs"
 import { writeQueue } from "./support/storage"
@@ -154,6 +155,37 @@ describe("where bot_feedback is offered", () => {
     const refusals = [...guards].map((guard) => guard({ name: FEEDBACK_DESK_TOOL, direct: true }))
     expect(refusals).toContain(`"${FEEDBACK_DESK_TOOL}" is a Host tool this bot may not use.`)
   })
+
+  it("reads a bot's own tools again when it decides a call", () => {
+    const globals: ToolEntry[] = [{ name: "ask" }]
+    const own: ToolEntry[] = []
+    const guards = new Set<(call: ToolCall) => string | undefined>()
+    const main = { id: "m" }
+    const isolation = createIsolation<typeof main>({
+      presetOf: () => "bot-a",
+      sessionOf: () => ({ kind: "bot", botId: "a" }),
+      isBot: (botId) => botId === "a",
+      registration: () => ({ revision: "r1", hostTools: [], toolExecution: "native" }),
+      parentOf: () => undefined,
+      globalTools: () => globals,
+      visibleTools: () => [...globals, ...own],
+      restrict: () => () => {},
+      guard(_agent, guard) {
+        guards.add(guard)
+        return () => guards.delete(guard)
+      },
+      agents: () => [main],
+      label: (agent) => agent.id,
+      warn: () => {},
+    })
+    isolation.created(main)
+    const [guard] = [...guards]
+    expect(guard?.({ name: "note_read", direct: true })).toBe(
+      '"note_read" is a Host tool this bot may not use.',
+    )
+    own.push({ name: "note_read" })
+    expect(guard?.({ name: "note_read", direct: true })).toBeUndefined()
+  })
 })
 
 describe("the bot_feedback Host tool", () => {
@@ -161,9 +193,21 @@ describe("the bot_feedback Host tool", () => {
     const h = setup()
     await h.store.add(report("fb-1"))
     const pipeline = await toolPipeline(new Context())
-    const off = registerFeedbackDesk(pipeline.tools, h.desk)
+    const tools = new AgentTools()
+    const include = pipeline.ctx.tools.include(tools.entries)
+    const offStore = h.store.subscribe(() => tools.refreshAll())
+    const off = registerFeedbackDesk(tools, h.desk)
+    const agents = new Map<string, { id: string }>()
+    const agentOf = (sessionId: string) => {
+      const known = agents.get(sessionId) ?? { id: sessionId }
+      agents.set(sessionId, known)
+      return known
+    }
+    for (const sessionId of ["dev", "child", "other"]) {
+      tools.refresh(agentOf(sessionId) as never)
+    }
     const text = async (sessionId: string, args: object) =>
-      JSON.stringify((await pipeline.call({ id: sessionId }, FEEDBACK_DESK_TOOL, args)).content)
+      JSON.stringify((await pipeline.call(agentOf(sessionId), FEEDBACK_DESK_TOOL, args)).content)
     const unknown = `Error: unknown tool \\"${FEEDBACK_DESK_TOOL}\\"`
     expect(await text("dev", { action: "list" })).toContain(unknown)
     expect(h.store.get("fb-1")?.status).toBe("new")
@@ -173,11 +217,11 @@ describe("the bot_feedback Host tool", () => {
       "is now done",
     )
     expect(await text("other", { action: "list" })).toContain(unknown)
-    expect(pipeline.tools.definitions().map((entry) => entry.name)).toContain(FEEDBACK_DESK_TOOL)
+    expect(pipeline.tools.getAll().map((entry) => entry.name)).toContain(FEEDBACK_DESK_TOOL)
     off()
-    expect(pipeline.tools.definitions().map((entry) => entry.name)).not.toContain(
-      FEEDBACK_DESK_TOOL,
-    )
+    expect(pipeline.tools.getAll().map((entry) => entry.name)).not.toContain(FEEDBACK_DESK_TOOL)
+    offStore()
+    include()
   })
 })
 

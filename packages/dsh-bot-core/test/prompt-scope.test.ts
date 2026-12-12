@@ -8,7 +8,7 @@ import {
   type PromptAssembly,
   renderContextSnapshot,
   renderPrompt,
-  SystemPrompt,
+  type SystemPrompt,
 } from "@deepseek-ai/dsh-system-prompt"
 import { describe, expect, it } from "vitest"
 import { SESSION_TOOL_OFFERS } from "../src/host/managed/tools"
@@ -37,6 +37,7 @@ import BotPrompt from "../src/plugins/prompt"
 import type { PluginRow } from "../src/shared/preset"
 import { BOT_PROMPT_EXCLUSIONS } from "../src/shared/prompt"
 import { idMaker, memoryNotesFs } from "./support/notes-fs"
+import { mountSystemPrompt } from "./support/prompt"
 
 const STATUS: BotStatusFacts = {
   channels: [
@@ -284,7 +285,7 @@ const botRows = (): readonly PluginRow[] => {
 async function host() {
   const root = new Context()
   await root.plugin(TestLoader)
-  await root.plugin(SystemPrompt, {})
+  await mountSystemPrompt(root)
   await root.plugin(FakeBot)
   await root.plugin(FakeTools)
   const prompt = root.get("systemPrompt") as unknown as SystemPrompt

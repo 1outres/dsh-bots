@@ -530,7 +530,7 @@ describe("createPresetRealizer", () => {
     expect(realizer.registration("a")?.revision).not.toBe(native)
     const rows = groupRowsOf(registry.live.get("bot-a"))
     expect(rows.find((row) => row.id === "env-ssh")?.config).toEqual({ bot: "a", ptc: true })
-    expect(rows.map((row) => row.id)).toContain("env-bot-core-tool-executor")
+    expect(rows.map((row) => row.id)).toContain("env-bot-core-tool-registry")
   })
 
   it("refuses PTC where the environment cannot run it and unregisters the preset", async () => {

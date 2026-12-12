@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   SPACE_TOOL_PARAMETERS as P,
@@ -112,7 +113,7 @@ const PARAMETERS = {
 } as const satisfies Record<SpaceToolName, object>
 
 export default class BotSpacesTools {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -123,26 +124,26 @@ export default class BotSpacesTools {
     const available = methodOf<SpaceToolsAvailable>(bot, SPACE_TOOLS_AVAILABLE)
     const call = methodOf<CallSpaceTool>(bot, CALL_SPACE_TOOL)
     const { botId, token } = config
-    for (const name of SPACE_TOOL_NAMES) {
-      ctx.effect(
-        () =>
-          ctx.tools.register(
-            defineTool({
-              name,
-              description: SPACE_TOOL_DESCRIPTIONS[name],
-              parameters: PARAMETERS[name],
-              output: OUTPUT,
-              async execute(args, exec) {
-                if (exec.agent === undefined) {
-                  throw new ToolContextUnavailableError(`${name} requires the calling Agent`)
-                }
-                return call(botId, token, { agentId: exec.agent.id, tool: name, args }, exec.signal)
-              },
-            }),
-            { when: ({ agent }) => available(botId, token, agent.id, name) },
-          ),
-        `bot-core: ${name} of bot "${botId}"`,
-      )
-    }
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      for (const name of SPACE_TOOL_NAMES) {
+        tools.register(
+          defineTool({
+            name,
+            description: SPACE_TOOL_DESCRIPTIONS[name],
+            parameters: PARAMETERS[name],
+            output: OUTPUT,
+            async execute(args, exec) {
+              if (exec.agent === undefined) {
+                throw new ToolContextUnavailableError(`${name} requires the calling Agent`)
+              }
+              return call(botId, token, { agentId: exec.agent.id, tool: name, args }, exec.signal)
+            },
+          }),
+          (agent) => available(botId, token, agent.id, name),
+        )
+      }
+      return () => dispose()
+    }, `bot-core: space tools of bot "${botId}"`)
   }
 }

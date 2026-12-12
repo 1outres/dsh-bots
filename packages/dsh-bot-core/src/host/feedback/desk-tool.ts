@@ -1,8 +1,8 @@
+import type { Agent } from "@deepseek-ai/dsh-agent"
 import {
   defineTool,
   ToolContextUnavailableError,
   type ToolDefinition,
-  type ToolRegistrationOptions,
 } from "@deepseek-ai/dsh-tools"
 import { FEEDBACK_KINDS } from "../../shared/feedback"
 import type { FeedbackDesk } from "./desk"
@@ -15,7 +15,7 @@ import {
 } from "./desk-texts"
 
 export interface FeedbackDeskTools {
-  register(definition: ToolDefinition, options?: ToolRegistrationOptions): () => void
+  register(definition: ToolDefinition, available: (agent: Agent) => boolean): () => void
 }
 
 const OUTPUT = {
@@ -64,7 +64,5 @@ export function feedbackDeskDefinition(desk: FeedbackDesk): ToolDefinition {
 }
 
 export function registerFeedbackDesk(tools: FeedbackDeskTools, desk: FeedbackDesk): () => void {
-  return tools.register(feedbackDeskDefinition(desk), {
-    when: ({ agent }) => desk.available(agent.id),
-  })
+  return tools.register(feedbackDeskDefinition(desk), (agent) => desk.available(agent.id))
 }

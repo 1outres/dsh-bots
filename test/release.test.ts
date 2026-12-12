@@ -9,7 +9,7 @@ import { workspaceManifests } from "../scripts/release/workspace.mjs"
 const root = fileURLToPath(new URL("..", import.meta.url))
 const env = (version: string) => ({
   DSH_BOTS_VERSION: version,
-  DSH_VERSION: "0.2.2-rc.5",
+  DSH_VERSION: "0.3.0-rc.1",
   IMAGE_TAG: "",
   IMAGE_MANIFEST_SHA256: "",
 })
@@ -17,7 +17,7 @@ const env = (version: string) => ({
 describe("parseReleaseEnv", () => {
   it("reads KEY=value lines and skips comments", () => {
     const text =
-      "# c\nDSH_BOTS_VERSION=1.2.3\nDSH_VERSION=0.2.2-rc.5\nIMAGE_TAG=\nIMAGE_MANIFEST_SHA256=\n"
+      "# c\nDSH_BOTS_VERSION=1.2.3\nDSH_VERSION=0.3.0-rc.1\nIMAGE_TAG=\nIMAGE_MANIFEST_SHA256=\n"
     expect(parseReleaseEnv(text)).toEqual(env("1.2.3"))
   })
 

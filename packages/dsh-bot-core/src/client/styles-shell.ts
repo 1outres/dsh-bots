@@ -17,7 +17,7 @@ export const SHELL_CSS = `
   min-width: 0;
   min-height: 0;
 }
-.dshb-shell[data-phase='active'] :where([data-conversation-scroll] > [data-slot='conversation.session'] > div) {
+.dshb-shell[data-phase='active'] :where([data-conversation-scroll] > :where([data-slot-factory-children='conversation.content:views']) > [data-slot='conversation.session'] > div) {
   flex: 1 0 auto;
   min-height: auto;
 }
@@ -45,14 +45,16 @@ export const SHELL_CSS = `
   top: 0;
   bottom: 0;
   z-index: 0;
-  width: min(
-    10px,
-    calc((100% - var(--dsh-chat-content-width)) / 2 - 24px - 24px)
-  );
   cursor: col-resize;
 }
-.dshb-width-handle[data-side='left'] { right: calc(50% + var(--dsh-chat-content-width) / 2 + 24px); }
-.dshb-width-handle[data-side='right'] { left: calc(50% + var(--dsh-chat-content-width) / 2 + 24px); }
+.dshb-width-handle[data-side='left'] {
+  right: calc(50% + var(--dsh-chat-end-inset) / 2 + var(--dsh-chat-content-width) / 2 + 24px);
+  width: min(10px, calc((100% - var(--dsh-chat-end-inset) - var(--dsh-chat-content-width)) / 2 - 24px - 24px));
+}
+.dshb-width-handle[data-side='right'] {
+  left: calc(50% - var(--dsh-chat-end-inset) / 2 + var(--dsh-chat-content-width) / 2 + 24px);
+  width: min(10px, calc((100% + var(--dsh-chat-end-inset) - var(--dsh-chat-content-width)) / 2 - 24px - 24px));
+}
 .dshb-width-handle::after {
   content: '';
   position: absolute;

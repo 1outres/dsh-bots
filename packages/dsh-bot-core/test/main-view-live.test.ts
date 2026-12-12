@@ -36,6 +36,7 @@ describe("toolKindOf", () => {
     expect(classifyTool("grep")).toBe("search")
     expect(classifyTool("apply_patch")).toBe("edit")
     expect(classifyTool("run_code")).toBe("code")
+    expect(classifyTool("cua_run_code")).toBe("code")
     expect(classifyTool("whatever")).toBe("others")
   })
 
@@ -184,6 +185,17 @@ describe("toolRowModel", () => {
     expect(toolRowModel(settled("a", "bash", "bad", true)).state).toBe("error")
     const stopped: ChatCall = { ...settled("a", "bash"), error: { name: "E", code: "interrupted" } }
     expect(toolRowModel(stopped).state).toBe("stopped")
+  })
+
+  it("joins result blocks without doubling a newline the earlier block ends with", () => {
+    const call: ChatCall = {
+      ...settled("a", "bash"),
+      content: [
+        { type: "text", text: "first\n" },
+        { type: "text", text: "second" },
+      ],
+    }
+    expect(toolRowModel(call).output).toBe("first\nsecond")
   })
 
   it("shows the program of run_code as its input", () => {

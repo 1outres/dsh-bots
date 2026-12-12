@@ -99,6 +99,7 @@ function props(overrides: Partial<ShellSlotProps> = {}) {
     useSession: (selector) => selector({ blank: false, running: false, openState: "open" }),
     useConversation: (selector) => selector({ activeTargets: new Set() }),
     useSessions: (selector) => selector(list(["m1"])),
+    openWorkspace: async () => {},
     renderFactorySlot,
     classification: value(known),
     bots: value(READY),
@@ -201,7 +202,12 @@ describe("ShellRoot", () => {
     expect(html).toContain("[content]")
     expect(renderFactorySlot).toHaveBeenCalledWith(
       "conversation.content",
-      { variant: "main", phase: "active", hero: false },
+      {
+        variant: "main",
+        phase: "active",
+        hero: false,
+        onWorkspaceSelected: shellProps.openWorkspace,
+      },
       {
         slots: expect.objectContaining({
           views: expect.any(Function),
@@ -284,7 +290,12 @@ describe("ShellRoot", () => {
     expect(html).not.toContain("shell.preparing")
     expect(renderFactorySlot).toHaveBeenCalledWith(
       "conversation.content",
-      { variant: "main", phase: "active", hero: false },
+      {
+        variant: "main",
+        phase: "active",
+        hero: false,
+        onWorkspaceSelected: shellProps.openWorkspace,
+      },
       expect.anything(),
     )
   })
@@ -296,7 +307,12 @@ describe("ShellRoot", () => {
     expect(render(shellProps)).toContain('data-phase="settling"')
     expect(renderFactorySlot).toHaveBeenCalledWith(
       "conversation.content",
-      { variant: "main", phase: "settling", hero: false },
+      {
+        variant: "main",
+        phase: "settling",
+        hero: false,
+        onWorkspaceSelected: shellProps.openWorkspace,
+      },
       expect.anything(),
     )
   })
