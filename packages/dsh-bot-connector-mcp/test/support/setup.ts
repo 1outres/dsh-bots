@@ -8,8 +8,8 @@ import type {
   McpServerCreate,
   McpServerDefinition,
   RegisteredConnector,
-} from "@1outres/dsh-bot-core"
-import { botSubject, mcpProviderIdOf } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { botSubject, mcpProviderIdOf } from "@loutres/dsh-bot-core"
 import { afterEach } from "vitest"
 import { createFakeMcp, type FakeMcp } from "../../../../dev/fake-mcp/server.js"
 import { connectionsSetup, OWNER } from "../../../dsh-bot-core/test/connections-support"

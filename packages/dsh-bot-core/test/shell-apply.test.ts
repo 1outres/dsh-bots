@@ -1285,7 +1285,7 @@ describe("client apply(): bot-core's Remote", () => {
 
   it("reports a failed mount: logged with its cause, and final for the bots and the files", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    const cause = new Error('typert: Remote package "@1outres/dsh-bot-core" is already registered')
+    const cause = new Error('typert: Remote package "@loutres/dsh-bot-core" is already registered')
     const fake = fakeContext({ mountFailure: cause })
     apply(fake.ctx)
     await settle()

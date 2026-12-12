@@ -1,4 +1,4 @@
-import { BOT_SERVICE, botOf } from "@1outres/dsh-bot-core"
+import { BOT_SERVICE, botOf } from "@loutres/dsh-bot-core"
 
 export const inject = [BOT_SERVICE]
 

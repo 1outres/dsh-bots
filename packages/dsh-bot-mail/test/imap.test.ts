@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { OTHER_CERTIFICATE, OTHER_KEY } from "../../../dev/fake-mail/index.js"
+import manifest from "../package.json" with { type: "json" }
 import { MailServerError } from "../src/access/mailbox"
 import { openImap, withImap } from "../src/imap/session"
 import { BOT, mail, startFakeMail } from "./support/fake-mail"
@@ -48,7 +49,7 @@ describe("the IMAP session", () => {
       delimiter: "/",
     })
     expect(folders.find((folder) => folder.path === "Labels")?.selectable).toBe(false)
-    expect(fake.clientIds[0]).toMatchObject({ name: "dsh-bots", version: "0.4.2" })
+    expect(fake.clientIds[0]).toMatchObject({ name: "dsh-bots", version: manifest.version })
     expect(fake.commands.map((entry) => entry.command)).toContain("STARTTLS")
   })
 

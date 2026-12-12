@@ -1,4 +1,4 @@
-import type { BotChannelChoice } from "@1outres/dsh-bot-core"
+import type { BotChannelChoice } from "@loutres/dsh-bot-core"
 import type { MatrixServer } from "./server"
 import { SYNAPSE } from "./synapse"
 import { TUWUNEL } from "./tuwunel"

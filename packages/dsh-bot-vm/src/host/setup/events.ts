@@ -2,7 +2,7 @@ import type {
   HostSetupFailureCode,
   PreflightCheckId,
   SetupFailureCode,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 
 const keysOf = <K extends string>(record: Readonly<Record<K, true>>) => Object.keys(record) as K[]
 

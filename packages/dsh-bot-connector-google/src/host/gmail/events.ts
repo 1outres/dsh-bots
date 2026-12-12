@@ -1,6 +1,6 @@
-import type { BotConnectorEvents, ConnectorEvent, ConnectorJson } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
+import type { BotConnectorEvents, ConnectorEvent, ConnectorJson } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { type Google, googleStatus } from "../google"
 import { METADATA_HEADERS, readMessage } from "./message"
 import { senderOf } from "./sender"

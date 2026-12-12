@@ -1,5 +1,5 @@
-import type { BotConnector, VaultKit } from "@1outres/dsh-bot-core"
-import type { McpClientDeps } from "@1outres/dsh-bot-core/mcp"
+import type { BotConnector, VaultKit } from "@loutres/dsh-bot-core"
+import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
 import { BROWSER_CONNECTOR_ID, DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import { type GeneratedServer, offeredTools } from "./catalog"
 import { BrowserConnections } from "./connections"

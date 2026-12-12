@@ -31,7 +31,7 @@
 
 ### 3.1 形 1（local）
 
-1. `install.sh`（`DSH_BOTS_ACCESS=local`、DSH を動かすユーザで実行）が VM ホストの準備（パッケージ、Incus、ストレージプール、ブリッジ、ACL、ファイアウォール、project `dsh-bots`、§3.4）を行い、DSH のユーザを `incus-admin` に入れる。共有フォルダの bind mount と `~/.ssh/config` の Include は作らない（§7）。プラグインは DSH に別に入れる（`dsh plugin --profile <p> add @1outres/dsh-bots@<版>` か Plugins 画面）。
+1. `install.sh`（`DSH_BOTS_ACCESS=local`、DSH を動かすユーザで実行）が VM ホストの準備（パッケージ、Incus、ストレージプール、ブリッジ、ACL、ファイアウォール、project `dsh-bots`、§3.4）を行い、DSH のユーザを `incus-admin` に入れる。共有フォルダの bind mount と `~/.ssh/config` の Include は作らない（§7）。プラグインは DSH に別に入れる（`dsh plugin --profile <p> add @loutres/dsh-bots@<版>` か Plugins 画面）。
 2. DSH の「dsh-bots の設定」画面の「VM ホスト」で「このマシン」を選ぶ（既定）。プラグインはソケットに届くか、project・プール・ネットワークがあるかを調べ、足りないものとその直し方（install.sh の再実行）を示す。
 3. イメージの取り込み（§5.5）は画面の「イメージ」で行う。
 
@@ -138,7 +138,7 @@ interface GuestTransport {
 
 - dsh-ssh 0.2.2-rc.5 は `ssh -T -M -S <ctl> -o ControlPersist=no -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 <host> <command>` を固定で spawn し、`host` は `^[a-zA-Z0-9][a-zA-Z0-9_.@-]*$` の別名だけ。`-F`・`-o`・ProxyCommand・IdentityFile・known_hosts を渡す設定は無い（`src/index.ts` を読んで確認）。
 - OpenSSH は利用者の設定を `getpwuid()` のホーム（`~/.ssh/config`）から読み、`$HOME` を見ない（`HOME=/tmp/x ssh -G` で確認済み）。`PATH` に ssh の包みを置く手はプロセス全体（DSH の他の ssh 利用すべて）に効くので取らない。
-- したがって dsh-ssh のままでは `~/.ssh/config` の Include しか道が無い。これを避けるため、dsh-ssh の Host 側（`SshConnection`、MIT、約 400 行）を複製した自前の `ssh` サービスを `@1outres/dsh-bot-vm` に持つ（§10 の 2）。
+- したがって dsh-ssh のままでは `~/.ssh/config` の Include しか道が無い。これを避けるため、dsh-ssh の Host 側（`SshConnection`、MIT、約 400 行）を複製した自前の `ssh` サービスを `@loutres/dsh-bot-vm` に持つ（§10 の 2）。
   - 起動は `ssh -F <stateDir>/ssh/<id>.conf …`。`-F` を渡すと OpenSSH は `~/.ssh/config` も `/etc/ssh/ssh_config` も読まないので、利用者の設定に左右されない。設定ファイルには ProxyCommand（プロセス内の中継、§5.2）、IdentityFile、UserKnownHostsFile、HostKeyAlias、User を書く。
   - helper（VM の中）・`@deepseek-ai/dsh-ssh/protocol`・`@deepseek-ai/dsh-ssh/schemas` はそのまま使い、複製は Host 側の接続だけにする。複製元の版（0.2.2-rc.5）と LICENSE を明記する。
   - サービスの形（`request`、`connectStream`、`ready`、`ptcLaunch`、`dispose`）は dsh-ssh と同じにし、dsh-fs-ssh と dsh-subprocess-ssh が変更なしで動くことをテストで保つ。DSH の版を上げるときは、このテストと複製元との差分で追従する。

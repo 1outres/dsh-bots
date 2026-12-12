@@ -1,4 +1,4 @@
-import type { ConnectorPanelSlot } from "@1outres/dsh-bot-core"
+import type { ConnectorPanelSlot } from "@loutres/dsh-bot-core"
 import { DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import { DesktopPanel } from "./DesktopPanel"
 import type { ClientContext } from "./dsh"

@@ -20,7 +20,7 @@ async function mount() {
   return root.get("sandboxPolicy") as FullAccessSandboxPolicy
 }
 
-describe("@1outres/dsh-bot-vm/full-access-policy", () => {
+describe("@loutres/dsh-bot-vm/full-access-policy", () => {
   it("defaults to danger-full-access with the bot directory as root", async () => {
     const policy = await mount()
     expect(policy.defaultMode).toBe("danger-full-access")

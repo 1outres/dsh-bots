@@ -3,7 +3,7 @@ import type {
   EnvironmentHostDeclaration,
   EnvironmentHostProblem,
   VmBackendKind,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 
 export type BackendCheck =
   | { readonly ok: true; readonly declaration: EnvironmentHostDeclaration }

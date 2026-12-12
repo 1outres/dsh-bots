@@ -1,4 +1,4 @@
-import { VAULT_KIT } from "@1outres/dsh-bot-core"
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { MAX_RESPONSE_BYTES, type Transport } from "../src/server/transport"
 import { serverEndpoints } from "../src/server/urls"

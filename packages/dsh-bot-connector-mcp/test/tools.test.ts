@@ -1,5 +1,5 @@
-import type { McpPinnedTool, McpUsableTool } from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
+import type { McpPinnedTool, McpUsableTool } from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import { planTools, toolDifferences, toolNameOf, toolsMatch } from "../src/host/tools"
 

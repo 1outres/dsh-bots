@@ -5,7 +5,7 @@ import type {
   BotConnectorTool,
   BotConnectorToolDefinition,
   OAuthAccess,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 
 export type Parameters = BotConnectorTool["parameters"]
 

@@ -430,7 +430,7 @@ Never include secrets, personal details, or the content of emails, messages or f
 
 ### 8.1 行
 
-- 新しい行 `env-bot-core-feedback`（`@1outres/dsh-bot-core/feedback`、`src/plugins/feedback.ts`、settings 行の後）。exports に `./feedback` を足す。`BOT_CORE_ROWS` に足し、ほかの bot-core の行と同じく版のトークンで封印する。
+- 新しい行 `env-bot-core-feedback`（`@loutres/dsh-bot-core/feedback`、`src/plugins/feedback.ts`、settings 行の後）。exports に `./feedback` を足す。`BOT_CORE_ROWS` に足し、ほかの bot-core の行と同じく版のトークンで封印する。
 - 行はツールを登録するだけで、仕事は `bot` サービスのシンボルの内部メソッド（`FEEDBACK_TOOL_AVAILABLE`、`CALL_FEEDBACK_TOOL`、`src/internal.ts`）に渡す（skills 行と同じ形）。
 - 行を足すので、既にいるボットの preset の版は、更新の後に一度変わる。
 

@@ -1,5 +1,5 @@
-import type { BotConnectorBotContext, BotConnectorPreparation } from "@1outres/dsh-bot-core"
-import type { McpClientDeps } from "@1outres/dsh-bot-core/mcp"
+import type { BotConnectorBotContext, BotConnectorPreparation } from "@loutres/dsh-bot-core"
+import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
 import { type GeneratedServer, toolDifferences } from "./catalog"
 import { startServer } from "./mcp/server"
 import { readVmUser, run } from "./vm/commands"

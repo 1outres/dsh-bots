@@ -7,7 +7,7 @@ import type {
   ConnectorPreview,
   SecretBytes,
   VaultKit,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { BrowserConnections } from "../connections"
 import type { BrowserAttachment } from "../session"
 import { evaluateInPage, withReconnection } from "../tools"

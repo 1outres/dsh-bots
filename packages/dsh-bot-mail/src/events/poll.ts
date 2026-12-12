@@ -1,4 +1,4 @@
-import type { BotConnectorEvents, ConnectorEvent, ConnectorJson } from "@1outres/dsh-bot-core"
+import type { BotConnectorEvents, ConnectorEvent, ConnectorJson } from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import { oneLine } from "../kit/text"
 import type { SentMessages } from "../state/sent-messages"

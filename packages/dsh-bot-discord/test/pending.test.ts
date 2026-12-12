@@ -1,4 +1,4 @@
-import type { ConnectorActionView } from "@1outres/dsh-bot-core"
+import type { ConnectorActionView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { digestEmbed, messageUrl } from "../src/host/actions/digest"
 import { createActionPresenter } from "../src/host/actions/presenter"

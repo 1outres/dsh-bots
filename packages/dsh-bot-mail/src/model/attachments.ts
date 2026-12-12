@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import type { BotConnectorFiles } from "@1outres/dsh-bot-core"
+import type { BotConnectorFiles } from "@loutres/dsh-bot-core"
 import type { MimeAttachment } from "../mime/build"
 import type { AttachmentFact } from "./outgoing"
 

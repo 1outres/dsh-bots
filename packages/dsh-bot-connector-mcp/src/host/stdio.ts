@@ -3,7 +3,7 @@ import type {
   BotEnvironmentProcess,
   McpServerTransport,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   createStdioTransport,
   type McpCallResult,
@@ -13,7 +13,7 @@ import {
   type McpSession,
   type McpTool,
   openMcpSession,
-} from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core/mcp"
 
 export const MAX_SERVER_LINE_BYTES = 48 << 20
 

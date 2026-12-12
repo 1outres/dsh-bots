@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bot-vault-bitwarden",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bot-vault-bitwarden",
+  "version": "0.5.0",
   "description": "Lets bots of DeepSeek Harness log in with items of Bitwarden and Vaultwarden: connects an account's personal API key as a password manager of dsh-bots, reading the server API and decrypting the vault itself.",
   "repository": {
     "type": "git",
@@ -44,11 +44,11 @@
     "node": ">=24.9"
   },
   "peerDependencies": {
-    "@1outres/dsh-bot-core": "workspace:^0.4.2",
+    "@loutres/dsh-bot-core": "workspace:^0.5.0",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "devDependencies": {
-    "@1outres/dsh-bot-core": "workspace:*",
+    "@loutres/dsh-bot-core": "workspace:*",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dsh": {

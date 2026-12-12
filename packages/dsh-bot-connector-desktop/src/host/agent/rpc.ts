@@ -1,4 +1,4 @@
-import type { BotEnvironmentProcess, SecretBytes, VaultKit } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentProcess, SecretBytes, VaultKit } from "@loutres/dsh-bot-core"
 import { type Check, integer, json, matching, nullable, object, text } from "./check"
 
 export interface RpcDeps {

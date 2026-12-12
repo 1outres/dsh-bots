@@ -9,8 +9,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { BotEnvironment } from "@1outres/dsh-bot-core"
 import { Context, Service } from "@deepseek-ai/cordis"
+import type { BotEnvironment } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import * as vm from "../src/index"
 
@@ -27,7 +27,7 @@ class FakeBot extends Service {
   }
 }
 
-describe("@1outres/dsh-bot-vm", () => {
+describe("@loutres/dsh-bot-vm", () => {
   it("registers the incus-vm environment while the row is active", async () => {
     const root = new Context()
     await root.plugin(FakeBot)

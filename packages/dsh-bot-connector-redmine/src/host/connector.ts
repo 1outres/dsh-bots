@@ -1,4 +1,4 @@
-import type { BotConnector } from "@1outres/dsh-bot-core"
+import type { BotConnector } from "@loutres/dsh-bot-core"
 import type { RedmineAccess } from "./access"
 import { REDMINE_PROVIDER } from "./provider"
 import { attachmentTools } from "./tools/attachments"

@@ -1,4 +1,4 @@
-import type { ConnectorDefaultPermission, ConnectorPermission } from "@1outres/dsh-bot-core"
+import type { ConnectorDefaultPermission, ConnectorPermission } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { brokerSetup } from "../../dsh-bot-core/test/connectors-support"
 import { outlineConnector } from "../src/host/connector"

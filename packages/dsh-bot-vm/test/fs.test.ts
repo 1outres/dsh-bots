@@ -21,7 +21,7 @@ function mount() {
   return { fs: new BotVmFileSystem(ctx), requests }
 }
 
-describe("@1outres/dsh-bot-vm/fs", () => {
+describe("@loutres/dsh-bot-vm/fs", () => {
   it("declares that it does not confine, so DSH's file tools offer no sandbox escalation", () => {
     expect(mount().fs.sandboxMode).toBeUndefined()
     expect(BotVmFileSystem.inject).toEqual(SshFileSystem.inject)

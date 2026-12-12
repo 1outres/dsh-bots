@@ -353,7 +353,7 @@ type MatrixRetirement =
 
 ## 8. パッケージの形とライブラリ
 
-- `packages/dsh-bot-matrix`（`@1outres/dsh-bot-matrix`、`inject: ["bot", "storageDomain"]`、バンドル `@1outres/dsh-bots` に入れる）。
+- `packages/dsh-bot-matrix`（`@loutres/dsh-bot-matrix`、`inject: ["bot", "storageDomain"]`、バンドル `@loutres/dsh-bots` に入れる）。
 
 | 場所                                                | 役割                                                                                                                                                   |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

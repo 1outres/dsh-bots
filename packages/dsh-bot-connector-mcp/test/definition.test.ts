@@ -1,4 +1,4 @@
-import { mcpProviderIdOf } from "@1outres/dsh-bot-core"
+import { mcpProviderIdOf } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import {
   applyChange,

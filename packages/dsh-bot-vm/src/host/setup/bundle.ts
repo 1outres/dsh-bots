@@ -62,7 +62,7 @@ export function readHostSetupBundle(dir: string, io: BundleIo): HostSetupBundle 
     return { sha256: manifest.sha256, files }
   } catch (error) {
     throw new Error(
-      `${where} is unusable (${error instanceof Error ? error.message : String(error)}); reinstall @1outres/dsh-bot-vm`,
+      `${where} is unusable (${error instanceof Error ? error.message : String(error)}); reinstall @loutres/dsh-bot-vm`,
     )
   }
 }

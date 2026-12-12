@@ -1,4 +1,4 @@
-import type { VaultRevealKind } from "@1outres/dsh-bot-core"
+import type { VaultRevealKind } from "@loutres/dsh-bot-core"
 import {
   boolean,
   type Check,

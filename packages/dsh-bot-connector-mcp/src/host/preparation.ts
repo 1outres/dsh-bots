@@ -4,9 +4,9 @@ import type {
   BotConnectorPreparation,
   ConnectorConnectionListing,
   McpServerDefinition,
-} from "@1outres/dsh-bot-core"
-import { mcpProviderIdOf } from "@1outres/dsh-bot-core"
-import type { McpClientDeps, McpTool } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import { mcpProviderIdOf } from "@loutres/dsh-bot-core"
+import type { McpClientDeps, McpTool } from "@loutres/dsh-bot-core/mcp"
 import { mcpSecretAccessOf } from "./provider"
 import { runSetup, type SecretValues, type StdioTransport, startStdioServer } from "./stdio"
 import { CHANGED_TOOLS_TEXT } from "./texts"

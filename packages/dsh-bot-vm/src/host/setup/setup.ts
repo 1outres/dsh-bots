@@ -9,7 +9,7 @@ import type {
   SetupStartRequest,
   SshIdentityView,
   VmHostSetup,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { type IncusEndpoint, parseProjectName } from "../backend/incus/endpoint"
 import type { StoredPlacement } from "../placement/placement"
 import {

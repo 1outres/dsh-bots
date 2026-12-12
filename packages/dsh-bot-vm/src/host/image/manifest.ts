@@ -1,4 +1,4 @@
-import type { BotEnvironmentImageFile } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentImageFile } from "@loutres/dsh-bot-core"
 
 export interface ImagePart {
   readonly name: string

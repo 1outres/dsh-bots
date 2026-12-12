@@ -1,6 +1,6 @@
 import { join } from "node:path"
-import type { BotManagedConnectionProvider } from "@1outres/dsh-bot-core"
-import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
+import type { BotManagedConnectionProvider } from "@loutres/dsh-bot-core"
+import type { MailAccount } from "@loutres/dsh-bot-mail/imap"
 import { serverConfigFile } from "../bridge/config-file"
 import { configureBridge } from "../bridge/configure"
 import type { Download } from "../bridge/download"

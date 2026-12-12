@@ -126,8 +126,8 @@ const modules: Record<string, unknown> = {
   "cordis:group": Group,
   "@test/guard": Guard,
   "@test/connector": ConnectorRow,
-  "@1outres/dsh-bot-core/vault-guard": BotVaultGuard,
-  "@1outres/dsh-bot-core/feedback": BotFeedbackTool,
+  "@loutres/dsh-bot-core/vault-guard": BotVaultGuard,
+  "@loutres/dsh-bot-core/feedback": BotFeedbackTool,
 }
 
 class TestLoader extends Loader {
@@ -269,7 +269,7 @@ describe("the vault guard row on DSH's tool registry", () => {
       { id: "connector", name: "@test/connector" },
       {
         id: "env-bot-core-vault-guard",
-        name: "@1outres/dsh-bot-core/vault-guard",
+        name: "@loutres/dsh-bot-core/vault-guard",
         config: { botId: "a", token: "sealed" },
       },
     ])
@@ -311,12 +311,12 @@ describe("the vault guard row on DSH's tool registry", () => {
   const feedbackRows = (botId: string) => [
     {
       id: "env-bot-core-feedback",
-      name: "@1outres/dsh-bot-core/feedback",
+      name: "@loutres/dsh-bot-core/feedback",
       config: { botId, token: "sealed" },
     },
     {
       id: "env-bot-core-vault-guard",
-      name: "@1outres/dsh-bot-core/vault-guard",
+      name: "@loutres/dsh-bot-core/vault-guard",
       config: { botId, token: "sealed" },
     },
   ]
@@ -403,7 +403,7 @@ describe("the vault guard row on DSH's tool registry", () => {
     const bot = await h.mount([
       {
         id: "env-bot-core-vault-guard",
-        name: "@1outres/dsh-bot-core/vault-guard",
+        name: "@loutres/dsh-bot-core/vault-guard",
         config: { botId: "a", token: "sealed" },
       },
     ])

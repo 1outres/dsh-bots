@@ -1,6 +1,6 @@
 import { createServer } from "node:http"
-import type { BotConnector, McpServerDefinition } from "@1outres/dsh-bot-core"
-import { botSubject } from "@1outres/dsh-bot-core"
+import type { BotConnector, McpServerDefinition } from "@loutres/dsh-bot-core"
+import { botSubject } from "@loutres/dsh-bot-core"
 import { afterEach, describe, expect, it } from "vitest"
 import { createFakeMcp, type FakeMcp } from "../../../dev/fake-mcp/server.js"
 import { connectionsSetup, OWNER } from "../../dsh-bot-core/test/connections-support"

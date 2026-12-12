@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { mimeTypeOf, oneLine, sizeLabel, workspacePath, writeFileOf } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
+import { mimeTypeOf, oneLine, sizeLabel, workspacePath, writeFileOf } from "@loutres/dsh-bot-mail"
 import { accessOf, type RedmineRun } from "../access"
 import { attachmentIdOf } from "../model/attachment-id"
 import { tool } from "./kit"

@@ -3,7 +3,7 @@ import type {
   BotConnectorTool,
   BotConnectorToolDefinition,
   ConnectorPreview,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { BrowserConnections } from "../connections"
 import { markTab } from "../helper/marks"
 import { HelperProtocolError } from "../helper/protocol"

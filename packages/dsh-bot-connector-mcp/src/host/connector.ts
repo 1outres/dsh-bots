@@ -11,9 +11,9 @@ import type {
   McpServerDefinition,
   McpUsableTool,
   SharedConnector,
-} from "@1outres/dsh-bot-core"
-import { mcpProviderIdOf, mcpToolUsable } from "@1outres/dsh-bot-core"
-import { type McpCallResult, toolSchema } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import { mcpProviderIdOf, mcpToolUsable } from "@loutres/dsh-bot-core"
+import { type McpCallResult, toolSchema } from "@loutres/dsh-bot-core/mcp"
 import { type McpAttachmentDeps, type McpStdioAttachment, mcpStdioAttachment } from "./attachment"
 import { createMcpPreparation } from "./preparation"
 import { type McpHttpAccess, type McpSecretAccess, mcpSecretAccessOf } from "./provider"

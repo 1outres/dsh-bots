@@ -1,5 +1,5 @@
-import { oneLine } from "@1outres/dsh-bot-mail"
 import type { drive_v3 } from "@googleapis/drive"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { type DriveKind, KIND_NAMES, kindOf } from "./formats"
 import { type DriveRootKind, parentsOf, rootKindOf } from "./roots"
 import { type DriveVisibility, sharedReasonOf, visibilityOf } from "./visibility"

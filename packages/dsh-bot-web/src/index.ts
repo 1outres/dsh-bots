@@ -1,7 +1,7 @@
-import type { Bot, BotWebBackend } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
 import { WebError } from "@deepseek-ai/dsh-web"
 import z from "@deepseek-ai/schemastery"
+import type { Bot, BotWebBackend } from "@loutres/dsh-bot-core"
 import { createExa, EXA_OPTIONS, type Exa } from "./exa"
 
 export const name = "bot-web"

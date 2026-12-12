@@ -4,7 +4,7 @@ import type {
   BotEnvironmentImageView,
   ImageImportStep,
   ImageProblem,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { ImageStepError, type Importer } from "./importer"
 import type { ImageManifest } from "./manifest"
 import type { ReleaseChoice } from "./release"

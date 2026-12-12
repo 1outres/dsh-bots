@@ -5,7 +5,7 @@
 
 必要なもの:
 
-- DSH に `@1outres/dsh-bots` バンドル（または `@1outres/dsh-bot-core` と `@1outres/dsh-bot-vault-1password`）が入っていること。DSH が動くのは Linux か macOS（amd64 / arm64）。
+- DSH に `@loutres/dsh-bots` バンドル（または `@loutres/dsh-bot-core` と `@loutres/dsh-bot-vault-1password`）が入っていること。DSH が動くのは Linux か macOS（amd64 / arm64）。
 - 1Password のアカウント（個人・ファミリー・Teams・Business のどれでも）。サービスアカウントを作れるのはアカウントの所有者・管理者です。
 - DSH の Host から `https://cache.agilebits.com`（初回だけ、1Password CLI の取得）と 1Password のサーバーに https で届くこと。
 

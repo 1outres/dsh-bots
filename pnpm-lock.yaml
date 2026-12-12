@@ -304,12 +304,12 @@ importers:
 
   packages/dsh-bot-connector-browser:
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
       '@playwright/mcp':
         specifier: 0.0.86
         version: 0.0.86
@@ -320,21 +320,18 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
       '@novnc/novnc':
         specifier: 1.7.0
         version: 1.7.0
 
   packages/dsh-bot-connector-google:
     dependencies:
-      '@1outres/dsh-bot-mail':
-        specifier: workspace:*
-        version: link:../dsh-bot-mail
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
         version: 3.19.0
@@ -350,16 +347,19 @@ importers:
       '@googleapis/sheets':
         specifier: ^18.1.3
         version: 18.1.3
+      '@loutres/dsh-bot-mail':
+        specifier: workspace:*
+        version: link:../dsh-bot-mail
       google-auth-library:
         specifier: ^11.3.4
         version: 11.3.4
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-connector-mcp:
     dependencies:
@@ -367,43 +367,43 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-connector-outline:
     dependencies:
-      '@1outres/dsh-bot-mail':
-        specifier: workspace:*
-        version: link:../dsh-bot-mail
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
         version: 3.19.0
+      '@loutres/dsh-bot-mail':
+        specifier: workspace:*
+        version: link:../dsh-bot-mail
       zod:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-connector-proton:
     dependencies:
-      '@1outres/dsh-bot-mail':
-        specifier: workspace:*
-        version: link:../dsh-bot-mail
       '@grpc/grpc-js':
         specifier: 1.14.7
         version: 1.14.7
       '@grpc/proto-loader':
         specifier: 0.8.1
         version: 0.8.1
+      '@loutres/dsh-bot-mail':
+        specifier: workspace:*
+        version: link:../dsh-bot-mail
       openpgp:
         specifier: 6.3.3
         version: 6.3.3
@@ -411,34 +411,34 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
       '@deepseek-ai/dsh-home-paths':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-connector-redmine:
     dependencies:
-      '@1outres/dsh-bot-mail':
-        specifier: workspace:*
-        version: link:../dsh-bot-mail
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0
         version: 3.19.0
+      '@loutres/dsh-bot-mail':
+        specifier: workspace:*
+        version: link:../dsh-bot-mail
       zod:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-core:
     dependencies:
@@ -510,12 +510,12 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-mail:
     dependencies:
@@ -529,7 +529,7 @@ importers:
         specifier: ^4.2.1
         version: 4.2.1
     devDependencies:
-      '@1outres/dsh-bot-core':
+      '@loutres/dsh-bot-core':
         specifier: workspace:*
         version: link:../dsh-bot-core
 
@@ -542,33 +542,33 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-vault-1password:
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
       '@deepseek-ai/dsh-home-paths':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-vault-bitwarden:
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-vm:
     dependencies:
@@ -588,9 +588,6 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
@@ -609,6 +606,9 @@ importers:
       '@deepseek-ai/dsh-util-ripgrep':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-subprocess@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-http-proxy@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bot-web:
     dependencies:
@@ -616,58 +616,58 @@ importers:
         specifier: ~3.19.0
         version: 3.19.0
     devDependencies:
-      '@1outres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@deepseek-ai/cordis':
         specifier: ~4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
       '@deepseek-ai/dsh-web':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-llm@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
 
   packages/dsh-bots:
     dependencies:
-      '@1outres/dsh-bot-connector-browser':
+      '@loutres/dsh-bot-connector-browser':
         specifier: workspace:*
         version: link:../dsh-bot-connector-browser
-      '@1outres/dsh-bot-connector-desktop':
+      '@loutres/dsh-bot-connector-desktop':
         specifier: workspace:*
         version: link:../dsh-bot-connector-desktop
-      '@1outres/dsh-bot-connector-google':
+      '@loutres/dsh-bot-connector-google':
         specifier: workspace:*
         version: link:../dsh-bot-connector-google
-      '@1outres/dsh-bot-connector-mcp':
+      '@loutres/dsh-bot-connector-mcp':
         specifier: workspace:*
         version: link:../dsh-bot-connector-mcp
-      '@1outres/dsh-bot-connector-outline':
+      '@loutres/dsh-bot-connector-outline':
         specifier: workspace:*
         version: link:../dsh-bot-connector-outline
-      '@1outres/dsh-bot-connector-proton':
+      '@loutres/dsh-bot-connector-proton':
         specifier: workspace:*
         version: link:../dsh-bot-connector-proton
-      '@1outres/dsh-bot-connector-redmine':
+      '@loutres/dsh-bot-connector-redmine':
         specifier: workspace:*
         version: link:../dsh-bot-connector-redmine
-      '@1outres/dsh-bot-core':
+      '@loutres/dsh-bot-core':
         specifier: workspace:*
         version: link:../dsh-bot-core
-      '@1outres/dsh-bot-discord':
+      '@loutres/dsh-bot-discord':
         specifier: workspace:*
         version: link:../dsh-bot-discord
-      '@1outres/dsh-bot-matrix':
+      '@loutres/dsh-bot-matrix':
         specifier: workspace:*
         version: link:../dsh-bot-matrix
-      '@1outres/dsh-bot-vault-1password':
+      '@loutres/dsh-bot-vault-1password':
         specifier: workspace:*
         version: link:../dsh-bot-vault-1password
-      '@1outres/dsh-bot-vault-bitwarden':
+      '@loutres/dsh-bot-vault-bitwarden':
         specifier: workspace:*
         version: link:../dsh-bot-vault-bitwarden
-      '@1outres/dsh-bot-vm':
+      '@loutres/dsh-bot-vm':
         specifier: workspace:*
         version: link:../dsh-bot-vm
-      '@1outres/dsh-bot-web':
+      '@loutres/dsh-bot-web':
         specifier: workspace:*
         version: link:../dsh-bot-web
 

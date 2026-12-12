@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
-import { oneLine, untrusted } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition, ConnectorJson } from "@loutres/dsh-bot-core"
+import { oneLine, untrusted } from "@loutres/dsh-bot-mail"
 import { accessOf, type OutlineRun } from "../access"
 import { audienceOf, audienceText, documentFacts, stateText } from "../model/facts"
 import { draftPrivacy } from "../model/privacy"

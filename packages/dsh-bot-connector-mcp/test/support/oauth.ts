@@ -8,8 +8,8 @@ import type {
   McpServerCreate,
   McpServerDefinition,
   OAuthConnectionView,
-} from "@1outres/dsh-bot-core"
-import { mcpProviderIdOf } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { mcpProviderIdOf } from "@loutres/dsh-bot-core"
 import { afterEach } from "vitest"
 import {
   createFakeAuthServer,

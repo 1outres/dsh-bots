@@ -1,5 +1,5 @@
-import * as main from "@1outres/dsh-bot-mail"
-import * as imap from "@1outres/dsh-bot-mail/imap"
+import * as main from "@loutres/dsh-bot-mail"
+import * as imap from "@loutres/dsh-bot-mail/imap"
 import { describe, expect, it } from "vitest"
 
 describe("the library's entry points", () => {

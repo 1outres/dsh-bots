@@ -1,4 +1,4 @@
-import type { HostSiteView } from "@1outres/dsh-bot-core"
+import type { HostSiteView } from "@loutres/dsh-bot-core"
 
 export interface BundleFile {
   readonly path: string

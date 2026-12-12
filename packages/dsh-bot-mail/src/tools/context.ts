@@ -1,4 +1,4 @@
-import type { BotConnectorRun, ConnectorSender, ConnectorText } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, ConnectorSender, ConnectorText } from "@loutres/dsh-bot-core"
 import { type MailAccount, MailServerError } from "../access/mailbox"
 import type { ImapSession } from "../imap/contract"
 import { withImap } from "../imap/session"

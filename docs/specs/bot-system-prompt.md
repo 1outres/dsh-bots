@@ -44,7 +44,7 @@ bot-core の節は、今のプロンプト用の行 `env-bot-core-prompt`（`plu
 
 ### 1.1 実装で確定したこと
 
-- 行 `env-bot-core-prompt`（`@1outres/dsh-bot-core/prompt`、`src/plugins/prompt.ts`）が、ボットの preset の scope に `bot:principles`、`bot:environment`、`bot:session`、`bot:messages`、`bot:workspace-files` の各セクション、コンテキスト `bot:status`、変数 `{{bot_name}}` を登録する（従来どおり除外の `system-prompt/assemble` も持つ）。scope が preset の版なので、ほかのセッションのプロンプトには入らない。セクションとコンテキストは `interpolate: false`（チャネルの書式のヒントなどに `{{` があっても壊れない）。
+- 行 `env-bot-core-prompt`（`@loutres/dsh-bot-core/prompt`、`src/plugins/prompt.ts`）が、ボットの preset の scope に `bot:principles`、`bot:environment`、`bot:session`、`bot:messages`、`bot:workspace-files` の各セクション、コンテキスト `bot:status`、変数 `{{bot_name}}` を登録する（従来どおり除外の `system-prompt/assemble` も持つ）。scope が preset の版なので、ほかのセッションのプロンプトには入らない。セクションとコンテキストは `interpolate: false`（チャネルの書式のヒントなどに `{{` があっても壊れない）。
 - 名前・順序・文面の選び方は `src/host/prompt/sections.ts`、英語の原文は `src/host/prompt/texts.ts`、`bot:status` の書式は `src/host/prompt/status.ts`。行は組み立てのたびに `bot` サービスの内部メソッド（`DESCRIBE_PROMPT`、`src/internal.ts`）に、組み立て中の Agent（dsh-agent の `assembleContextFor` が入れる `context.agent`）について事実（`BotPromptFacts`: ボットの名前、セッションの種類、チャネルの書式のヒント、状態）を聞き、1 回の組み立てでは同じ答えを使う。事実を集めるのは `src/host/prompt/facts.ts`。
 - 聞けるのは、この読み込みで登録した preset の版のトークン（Web lookup と同じ集合）を持つ行から、そのボットのセッションだと確かめられた（`host/preset/identity.ts`）Agent についてだけ。それ以外は組み立てが失敗する（ターンが失敗する。代わりの文面は出さない）。
 - **セッションの種類**（`src/host/prompt/session-kind.ts`）は bot-core の記録から決める。どれもセッションの最初のターンより前に書かれ、後から変わらない。

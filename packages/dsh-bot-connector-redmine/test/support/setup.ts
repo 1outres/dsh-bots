@@ -4,8 +4,8 @@ import type {
   BotConnectorEnvironment,
   ConnectorAction,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
-import { botSubject } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { botSubject } from "@loutres/dsh-bot-core"
 import { afterEach } from "vitest"
 import { connectionsSetup, OWNER } from "../../../dsh-bot-core/test/connections-support"
 import { settle } from "../../../dsh-bot-core/test/connectors-support"

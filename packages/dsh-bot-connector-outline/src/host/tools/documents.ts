@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition, ConnectorPreviewField } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition, ConnectorPreviewField } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { z } from "zod"
 import { accessOf, type OutlineRun } from "../access"
 import { editOf, editRequest, editText } from "../model/edits"

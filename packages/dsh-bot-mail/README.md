@@ -1,8 +1,8 @@
-# @1outres/dsh-bot-mail
+# @loutres/dsh-bot-mail
 
 A mail library for the connectors of dsh-bots, the bots of DeepSeek Harness. It is not a plugin: a connector package (the Proton Mail connector) lists it in `dependencies` and builds its tools and events from it. The design: [docs/specs/bot-mail-proton.md](../../docs/specs/bot-mail-proton.md) 4 and 4.1.
 
-It has two entry points. `@1outres/dsh-bot-mail` holds the parts that speak no protocol: the model, building MIME, `Authentication-Results`, the sender rules, the tool helpers, the send, reply and forward tool builder and the send_draft tool builder with its draft model (the Gmail connector uses only this one). `@1outres/dsh-bot-mail/imap` holds IMAP, SMTP, MIME parsing, the IMAP tools, the inbox events and the sent recipients; only it loads imapflow, nodemailer and postal-mime.
+It has two entry points. `@loutres/dsh-bot-mail` holds the parts that speak no protocol: the model, building MIME, `Authentication-Results`, the sender rules, the tool helpers, the send, reply and forward tool builder and the send_draft tool builder with its draft model (the Gmail connector uses only this one). `@loutres/dsh-bot-mail/imap` holds IMAP, SMTP, MIME parsing, the IMAP tools, the inbox events and the sent recipients; only it loads imapflow, nodemailer and postal-mime.
 
 - **Access.** A connection is opened from a `MailAccount`: an IMAP and an SMTP server (`host`, `port`, `tls: "starttls" | "implicit"`, the server's certificate as PEM), a user name, a password, and the account's own addresses. The certificate is pinned: only that exact certificate is trusted.
 - **Protocols.** Only `src/imap/` (imapflow) and `src/smtp/` (nodemailer's SMTP connection) speak IMAP and SMTP (design rule 89), and only `src/mime/` uses postal-mime (design rule 90). Everything else uses this library's own types. The IMAP client names itself `dsh-bots` with the ID command.

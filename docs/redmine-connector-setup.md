@@ -4,7 +4,7 @@ With these steps, a bot can search and read the Redmine issues, projects, time e
 
 You need:
 
-- DSH with the `@1outres/dsh-bots` bundle (or `@1outres/dsh-bot-core` and `@1outres/dsh-bot-connector-redmine`).
+- DSH with the `@loutres/dsh-bots` bundle (or `@loutres/dsh-bot-core` and `@loutres/dsh-bot-connector-redmine`).
 - A Redmine 5.1 or later server. DSH must reach it from the machine it runs on.
 - A Redmine user made for the bot. Do not use your own account or an administrator.
 - The address you open Redmine at, such as `https://redmine.example.com`.

@@ -1,4 +1,4 @@
-import type { BotInboundMessage } from "@1outres/dsh-bot-core"
+import type { BotInboundMessage } from "@loutres/dsh-bot-core"
 import type { DiscordMessage, DiscordMessageKind } from "./discord"
 import { downloadAttachment, type FetchUrl } from "./download"
 import { atHome, type DiscordHome } from "./home"

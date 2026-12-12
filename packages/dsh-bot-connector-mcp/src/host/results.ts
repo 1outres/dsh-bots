@@ -4,8 +4,8 @@ import type {
   BotConnectorResult,
   BotConnectorRun,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
-import type { McpCallResult, McpContent } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import type { McpCallResult, McpContent } from "@loutres/dsh-bot-core/mcp"
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const
 type ImageType = (typeof IMAGE_TYPES)[number]

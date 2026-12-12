@@ -1,4 +1,4 @@
-import type { BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelText } from "@loutres/dsh-bot-core"
 import { localpartOf, serverNameOf } from "./ids"
 import { isMatrixError, type MatrixApi, type OpenMatrixApi } from "./matrix"
 import { type MatrixServer, serverOf } from "./servers"

@@ -1,4 +1,4 @@
-import type { ConnectorActionView } from "@1outres/dsh-bot-core"
+import type { ConnectorActionView } from "@loutres/dsh-bot-core"
 import type { DiscordEmbed, DiscordMessageEdit } from "../discord"
 import { clip } from "../interactions/render"
 import type { DiscordLocale } from "../texts"

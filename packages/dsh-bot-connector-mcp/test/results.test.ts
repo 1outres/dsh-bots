@@ -1,5 +1,5 @@
-import type { BotConnectorImage, BotConnectorRun } from "@1outres/dsh-bot-core"
-import type { McpCallResult } from "@1outres/dsh-bot-core/mcp"
+import type { BotConnectorImage, BotConnectorRun } from "@loutres/dsh-bot-core"
+import type { McpCallResult } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import { base64BytesLength, mcpResult } from "../src/host/results"
 

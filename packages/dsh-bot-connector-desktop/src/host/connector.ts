@@ -1,4 +1,4 @@
-import type { BotConnector } from "@1outres/dsh-bot-core"
+import type { BotConnector } from "@loutres/dsh-bot-core"
 import { DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import type { RpcClientDeps } from "./agent/rpc"
 import type { DesktopControl } from "./control"

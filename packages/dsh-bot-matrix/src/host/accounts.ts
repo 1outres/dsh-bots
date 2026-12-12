@@ -1,4 +1,4 @@
-import type { BotChannelAccountsRequest } from "@1outres/dsh-bot-core"
+import type { BotChannelAccountsRequest } from "@loutres/dsh-bot-core"
 import { type Homeserver, HomeserverRefusal, homeserverOf, serviceIdentity } from "./homeserver"
 import { botLocalpart, botUserId } from "./ids"
 import { isMatrixError, type MatrixApi, type OpenMatrixApi } from "./matrix"

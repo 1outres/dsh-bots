@@ -1,4 +1,4 @@
-import type { Bot } from "@1outres/dsh-bot-core"
+import type { Bot } from "@loutres/dsh-bot-core"
 
 export const inject = ["bot"]
 

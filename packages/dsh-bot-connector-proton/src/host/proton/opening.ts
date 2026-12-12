@@ -1,5 +1,5 @@
-import type { ManagedAccount, ManagedOpening, ManagedRemoval } from "@1outres/dsh-bot-core"
-import type { MailAccount, MailServer } from "@1outres/dsh-bot-mail/imap"
+import type { ManagedAccount, ManagedOpening, ManagedRemoval } from "@loutres/dsh-bot-core"
+import type { MailAccount, MailServer } from "@loutres/dsh-bot-mail/imap"
 import type { BridgeCalls, BridgeTls } from "../bridge/api"
 import { accountStateOf, type ProtonAccounts } from "./accounts"
 import { NOT_READY } from "./signin"

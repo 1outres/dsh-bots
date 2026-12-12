@@ -1,5 +1,5 @@
-import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { mimeTypeOf, oneLine, sizeLabel, workspacePath, writeFileOf } from "@1outres/dsh-bot-mail"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
+import { mimeTypeOf, oneLine, sizeLabel, workspacePath, writeFileOf } from "@loutres/dsh-bot-mail"
 import { accessOf, type OutlineAccess } from "../access"
 import { attachmentIdOf } from "../model/attachment-id"
 import type { OutlineAttachmentUpload } from "../outline/answers"

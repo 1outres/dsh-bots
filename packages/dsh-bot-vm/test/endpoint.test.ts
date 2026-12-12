@@ -210,7 +210,7 @@ describe("the client key", () => {
     expect([...records.keys()]).toEqual(["bot-vm/incus-client"])
     await expect(keys.read()).resolves.toBe(made.key)
     records.set("bot-vm/incus-client", { kind: "other" })
-    await expect(keys.read()).rejects.toThrow("not one @1outres/dsh-bot-vm wrote")
+    await expect(keys.read()).rejects.toThrow("not one @loutres/dsh-bot-vm wrote")
     await keys.clear()
     await expect(keys.read()).resolves.toBeUndefined()
   })

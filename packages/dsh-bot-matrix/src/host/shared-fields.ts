@@ -1,4 +1,4 @@
-import type { BotChannelSharedField, BotChannelValuesOf } from "@1outres/dsh-bot-core"
+import type { BotChannelSharedField, BotChannelValuesOf } from "@loutres/dsh-bot-core"
 import { MXID_PATTERN, PREFIX_PATTERN } from "./ids"
 import { SERVER_CHOICES } from "./servers"
 

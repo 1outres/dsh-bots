@@ -1,4 +1,4 @@
-import type { VaultIncidentView } from "@1outres/dsh-bot-core"
+import type { VaultIncidentView } from "@loutres/dsh-bot-core"
 import type { DiscordActions } from "../discord"
 import type { HomeTarget } from "../home-target"
 import type { SerialQueue } from "../queue"

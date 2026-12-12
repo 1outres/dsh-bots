@@ -7,7 +7,7 @@ import type {
   SetupLogLine,
   SetupStepId,
   SetupStepView,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { HostSetupEvent, HostSetupFactKey, HostSetupPhase } from "./events"
 import type { SetupTarget } from "./site"
 
@@ -134,7 +134,7 @@ export function retrySetupJob(job: SetupJob, again: NewSetupJob): SetupJob {
 export const isFinished = (state: SetupJobState) => state !== "running" && state !== "cancelling"
 
 const PROTOCOL_FIX =
-  "This is a bug in @1outres/dsh-bot-vm or a changed host-setup.sh; report it with the log."
+  "This is a bug in @loutres/dsh-bot-vm or a changed host-setup.sh; report it with the log."
 
 function stepOfFailure(job: SetupJob): SetupStepId {
   const running = job.steps.find((step) => step.state === "running")

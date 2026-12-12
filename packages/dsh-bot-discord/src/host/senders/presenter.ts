@@ -1,4 +1,4 @@
-import type { BotChannelLink, SenderInquiryView } from "@1outres/dsh-bot-core"
+import type { BotChannelLink, SenderInquiryView } from "@loutres/dsh-bot-core"
 import type { DiscordActions, DiscordComponentPress } from "../discord"
 import { domainClosed } from "../domain"
 import type { DiscordPlace } from "../home"

@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition, ConnectorPreviewField } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition, ConnectorPreviewField } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { z } from "zod"
 import { accessOf, type RedmineRun } from "../access"
 import { choiceName, memberName, versionName } from "../model/choices"

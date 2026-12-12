@@ -97,7 +97,7 @@ beforeEach(() => {
   streams.length = 0
 })
 
-describe("@1outres/dsh-bot-vm/ssh", () => {
+describe("@loutres/dsh-bot-vm/ssh", () => {
   it("mounts without connecting and connects on the first call", async () => {
     const { ssh } = await mount()
     expect(connections).toHaveLength(0)

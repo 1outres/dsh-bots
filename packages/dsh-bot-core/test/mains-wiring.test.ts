@@ -231,7 +231,7 @@ describe("the compaction row", () => {
     if (compaction === undefined) throw new Error("no compaction group")
     expect((compaction.config as readonly PluginRow[]).at(-1)).toEqual({
       id: COMPACTION_ROW_ID,
-      name: "@1outres/dsh-bot-core/compaction",
+      name: "@loutres/dsh-bot-core/compaction",
       config: { botId: "b1", token: result.revisionToken },
     })
   })

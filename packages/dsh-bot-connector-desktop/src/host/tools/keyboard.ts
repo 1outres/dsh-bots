@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { KEY_COMBO, PASTE_COMBOS } from "../agent/protocol"
 import { between } from "./arguments"
 import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"

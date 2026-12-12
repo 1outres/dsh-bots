@@ -1,4 +1,4 @@
-import type { SenderInquiryView, SenderRuleOrigin } from "@1outres/dsh-bot-core"
+import type { SenderInquiryView, SenderRuleOrigin } from "@loutres/dsh-bot-core"
 import { codeBlock, literal } from "../actions/render"
 import type { DiscordComponentRow, DiscordMessageEdit } from "../discord"
 import { clip } from "../interactions/render"

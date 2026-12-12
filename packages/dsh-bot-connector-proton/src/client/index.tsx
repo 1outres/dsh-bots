@@ -1,4 +1,4 @@
-import type { ConnectionSignInSlot } from "@1outres/dsh-bot-core"
+import type { ConnectionSignInSlot } from "@loutres/dsh-bot-core"
 import { PROTON_PROVIDER } from "../shared/proton"
 import type { ClientContext } from "./dsh"
 import { en, ja } from "./i18n"

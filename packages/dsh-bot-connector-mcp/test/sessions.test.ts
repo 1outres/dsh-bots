@@ -1,5 +1,5 @@
-import type { McpServerDefinition } from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
+import type { McpServerDefinition } from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 import { afterEach, describe, expect, it } from "vitest"
 import { createFakeMcp, type FakeMcp } from "../../../dev/fake-mcp/server.js"
 import { fetchSender, type McpFetch } from "../src/host/sender"

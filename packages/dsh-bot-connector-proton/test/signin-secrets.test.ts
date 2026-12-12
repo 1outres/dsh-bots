@@ -1,4 +1,4 @@
-import { type ManagedSignInOutcome, SecretBytes } from "@1outres/dsh-bot-core"
+import { type ManagedSignInOutcome, SecretBytes } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import type { BridgeCalls, BridgeLoginEvent, BridgeUser } from "../src/host/bridge/api"
 import { createProtonAccounts } from "../src/host/proton/accounts"

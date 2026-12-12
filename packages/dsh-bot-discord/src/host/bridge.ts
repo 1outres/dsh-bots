@@ -5,7 +5,7 @@ import type {
   BotOutboundFile,
   BotReply,
   BotTurnState,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { PENDING_COMMAND } from "./actions/command"
 import { isActionCustomId } from "./actions/custom-id"
 import { createActionPresenter } from "./actions/presenter"

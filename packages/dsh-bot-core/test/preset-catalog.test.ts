@@ -200,7 +200,7 @@ class FakeBot extends Service {
   }
 }
 
-describe("@1outres/dsh-bot-core/template", () => {
+describe("@loutres/dsh-bot-core/template", () => {
   const config = {
     id: "helper",
     name: "Helper",

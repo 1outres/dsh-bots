@@ -14,7 +14,7 @@ import type {
   EnvironmentHostPlacement,
   HostSiteView,
   SetupInspectRequest,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { StoredPlacement } from "../src/host/placement/placement"
 import { createVmHostSetup, type SetupHost } from "../src/host/setup/setup"

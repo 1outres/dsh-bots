@@ -1,4 +1,4 @@
-import type { SenderChoice } from "@1outres/dsh-bot-core"
+import type { SenderChoice } from "@loutres/dsh-bot-core"
 import { CUSTOM_ID_LIMIT } from "../discord"
 
 const PREFIX = "dshs"

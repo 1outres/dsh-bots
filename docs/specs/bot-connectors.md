@@ -1,7 +1,7 @@
 # ボットのコネクター 仕様
 
 状態: 第 3 段階の前の設計段階。14（作成時のオプションと準備中の表示）は `feat/connector-onboarding` と `feat/new-bot-workstation` で実装済み。13（コネクターのパネルと status）と 12 の画面の中継・引き継ぎは `feat/desktop-screen` で実装済み。1〜9 は `feat/connector-design` で実装済み（bot-core / bot-vm の汎用部分）。11（承認の画面とオーナーの確認）は `feat/connector-approvals` で実装済み。
-10（Gmail / カレンダー向けの接続・認証情報・イベント）は `feat/connector-google` で bot-core に実装し、Gmail / カレンダーのコネクター（`@1outres/dsh-bot-connector-google`）と一緒に入れた（10.5 に実装で確定したこと）。
+10（Gmail / カレンダー向けの接続・認証情報・イベント）は `feat/connector-google` で bot-core に実装し、Gmail / カレンダーのコネクター（`@loutres/dsh-bot-connector-google`）と一緒に入れた（10.5 に実装で確定したこと）。
 requires の有効化・無効化の検査（4 章）は `feat/connector-requires-gate`。送信元ポリシー（16 章）は `feat/sender-policy`。
 個々のコネクター本体のうちデスクトップは `packages/dsh-bot-connector-desktop`（12 章）、ブラウザは `packages/dsh-bot-connector-browser`（15 章、`feat/connector-browser`。bot-core のコネクター間の依存 `requires` と、人の操作中の `readOnly` / `operatedBy` も同時に入れた）。
 
@@ -343,7 +343,7 @@ interface ConnectorEvent {
 
 台帳に決定（decision、origin、時刻）と、実行の開始・終了・結果または理由が残る（`dsh_bot_connectors` **version 3**。チャネルの origin にチャネル名を足し、`host` を除いた。それ以前の版の記録は今の schema で読み、`host` の決定を持つものは backup-and-skip）。Web のカードと Discord のカードの両方に出す。
 
-## 12. デスクトップ コネクター（`@1outres/dsh-bot-connector-desktop`）
+## 12. デスクトップ コネクター（`@loutres/dsh-bot-connector-desktop`）
 
 - **ブラウザ**: Chromium をやめ Google Chrome（Google の apt ソース）に一本化した。Chrome は VM に 1 つで、デスクトップが持つ（15.2）。
 - **VM の中**: Xvnc :1（RFB は `%t/dsh-desktop/vnc.sock` 0600 のみ、TCP なし、起動ごとに新しい X cookie を `%t/dsh-desktop/Xauthority` に作り `-auth` で渡す）、XFCE、fcitx5-mozc、常駐補助プログラム dsh-desktop-agent（Python + pyatspi、`%t/dsh-desktop-agent/agent.sock` 0600 の改行区切り JSON-RPC、Type=notify）。いずれも bot ユーザの systemd user service（linger）。agent・ユニット・設定はパッケージの `vm/` に同梱し、`prepare` が書き込む。
@@ -381,7 +381,7 @@ interface ConnectorEvent {
 - **準備中の表示**（4 章の段階）: シェルのパネルと設定のカードは、段階・経過時間（段階が変わればその段階の時間も）・コネクターの `preparation.hint` を出す。デスクトップの hint は「VM によっては、初めての準備に数分かかることがあります。」（ボットのベースイメージがデスクトップのパッケージを入れているので、新しい VM ではパッケージを入れる時間はかからない）。
 - **作らないもの**: コネクターごとのチェック、コネクターが作成時の初期値を宣言する汎用の仕組み（前の `newBots: { enabled }`、`botConnectors.registered()`、`create` の `connectors` は消した。互換の経路は残さない）。
 
-## 15. ブラウザ コネクター（`@1outres/dsh-bot-connector-browser`）
+## 15. ブラウザ コネクター（`@loutres/dsh-bot-connector-browser`）
 
 ### 15.1 bot-core: コネクター間の依存と人の操作中
 

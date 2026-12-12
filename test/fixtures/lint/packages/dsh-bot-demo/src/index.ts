@@ -1,4 +1,4 @@
-import { registry } from "@1outres/dsh-bot-core/src/host/registry"
+import { registry } from "@loutres/dsh-bot-core/src/host/registry"
 import type { CredentialProvider } from "@deepseek-ai/dsh-credentials"
 import type { ToolsService } from "@deepseek-ai/dsh-tools"
 

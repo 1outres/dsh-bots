@@ -12,5 +12,5 @@ if (problems.length > 0) {
   process.exit(1)
 }
 console.log(
-  `Every tarball names ${version} for its @1outres dependencies, with no workspace: range left.`,
+  `Every tarball names ${version} for its @loutres dependencies, with no workspace: range left.`,
 )

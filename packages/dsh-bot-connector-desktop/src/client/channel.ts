@@ -1,4 +1,4 @@
-import type { ConnectorPanelStream } from "@1outres/dsh-bot-core"
+import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
 import { parseScreenDown, type ScreenHolder, type ScreenRequest } from "../shared/screen"
 import { base64ToBytes, bytesToBase64 } from "./base64"
 

@@ -1,4 +1,4 @@
-import type { SetupBrief, SetupFailure, SetupFailureCode } from "@1outres/dsh-bot-core"
+import type { SetupBrief, SetupFailure, SetupFailureCode } from "@loutres/dsh-bot-core"
 import type { SetupJob } from "./job"
 
 export const BRIEF_FILE = "brief.md"

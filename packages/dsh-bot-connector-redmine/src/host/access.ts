@@ -1,5 +1,5 @@
-import type { BotConnectorRun } from "@1outres/dsh-bot-core"
-import { connectionOf } from "@1outres/dsh-bot-mail"
+import type { BotConnectorRun } from "@loutres/dsh-bot-core"
+import { connectionOf } from "@loutres/dsh-bot-mail"
 import type { RedmineClient } from "./redmine/client"
 
 export interface RedmineIdentity {

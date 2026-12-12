@@ -8,7 +8,7 @@ export function hostBuildOptions(entry, outfile) {
     outfile,
     bundle: true,
     packages: "external",
-    external: ["@1outres/*"],
+    external: ["@loutres/*"],
     loader: TEXT_LOADERS,
     format: "esm",
     platform: "neutral",
@@ -18,7 +18,7 @@ export function hostBuildOptions(entry, outfile) {
   }
 }
 
-export const CLIENT_EXTERNALS = ["react", "react/jsx-runtime", "react-dom", "@1outres/*"]
+export const CLIENT_EXTERNALS = ["react", "react/jsx-runtime", "react-dom", "@loutres/*"]
 
 const NOVNC_H264_PROBE = "supportsWebCodecsH264Decode = await _checkWebCodecsH264DecodeSupport();"
 

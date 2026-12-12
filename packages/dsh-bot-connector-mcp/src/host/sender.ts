@@ -1,5 +1,5 @@
-import type { CredentialHttp, OAuthAccess } from "@1outres/dsh-bot-core"
-import type { McpHttpSender } from "@1outres/dsh-bot-core/mcp"
+import type { CredentialHttp, OAuthAccess } from "@loutres/dsh-bot-core"
+import type { McpHttpSender } from "@loutres/dsh-bot-core/mcp"
 import { insufficientScopeText, NEEDS_SIGN_IN_TEXT } from "./texts"
 
 export const MCP_CLIENT_INFO = { name: "dsh-bots", version: "1" } as const

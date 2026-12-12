@@ -379,7 +379,7 @@ describe("incus-vm environment", () => {
     expect(environment.rows(target)).toEqual([
       {
         id: "env-ssh",
-        name: "@1outres/dsh-bot-vm/ssh",
+        name: "@loutres/dsh-bot-vm/ssh",
         config: {
           host: alias,
           configFile: "/state/ssh/1a2b3c4d.conf",
@@ -392,11 +392,11 @@ describe("incus-vm environment", () => {
       },
       {
         id: "env-sandbox-policy",
-        name: "@1outres/dsh-bot-vm/full-access-policy",
+        name: "@loutres/dsh-bot-vm/full-access-policy",
         config: { workspaceRoot: "/home/bot/workspace" },
       },
-      { id: "env-guest-tcp", name: "@1outres/dsh-bot-vm/guest-tcp" },
-      { id: "env-fs", name: "@1outres/dsh-bot-vm/fs" },
+      { id: "env-guest-tcp", name: "@loutres/dsh-bot-vm/guest-tcp" },
+      { id: "env-fs", name: "@loutres/dsh-bot-vm/fs" },
       { id: "env-subprocess", name: "@deepseek-ai/dsh-subprocess-ssh" },
       {
         id: "env-shell",
@@ -426,10 +426,10 @@ describe("incus-vm environment", () => {
     })
     expect(rows.slice(1, native.length)).toEqual(native.slice(1))
     expect(rows.slice(native.length)).toEqual([
-      { id: "env-sandbox", name: "@1outres/dsh-bot-vm/sandbox" },
+      { id: "env-sandbox", name: "@loutres/dsh-bot-vm/sandbox" },
       {
         id: "env-ptc-runtime",
-        name: "@1outres/dsh-bot-vm/ptc-runtime",
+        name: "@loutres/dsh-bot-vm/ptc-runtime",
         config: {
           launch: {
             kind: "node-script",

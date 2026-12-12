@@ -1,4 +1,4 @@
-import type { McpInputIssue, McpProblemText } from "@1outres/dsh-bot-core"
+import type { McpInputIssue, McpProblemText } from "@loutres/dsh-bot-core"
 import {
   MCP_OAUTH_SCOPE_MAX,
   MCP_OAUTH_SCOPES_MAX,
@@ -13,7 +13,7 @@ import {
   MCP_STDIO_ENV_MAX,
   MCP_STDIO_ENV_VALUE_MAX,
   MCP_STDIO_SETUP_MAX,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { McpFailure } from "./failures"
 
 export const CHANGED_TOOLS_TEXT =

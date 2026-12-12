@@ -1,6 +1,6 @@
 # Proton Mail コネクターと managed 型の接続 仕様
 
-状態: 3 段目まで実装した。bot-core の managed 型の接続（`feat/proton-mail` の 1 段目）→ `@1outres/dsh-bot-mail`（2 段目）→ `@1outres/dsh-bot-connector-proton`（3 段目）の順に入れる。
+状態: 3 段目まで実装した。bot-core の managed 型の接続（`feat/proton-mail` の 1 段目）→ `@loutres/dsh-bot-mail`（2 段目）→ `@loutres/dsh-bot-connector-proton`（3 段目）の順に入れる。
 調査の記録: `dsh-bots-wt/_notes/proton-bridge-spike.md`（Bridge 3.27.2 の検証）、`dsh-bots-wt/_notes/core-connections-analysis.md`（bot-core の OAuth 前提の洗い出し）。
 
 ## 目的
@@ -27,10 +27,10 @@ Bridge は Proton の有料プランでしか使えない。無料プランの�
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | 接続の型               | OAuth 型と managed 型の 2 種類。managed 型は、プロバイダーがログインの手順と、接続を開いたときの口（access）を決める | bot-core（`connector-contract.ts`）                                    |
 | サインインの流れ       | 試行（attempt）の管理、オーナーの検査、同じアカウントかの照合、送信元ポリシーの初期化、ボットへの割り当て            | bot-core                                                               |
-| Bridge の管理          | 配布物の取得と検証、隔離した環境での起動と監視、gRPC での操作（ログイン、設定、ユーザの状態）                        | `@1outres/dsh-bot-connector-proton`（Host）                            |
-| サインインの画面       | Proton 用のフォーム（ユーザ名とパスワード、コード、2 つ目のパスワード、人間確認）                                    | `@1outres/dsh-bot-connector-proton`（client、bot-core の Slot に登録） |
-| メールの処理           | IMAP/SMTP、MIME の組み立てと解析、Authentication-Results、ツールの組み立て、新着のポーリング                         | `@1outres/dsh-bot-mail`（ライブラリ。プラグインではない）              |
-| ツールとイベントの定義 | Proton 固有の名前・説明・フォルダの規則を与えてライブラリから組み立てる                                              | `@1outres/dsh-bot-connector-proton`                                    |
+| Bridge の管理          | 配布物の取得と検証、隔離した環境での起動と監視、gRPC での操作（ログイン、設定、ユーザの状態）                        | `@loutres/dsh-bot-connector-proton`（Host）                            |
+| サインインの画面       | Proton 用のフォーム（ユーザ名とパスワード、コード、2 つ目のパスワード、人間確認）                                    | `@loutres/dsh-bot-connector-proton`（client、bot-core の Slot に登録） |
+| メールの処理           | IMAP/SMTP、MIME の組み立てと解析、Authentication-Results、ツールの組み立て、新着のポーリング                         | `@loutres/dsh-bot-mail`（ライブラリ。プラグインではない）              |
+| ツールとイベントの定義 | Proton 固有の名前・説明・フォルダの規則を与えてライブラリから組み立てる                                              | `@loutres/dsh-bot-connector-proton`                                    |
 
 ## 2. bot-core: managed 型の接続
 
@@ -173,7 +173,7 @@ interface OAuthAccess {
 - **サインインの画面に渡す部品**: プラグインは bot-core の client の部品を読み込めない（client の入口がない）ので、slot `bot-core.connection.sign-in` の props に `ui`（`ConnectionSignInUi`: `Row`・`BlockRow`・`LinkRow`・`Button`・`Input`）を足し、bot-core が自分の部品を渡す（`client/accounts/sign-in-ui.ts` の `signInOwner`）。プロバイダーの画面はこれだけで描く。`Input` は bot-core の `TextInput` で、`type`（text・email・password）、`autoComplete`、`inputMode`、`name` を受け取れるようにした（3 段目のレビューの修正）。
 - **設計ルール 88**: `host/connections/` と `host/connectors/` の中では、プロバイダーの `open()` は `access.ts`、`remove()` は `removals.ts`、`signIn.begin()` とセッションの `submit()` / `end()` と `SecretBytes.from()` は `managed-signin.ts` だけが呼ぶ。設計ルール 48 に削除待ちの表（`removals`。store の中では `pendingRemovals` と呼ぶ）を足した。DSH のストレージは表の名前に小文字・数字・`_` しか使えない（`UNIT_NAME_RE`）ので、bot-core・Discord・Matrix の `test/storage-names.test.ts` がすべての domain の名前を確かめる。
 
-## 3. Proton Mail Bridge の管理（`@1outres/dsh-bot-connector-proton`、Host）
+## 3. Proton Mail Bridge の管理（`@loutres/dsh-bot-connector-proton`、Host）
 
 ### 3.1 配布物
 
@@ -283,7 +283,7 @@ interface ProtonMailAccess {
 - **送信元の確かめ方の文**: 送信元ポリシーの画面の「確認できなかったメール」の文は、コネクターが `senders.verification`（必須の ConnectorText）で渡す。bot-core は Gmail の文を持たない。メールのライブラリでは `MailOptions.senderVerification` で渡す。
 - **並び順**: search、list_drafts、get_thread（新しいものを残す）、送信済みの宛先の読み取りは、UID ではなく INTERNALDATE の新しい順（同じなら UID の大きい順）。search の page_token は `<UIDVALIDITY>:<INTERNALDATE>:<UID>` で、その位置より後を返す。
 
-## 4. 共通ライブラリ（`@1outres/dsh-bot-mail`）
+## 4. 共通ライブラリ（`@loutres/dsh-bot-mail`）
 
 - プラグインではなくライブラリ。`test/support/packages.ts` と `scripts/build.mjs` にライブラリの区分を足し、プラグインの検査（locale、icon、cordis.patch、inject "bot"）から外す。設計ルール 15〜17、24、26、73 はそのまま当てはまる。
 - 中身:
@@ -298,7 +298,7 @@ interface ProtonMailAccess {
 ### 4.1 実装で確定したこと（`feat/proton-mail` の 2 段目）
 
 - **パッケージの区分**: `scripts/package-kinds.mjs` にライブラリの一覧（`dsh-bot-mail`）を置き、`scripts/build.mjs` とテスト（`test/support/packages.ts`）が同じ一覧を読む。ライブラリは `src/index.ts` を `lib/index.js` に、`src/entries/<名前>.ts` を `lib/<名前>.js` に組み立て（client などのほかの入口があればビルドが止まる）、公開する。locale・icon・cordis.patch・inject "bot" の検査はしない。代わりに、`dsh` の欄がないこと、組み立てたどの入口も `apply`・`inject` などのプラグインの名前を export しないこと（esbuild の metafile の exports で調べる）、exports が `.`・`./package.json`・`src/entries/` の各入口だけであることを検査する。
-- **2 つの入口**: `.` はプロトコルを話さない部分（`model/`、`mime/build.ts`、`auth/`、kit、送信元の規則、send・reply・forward のツールの組み立て）。`./imap` は IMAP・SMTP・MIME の解析・イベント・送信済みの宛先・IMAP のツール（`mailTools`）と、その口の型。Gmail コネクターは `.` だけを読み込むので、imapflow・nodemailer・postal-mime を読み込まない（`test/packages-bundle.test.ts` が組み立てたバンドルで確かめる）。ただし npm はこれらを依存として入れる。バンドル（`@1outres/dsh-bots`）の依存には入れず、使うコネクターが `dependencies` に入れる。設計ルール 26 の対象を `packages/dsh-bot-mail/src/**` に広げた。
+- **2 つの入口**: `.` はプロトコルを話さない部分（`model/`、`mime/build.ts`、`auth/`、kit、送信元の規則、send・reply・forward のツールの組み立て）。`./imap` は IMAP・SMTP・MIME の解析・イベント・送信済みの宛先・IMAP のツール（`mailTools`）と、その口の型。Gmail コネクターは `.` だけを読み込むので、imapflow・nodemailer・postal-mime を読み込まない（`test/packages-bundle.test.ts` が組み立てたバンドルで確かめる）。ただし npm はこれらを依存として入れる。バンドル（`@loutres/dsh-bots`）の依存には入れず、使うコネクターが `dependencies` に入れる。設計ルール 26 の対象を `packages/dsh-bot-mail/src/**` に広げた。
 - **接続の口**:
 
   ```ts
@@ -435,7 +435,7 @@ interface ProtonMailAccess {
 - コネクターの名前は「Proton Mail」、プロバイダーの id は `proton`、名前も「Proton Mail」で、案内（guide）はパッケージの README。
 - フォルダの規則: `INBOX`、`Sent`、`Drafts`、`Trash`、`Spam`、`Archive`、`All Mail`、`Labels/`、`Folders/`、`stableIdHeader: "X-Pm-Internal-Id"`、`selfReference: { kind: "stable-id", domain: "protonmail.internalid" }`（4.3）、`sentCopy: "server-saves"`。送った下書きの id の記録も 7 日、1000 件まで。
 - 送信元の判定はライブラリの `protonSender` をそのまま使い、パッケージでは足さない。送った Message-ID の記録は 7 日、1000 件まで。
-- コネクターのパッケージは imapflow・nodemailer・postal-mime を読み込まず、`@1outres/dsh-bot-mail`（`protonSender`）と `@1outres/dsh-bot-mail/imap`（ツール、イベント、送信済みの宛先、フォルダの規則の型）だけを使う。
+- コネクターのパッケージは imapflow・nodemailer・postal-mime を読み込まず、`@loutres/dsh-bot-mail`（`protonSender`）と `@loutres/dsh-bot-mail/imap`（ツール、イベント、送信済みの宛先、フォルダの規則の型）だけを使う。
 
 ## 6. 実アカウントで確かめたこと（2026-11-30、Bridge 3.27.2、スパイクの VM）
 
@@ -475,7 +475,7 @@ interface ProtonMailAccess {
 - Bridge のプロセスを起動するのは `packages/dsh-bot-connector-proton/src/host/bridge/process.ts` だけ（固定した `bridge`、シェルなし、渡した環境変数だけ）。
 - Bridge の gRPC を話すのは `src/host/bridge/grpc.ts` だけ。
 - `process.env` をこのパッケージで読まない。
-- IMAP/SMTP を話すのは `@1outres/dsh-bot-mail` の `imap/`・`smtp/` だけ。
+- IMAP/SMTP を話すのは `@loutres/dsh-bot-mail` の `imap/`・`smtp/` だけ。
 
 ### 8.1 実装で確定したこと（`feat/proton-mail` の 3 段目）
 

@@ -1,4 +1,4 @@
-import type { BotChannelConnectionState } from "@1outres/dsh-bot-core"
+import type { BotChannelConnectionState } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import {
   type DiscordChannelInfo,

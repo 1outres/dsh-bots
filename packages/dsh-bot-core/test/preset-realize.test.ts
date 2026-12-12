@@ -607,78 +607,78 @@ describe("createPresetRealizer", () => {
           { id: "env-fs", name: "@x/fs", config: { bot: "a" } },
           {
             id: "env-bot-core-files",
-            name: "@1outres/dsh-bot-core/files",
+            name: "@loutres/dsh-bot-core/files",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-channel",
-            name: "@1outres/dsh-bot-core/channel",
+            name: "@loutres/dsh-bot-core/channel",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-connectors",
-            name: "@1outres/dsh-bot-core/connectors",
+            name: "@loutres/dsh-bot-core/connectors",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-vaults",
-            name: "@1outres/dsh-bot-core/vaults",
+            name: "@loutres/dsh-bot-core/vaults",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-vault-guard",
-            name: "@1outres/dsh-bot-core/vault-guard",
+            name: "@loutres/dsh-bot-core/vault-guard",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-schedule",
-            name: "@1outres/dsh-bot-core/schedule",
+            name: "@loutres/dsh-bot-core/schedule",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-sessions",
-            name: "@1outres/dsh-bot-core/sessions",
+            name: "@loutres/dsh-bot-core/sessions",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-peers",
-            name: "@1outres/dsh-bot-core/peers",
+            name: "@loutres/dsh-bot-core/peers",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-prompt",
-            name: "@1outres/dsh-bot-core/prompt",
+            name: "@loutres/dsh-bot-core/prompt",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-notes",
-            name: "@1outres/dsh-bot-core/notes",
+            name: "@loutres/dsh-bot-core/notes",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           { id: "env-bot-core-skill", name: "@deepseek-ai/dsh-skill" },
           {
             id: "env-bot-core-skills",
-            name: "@1outres/dsh-bot-core/skills",
+            name: "@loutres/dsh-bot-core/skills",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-conversations",
-            name: "@1outres/dsh-bot-core/conversations",
+            name: "@loutres/dsh-bot-core/conversations",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-settings",
-            name: "@1outres/dsh-bot-core/settings",
+            name: "@loutres/dsh-bot-core/settings",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-feedback",
-            name: "@1outres/dsh-bot-core/feedback",
+            name: "@loutres/dsh-bot-core/feedback",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
             id: "env-bot-core-spaces",
-            name: "@1outres/dsh-bot-core/spaces",
+            name: "@loutres/dsh-bot-core/spaces",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           {
@@ -688,7 +688,7 @@ describe("createPresetRealizer", () => {
           },
           {
             id: "env-bot-core-web-bridge",
-            name: "@1outres/dsh-bot-core/web",
+            name: "@loutres/dsh-bot-core/web",
             config: {
               botId: "a",
               token: realizer.registration("a")?.revisionToken,
@@ -700,7 +700,7 @@ describe("createPresetRealizer", () => {
           { id: "env-bot-core-present", name: "@deepseek-ai/dsh-tool-present" },
           {
             id: "env-bot-core-compaction",
-            name: "@1outres/dsh-bot-core/compaction",
+            name: "@loutres/dsh-bot-core/compaction",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },
           },
           { id: "persona", name: "@x/persona" },

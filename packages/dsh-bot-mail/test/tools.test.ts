@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { botSubject } from "@1outres/dsh-bot-core"
+import { botSubject } from "@loutres/dsh-bot-core"
 import { afterEach, describe, expect, it } from "vitest"
 import type { FakeMail } from "../../../dev/fake-mail/index.js"
 import { withImap } from "../src/imap/session"

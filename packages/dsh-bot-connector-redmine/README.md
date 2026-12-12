@@ -1,4 +1,4 @@
-# @1outres/dsh-bot-connector-redmine
+# @loutres/dsh-bot-connector-redmine
 
 Redmine for the bots of DeepSeek Harness: one connector (`redmine`) and the connection provider `redmine` it acts through. Setting it up with a real Redmine: [docs/redmine-connector-setup.md](../../docs/redmine-connector-setup.md). The design: [docs/specs/bot-connector-redmine.md](../../docs/specs/bot-connector-redmine.md).
 

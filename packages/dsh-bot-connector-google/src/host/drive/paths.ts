@@ -1,5 +1,5 @@
-import { oneLine } from "@1outres/dsh-bot-mail"
 import type { drive_v3 } from "@googleapis/drive"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { googleStatus } from "../google"
 import { requiredText } from "./facts"
 import { parentsOf, rootKindOf } from "./roots"

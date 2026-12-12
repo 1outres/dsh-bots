@@ -5,7 +5,7 @@ import type {
   BotChannelPerson,
   BotInboundMessage,
   BotOutboundFile,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { ensureAccount } from "./accounts"
 import { createActionPresenter } from "./actions/presenter"
 import { createCardPresenter } from "./cards/presenter"

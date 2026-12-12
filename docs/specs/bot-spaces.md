@@ -207,7 +207,7 @@ interface BotEnvironmentTcp {
 }
 ```
 
-- bot-vm は行 `guest-tcp`（`@1outres/dsh-bot-vm/guest-tcp`、サービス `guestTcp`）で `ssh` を inject し、`open(port, signal)` を `SshConnection.connectTcp` に渡す。`host/rows.ts` の `ISOLATED_SERVICES` に `guestTcp` を足す。
+- bot-vm は行 `guest-tcp`（`@loutres/dsh-bot-vm/guest-tcp`、サービス `guestTcp`）で `ssh` を inject し、`open(port, signal)` を `SshConnection.connectTcp` に渡す。`host/rows.ts` の `ISOLATED_SERVICES` に `guestTcp` を足す。
 - bot-core の `src/plugins/files.ts` が `fs` / `subprocess` と同じ形で `guestTcp` を取り、`BotEnvironmentServices.tcp()` として渡す。`registerSpaceSource` は公開しない。
 
 ### 3.4 チャネルのホームの見え方（2026-12-10 に削除）
@@ -400,7 +400,7 @@ DSH の upgrade はパスの完全一致だけを引き当て、prefix のハン
 
 ## 7. ボットのツール（行 `env-bot-core-spaces`）
 
-行 `env-bot-core-spaces`（`@1outres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すセッションはツールごとに決める（2026-12-02 に変えた。「実装で確定したこと」）。作る・publish・配信元の切り替え・名前とピンの変更・一覧・KV・`space_post` の 8 つは、ボットが仕事をするセッション（Main、Web、Main が始めたセッション、スケジュールの単独実行）に出す。`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete` の 4 つは Main と Web セッションだけ（`bot_settings` と同じ）。サブエージェントと整理のセッションには、どれも出さない。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
+行 `env-bot-core-spaces`（`@loutres/dsh-bot-core/spaces`、`src/plugins/spaces.ts`、settings 行の後）。ほかの bot-core の行と同じくリビジョンのトークンで封をし、仕事は `bot` サービスのシンボルの内部メソッドに渡す。出すセッションはツールごとに決める（2026-12-02 に変えた。「実装で確定したこと」）。作る・publish・配信元の切り替え・名前とピンの変更・一覧・KV・`space_post` の 8 つは、ボットが仕事をするセッション（Main、Web、Main が始めたセッション、スケジュールの単独実行）に出す。`space_link`、`space_visibility`、`space_visitor_writes`、`space_delete` の 4 つは Main と Web セッションだけ（`bot_settings` と同じ）。サブエージェントと整理のセッションには、どれも出さない。**設計ルール 34** の例外に `plugins/spaces.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
 
 名前は既存（`note_*`、`connector_pending_*`、`session_*`）に合わせて `space_<動詞>`。Space は `space`（slug）で名指す。
 

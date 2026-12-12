@@ -1,5 +1,5 @@
-import type { BotConnector } from "@1outres/dsh-bot-core"
-import { protonSender } from "@1outres/dsh-bot-mail"
+import type { BotConnector } from "@loutres/dsh-bot-core"
+import { protonSender } from "@loutres/dsh-bot-mail"
 import {
   createSentDrafts,
   createSentMessages,
@@ -11,7 +11,7 @@ import {
   mailEvents,
   mailSenders,
   mailTools,
-} from "@1outres/dsh-bot-mail/imap"
+} from "@loutres/dsh-bot-mail/imap"
 import { PROTON_CONNECTOR, PROTON_NAME, PROTON_PROVIDER } from "../../shared/proton"
 
 export const PROTON_FOLDERS: FolderPolicy = {

@@ -2,7 +2,7 @@ import type {
   BotConnectorResult,
   BotConnectorRun,
   BotConnectorToolDefinition,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { json } from "../kit/text"
 import { toolsFor } from "../kit/tools"
 import { type DraftSnapshot, draftRecheck, draftSnapshotOf } from "../model/draft"

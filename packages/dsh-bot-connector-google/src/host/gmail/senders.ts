@@ -1,5 +1,5 @@
-import type { BotConnectorSenderSource, SenderRecipient } from "@1outres/dsh-bot-core"
-import { countRecipients } from "@1outres/dsh-bot-mail"
+import type { BotConnectorSenderSource, SenderRecipient } from "@loutres/dsh-bot-core"
+import { countRecipients } from "@loutres/dsh-bot-mail"
 import type { Google } from "../google"
 import { type ReadMessage, readMessage } from "./message"
 import { SENT_LABEL } from "./sender"

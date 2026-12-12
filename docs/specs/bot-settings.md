@@ -153,7 +153,7 @@ channels.discord / language — "Notice language"（Web UI: ボットの設定 >
 
 **行と設計ルール**
 
-- 行 `env-bot-core-settings`（`@1outres/dsh-bot-core/settings`、`src/plugins/settings.ts`、conversations 行の後）。exports は `./settings`。行を足したので、既にいるボットの preset の版は更新の後に一度変わる。
+- 行 `env-bot-core-settings`（`@loutres/dsh-bot-core/settings`、`src/plugins/settings.ts`、conversations 行の後）。exports は `./settings`。行を足したので、既にいるボットの preset の版は更新の後に一度変わる。
 - 設計ルール 34 の例外に `plugins/settings.ts` を足し、76（`settingChanges` への書き込みは `host/settings/store.ts` だけ）を足した。
 
 **確かめていないこと**

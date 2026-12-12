@@ -1,10 +1,11 @@
+import type { gmail_v1 } from "@googleapis/gmail"
 import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorJson,
   ConnectorPreview,
   OAuthAccess,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   accountEmail,
   approvedDraft,
@@ -29,8 +30,7 @@ import {
   withNote,
   workspacePath,
   writeFileOf,
-} from "@1outres/dsh-bot-mail"
-import type { gmail_v1 } from "@googleapis/gmail"
+} from "@loutres/dsh-bot-mail"
 import type { Google } from "../google"
 import { tool } from "../kit"
 import {

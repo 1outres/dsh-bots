@@ -234,7 +234,7 @@ const HOST_EXECUTION_PACKAGES = new Set([
   "@deepseek-ai/dsh-creation-recommendations",
   "@deepseek-ai/dsh-experimental-liveshare",
   "@deepseek-ai/dsh-native-command",
-  "@1outres/dsh-bot-vm",
+  "@loutres/dsh-bot-vm",
 ])
 
 const HOST_EXECUTION_PREFIXES = [
@@ -252,7 +252,7 @@ const WEB_SEAM_PACKAGES = new Set([
   "@deepseek-ai/dsh-web-deepseek-api",
   "@deepseek-ai/dsh-web-search-deepseek",
   "@1outres/dsh-plugin-exa",
-  "@1outres/dsh-bot-web",
+  "@loutres/dsh-bot-web",
 ])
 
 const TOOL_EXECUTOR_PACKAGES = new Set(["@deepseek-ai/dsh-tool-executor-native"])
@@ -268,7 +268,7 @@ const ROW_CARRIER_PACKAGES = new Set([
   "@deepseek-ai/cordis-plugin-include",
   "@deepseek-ai/cordis-plugin-loader",
   "@deepseek-ai/dsh-agent-preset",
-  "@1outres/dsh-bot-core",
+  "@loutres/dsh-bot-core",
 ])
 
 function packageOf(name: string): string {
@@ -417,63 +417,63 @@ function environmentLayerProblem(layer: EnvironmentLayer): string | undefined {
 
 export const FILES_ROW_ID = "env-bot-core-files"
 
-export const FILES_ROW_PLUGIN = "@1outres/dsh-bot-core/files"
+export const FILES_ROW_PLUGIN = "@loutres/dsh-bot-core/files"
 
 export const CHANNEL_ROW_ID = "env-bot-core-channel"
 
-export const CHANNEL_ROW_PLUGIN = "@1outres/dsh-bot-core/channel"
+export const CHANNEL_ROW_PLUGIN = "@loutres/dsh-bot-core/channel"
 
 export const CONNECTORS_ROW_ID = "env-bot-core-connectors"
 
-export const CONNECTORS_ROW_PLUGIN = "@1outres/dsh-bot-core/connectors"
+export const CONNECTORS_ROW_PLUGIN = "@loutres/dsh-bot-core/connectors"
 
 export const VAULTS_ROW_ID = "env-bot-core-vaults"
 
-export const VAULTS_ROW_PLUGIN = "@1outres/dsh-bot-core/vaults"
+export const VAULTS_ROW_PLUGIN = "@loutres/dsh-bot-core/vaults"
 
 export const VAULT_GUARD_ROW_ID = "env-bot-core-vault-guard"
 
-export const VAULT_GUARD_ROW_PLUGIN = "@1outres/dsh-bot-core/vault-guard"
+export const VAULT_GUARD_ROW_PLUGIN = "@loutres/dsh-bot-core/vault-guard"
 
 export const SCHEDULE_ROW_ID = "env-bot-core-schedule"
 
-export const SCHEDULE_ROW_PLUGIN = "@1outres/dsh-bot-core/schedule"
+export const SCHEDULE_ROW_PLUGIN = "@loutres/dsh-bot-core/schedule"
 
 export const SESSIONS_ROW_ID = "env-bot-core-sessions"
 
-export const SESSIONS_ROW_PLUGIN = "@1outres/dsh-bot-core/sessions"
+export const SESSIONS_ROW_PLUGIN = "@loutres/dsh-bot-core/sessions"
 
 export const PEERS_ROW_ID = "env-bot-core-peers"
 
-export const PEERS_ROW_PLUGIN = "@1outres/dsh-bot-core/peers"
+export const PEERS_ROW_PLUGIN = "@loutres/dsh-bot-core/peers"
 
 export const PROMPT_ROW_ID = "env-bot-core-prompt"
 
-export const PROMPT_ROW_PLUGIN = "@1outres/dsh-bot-core/prompt"
+export const PROMPT_ROW_PLUGIN = "@loutres/dsh-bot-core/prompt"
 
 export const NOTES_ROW_ID = "env-bot-core-notes"
 
-export const NOTES_ROW_PLUGIN = "@1outres/dsh-bot-core/notes"
+export const NOTES_ROW_PLUGIN = "@loutres/dsh-bot-core/notes"
 
 export const SKILLS_ROW_ID = "env-bot-core-skills"
 
-export const SKILLS_ROW_PLUGIN = "@1outres/dsh-bot-core/skills"
+export const SKILLS_ROW_PLUGIN = "@loutres/dsh-bot-core/skills"
 
 export const CONVERSATIONS_ROW_ID = "env-bot-core-conversations"
 
-export const CONVERSATIONS_ROW_PLUGIN = "@1outres/dsh-bot-core/conversations"
+export const CONVERSATIONS_ROW_PLUGIN = "@loutres/dsh-bot-core/conversations"
 
 export const SETTINGS_ROW_ID = "env-bot-core-settings"
 
-export const SETTINGS_ROW_PLUGIN = "@1outres/dsh-bot-core/settings"
+export const SETTINGS_ROW_PLUGIN = "@loutres/dsh-bot-core/settings"
 
 export const FEEDBACK_ROW_ID = "env-bot-core-feedback"
 
-export const FEEDBACK_ROW_PLUGIN = "@1outres/dsh-bot-core/feedback"
+export const FEEDBACK_ROW_PLUGIN = "@loutres/dsh-bot-core/feedback"
 
 export const SPACES_ROW_ID = "env-bot-core-spaces"
 
-export const SPACES_ROW_PLUGIN = "@1outres/dsh-bot-core/spaces"
+export const SPACES_ROW_PLUGIN = "@loutres/dsh-bot-core/spaces"
 
 export const SKILL_ROW_ID = "env-bot-core-skill"
 
@@ -487,13 +487,13 @@ export const WEB_ROW_PLUGIN = "@deepseek-ai/dsh-web"
 
 export const WEB_BRIDGE_ROW_ID = "env-bot-core-web-bridge"
 
-export const WEB_BRIDGE_ROW_PLUGIN = "@1outres/dsh-bot-core/web"
+export const WEB_BRIDGE_ROW_PLUGIN = "@loutres/dsh-bot-core/web"
 
 const WEB_ROW = { id: WEB_ROW_ID, plugin: WEB_ROW_PLUGIN } as const
 
 export const COMPACTION_ROW_ID = "env-bot-core-compaction"
 
-export const COMPACTION_ROW_PLUGIN = "@1outres/dsh-bot-core/compaction"
+export const COMPACTION_ROW_PLUGIN = "@loutres/dsh-bot-core/compaction"
 
 const COMPACTION_ROW = { id: COMPACTION_ROW_ID, plugin: COMPACTION_ROW_PLUGIN } as const
 

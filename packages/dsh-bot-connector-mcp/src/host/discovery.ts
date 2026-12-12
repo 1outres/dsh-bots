@@ -4,7 +4,7 @@ import {
   type OAuthClientAuthMethod,
   type OAuthClientRegistration,
   oauthClientRegistrationOf,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { z } from "zod"
 import { MCP_CLIENT_INFO, type McpFetch } from "./sender"
 

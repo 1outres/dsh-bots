@@ -2,8 +2,8 @@ import type {
   BotConnectorRecheck,
   ConnectorJson,
   ConnectorPreviewField,
-} from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+} from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { z } from "zod"
 import { accessOf, type OutlineRun } from "../access"
 import {

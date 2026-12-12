@@ -6,8 +6,8 @@ import type {
   BotEnvironmentCommand,
   BotEnvironmentCommandResult,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
-import { VAULT_KIT } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import type { DesktopAgent } from "../src/host/agent/client"
 import type {
   AgentMethod,

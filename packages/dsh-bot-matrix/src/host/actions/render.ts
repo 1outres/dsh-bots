@@ -1,4 +1,4 @@
-import type { ConnectorActionView, ConnectorDecisionRecord } from "@1outres/dsh-bot-core"
+import type { ConnectorActionView, ConnectorDecisionRecord } from "@loutres/dsh-bot-core"
 import { escapeMarkdown } from "../format/markdown"
 import { matrixTo } from "../ids"
 import { fill, type MatrixLocale, type Texts } from "../texts"

@@ -1,4 +1,4 @@
-import type { BotEnvironmentRange } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentRange } from "@loutres/dsh-bot-core"
 
 export const MIN_MEMORY_MIB = 1024
 export const MEMORY_STEP_MIB = 512

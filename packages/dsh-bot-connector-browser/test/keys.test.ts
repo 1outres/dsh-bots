@@ -2,8 +2,8 @@ import type {
   BotConnectorBotRun,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
-} from "@1outres/dsh-bot-core"
-import { VAULT_KIT } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { BrowserConnections } from "../src/host/connections"
 import { HelperProtocolError } from "../src/host/helper/protocol"

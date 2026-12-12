@@ -1,10 +1,10 @@
 # Releasing dsh-bots
 
-A release is the npm packages `@1outres/*` of one version plus the base image that
+A release is the npm packages `@loutres/*` of one version plus the base image that
 `infra/release.env` names. GitHub Actions publishes the packages; the author builds and
 uploads the image, which is too large for Actions (about 1.6 GiB).
 
-Users add `@1outres/dsh-bots@<version>` to DSH; the plugin builds the VM host with the
+Users add `@loutres/dsh-bots@<version>` to DSH; the plugin builds the VM host with the
 `host-setup.sh` it ships (a copy of `infra/vm/`, `infra/incus/objects.sh` and `release.env` made
 by `pnpm build`) and imports the image `release.env` names into the VM host's project. Nothing
 reads `main`: an Incus administrator takes `infra/incus/create-project.sh` from the source of
@@ -38,7 +38,7 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
    image turns off `manageImage` of `bot-vm`.
 2. **Versions**: give every `packages/*/package.json` the new `version`, the peers on
    bot-core `workspace:^<version>`, `DSH_BOTS_VERSION` in `infra/release.env` and the
-   `dsh plugin … add @1outres/dsh-bots@<version>` line in `README.md` the same value (for a new
+   `dsh plugin … add @loutres/dsh-bots@<version>` line in `README.md` the same value (for a new
    DSH also every `engines.dsh`, `DSH_VERSION` and the README's DeepSeek Harness version;
    `test/release-env.test.ts` checks the README, `packages/dsh-bot-core/test/create-project-command.test.ts` its `create-project.sh` command). `pnpm build && pnpm typecheck && pnpm lint &&
    pnpm test`, then merge to `main`.
@@ -64,7 +64,7 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
    - runs CI (`ci.yml`: install with the lockfile, build, typecheck, lint, test, shellcheck, actionlint);
    - checks the image release `IMAGE_TAG`: published, `manifest.txt` with the sha256
      `IMAGE_MANIFEST_SHA256` and DSH `DSH_VERSION`, every part present;
-   - packs every package and checks that no `workspace:` range is left and that `@1outres/*`
+   - packs every package and checks that no `workspace:` range is left and that `@loutres/*`
      dependencies are `<version>` (peers `^<version>`);
    - `pnpm -r publish --access public --provenance` in the environment `npm`, skipping versions
      npm already has and waiting until each is installable before its dependents;
@@ -74,8 +74,8 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
    Any failed check stops it before npm. If a run fails part-way, fix the cause outside the
    tag (npm, the image, a secret) and use **Re-run failed jobs**: published versions are
    skipped. A fix in the tree needs a new version: npm never takes the same version twice.
-6. **Check**: `npm view @1outres/dsh-bots@<version> dependencies`; in a verification DSH,
-   `dsh plugin --profile <profile> add @1outres/dsh-bots@<version>`, then dsh-bots settings → VM
+6. **Check**: `npm view @loutres/dsh-bots@<version> dependencies`; in a verification DSH,
+   `dsh plugin --profile <profile> add @loutres/dsh-bots@<version>`, then dsh-bots settings → VM
    host → **Build on another machine** with a clean throw-away VM (nested KVM) as the VM host,
    through to the base image; and the README's `create-project.sh` command, which reads the
    new tag.
@@ -88,17 +88,17 @@ up to 30 minutes for each package; past that it fails, and the run's summary lis
 serves. Until npm serves it, a retry fails with `409 Cannot publish over previously staged
 version`.
 
-1. Wait, and check `npm view @1outres/<package>@<version> version` until it answers.
+1. Wait, and check `npm view @loutres/<package>@<version> version` until it answers.
 2. Run the failed jobs again: packages on npm are skipped.
 3. Only if it is still not served after a few hours: look under **Staged Packages** on npmjs.com
    (npm/cli#9889) and approve it if it is listed. If it is not, release the next patch version
-   and deprecate the versions the stuck release did publish (`npm deprecate @1outres/<package>@<version> "use <next>"`).
+   and deprecate the versions the stuck release did publish (`npm deprecate @loutres/<package>@<version> "use <next>"`).
    Packages are published one at a time in dependency order, so the bundle of a stuck release is
    never published and no install picks it up.
 
 ## 1Password CLI
 
-`@1outres/dsh-bot-vault-1password` downloads one pinned 1Password CLI (`packages/dsh-bot-vault-1password/src/cli/release.ts`). To raise it:
+`@loutres/dsh-bot-vault-1password` downloads one pinned 1Password CLI (`packages/dsh-bot-vault-1password/src/cli/release.ts`). To raise it:
 
 1. Pick the version from <https://releases.1password.com/developers/cli/> (stable only).
 2. Download `https://cache.agilebits.com/dist/1P/op2/pkg/v<version>/op_<os>_<arch>_v<version>.zip` for `linux_amd64`, `linux_arm64`, `darwin_amd64` and `darwin_arm64` into an empty directory.
@@ -133,7 +133,7 @@ existing package, so the first release uses a token.
    - name, e.g. `dsh-bots first release`; **Expiration**: a few days;
    - **Bypass two-factor authentication**: on (Actions cannot answer an OTP);
    - **Packages and scopes**: _Read and write (publish and stage)_, _Only select packages and
-     scopes_, the scope `@1outres` (the packages do not exist yet);
+     scopes_, the scope `@loutres` (the packages do not exist yet);
    - no organization access.
 2. GitHub → Settings → Environments → `npm` → **Environment secrets** → `NPM_TOKEN` = the token.
 3. Release as in the flow above.

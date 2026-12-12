@@ -1,4 +1,4 @@
-import type { BotChannelConnectionState, BotChannelPerson } from "@1outres/dsh-bot-core"
+import type { BotChannelConnectionState, BotChannelPerson } from "@loutres/dsh-bot-core"
 import type { DiscordLookup } from "./discord"
 import type { DiscordHome } from "./home"
 

@@ -10,7 +10,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { VaultProviderStatus } from "@1outres/dsh-bot-core"
+import type { VaultProviderStatus } from "@loutres/dsh-bot-core"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { createOpInstaller } from "../src/cli/install"
 import { OP_RELEASE, type OpRelease, opArchiveUrl } from "../src/cli/release"

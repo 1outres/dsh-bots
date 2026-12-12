@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
+import type { BotConnectorEnvironment } from "@loutres/dsh-bot-core"
 import {
   createStdioTransport,
   type McpCallResult,
@@ -6,7 +6,7 @@ import {
   type McpSession,
   type McpTool,
   openMcpSession,
-} from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core/mcp"
 import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir, type VmUser } from "../vm/layout"
 import { mcpErrorText } from "./errors"
 

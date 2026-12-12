@@ -6,7 +6,7 @@ import type {
   EnsureOptions,
   EnvironmentPhase,
   ProblemFix,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type {
   GuestChannel,
   InstanceChange,

@@ -1,6 +1,6 @@
 # Bitwarden / Vaultwarden の fixture
 
-`@1outres/dsh-bot-vault-bitwarden` の互換性テスト用に、本物の Vaultwarden と公式の `bw` CLI で作ったデータを置いている。値はすべてテスト用の作り物で、本物の秘密は含まない。
+`@loutres/dsh-bot-vault-bitwarden` の互換性テスト用に、本物の Vaultwarden と公式の `bw` CLI で作ったデータを置いている。値はすべてテスト用の作り物で、本物の秘密は含まない。
 
 ## VM とサーバー
 

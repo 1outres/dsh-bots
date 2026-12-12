@@ -2,7 +2,7 @@ import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import { json } from "../kit/text"
 import { toolsFor } from "../kit/tools"

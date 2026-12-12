@@ -1,4 +1,4 @@
-import type { ConnectorSettingValues } from "@1outres/dsh-bot-core"
+import type { ConnectorSettingValues } from "@loutres/dsh-bot-core"
 
 export interface Resolution {
   readonly width: number

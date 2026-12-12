@@ -728,7 +728,7 @@ describe("who may search", () => {
   })
 })
 
-describe("@1outres/dsh-bot-core/conversations", () => {
+describe("@loutres/dsh-bot-core/conversations", () => {
   class FakeBot extends Service {
     readonly calls: string[] = []
     constructor(ctx: Context) {

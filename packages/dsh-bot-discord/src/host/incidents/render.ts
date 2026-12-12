@@ -1,4 +1,4 @@
-import type { VaultIncidentView, VaultSecretKind } from "@1outres/dsh-bot-core"
+import type { VaultIncidentView, VaultSecretKind } from "@loutres/dsh-bot-core"
 import { literal } from "../actions/render"
 import type { DiscordOutgoingMessage } from "../discord"
 import { clip } from "../interactions/render"

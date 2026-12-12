@@ -5,7 +5,7 @@ import type {
   SetupLogLine,
   SetupStepState,
   SetupStepView,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { parseProjectName } from "../backend/incus/endpoint"
 import { HOST_SETUP_FACT_KEYS, SETUP_FAILURE_CODES } from "./events"
 import {

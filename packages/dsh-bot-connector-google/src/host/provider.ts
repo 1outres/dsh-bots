@@ -1,4 +1,4 @@
-import type { BotOAuthConnectionProvider, ConnectionAccount } from "@1outres/dsh-bot-core"
+import type { BotOAuthConnectionProvider, ConnectionAccount } from "@loutres/dsh-bot-core"
 import type { GoogleEndpoints } from "./endpoints"
 import type { HttpFetch } from "./google"
 import { IDENTITY_SCOPES } from "./scopes"

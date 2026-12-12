@@ -1,4 +1,4 @@
-import type { VaultIncidentView } from "@1outres/dsh-bot-core"
+import type { VaultIncidentView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { openApprovalRecords } from "../src/host/actions/records"
 import { createDiscordBridge } from "../src/host/bridge"

@@ -1,4 +1,4 @@
-# @1outres/dsh-bot-connector-outline
+# @loutres/dsh-bot-connector-outline
 
 Outline (the wiki) for the bots of DeepSeek Harness: one connector (`outline`) and the connection provider `outline` it acts through. Setting it up with a real Outline: [docs/outline-connector-setup.md](../../docs/outline-connector-setup.md). The design: [docs/specs/bot-connector-outline.md](../../docs/specs/bot-connector-outline.md) chapter 3.
 

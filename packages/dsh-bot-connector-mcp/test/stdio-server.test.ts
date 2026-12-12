@@ -3,7 +3,7 @@ import type {
   ConnectorConnectionInfo,
   McpServerDefinition,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { createMcpServers } from "../src/host/backend"
 import { createMcpLoader } from "../src/host/loader"

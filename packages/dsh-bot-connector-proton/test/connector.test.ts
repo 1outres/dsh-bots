@@ -1,4 +1,4 @@
-import { MailServerError } from "@1outres/dsh-bot-mail/imap"
+import { MailServerError } from "@loutres/dsh-bot-mail/imap"
 import { describe, expect, it } from "vitest"
 import { describeBridgeError, PROTON_FOLDERS, protonConnector } from "../src/host/proton/connector"
 

@@ -1,4 +1,4 @@
-import type { BotConnectorAttachmentSource } from "@1outres/dsh-bot-core"
+import type { BotConnectorAttachmentSource } from "@loutres/dsh-bot-core"
 import type { DesktopAgent } from "./agent/client"
 import { connectAgent } from "./agent/connect"
 import type { RpcClientDeps } from "./agent/rpc"

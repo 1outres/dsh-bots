@@ -1,4 +1,4 @@
-import type { BotChannelField, BotChannelValuesOf } from "@1outres/dsh-bot-core"
+import type { BotChannelField, BotChannelValuesOf } from "@loutres/dsh-bot-core"
 
 export const HOME_SOURCE = "home"
 export const OWNERS_SOURCE = "owners"

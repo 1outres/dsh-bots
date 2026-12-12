@@ -2,7 +2,7 @@ import type {
   ConnectionAttemptDetail,
   ConnectionSignInProps,
   ConnectionSignInUi,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"

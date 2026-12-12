@@ -1,5 +1,5 @@
-import type { BotConnectorAttachmentSource, VaultKit } from "@1outres/dsh-bot-core"
-import type { McpClientDeps } from "@1outres/dsh-bot-core/mcp"
+import type { BotConnectorAttachmentSource, VaultKit } from "@loutres/dsh-bot-core"
+import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
 import type { GeneratedServer } from "./catalog"
 import type { BrowserConnections } from "./connections"
 import { type McpServer, startServer } from "./mcp/server"

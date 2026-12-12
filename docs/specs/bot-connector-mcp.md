@@ -33,9 +33,9 @@
 
 | 層                               | 内容                                                                                      | 誰が持つか                                                            |
 | -------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| MCP の通信                       | JSON-RPC、初期化、stdio と Streamable HTTP の送り方、受け取ったものの検査、スキーマの変換 | bot-core の `@1outres/dsh-bot-core/mcp`（ブラウザのコネクターも使う） |
-| サーバの定義                     | 保存、下書きから使えるまでの流れ、ツール一覧の固定、OAuth の発見とクライアント登録        | `@1outres/dsh-bot-connector-mcp`（Host）                              |
-| コネクターとプロバイダーの登録   | 定義から `registerConnector` / `registerConnectionProvider` を作り、変わったら登録し直す  | `@1outres/dsh-bot-connector-mcp`                                      |
+| MCP の通信                       | JSON-RPC、初期化、stdio と Streamable HTTP の送り方、受け取ったものの検査、スキーマの変換 | bot-core の `@loutres/dsh-bot-core/mcp`（ブラウザのコネクターも使う） |
+| サーバの定義                     | 保存、下書きから使えるまでの流れ、ツール一覧の固定、OAuth の発見とクライアント登録        | `@loutres/dsh-bot-connector-mcp`（Host）                              |
+| コネクターとプロバイダーの登録   | 定義から `registerConnector` / `registerConnectionProvider` を作り、変わったら登録し直す  | `@loutres/dsh-bot-connector-mcp`                                      |
 | 権限・承認・接続・秘密・準備状態 | 今までどおり                                                                              | bot-core（9 章の追加だけ）                                            |
 | 画面と Remote                    | dsh-bots の設定の「MCP サーバ」、Remote `botMcpServers`                                   | bot-core（VM host と同じ形。実装は `registerMcpServers` で受け取る）  |
 
@@ -267,7 +267,7 @@ dsh-bots の設定に節「MCP サーバ」を足す（`registerMcpServers` が�
 
 ## 9. bot-core の変更
 
-- `@1outres/dsh-bot-core/mcp`（新しい export）: JSON-RPC と MCP の型の検査、クライアント（初期化、`tools/list`、`tools/call`、ping、取り消し）、stdio の送り方（`BotEnvironmentProcess` の上）、Streamable HTTP の送り方（送る口を受け取る）、スキーマの変換。ブラウザのコネクターの `src/host/mcp/` と `src/host/schema.ts` をここへ移し、ブラウザはこれを使う。
+- `@loutres/dsh-bot-core/mcp`（新しい export）: JSON-RPC と MCP の型の検査、クライアント（初期化、`tools/list`、`tools/call`、ping、取り消し）、stdio の送り方（`BotEnvironmentProcess` の上）、Streamable HTTP の送り方（送る口を受け取る）、スキーマの変換。ブラウザのコネクターの `src/host/mcp/` と `src/host/schema.ts` をここへ移し、ブラウザはこれを使う。
 - `registerMcpServers(backend)`: VM host の `registerEnvironment` と同じ形で、画面と Remote の中身を受け取る。
 - `forgetConnector(id)`: そのコネクターの、ボットと Workspace の設定・権限・承認待ちの action・接続を消す。登録中のコネクターには使えない（先に登録を外す）。
 - プロバイダーの追加:
@@ -281,9 +281,9 @@ dsh-bots の設定に節「MCP サーバ」を足す（`registerMcpServers` が�
 
 ## 10. パッケージ
 
-- `@1outres/dsh-bot-connector-mcp`（新しい、Host だけ）: 定義の保存、下書きから使えるまでの流れ、OAuth の発見とクライアント登録、定義からのコネクターとプロバイダーの登録、`registerMcpServers` の中身。`@1outres/dsh-bots` の束に足す。
-- `@1outres/dsh-bot-core`: 9 章と、画面（`client/mcp-servers/`）。
-- `@1outres/dsh-bot-connector-browser`: MCP クライアントを bot-core のものに替える（振る舞いは変えない）。
+- `@loutres/dsh-bot-connector-mcp`（新しい、Host だけ）: 定義の保存、下書きから使えるまでの流れ、OAuth の発見とクライアント登録、定義からのコネクターとプロバイダーの登録、`registerMcpServers` の中身。`@loutres/dsh-bots` の束に足す。
+- `@loutres/dsh-bot-core`: 9 章と、画面（`client/mcp-servers/`）。
+- `@loutres/dsh-bot-connector-browser`: MCP クライアントを bot-core のものに替える（振る舞いは変えない）。
 
 ## 11. テスト
 

@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { clipboardTools } from "./clipboard"
 import { credentialTools } from "./credentials"
 import type { DesktopRun, DesktopToolDeps } from "./define"

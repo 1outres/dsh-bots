@@ -1,5 +1,5 @@
-import { type DraftBody, type DraftContent, type DraftPart, htmlText } from "@1outres/dsh-bot-mail"
 import type { gmail_v1 } from "@googleapis/gmail"
+import { type DraftBody, type DraftContent, type DraftPart, htmlText } from "@loutres/dsh-bot-mail"
 
 export interface ReadMessage {
   readonly id: string

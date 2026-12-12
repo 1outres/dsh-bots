@@ -2,7 +2,7 @@ import type {
   BotConnectorJsonArgs,
   ConnectorRunSubject,
   McpServerDefinition,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   createHttpTransport,
   type McpCallResult,
@@ -11,7 +11,7 @@ import {
   McpSessionExpiredError,
   type McpTool,
   openMcpSession,
-} from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core/mcp"
 import {
   CALL_TIMEOUT_MS,
   LIST_TIMEOUT_MS,

@@ -1,4 +1,4 @@
-import type { HostKeyScan, PinnedHostKey, SshIdentityView, SshTarget } from "@1outres/dsh-bot-core"
+import type { HostKeyScan, PinnedHostKey, SshIdentityView, SshTarget } from "@loutres/dsh-bot-core"
 import type { PinHostKey, TargetSite } from "./site"
 import {
   authorizedKeysLine,

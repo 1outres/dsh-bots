@@ -2,7 +2,7 @@ import type {
   BotCredentialConnectionProvider,
   ConnectorText,
   CredentialVerification,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { identityOf, type RedmineAccess, subjectOf } from "./access"
 import { createRedmineApi } from "./redmine/api"
 import { createRedmineClient } from "./redmine/client"

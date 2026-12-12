@@ -3,7 +3,7 @@ import type {
   HostSiteView,
   PreflightCheck,
   SetupInspection,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { type HostSetupEvent, SetupProtocolError } from "./events"
 
 export const ZABBLY_CONSENT: ConsentNeed = {

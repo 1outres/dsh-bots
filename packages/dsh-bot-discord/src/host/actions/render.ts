@@ -2,7 +2,7 @@ import type {
   ConnectorActionView,
   ConnectorDecisionRecord,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { DiscordComponentRow, DiscordEmbed, DiscordMessageEdit } from "../discord"
 import { clip } from "../interactions/render"
 import { MESSAGE_LIMIT } from "../split"

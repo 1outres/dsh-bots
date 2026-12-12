@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { bounded, json, oneLine, untrusted } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
+import { bounded, json, oneLine, untrusted } from "@loutres/dsh-bot-mail"
 import type { Google } from "../../google"
 import { driveCalls } from "../access"
 import { entryLine, entryOf, factsLines, permissionLine, requiredText } from "../facts"

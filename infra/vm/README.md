@@ -139,7 +139,7 @@ anyone to that group.
 
 ### Desktop packages, Google Chrome and Playwright MCP
 
-The image also has the packages of `@1outres/dsh-bot-connector-desktop`
+The image also has the packages of `@loutres/dsh-bot-connector-desktop`
 (XFCE, Xvnc, LibreOffice, Google Chrome, AT-SPI, fonts, fcitx5; the published image
 grew from 858 MiB to 1607 MiB, the VM's root file system uses ~4.2 GiB of 10).
 Measured: turning the desktop on for a new bot went from ~10 min (apt
@@ -291,7 +291,7 @@ sudo systemctl daemon-reload
 # ufw: ufw delete allow in on dshbr0; ufw route delete allow in on dshbr0; ufw route delete allow out on dshbr0; ufw delete allow 8443/tcp
 # firewalld: firewall-cmd --permanent --zone=trusted --remove-interface=dshbr0; firewall-cmd --permanent --remove-port=8443/tcp; firewall-cmd --reload
 # built on another machine with the SSH key kept: remove the line ending in dsh-bots@<DSH host> from ~/.ssh/authorized_keys there
-# on the DSH host: dsh plugin --profile <profile> remove @1outres/dsh-bots; rm -rf ~/.dsh/bots-vm (also the build's jobs, logs and SSH key in setup/)
+# on the DSH host: dsh plugin --profile <profile> remove @loutres/dsh-bots; rm -rf ~/.dsh/bots-vm (also the build's jobs, logs and SSH key in setup/)
 ```
 
 ### From an earlier version

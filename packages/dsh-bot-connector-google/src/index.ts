@@ -1,6 +1,6 @@
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { createOwnChanges } from "./host/calendar/own"
 import { calendarConnector, driveConnector, gmailConnector } from "./host/connectors"
 import { DEFAULT_DRIVE_BYTES, driveLimitsOf } from "./host/drive/limits"

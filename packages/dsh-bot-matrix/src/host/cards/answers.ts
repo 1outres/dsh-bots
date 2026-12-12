@@ -1,4 +1,4 @@
-import type { BotQuestion } from "@1outres/dsh-bot-core"
+import type { BotQuestion } from "@loutres/dsh-bot-core"
 
 export type ReplyAnswer =
   | { readonly kind: "choose"; readonly labels: readonly string[] }

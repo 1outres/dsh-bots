@@ -1,4 +1,4 @@
-import type { HostSiteView, PinnedHostKey } from "@1outres/dsh-bot-core"
+import type { HostSiteView, PinnedHostKey } from "@loutres/dsh-bot-core"
 import type { StoredSite } from "../placement/placement"
 
 export type TargetSite =

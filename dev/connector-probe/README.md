@@ -1,8 +1,8 @@
 # Connector probe (verification only)
 
-Dummy bot connectors for trying the Connectors settings and connector approvals of `@1outres/dsh-bot-core`. Nothing is sent anywhere. It lives in `dev/`, outside `packages/`: it is never built, published or part of the `@1outres/dsh-bots` bundle. Remove it when the test is over.
+Dummy bot connectors for trying the Connectors settings and connector approvals of `@loutres/dsh-bot-core`. Nothing is sent anywhere. It lives in `dev/`, outside `packages/`: it is never built, published or part of the `@loutres/dsh-bots` bundle. Remove it when the test is over.
 
-It needs `@1outres/dsh-bot-core` (the `bot` service) in the same profile.
+It needs `@loutres/dsh-bot-core` (the `bot` service) in the same profile.
 
 ## Connectors
 

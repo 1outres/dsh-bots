@@ -1,6 +1,6 @@
-import type { ConnectorPermission, McpPinnedTool, McpToolDifference } from "@1outres/dsh-bot-core"
-import { mcpToolUsable, sameMcpValue } from "@1outres/dsh-bot-core"
-import { type McpTool, toolSchema } from "@1outres/dsh-bot-core/mcp"
+import type { ConnectorPermission, McpPinnedTool, McpToolDifference } from "@loutres/dsh-bot-core"
+import { mcpToolUsable, sameMcpValue } from "@loutres/dsh-bot-core"
+import { type McpTool, toolSchema } from "@loutres/dsh-bot-core/mcp"
 
 export const MAX_CONNECTOR_TOOL_NAME = 64
 

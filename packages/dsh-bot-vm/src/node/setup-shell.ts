@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
-import type { HostSiteView } from "@1outres/dsh-bot-core"
+import type { HostSiteView } from "@loutres/dsh-bot-core"
 import {
   collect,
   type HostSetupBundle,

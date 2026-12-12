@@ -1,6 +1,6 @@
 # dsh-fake-mcp
 
-A fake MCP server for the tests of `@1outres/dsh-bot-connector-mcp` and verification DSHs. It speaks Streamable HTTP on one path (`/mcp` by default) and answers with JSON or SSE, keeps session ids and can drop them, sends `notifications/tools/list_changed`, and answers 401 or 403.
+A fake MCP server for the tests of `@loutres/dsh-bot-connector-mcp` and verification DSHs. It speaks Streamable HTTP on one path (`/mcp` by default) and answers with JSON or SSE, keeps session ids and can drop them, sends `notifications/tools/list_changed`, and answers 401 or 403.
 
 ```js
 const fake = createFakeMcp({ reply: "sse", token: "secret" })

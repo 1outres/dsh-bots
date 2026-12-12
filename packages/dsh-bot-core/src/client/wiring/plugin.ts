@@ -1,3 +1,3 @@
 export const NAMESPACE = "bot-core"
 
-export const PLUGIN_ID = "@1outres/dsh-bot-core"
+export const PLUGIN_ID = "@loutres/dsh-bot-core"

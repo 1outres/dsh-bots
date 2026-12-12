@@ -1,4 +1,4 @@
-import type { ProxmoxPoolLimits } from "@1outres/dsh-bot-core"
+import type { ProxmoxPoolLimits } from "@loutres/dsh-bot-core"
 
 const DECLARATION = /(?:^|\s)dsh-bots: cpus=(\d+) memory=(\d+)GiB(?:\s|$)/
 

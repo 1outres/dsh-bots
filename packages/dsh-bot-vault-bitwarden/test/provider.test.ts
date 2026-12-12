@@ -1,4 +1,4 @@
-import { type SecretBytes, VAULT_KIT, type VaultSetup } from "@1outres/dsh-bot-core"
+import { type SecretBytes, VAULT_KIT, type VaultSetup } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { bitwardenProvider } from "../src/provider"
 import type { Transport } from "../src/server/transport"

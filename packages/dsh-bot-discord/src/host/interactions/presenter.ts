@@ -4,7 +4,7 @@ import type {
   BotInteraction,
   BotInteractionAnswer,
   BotInteractionClosure,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type {
   DiscordActions,
   DiscordActor,

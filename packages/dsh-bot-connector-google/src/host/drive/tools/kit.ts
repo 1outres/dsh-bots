@@ -1,4 +1,4 @@
-import { bounded, toolsFor } from "@1outres/dsh-bot-mail"
+import { bounded, toolsFor } from "@loutres/dsh-bot-mail"
 
 export const { tool } = toolsFor()
 

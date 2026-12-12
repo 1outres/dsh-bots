@@ -1,4 +1,4 @@
-import { SecretBytes } from "@1outres/dsh-bot-core"
+import { SecretBytes } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { AgentCallError, AgentUnavailableError, createRpcClient } from "../src/host/agent/rpc"
 import { VAULT_KIT } from "./support"

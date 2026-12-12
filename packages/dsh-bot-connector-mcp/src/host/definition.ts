@@ -14,7 +14,7 @@ import {
   mcpNameIssue,
   mcpTransportIssue,
   sameMcpValue,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { z } from "zod"
 import { inputIssueText, STDIO_AUTH_TEXT } from "./texts"
 

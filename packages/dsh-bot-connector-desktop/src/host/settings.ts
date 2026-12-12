@@ -1,4 +1,4 @@
-import type { ConnectorSettingField } from "@1outres/dsh-bot-core"
+import type { ConnectorSettingField } from "@loutres/dsh-bot-core"
 
 const RESOLUTIONS = ["1280x1024", "1280x800"] as const
 

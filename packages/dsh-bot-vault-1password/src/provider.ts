@@ -1,4 +1,4 @@
-import type { BotVaultProvider, SecretBytes, VaultSetup } from "@1outres/dsh-bot-core"
+import type { BotVaultProvider, SecretBytes, VaultSetup } from "@loutres/dsh-bot-core"
 import type { OpInstaller } from "./cli/install"
 import { tokenProblem } from "./op/environment"
 import { createOpHome } from "./op/home"

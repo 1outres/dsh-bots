@@ -3,8 +3,8 @@ import type {
   BotConnectorRun,
   BotConnectorSchemaTool,
   McpServerDefinition,
-} from "@1outres/dsh-bot-core"
-import type { McpCallResult } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import type { McpCallResult } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it, vi } from "vitest"
 import { mcpConnector } from "../src/host/connector"
 import type { McpSessions } from "../src/host/sessions"

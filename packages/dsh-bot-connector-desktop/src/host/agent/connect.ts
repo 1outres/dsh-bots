@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
+import type { BotConnectorEnvironment } from "@loutres/dsh-bot-core"
 import { agentSocket, type VmUser } from "../vm/layout"
 import { createDesktopAgent, type DesktopAgent } from "./client"
 import { createRpcClient, type RpcClientDeps } from "./rpc"

@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { between } from "./arguments"
 import { type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
 

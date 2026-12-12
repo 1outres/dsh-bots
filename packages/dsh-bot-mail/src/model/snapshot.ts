@@ -1,4 +1,4 @@
-import type { ConnectorJson, ConnectorPreviewField } from "@1outres/dsh-bot-core"
+import type { ConnectorJson, ConnectorPreviewField } from "@loutres/dsh-bot-core"
 import { oneLine } from "../kit/text"
 import type { AttachmentFact, OriginalFacts } from "./outgoing"
 

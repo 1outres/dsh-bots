@@ -133,7 +133,7 @@ When your owner refers to something from an earlier conversation, or you suspect
 
 ### 9.1 行とツール（§3、§5）
 
-- **行** `env-bot-core-conversations`（`@1outres/dsh-bot-core/conversations`、`src/plugins/conversations.ts`）を skills 行の後に置く。ほかの bot-core の行と同じく版のトークンで封印し、テンプレート・overlay・環境の行からは名前を指せない。行を足したので、既にいるボットの preset の版は更新の後に一度変わる。exports は `./conversations`。
+- **行** `env-bot-core-conversations`（`@loutres/dsh-bot-core/conversations`、`src/plugins/conversations.ts`）を skills 行の後に置く。ほかの bot-core の行と同じく版のトークンで封印し、テンプレート・overlay・環境の行からは名前を指せない。行を足したので、既にいるボットの preset の版は更新の後に一度変わる。exports は `./conversations`。
 - 行はツールを登録するだけで、仕事は `bot` サービスのシンボルの内部メソッド（`CONVERSATION_TOOLS_AVAILABLE`、`CALL_CONVERSATION_TOOL`、`src/internal.ts`）に渡す。権限の判断は `host/conversations/bot-conversations.ts`（トークン、Agent がそのボットのセッションか、セッションの種類が `main` / `web` か）。
 - **名前**: `session_*` は Main 専用の managed sessions のツールなので避け、`conversation_search` / `conversation_read` にした。`conversation_read` の前後の数は、検索の `after` / `before`（時刻）と紛れないよう `earlier` / `later` にした。
 - **発言の番号** はセッションのログの seq（`#412`）。メッセージ ID より短く、ログの中で変わらない。

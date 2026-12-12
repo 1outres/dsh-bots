@@ -42,7 +42,7 @@ main の `install.sh` は入口だけで、最新の公開済みリリースの�
 
 完了時:
 
-- local: DSH の画面で「dsh-bots の設定 → VM ホスト → このマシン」を選ぶよう示す。グループに加えたときは DSH の再起動（シェルから起動するならログインし直し）を、プラグインの入れ方（`dsh plugin --profile <p> add @1outres/dsh-bots@<版>` か Plugins 画面）と合わせて示す。
+- local: DSH の画面で「dsh-bots の設定 → VM ホスト → このマシン」を選ぶよう示す。グループに加えたときは DSH の再起動（シェルから起動するならログインし直し）を、プラグインの入れ方（`dsh plugin --profile <p> add @loutres/dsh-bots@<版>` か Plugins 画面）と合わせて示す。
 - remote: token を表示し、「dsh-bots の設定 → VM ホスト → 別のマシン」に貼るよう示す。token はログに書かない（root が書く一時ファイル `~/.local/state/dsh-bots/.token.*` を経て表示し、終了時に消す）。再実行すると同じ名前の未使用の token を取り消して新しく出す。
 - イメージの取り込み、VM の起動の確認は無い。プラグインが画面で行う（docs/specs/incus-endpoint.md §5.5、§5.1 の `check`、§6.4 の実測）。手で確かめたいときは `infra/vm/check-vm.sh`（イメージを取り込んだ後、VM ホストで一時 VM を project に作り、exec・インターネット・ゲートウェイへの拒否を見て消す）。
 

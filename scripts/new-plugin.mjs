@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { isMap, isSeq, parseDocument, Scalar } from "yaml"
 
-const SCOPE = "@1outres"
+const SCOPE = "@loutres"
 const BUNDLE_DIRECTORY = "dsh-bots"
 const REPOSITORY_URL = "git+https://github.com/1outres/dsh-bots.git"
 const PLACEHOLDER_TILE = "#6B7280"

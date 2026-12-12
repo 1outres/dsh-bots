@@ -4,7 +4,7 @@ import type {
   BotEnvironmentCommandResult,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { GENERATED_SERVER } from "../src/host/catalog"
 
 export function fakeProcess(answer?: (message: Record<string, unknown>) => unknown) {

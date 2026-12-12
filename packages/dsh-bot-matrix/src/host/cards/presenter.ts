@@ -3,7 +3,7 @@ import type {
   BotInteraction,
   BotInteractionAnswer,
   BotInteractionClosure,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { SerialQueue } from "../queue"
 import type { RoomPoster } from "../room"
 import { fill, type MatrixLocale, OWNERS_ONLY } from "../texts"

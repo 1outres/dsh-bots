@@ -4,7 +4,7 @@
 
 必要なもの:
 
-- DSH に `@1outres/dsh-bots` バンドル（または `@1outres/dsh-bot-core` と `@1outres/dsh-bot-vault-bitwarden`）が入っていること。
+- DSH に `@loutres/dsh-bots` バンドル（または `@loutres/dsh-bot-core` と `@loutres/dsh-bot-vault-bitwarden`）が入っていること。
 - Bitwarden のアカウント（`vault.bitwarden.com`、`vault.bitwarden.eu`、または自前の Vaultwarden / Bitwarden サーバー）。ボット専用のアカウントを新しく作ってください。
 - そのアカウントのマスターパスワードと個人 API キー（`user.<uuid>` の client_id と client_secret）。
 - DSH の Host からサーバーへ https で届くこと。

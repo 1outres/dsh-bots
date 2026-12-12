@@ -1,4 +1,4 @@
-import type { BotConnectorBotContext, BotConnectorPreparation } from "@1outres/dsh-bot-core"
+import type { BotConnectorBotContext, BotConnectorPreparation } from "@loutres/dsh-bot-core"
 import { type Resolution, resolutionOf } from "../../shared/resolution"
 import { connectAgent } from "../agent/connect"
 import type { RpcClientDeps } from "../agent/rpc"

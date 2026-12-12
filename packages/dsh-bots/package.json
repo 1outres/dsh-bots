@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bots",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bots",
+  "version": "0.5.0",
   "description": "Installs every bot plugin of the dsh-bots collection into DeepSeek Harness at once.",
   "repository": {
     "type": "git",
@@ -34,20 +34,20 @@
     "node": ">=24.9"
   },
   "dependencies": {
-    "@1outres/dsh-bot-connector-browser": "workspace:*",
-    "@1outres/dsh-bot-connector-desktop": "workspace:*",
-    "@1outres/dsh-bot-connector-google": "workspace:*",
-    "@1outres/dsh-bot-connector-mcp": "workspace:*",
-    "@1outres/dsh-bot-connector-outline": "workspace:*",
-    "@1outres/dsh-bot-connector-proton": "workspace:*",
-    "@1outres/dsh-bot-connector-redmine": "workspace:*",
-    "@1outres/dsh-bot-core": "workspace:*",
-    "@1outres/dsh-bot-discord": "workspace:*",
-    "@1outres/dsh-bot-matrix": "workspace:*",
-    "@1outres/dsh-bot-vault-1password": "workspace:*",
-    "@1outres/dsh-bot-vault-bitwarden": "workspace:*",
-    "@1outres/dsh-bot-vm": "workspace:*",
-    "@1outres/dsh-bot-web": "workspace:*"
+    "@loutres/dsh-bot-connector-browser": "workspace:*",
+    "@loutres/dsh-bot-connector-desktop": "workspace:*",
+    "@loutres/dsh-bot-connector-google": "workspace:*",
+    "@loutres/dsh-bot-connector-mcp": "workspace:*",
+    "@loutres/dsh-bot-connector-outline": "workspace:*",
+    "@loutres/dsh-bot-connector-proton": "workspace:*",
+    "@loutres/dsh-bot-connector-redmine": "workspace:*",
+    "@loutres/dsh-bot-core": "workspace:*",
+    "@loutres/dsh-bot-discord": "workspace:*",
+    "@loutres/dsh-bot-matrix": "workspace:*",
+    "@loutres/dsh-bot-vault-1password": "workspace:*",
+    "@loutres/dsh-bot-vault-bitwarden": "workspace:*",
+    "@loutres/dsh-bot-vm": "workspace:*",
+    "@loutres/dsh-bot-web": "workspace:*"
   },
   "dsh": {
     "bundle": {

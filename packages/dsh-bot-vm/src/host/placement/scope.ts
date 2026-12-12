@@ -3,7 +3,7 @@ import type {
   PlacementProblemCode,
   ProblemFix,
   VmBackendKind,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { VmBackend } from "../backend/contract"
 import type { StoredPlacement } from "./placement"
 import type { SecretStore } from "./secrets"

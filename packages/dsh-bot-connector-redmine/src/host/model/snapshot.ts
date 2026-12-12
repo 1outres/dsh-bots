@@ -1,4 +1,4 @@
-import type { ConnectorJson } from "@1outres/dsh-bot-core"
+import type { ConnectorJson } from "@loutres/dsh-bot-core"
 import type { z } from "zod"
 import type { RedmineRun } from "../access"
 

@@ -1,4 +1,4 @@
-import type { EnvironmentHostCheck, SetupLogLine } from "@1outres/dsh-bot-core"
+import type { EnvironmentHostCheck, SetupLogLine } from "@loutres/dsh-bot-core"
 import type { IncusEndpoint } from "../backend/incus/endpoint"
 import { parseTrustToken, type TrustToken } from "../backend/incus/trust-token"
 import type { StoredPlacement } from "../placement/placement"
@@ -178,7 +178,7 @@ export function runSetupJob(request: RunRequest, deps: RunnerDeps, sink: RunnerS
         fail({
           code: "protocol",
           what: error.message,
-          fix: "This is a bug in @1outres/dsh-bot-vm or a changed host-setup.sh; report it with the log.",
+          fix: "This is a bug in @loutres/dsh-bot-vm or a changed host-setup.sh; report it with the log.",
         })
         killProcess()
         continue
@@ -277,7 +277,7 @@ export function runSetupJob(request: RunRequest, deps: RunnerDeps, sink: RunnerS
       fail({
         code: "protocol",
         what: "host-setup.sh ended without the address, the server certificate or the token.",
-        fix: "This is a bug in @1outres/dsh-bot-vm or a changed host-setup.sh; report it with the log.",
+        fix: "This is a bug in @loutres/dsh-bot-vm or a changed host-setup.sh; report it with the log.",
       })
       throw new StageAborted()
     }

@@ -6,7 +6,7 @@ import type {
   BotChannelOptionsRequest,
   BotChannelSettingsRequest,
   BotChannelText,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   type DiscordApplicationInfo,
   type DiscordChannelInfo,

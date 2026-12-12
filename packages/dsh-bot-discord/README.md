@@ -1,6 +1,6 @@
-# @1outres/dsh-bot-discord
+# @loutres/dsh-bot-discord
 
-Talk with each bot of DeepSeek Harness in Discord, at one **home**: direct messages with its owner, or one server text channel. Every bot gets its **own** Discord bot (its own token); the plugin (row `bot-discord`, `inject = ["bot", "storageDomain"]`) registers the `discord` channel with `@1outres/dsh-bot-core`, which keeps the settings and connects each configured bot (see bot-core's README, "Channels"). The design is docs/specs/bot-discord-home.md.
+Talk with each bot of DeepSeek Harness in Discord, at one **home**: direct messages with its owner, or one server text channel. Every bot gets its **own** Discord bot (its own token); the plugin (row `bot-discord`, `inject = ["bot", "storageDomain"]`) registers the `discord` channel with `@loutres/dsh-bot-core`, which keeps the settings and connects each configured bot (see bot-core's README, "Channels"). The design is docs/specs/bot-discord-home.md.
 
 ## Behavior
 
@@ -67,8 +67,8 @@ Everything outside `src/host/discordjs/` is library-independent and tested with 
 
 **Not supported:** tool calls or reasoning as they happen, progress, edits and deletions in Discord, sessions other than Main, more than one home, threads and group DMs, pairing codes, sign-in flows, changing settings from Discord, stickers, polls and voice. A card's draft lives in the connection: after a reconnection of the plugin (a settings change, a restart) open interactions are posted again.
 
-discord.js is a `dependency` of this package (`^14`): installing the plugin or the `@1outres/dsh-bots` bundle installs it into the profile next to the plugin, while builds keep it external (`test/packages-bundle.test.ts` checks that `lib/` holds only this package's code and imports only declared packages). discord.js and its dependencies run no install scripts; its optional native accelerators (`zlib-sync`, `bufferutil`, `utf-8-validate`) are not needed and not installed.
+discord.js is a `dependency` of this package (`^14`): installing the plugin or the `@loutres/dsh-bots` bundle installs it into the profile next to the plugin, while builds keep it external (`test/packages-bundle.test.ts` checks that `lib/` holds only this package's code and imports only declared packages). discord.js and its dependencies run no install scripts; its optional native accelerators (`zlib-sync`, `bufferutil`, `utf-8-validate`) are not needed and not installed.
 
 ## Requirements
 
-`@1outres/dsh-bot-core` with DSH's credential store (`ctx.credentials`) and storage domains (`ctx.storageDomain`), both part of the default composition, and Node.js 22 or newer. Install a packed tarball together with bot-core, as for `@1outres/dsh-bot-vm`; pnpm installs discord.js with it.
+`@loutres/dsh-bot-core` with DSH's credential store (`ctx.credentials`) and storage domains (`ctx.storageDomain`), both part of the default composition, and Node.js 22 or newer. Install a packed tarball together with bot-core, as for `@loutres/dsh-bot-vm`; pnpm installs discord.js with it.

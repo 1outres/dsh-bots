@@ -186,7 +186,7 @@ interface BotGroupsApi {
 
 ### 5.1 引数と結果
 
-行 `env-bot-core-peers`（`@1outres/dsh-bot-core/peers`、`src/plugins/peers.ts`）。設計ルール 34 の例外に `plugins/peers.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
+行 `env-bot-core-peers`（`@loutres/dsh-bot-core/peers`、`src/plugins/peers.ts`）。設計ルール 34 の例外に `plugins/peers.ts` を足す。行を足すので、既にいるボットの preset の版は更新の後に一度変わる。
 
 | 引数            | 型                          | 意味                                                               |
 | --------------- | --------------------------- | ------------------------------------------------------------------ |
