@@ -1,4 +1,4 @@
-import type { ConnectorPreview, ConnectorPreviewField } from "@1outres/dsh-bot-core"
+import type { ConnectorPreview, ConnectorPreviewField } from "@loutres/dsh-bot-core"
 import { type Mailbox, showMailbox } from "./addresses"
 import type { Outgoing } from "./outgoing"
 

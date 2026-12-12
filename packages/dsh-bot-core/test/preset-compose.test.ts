@@ -653,78 +653,78 @@ describe("composeBotPreset and the bot environment", () => {
           ...environment.rows,
           {
             id: "env-bot-core-files",
-            name: "@1outres/dsh-bot-core/files",
+            name: "@loutres/dsh-bot-core/files",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-channel",
-            name: "@1outres/dsh-bot-core/channel",
+            name: "@loutres/dsh-bot-core/channel",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-connectors",
-            name: "@1outres/dsh-bot-core/connectors",
+            name: "@loutres/dsh-bot-core/connectors",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-vaults",
-            name: "@1outres/dsh-bot-core/vaults",
+            name: "@loutres/dsh-bot-core/vaults",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-vault-guard",
-            name: "@1outres/dsh-bot-core/vault-guard",
+            name: "@loutres/dsh-bot-core/vault-guard",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-schedule",
-            name: "@1outres/dsh-bot-core/schedule",
+            name: "@loutres/dsh-bot-core/schedule",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-sessions",
-            name: "@1outres/dsh-bot-core/sessions",
+            name: "@loutres/dsh-bot-core/sessions",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-peers",
-            name: "@1outres/dsh-bot-core/peers",
+            name: "@loutres/dsh-bot-core/peers",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-prompt",
-            name: "@1outres/dsh-bot-core/prompt",
+            name: "@loutres/dsh-bot-core/prompt",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-notes",
-            name: "@1outres/dsh-bot-core/notes",
+            name: "@loutres/dsh-bot-core/notes",
             config: { botId: "b1", token: result.revisionToken },
           },
           { id: "env-bot-core-skill", name: "@deepseek-ai/dsh-skill" },
           {
             id: "env-bot-core-skills",
-            name: "@1outres/dsh-bot-core/skills",
+            name: "@loutres/dsh-bot-core/skills",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-conversations",
-            name: "@1outres/dsh-bot-core/conversations",
+            name: "@loutres/dsh-bot-core/conversations",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-settings",
-            name: "@1outres/dsh-bot-core/settings",
+            name: "@loutres/dsh-bot-core/settings",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-feedback",
-            name: "@1outres/dsh-bot-core/feedback",
+            name: "@loutres/dsh-bot-core/feedback",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
             id: "env-bot-core-spaces",
-            name: "@1outres/dsh-bot-core/spaces",
+            name: "@loutres/dsh-bot-core/spaces",
             config: { botId: "b1", token: result.revisionToken },
           },
           {
@@ -734,7 +734,7 @@ describe("composeBotPreset and the bot environment", () => {
           },
           {
             id: "env-bot-core-web-bridge",
-            name: "@1outres/dsh-bot-core/web",
+            name: "@loutres/dsh-bot-core/web",
             config: {
               botId: "b1",
               token: result.revisionToken,
@@ -746,7 +746,7 @@ describe("composeBotPreset and the bot environment", () => {
           { id: "env-bot-core-present", name: "@deepseek-ai/dsh-tool-present" },
           {
             id: "env-bot-core-compaction",
-            name: "@1outres/dsh-bot-core/compaction",
+            name: "@loutres/dsh-bot-core/compaction",
             config: { botId: "b1", token: result.revisionToken },
           },
           ...template().plugins.slice(0, 2),
@@ -791,12 +791,12 @@ describe("composeBotPreset and the bot environment", () => {
     const files = { id: "env-bot-core-files", name: "@x/other" }
     const channel = { id: "env-bot-core-channel", name: "@x/other" }
     const prompt = { id: "env-bot-core-prompt", name: "@x/other" }
-    const promptPlugin = { id: "env-z", name: "@1outres/dsh-bot-core/prompt" }
+    const promptPlugin = { id: "env-z", name: "@loutres/dsh-bot-core/prompt" }
     const notes = { id: "env-bot-core-notes", name: "@x/other" }
-    const notesPlugin = { id: "env-w", name: "@1outres/dsh-bot-core/notes" }
+    const notesPlugin = { id: "env-w", name: "@loutres/dsh-bot-core/notes" }
     const skills = { id: "env-bot-core-skills", name: "@x/other" }
     const skillRegistry = { id: "env-v", name: "@deepseek-ai/dsh-skill" }
-    const named = { id: "env-x", name: "@1outres/dsh-bot-core/channel", config: { botId: "b1" } }
+    const named = { id: "env-x", name: "@loutres/dsh-bot-core/channel", config: { botId: "b1" } }
     const nested = {
       id: "env-group",
       name: "cordis:group",
@@ -874,7 +874,7 @@ describe("composeBotPreset and the bot environment", () => {
       "@deepseek-ai/dsh-tool-executor-ptc",
       "@deepseek-ai/dsh-tool-working-directory",
       "@deepseek-ai/DSH-SSH",
-      "@1outres/dsh-bot-vm/ssh",
+      "@loutres/dsh-bot-vm/ssh",
     ]) {
       expect(problem(templateRows([{ op: "add", row: { id: "x", name } }]))).toContain(
         "runs on the Host",
@@ -1075,7 +1075,7 @@ describe("composition: rows the Loader mounts whatever the group flag says", () 
     for (const name of [
       "@deepseek-ai/cordis-plugin-group",
       "@deepseek-ai/dsh-agent-preset",
-      "@1outres/dsh-bot-core/template",
+      "@loutres/dsh-bot-core/template",
     ]) {
       expect(problem(templateRows([{ op: "add", row: { id: "x", name, config: [] } }]))).toContain(
         "carries rows",
@@ -1142,7 +1142,7 @@ describe("composeBotPreset: byte-identical to the composition before the split",
     rows: [
       {
         id: "env-ssh",
-        name: "@1outres/dsh-bot-vm/ssh",
+        name: "@loutres/dsh-bot-vm/ssh",
         config: {
           host: `dsh-bot-${botId}`,
           launch: { kind: "node-script", node: "/usr/bin/node" },
@@ -1154,7 +1154,7 @@ describe("composeBotPreset: byte-identical to the composition before the split",
       },
       {
         id: "env-sandbox-policy",
-        name: "@1outres/dsh-bot-vm/full-access-policy",
+        name: "@loutres/dsh-bot-vm/full-access-policy",
         config: { workspaceRoot: workspace },
       },
       { id: "env-fs", name: "@deepseek-ai/dsh-fs-ssh" },
@@ -1182,9 +1182,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
       botName: "Mia",
       template: defaultTemplate(),
       overlay: [],
-      digest: "0beb72967e5495debfe584a19408d880946d2005f2891f07fc9e4bc12ed1ad6f",
-      revisionToken: "e8f8c0648eb9671ae57ccbaea20309a5b09c3ea5f3f4906327087796febcbeb1",
-      preset: "33a0e4ae2320150378c9a9e681eaf8d9658376dc0f42d955364c2f1b2580fee9",
+      digest: "21ed3ef6599eadd4c22deed674d7a53d0d061426ee583a4afb4dbcf632cf3937",
+      revisionToken: "10886e63a447b28f6bf03ebd8597ee5a94b180d6114b5d10fb91f4e8967f949f",
+      preset: "c81d4367101d73986eec21bd9eeb577c636eec44a132e166211da5315c081ce7",
     },
     {
       name: "a replaced persona",
@@ -1198,9 +1198,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
           row: { ...persona, config: { prefix: "You are Bob." } },
         },
       ],
-      digest: "5821c898c3465eaaf03453365930cd01bf149fdb8c58295f9b5dcb4f45e97e84",
-      revisionToken: "de3663983051135dc95809525a7e50c781b2fc4331900b03661eb92b0ca5b55b",
-      preset: "2e75ede7ff81d3e68d76b688c4f31be5ef16d44a5b24a9e5d5ff2fd48157ff3b",
+      digest: "862865033697a34801470aa2379e86b65e95006961cb608d149066fe0ca60281",
+      revisionToken: "0a095d20b6e387141094ad197290b84dc99fa6ad806d2d8b084f664d450b2369",
+      preset: "50a1bbb4f7b831627a6b6902bd075950f3907449e2d69be94e110d4612e9a38a",
     },
     {
       name: "a removed row and an added group",
@@ -1225,9 +1225,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
           },
         },
       ],
-      digest: "73e96d74eab91b14166a20665cb6344358c835603687a294cb8a10fcd1965ddc",
-      revisionToken: "03ea18f7b2708777250c19cfcd03864ed33dd515b1051750dabc0dc2787dbf2d",
-      preset: "52515af51475e925132a5eb0b9d313d839b8da65a86f0759ea390507ffa61d8e",
+      digest: "bdcd8b1242d07d3d5665e65c742a47e731bb18e7a030e76370128fb79215bf51",
+      revisionToken: "b220d40b9382d472c42e32bfeab959e10bee93d610f1bcdb5d32288b14e5e322",
+      preset: "cc38e3c81e5843db0bb9d02d8e13722707f1200987985ce63d44d8bfe32c117e",
     },
     {
       name: "host tools",
@@ -1240,9 +1240,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
         hostTools: ["web_search", "ask", "web_search"],
       },
       overlay: [],
-      digest: "0702854db39437ceff5ed1f5ee91ae274f509cec8ad9af779054a369a4aa6330",
-      revisionToken: "1f0a5d26df61d55a5233448529535630030cad515501c5072d47b7cbf0cb9c43",
-      preset: "b033581e23a6cb649a8b4213f888a2ec58f6cc2d12be0a9127c54ad08dec0836",
+      digest: "2dbebc729273bdcba57b0312cab88b4573f5c7a51a326135a7acef4258b0e0c8",
+      revisionToken: "200518087a0f4d822eddbfb95a12aa4dc9d8f0a6584319cc70b82b1c5058900c",
+      preset: "5477b415a66817be198ee2c48d796ed1d9da0c262656902bef56627c250c5075",
     },
   ]
   for (const expected of cases) {

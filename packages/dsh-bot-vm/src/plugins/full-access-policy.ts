@@ -1,4 +1,3 @@
-import type { BotPermission } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
 import type { SandboxExecutionPolicy } from "@deepseek-ai/dsh-sandbox"
 import {
@@ -7,6 +6,7 @@ import {
   SandboxPolicyService,
 } from "@deepseek-ai/dsh-sandbox-policy"
 import z from "@deepseek-ai/schemastery"
+import type { BotPermission } from "@loutres/dsh-bot-core"
 
 export const FULL_ACCESS: BotPermission["sandbox"] = "danger-full-access"
 

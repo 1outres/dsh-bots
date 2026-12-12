@@ -4,7 +4,7 @@ import type {
   ManagedSignInSession,
   ManagedSignInTurn,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { SIGN_IN_STEPS } from "../../shared/proton"
 import type { BridgeCalls, BridgeUser, BridgeUserState } from "../bridge/api"
 import type { ProtonAccounts } from "./accounts"

@@ -1,4 +1,4 @@
-import { json } from "@1outres/dsh-bot-mail"
+import { json } from "@loutres/dsh-bot-mail"
 import { describe, expect, it } from "vitest"
 import { snapshotOfAction } from "../../src/host/drive/tools/snapshot"
 

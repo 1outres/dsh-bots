@@ -1,4 +1,4 @@
-import type { SshTarget } from "@1outres/dsh-bot-core"
+import type { SshTarget } from "@loutres/dsh-bot-core"
 
 export const VM_HOST_ALIAS = "dsh-bots-vm-host"
 
@@ -78,7 +78,7 @@ export function setupSshConfigText(
   keyType: string,
 ): string {
   return [
-    "# Managed by @1outres/dsh-bot-vm; rewritten when the VM host to build is chosen.",
+    "# Managed by @loutres/dsh-bot-vm; rewritten when the VM host to build is chosen.",
     `Host ${VM_HOST_ALIAS}`,
     `  HostName ${configValue(target.host)}`,
     `  Port ${target.port}`,

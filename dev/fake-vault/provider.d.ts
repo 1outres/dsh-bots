@@ -1,4 +1,4 @@
-import type { BotVaultProvider, SecretBytes } from "@1outres/dsh-bot-core"
+import type { BotVaultProvider, SecretBytes } from "@loutres/dsh-bot-core"
 
 export declare const FAKE_VAULT_ID: "fake-vault"
 

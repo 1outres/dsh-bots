@@ -1,4 +1,4 @@
-import type { VaultProviderStatus, VaultProviderStatusSource } from "@1outres/dsh-bot-core"
+import type { VaultProviderStatus, VaultProviderStatusSource } from "@loutres/dsh-bot-core"
 
 export interface StatusCell extends VaultProviderStatusSource {
   set(status: VaultProviderStatus): void

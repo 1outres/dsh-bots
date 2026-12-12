@@ -3,8 +3,8 @@ import type {
   BotConnectorAttachmentSource,
   BotConnectorBotContext,
   McpServerDefinition,
-} from "@1outres/dsh-bot-core"
-import type { McpCallResult, McpClientDeps, McpTool } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import type { McpCallResult, McpClientDeps, McpTool } from "@loutres/dsh-bot-core/mcp"
 import { type McpStdioServer, type SecretValues, startStdioServer } from "./stdio"
 import { CHANGED_TOOLS_TEXT } from "./texts"
 import { toolsMatch } from "./tools"

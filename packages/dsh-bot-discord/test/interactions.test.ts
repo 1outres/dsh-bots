@@ -1,4 +1,4 @@
-import type { BotInteraction, BotQuestion, BotQuestionInteraction } from "@1outres/dsh-bot-core"
+import type { BotInteraction, BotQuestion, BotQuestionInteraction } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import type {
   DiscordButton,

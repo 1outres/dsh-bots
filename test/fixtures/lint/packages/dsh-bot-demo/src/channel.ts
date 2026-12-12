@@ -1,5 +1,5 @@
-import { botOf } from "@1outres/dsh-bot-core"
-import { TemplateDeclaration } from "@1outres/dsh-bot-core/template"
+import { botOf } from "@loutres/dsh-bot-core"
+import { TemplateDeclaration } from "@loutres/dsh-bot-core/template"
 
 export const inject = ["bot"]
 export function apply(ctx: never) {

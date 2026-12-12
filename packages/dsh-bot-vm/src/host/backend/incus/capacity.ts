@@ -1,4 +1,4 @@
-import type { BotEnvironmentAllowance } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentAllowance } from "@loutres/dsh-bot-core"
 import { cpuRange, memoryRange, workspaceRange } from "../capacity-steps"
 import type { IncusHostResources, IncusInstance, IncusProjectState } from "./client"
 import { GIB, INCUS_VM_DEFAULT_STATE_BYTES, instanceSizesOf, sizeBytesOf } from "./sizes"

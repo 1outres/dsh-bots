@@ -83,7 +83,7 @@ Main 自身の `session_release` と削除以外は Main に notice（kind `rele
 
 ## 5. ツール（Main セッション専用）
 
-行 `env-bot-core-sessions`（`@1outres/dsh-bot-core/sessions`、`src/plugins/sessions.ts`）。compose.ts が他の bot-core の行と同じく全ボットのグループに置き、テンプレートや overlay は名前を使えない。
+行 `env-bot-core-sessions`（`@loutres/dsh-bot-core/sessions`、`src/plugins/sessions.ts`）。compose.ts が他の bot-core の行と同じく全ボットのグループに置き、テンプレートや overlay は名前を使えない。
 dsh-tools の `register(definition, { when })` で **Main セッションの Agent だけに見せる**。届いた呼び出しも bot-core で確かめ、Main 以外（Web セッション、管理中の子、スケジュール、サブエージェント）には
 「Main セッションでしか使えない」旨のエラーを返す（schedule・stay_silent と同じ `mainSessionRefusal`）。
 

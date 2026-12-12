@@ -1,4 +1,4 @@
-import type { VaultItemField, VaultItemSummary } from "@1outres/dsh-bot-core"
+import type { VaultItemField, VaultItemSummary } from "@loutres/dsh-bot-core"
 import type { JsonDocument, JsonNode } from "../json/reader"
 import { isOpId } from "./reference"
 

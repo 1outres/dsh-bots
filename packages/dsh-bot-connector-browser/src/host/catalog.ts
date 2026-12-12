@@ -1,4 +1,4 @@
-import { type McpTool, parseTool } from "@1outres/dsh-bot-core/mcp"
+import { type McpTool, parseTool } from "@loutres/dsh-bot-core/mcp"
 import generated from "../generated/playwright-mcp.json"
 
 export interface GeneratedServer {

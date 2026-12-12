@@ -92,7 +92,7 @@ async function mounted() {
   }
 }
 
-describe("@1outres/dsh-bot-core/skills", () => {
+describe("@loutres/dsh-bot-core/skills", () => {
   it("provides the bot's skills/ and invalidates the catalog when they change", async () => {
     const { bot, skills } = await mounted()
     const provider = skills.provider

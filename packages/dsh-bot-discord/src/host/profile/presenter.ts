@@ -1,4 +1,4 @@
-import type { BotChannelLink, BotChannelProfile, BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelLink, BotChannelProfile, BotChannelText } from "@loutres/dsh-bot-core"
 import type { DiscordAccount, DiscordActions } from "../discord"
 import { domainClosed } from "../domain"
 import { createSerialQueue } from "../queue"

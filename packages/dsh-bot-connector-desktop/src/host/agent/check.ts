@@ -1,4 +1,4 @@
-import type { ConnectorJson } from "@1outres/dsh-bot-core"
+import type { ConnectorJson } from "@loutres/dsh-bot-core"
 
 export type Check<T> = (value: unknown, path: string) => T
 export type Checked<C> = C extends Check<infer T> ? T : never

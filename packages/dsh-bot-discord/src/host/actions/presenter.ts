@@ -2,7 +2,7 @@ import type {
   BotChannelLink,
   ConnectorActionState,
   ConnectorActionView,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type {
   DiscordActions,
   DiscordCommandResponse,

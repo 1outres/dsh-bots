@@ -1,4 +1,4 @@
-import { McpHttpStatusError, McpProtocolError } from "@1outres/dsh-bot-core/mcp"
+import { McpHttpStatusError, McpProtocolError } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import { registerOAuthClient } from "../src/host/discovery"
 import { mcpFailureOf } from "../src/host/failures"

@@ -66,13 +66,13 @@ describe("createPlugin", () => {
     await createPlugin(root, "my-thing")
     const after = readFileSync(patchPath, "utf8")
 
-    expect(readManifest(bundleDir).dependencies?.["@1outres/dsh-bot-my-thing"]).toBe("workspace:*")
-    expect(after).toBe(`${before}    - id: bot-my-thing\n      name: "@1outres/dsh-bot-my-thing"\n`)
+    expect(readManifest(bundleDir).dependencies?.["@loutres/dsh-bot-my-thing"]).toBe("workspace:*")
+    expect(after).toBe(`${before}    - id: bot-my-thing\n      name: "@loutres/dsh-bot-my-thing"\n`)
     expect(parse(after)).toEqual([
       {
         insert: [
           ...parse(before)[0].insert,
-          { id: "bot-my-thing", name: "@1outres/dsh-bot-my-thing" },
+          { id: "bot-my-thing", name: "@loutres/dsh-bot-my-thing" },
         ],
       },
     ])
@@ -90,7 +90,7 @@ describe("createPlugin", () => {
     const patchPath = join(root, "packages", BUNDLE_DIRECTORY, "cordis.patch.yml")
     writeFileSync(
       patchPath,
-      '- insert:\n    - id: bot-my-thing\n      name: "@1outres/dsh-bot-my-thing"\n',
+      '- insert:\n    - id: bot-my-thing\n      name: "@loutres/dsh-bot-my-thing"\n',
     )
 
     await expect(createPlugin(root, "my-thing")).rejects.toThrow("already inserts bot-my-thing")

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { toolSchema } from "@1outres/dsh-bot-core/mcp"
+import { toolSchema } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it } from "vitest"
 import {
   GENERATED_SERVER,

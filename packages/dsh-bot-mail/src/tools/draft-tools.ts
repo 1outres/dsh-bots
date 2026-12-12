@@ -1,4 +1,4 @@
-import type { BotConnectorRun, BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun, BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession } from "../imap/contract"
 import { bounded, json, oneLine, untrusted } from "../kit/text"

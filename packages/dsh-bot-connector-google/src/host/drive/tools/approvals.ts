@@ -1,11 +1,11 @@
+import type { drive_v3 } from "@googleapis/drive"
 import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorJson,
   ConnectorPreviewField,
-} from "@1outres/dsh-bot-core"
-import { json, oneLine } from "@1outres/dsh-bot-mail"
-import type { drive_v3 } from "@googleapis/drive"
+} from "@loutres/dsh-bot-core"
+import { json, oneLine } from "@loutres/dsh-bot-mail"
 import type { Google } from "../../google"
 import { driveCalls } from "../access"
 import { requiredText } from "../facts"

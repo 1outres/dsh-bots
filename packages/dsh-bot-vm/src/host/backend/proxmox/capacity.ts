@@ -1,4 +1,4 @@
-import type { BotEnvironmentAllowance, ProxmoxPoolLimits } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentAllowance, ProxmoxPoolLimits } from "@loutres/dsh-bot-core"
 import { cpuRange, memoryRange, workspaceRange } from "../capacity-steps"
 import type { PoolVm } from "./inventory"
 

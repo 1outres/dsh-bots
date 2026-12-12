@@ -1,4 +1,4 @@
-import type { VaultFieldRef } from "@1outres/dsh-bot-core"
+import type { VaultFieldRef } from "@loutres/dsh-bot-core"
 
 const OP_ID = /^[A-Za-z0-9_]{1,64}$/
 

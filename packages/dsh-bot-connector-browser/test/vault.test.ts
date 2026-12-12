@@ -6,8 +6,8 @@ import type {
   BotVaultAccess,
   CredentialTarget,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
-import { VAULT_KIT } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { BrowserConnections } from "../src/host/connections"
 import type { McpServer } from "../src/host/mcp/server"

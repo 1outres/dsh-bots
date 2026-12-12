@@ -7,7 +7,7 @@ import {
   McpResponseError,
   McpUnauthorizedError,
   McpUnavailableError,
-} from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core/mcp"
 
 export class McpAccountError extends Error {
   constructor(readonly detail: string) {

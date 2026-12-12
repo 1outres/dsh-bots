@@ -1,4 +1,4 @@
-import type { BotChannelOutput } from "@1outres/dsh-bot-core"
+import type { BotChannelOutput } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { openApprovalRecords } from "../src/host/actions/records"
 import { ACCEPTED_REACTION, createDiscordBridge, FAILED_REACTION } from "../src/host/bridge"

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { createMatrixChannel } from "./host/channel"
 import { createMatrixApi } from "./host/client-server/api"
 import type { MatrixFetch } from "./host/client-server/http"

@@ -1,4 +1,4 @@
-import type { SecretBytes } from "@1outres/dsh-bot-core"
+import type { SecretBytes } from "@loutres/dsh-bot-core"
 import {
   type AgentMethod,
   type AgentParams,

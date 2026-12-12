@@ -5,7 +5,7 @@ import type {
   BotInteractionAnswer,
   BotInteractionResolution,
   BotQuestionInteraction,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { escapeMarkdown } from "../format/markdown"
 import { type MatrixLocale, pickText } from "../texts"
 import type { QuestionDraft } from "./draft"

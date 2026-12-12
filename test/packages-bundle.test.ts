@@ -121,8 +121,8 @@ describe("the mail library's entry points", () => {
     async (name) => {
       const entry = join(root, "packages", name, "src", "index.ts")
       const imports = [...new Set(await runtimeImports(entry))]
-      expect(imports.filter((specifier) => specifier.startsWith("@1outres/dsh-bot-mail"))).toEqual([
-        "@1outres/dsh-bot-mail",
+      expect(imports.filter((specifier) => specifier.startsWith("@loutres/dsh-bot-mail"))).toEqual([
+        "@loutres/dsh-bot-mail",
       ])
       expect(imports.map(packageOf).filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
     },

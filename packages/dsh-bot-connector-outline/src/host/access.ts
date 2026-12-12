@@ -1,5 +1,5 @@
-import type { BotConnectorRun } from "@1outres/dsh-bot-core"
-import { connectionOf } from "@1outres/dsh-bot-mail"
+import type { BotConnectorRun } from "@loutres/dsh-bot-core"
+import { connectionOf } from "@loutres/dsh-bot-mail"
 import type { OutlineClient } from "./outline/client"
 import type { Downloads } from "./outline/downloads"
 import type { Uploads } from "./outline/uploads"

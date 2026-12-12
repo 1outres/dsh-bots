@@ -4,7 +4,7 @@ import type {
   BotConversationStatus,
   BotDeliveryFailure,
   BotTurnState,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 
 export type MatrixLocale = "en" | "ja"
 

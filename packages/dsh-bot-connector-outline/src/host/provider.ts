@@ -2,7 +2,7 @@ import type {
   BotCredentialConnectionProvider,
   ConnectorText,
   CredentialVerification,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { identityOf, type OutlineAccess, subjectOf } from "./access"
 import { createOutlineApi } from "./outline/api"
 import { createOutlineClient } from "./outline/client"

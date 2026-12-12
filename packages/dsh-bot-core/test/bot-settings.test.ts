@@ -845,7 +845,7 @@ describe("approvals of setting changes", () => {
   })
 })
 
-describe("@1outres/dsh-bot-core/settings", () => {
+describe("@loutres/dsh-bot-core/settings", () => {
   class FakeBot extends Service {
     readonly calls: string[] = []
     constructor(ctx: Context) {

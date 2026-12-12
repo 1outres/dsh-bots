@@ -1,5 +1,5 @@
-import { oneLine } from "@1outres/dsh-bot-mail"
 import type { drive_v3 } from "@googleapis/drive"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import type { DriveAccess } from "./access"
 import { type DriveFileFacts, factsOf } from "./facts"
 import { fileOf } from "./files"

@@ -3,7 +3,7 @@ import type {
   SecretBytes,
   VaultKit,
   VaultPasskey,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { CDP_HOST_PORT, PASSKEY_HELPER } from "../vm/layout"
 import { HelperFailureError } from "./failures"
 import { startHelper, type VaultHelperRun } from "./helper"

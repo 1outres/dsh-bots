@@ -2,7 +2,7 @@ import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorPreview,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { json } from "../kit/text"
 import { toolsFor } from "../kit/tools"
 import { workspacePath, writeFileOf } from "../model/attachments"

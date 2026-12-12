@@ -1,6 +1,6 @@
-import type { BotConnectorRun } from "@1outres/dsh-bot-core"
-import { oneLine, workspacePath } from "@1outres/dsh-bot-mail"
 import type { drive_v3 } from "@googleapis/drive"
+import type { BotConnectorRun } from "@loutres/dsh-bot-core"
+import { oneLine, workspacePath } from "@loutres/dsh-bot-mail"
 import type { DriveAccess } from "../access"
 import { updateFile } from "../files"
 import { googleNameOf, isGoogleFormat } from "../formats"

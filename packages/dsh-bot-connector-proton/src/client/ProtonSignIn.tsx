@@ -1,4 +1,4 @@
-import type { ConnectionSignInProps, ConnectionSignInUi } from "@1outres/dsh-bot-core"
+import type { ConnectionSignInProps, ConnectionSignInUi } from "@loutres/dsh-bot-core"
 import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react"
 import type { Translate } from "./dsh"
 import { ProtonLogo } from "./logo"

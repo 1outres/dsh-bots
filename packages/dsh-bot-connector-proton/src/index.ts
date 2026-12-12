@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
 import { resolveDshHome } from "@deepseek-ai/dsh-home-paths"
+import type { Bot } from "@loutres/dsh-bot-core"
 import {
   createDownload,
   DOWNLOAD_CONNECT_MS,

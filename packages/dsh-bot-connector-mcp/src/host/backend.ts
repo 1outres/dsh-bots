@@ -16,8 +16,8 @@ import {
   mcpToolUsable,
   type OAuthClientView,
   signInOriginOf,
-} from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 import { z } from "zod"
 import {
   applyChange,

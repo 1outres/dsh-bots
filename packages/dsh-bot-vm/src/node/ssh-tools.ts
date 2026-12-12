@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
-import type { PinnedHostKey, SshTarget } from "@1outres/dsh-bot-core"
+import type { PinnedHostKey, SshTarget } from "@loutres/dsh-bot-core"
 
 export function hostKeyFingerprint(hostKey: string): string {
   const body = hostKey.trim().split(/\s+/)[1]

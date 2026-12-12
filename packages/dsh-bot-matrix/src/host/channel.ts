@@ -1,4 +1,4 @@
-import type { BotChannel, BotChannelCapabilities } from "@1outres/dsh-bot-core"
+import type { BotChannel, BotChannelCapabilities } from "@loutres/dsh-bot-core"
 import { createAccountCleaner } from "./accounts"
 import { createMatrixBridge } from "./bridge"
 import { MATRIX_FIELDS } from "./fields"

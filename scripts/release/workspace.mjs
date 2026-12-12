@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-export const SCOPE = "@1outres"
+export const SCOPE = "@loutres"
 
 export function workspaceManifests(root) {
   return readdirSync(join(root, "packages"), { withFileTypes: true })

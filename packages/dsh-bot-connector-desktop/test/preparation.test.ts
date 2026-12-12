@@ -1,4 +1,4 @@
-import type { BotEnvironmentCommand } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentCommand } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { DESKTOP_PACKAGES } from "../src/host/vm/packages"
 import { createDesktopPreparation, displaySize, missingPackages } from "../src/host/vm/preparation"

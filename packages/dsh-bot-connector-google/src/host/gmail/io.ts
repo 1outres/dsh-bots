@@ -1,3 +1,4 @@
+import type { gmail_v1 } from "@googleapis/gmail"
 import {
   buildMime,
   type DraftContent,
@@ -12,8 +13,7 @@ import {
   type Outgoing,
   sha256Of,
   withinAttachmentLimit,
-} from "@1outres/dsh-bot-mail"
-import type { gmail_v1 } from "@googleapis/gmail"
+} from "@loutres/dsh-bot-mail"
 import { googleStatus } from "../google"
 import { draftContentOf, readMessage } from "./message"
 

@@ -3,7 +3,7 @@ import type {
   BotEnvironmentProcess,
   SecretBytes,
   VaultKit,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { HelperProtocolError } from "./protocol"
 
 const MAX_LINE_BYTES = 4096

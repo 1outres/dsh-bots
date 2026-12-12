@@ -1,4 +1,4 @@
-import type { VaultIncidentView } from "@1outres/dsh-bot-core"
+import type { VaultIncidentView } from "@loutres/dsh-bot-core"
 import { escapeMarkdown } from "./format/markdown"
 import type { SerialQueue } from "./queue"
 import type { IncidentRecords } from "./records/incidents"

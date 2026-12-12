@@ -2,7 +2,7 @@ import type {
   BotChannelConnectionState,
   BotChannelLink,
   BotInboundMessage,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { createMatrixBridge } from "../src/host/bridge"
 import type { MatrixSettings } from "../src/host/fields"

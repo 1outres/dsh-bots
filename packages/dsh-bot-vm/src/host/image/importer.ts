@@ -3,7 +3,7 @@ import type {
   ImageImportStep,
   ImageProblem,
   ImageProblemCode,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { ImageBackend } from "../backend/contract"
 import type { Hasher, ImageFiles, ImageHttp } from "./io"
 import { type ImageManifest, type ImagePart, MANIFEST_FILE, parseManifest } from "./manifest"

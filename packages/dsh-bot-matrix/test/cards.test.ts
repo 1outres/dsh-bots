@@ -1,4 +1,4 @@
-import type { BotInteraction } from "@1outres/dsh-bot-core"
+import type { BotInteraction } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { newDraft } from "../src/host/cards/draft"
 import { approvalOfKey } from "../src/host/cards/keys"

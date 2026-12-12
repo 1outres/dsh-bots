@@ -1,4 +1,4 @@
-import type { BotApprovalAction } from "@1outres/dsh-bot-core"
+import type { BotApprovalAction } from "@loutres/dsh-bot-core"
 import { CUSTOM_ID_LIMIT } from "../discord"
 
 export type InteractionAction =

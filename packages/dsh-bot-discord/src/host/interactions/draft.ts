@@ -1,4 +1,4 @@
-import type { BotQuestion, BotQuestionAnswer } from "@1outres/dsh-bot-core"
+import type { BotQuestion, BotQuestionAnswer } from "@loutres/dsh-bot-core"
 
 export interface DraftItem {
   readonly selected: readonly string[]

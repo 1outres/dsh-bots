@@ -1,4 +1,4 @@
-import type { ConnectorPreviewField } from "@1outres/dsh-bot-core"
+import type { ConnectorPreviewField } from "@loutres/dsh-bot-core"
 
 const MENTION = /(?:^|[^\w@])@([A-Za-z0-9_][A-Za-z0-9_.-]*)/g
 

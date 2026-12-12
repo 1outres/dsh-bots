@@ -1,4 +1,4 @@
-import type { BotEnvironmentBot, BotToolExecution, PluginRow } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentBot, BotToolExecution, PluginRow } from "@loutres/dsh-bot-core"
 
 export const ISOLATED_SERVICES = [
   "ssh",
@@ -11,12 +11,12 @@ export const ISOLATED_SERVICES = [
 
 export const TOOL_EXECUTIONS: readonly BotToolExecution[] = ["native", "ptc"]
 
-export const SSH_PLUGIN = "@1outres/dsh-bot-vm/ssh"
-export const GUEST_TCP_PLUGIN = "@1outres/dsh-bot-vm/guest-tcp"
-export const POLICY_PLUGIN = "@1outres/dsh-bot-vm/full-access-policy"
-export const FS_PLUGIN = "@1outres/dsh-bot-vm/fs"
-export const SANDBOX_PLUGIN = "@1outres/dsh-bot-vm/sandbox"
-export const PTC_RUNTIME_PLUGIN = "@1outres/dsh-bot-vm/ptc-runtime"
+export const SSH_PLUGIN = "@loutres/dsh-bot-vm/ssh"
+export const GUEST_TCP_PLUGIN = "@loutres/dsh-bot-vm/guest-tcp"
+export const POLICY_PLUGIN = "@loutres/dsh-bot-vm/full-access-policy"
+export const FS_PLUGIN = "@loutres/dsh-bot-vm/fs"
+export const SANDBOX_PLUGIN = "@loutres/dsh-bot-vm/sandbox"
+export const PTC_RUNTIME_PLUGIN = "@loutres/dsh-bot-vm/ptc-runtime"
 export const SUBPROCESS_PLUGIN = "@deepseek-ai/dsh-subprocess-ssh"
 export const SHELL_PLUGIN = "@deepseek-ai/dsh-bash-local"
 

@@ -5,9 +5,9 @@ import type {
   BotEnvironmentCommandResult,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
-} from "@1outres/dsh-bot-core"
-import { SecretBytes } from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import { SecretBytes } from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 
 export const ECHO: McpTool = {
   name: "echo",

@@ -1,4 +1,4 @@
-# @1outres/dsh-bot-connector-mcp
+# @loutres/dsh-bot-connector-mcp
 
 Any MCP server as a connector of DeepSeek Harness: the owner adds a server in dsh-bots settings, loads its tools and pins them with a permission each, and the bots and Workspaces use them like any other connector. The design: [docs/specs/bot-connector-mcp.md](../../docs/specs/bot-connector-mcp.md).
 

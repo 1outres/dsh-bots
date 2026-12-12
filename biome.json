@@ -29,14 +29,14 @@
             "patterns": [
               {
                 "group": [
-                  "@1outres/*/src",
-                  "@1outres/*/src/**",
-                  "@1outres/*/lib",
-                  "@1outres/*/lib/**",
+                  "@loutres/*/src",
+                  "@loutres/*/src/**",
+                  "@loutres/*/lib",
+                  "@loutres/*/lib/**",
                   "**/dsh-bot-*/src/**",
                   "**/dsh-bot-*/lib/**"
                 ],
-                "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
               },
               {
                 "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
@@ -633,14 +633,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -692,14 +692,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -752,14 +752,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -816,14 +816,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -872,14 +872,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -931,14 +931,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1007,14 +1007,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1087,14 +1087,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1154,14 +1154,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1233,14 +1233,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1313,14 +1313,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1389,14 +1389,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1456,14 +1456,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1520,14 +1520,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1568,14 +1568,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1616,14 +1616,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -1664,14 +1664,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [
@@ -2040,14 +2040,14 @@
                 "patterns": [
                   {
                     "group": [
-                      "@1outres/*/src",
-                      "@1outres/*/src/**",
-                      "@1outres/*/lib",
-                      "@1outres/*/lib/**",
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
                       "**/dsh-bot-*/lib/**"
                     ],
-                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @1outres/dsh-bot-core), because internal paths change without notice."
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
                   {
                     "group": [

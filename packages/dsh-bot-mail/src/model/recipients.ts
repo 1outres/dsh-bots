@@ -1,4 +1,4 @@
-import type { SenderRecipient } from "@1outres/dsh-bot-core"
+import type { SenderRecipient } from "@loutres/dsh-bot-core"
 import { readMailboxes, sameAddress } from "./addresses"
 
 export interface RecipientHeaders {

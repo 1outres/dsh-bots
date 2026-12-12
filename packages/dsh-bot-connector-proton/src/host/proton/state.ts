@@ -3,8 +3,8 @@ import type {
   ManagedOpening,
   ManagedRemoval,
   ManagedSignIn,
-} from "@1outres/dsh-bot-core"
-import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
+} from "@loutres/dsh-bot-core"
+import type { MailAccount } from "@loutres/dsh-bot-mail/imap"
 import type { BridgeCalls, BridgeConnection, BridgeEvent } from "../bridge/api"
 import { createProtonAccounts, type ProtonAccounts } from "./accounts"
 import { exportCertificate } from "./certificate"

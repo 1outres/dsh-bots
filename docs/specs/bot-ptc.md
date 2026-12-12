@@ -119,7 +119,7 @@ bot-environment（cordis:group、isolate は今のまま）
 - PTC の executor が選ばれていれば、直接の呼び出しは executor が先に `UNKNOWN_TOOL` で断るので、この guard に届かない。届くのは executor の行が使えずルートの native が選ばれたときだけで、そのときボットのツールは動かない（native で動くことはない）。
 - 入れ子の呼び出しは今と同じ規則（ボットのツールか、許された Host のツールか）で調べる。
 
-## 6. 環境（`@1outres/dsh-bot-vm`）
+## 6. 環境（`@loutres/dsh-bot-vm`）
 
 ### 行（`src/host/rows.ts`）
 
@@ -127,7 +127,7 @@ native は今と同じ。PTC では次のように変わる。
 
 ```yaml
 - id: env-ssh
-  name: "@1outres/dsh-bot-vm/ssh"
+  name: "@loutres/dsh-bot-vm/ssh"
   config:
     launch:
       kind: node-script
@@ -140,9 +140,9 @@ native は今と同じ。PTC では次のように変わる。
 - { id: env-subprocess, … }
 - { id: env-shell, … }
 - id: env-sandbox # PTC のときだけ
-  name: "@1outres/dsh-bot-vm/sandbox"
+  name: "@loutres/dsh-bot-vm/sandbox"
 - id: env-ptc-runtime # PTC のときだけ
-  name: "@1outres/dsh-bot-vm/ptc-runtime"
+  name: "@loutres/dsh-bot-vm/ptc-runtime"
   config:
     launch: { kind: node-script, executable: /usr/bin/node, bootstrapPath: <ptcBootstrap> }
     timeoutMs: <ptcTimeoutMs>

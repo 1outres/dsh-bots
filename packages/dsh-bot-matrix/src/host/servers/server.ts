@@ -1,4 +1,4 @@
-import type { BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelText } from "@loutres/dsh-bot-core"
 import type { MatrixApi } from "../matrix"
 
 export interface MatrixServerIdentity {

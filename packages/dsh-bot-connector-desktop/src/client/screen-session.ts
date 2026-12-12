@@ -1,4 +1,4 @@
-import type { ConnectorPanelStream } from "@1outres/dsh-bot-core"
+import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
 import RFB from "@novnc/novnc"
 import type { ScreenHolder, ScreenRequest } from "../shared/screen"
 import { ScreenChannel } from "./channel"

@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bot-connector-google",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bot-connector-google",
+  "version": "0.5.0",
   "description": "Gives the bots of DeepSeek Harness their owner's Gmail, Google Calendar and Google Drive: tools that read and act as the Google accounts assigned to each bot, sending and other outside actions only after the owner approves, and new emails and calendar changes as events.",
   "repository": {
     "type": "git",
@@ -44,15 +44,15 @@
     "node": ">=24.9"
   },
   "peerDependencies": {
-    "@1outres/dsh-bot-core": "workspace:^0.4.2",
+    "@loutres/dsh-bot-core": "workspace:^0.5.0",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "devDependencies": {
-    "@1outres/dsh-bot-core": "workspace:*",
+    "@loutres/dsh-bot-core": "workspace:*",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dependencies": {
-    "@1outres/dsh-bot-mail": "workspace:*",
+    "@loutres/dsh-bot-mail": "workspace:*",
     "@deepseek-ai/schemastery": "~3.19.0",
     "@googleapis/calendar": "^20.2.0",
     "@googleapis/drive": "^27.1.0",

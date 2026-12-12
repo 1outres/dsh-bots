@@ -1,4 +1,4 @@
-import type { ConnectionAttemptDetail, ConnectionAttemptView } from "@1outres/dsh-bot-core"
+import type { ConnectionAttemptDetail, ConnectionAttemptView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { answerOf, draftOf, sentDraft, signInView } from "../src/client/sign-in-model"
 

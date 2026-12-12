@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { SecretBytes, VAULT_KIT, type VaultSession } from "@1outres/dsh-bot-core"
+import { SecretBytes, VAULT_KIT, type VaultSession } from "@loutres/dsh-bot-core"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { createStatusCell } from "../src/cli/status"
 import { OP_ENVIRONMENT_KEYS } from "../src/op/environment"

@@ -15,10 +15,10 @@ VMs should run. Work in the user's account, not as root.
 ## On the DSH host: add the plugin
 
 Use DSH's own way of adding plugins. Inside DSH use its plugin manager (install the bundle
-`@1outres/dsh-bots` of the version the README names); from a shell:
+`@loutres/dsh-bots` of the version the README names); from a shell:
 
 ```sh
-dsh plugin --profile <profile> add @1outres/dsh-bots@<version>
+dsh plugin --profile <profile> add @loutres/dsh-bots@<version>
 ```
 
 `<profile>` is a directory under `~/.dsh/profiles` (`web` for the Web UI); ask when there are

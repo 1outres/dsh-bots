@@ -10,7 +10,7 @@ import type {
   BotChannelSettingsRequest,
   BotChannelSharedRequest,
   BotChannelText,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { DM_HOME, HOME_SOURCE, type MatrixSettings, OWNERS_SOURCE } from "../fields"
 import {
   type Homeserver,

@@ -24,8 +24,8 @@
 | 層             | 内容                                                       | 誰が持つか                                   |
 | -------------- | ---------------------------------------------------------- | -------------------------------------------- |
 | 接続と秘密     | credential 型の接続、鍵の保存と送信、needs-reauth          | bot-core（変えない）                         |
-| Redmine の API | 呼び出し、応答と誤りの読み取り、応答から要る欄だけ取ること | `@1outres/dsh-bot-connector-redmine`（Host） |
-| ツールの定義   | 名前・説明・既定の権限・プレビュー・recheck                | `@1outres/dsh-bot-connector-redmine`         |
+| Redmine の API | 呼び出し、応答と誤りの読み取り、応答から要る欄だけ取ること | `@loutres/dsh-bot-connector-redmine`（Host） |
+| ツールの定義   | 名前・説明・既定の権限・プレビュー・recheck                | `@loutres/dsh-bot-connector-redmine`         |
 
 ## 2. プロバイダー（id `redmine`）
 
@@ -47,7 +47,7 @@
 - 偽の Redmine（3.4）は `/users/current.json` に `api_key` を入れて返し、どのツールの結果にも鍵が出ないことをテストで確かめる。
 - 管理者のキーは断らない。ただし案内に「管理者のキーは使わず、ボット用のユーザを作る」ことを書く。
 
-## 3. Redmine コネクター（`@1outres/dsh-bot-connector-redmine`、id `redmine`、subjects `["bot", "workspace"]`、sessions `main`、connections `{ kind: "credential", provider: "redmine" }`）
+## 3. Redmine コネクター（`@loutres/dsh-bot-connector-redmine`、id `redmine`、subjects `["bot", "workspace"]`、sessions `main`、connections `{ kind: "credential", provider: "redmine" }`）
 
 ### 3.1 誤りと待ち
 
@@ -120,7 +120,7 @@
 
 ### 3.5 パッケージ
 
-- `packages/dsh-bot-connector-redmine`: Outline と同じ形（`package.json`、`cordis.patch.yml`（id `bot-connector-redmine`）、`locale/en.json`・`locale/ja.json`、`icon.svg`、`README.md`、`LICENSE`）。依存は `@1outres/dsh-bot-mail`（`untrusted`・`bounded`・`toolsFor` などの共通の部品）、`zod`、`@deepseek-ai/schemastery`。
+- `packages/dsh-bot-connector-redmine`: Outline と同じ形（`package.json`、`cordis.patch.yml`（id `bot-connector-redmine`）、`locale/en.json`・`locale/ja.json`、`icon.svg`、`README.md`、`LICENSE`）。依存は `@loutres/dsh-bot-mail`（`untrusted`・`bounded`・`toolsFor` などの共通の部品）、`zod`、`@deepseek-ai/schemastery`。
 - `packages/dsh-bots` の `cordis.patch.yml` と依存に足す。`test/packages.test.ts` と `test/packages-bundle.test.ts` の対象に入れる。
 - 設計ルール 8 の例外に `packages/dsh-bot-connector-redmine/src/index.ts` を足し、fixture を足す（Outline と同じ）。
 - `docs/redmine-connector-setup.md` と、ルートの `README.md` のコネクターの一覧。

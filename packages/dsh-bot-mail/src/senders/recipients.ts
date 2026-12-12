@@ -1,4 +1,4 @@
-import type { BotConnectorSenderSource } from "@1outres/dsh-bot-core"
+import type { BotConnectorSenderSource } from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ReadMessage } from "../model/message"
 import { countRecipients } from "../model/recipients"

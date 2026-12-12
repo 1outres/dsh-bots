@@ -15,7 +15,7 @@ import type {
   SenderAnswerResult,
   SenderChoice,
   SenderInquiryView,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { ApprovalTables, RecordTable } from "../src/host/actions/records"
 import type { DiscordActions, DiscordAuthor, DiscordMessage } from "../src/host/discord"
 import type { DiscordSettings } from "../src/host/fields"

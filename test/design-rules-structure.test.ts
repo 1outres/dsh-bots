@@ -7,7 +7,7 @@ import { injectProblems } from "./support/plugin-entry"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const fixtures = join(root, "test", "fixtures", "structure", "packages")
-const channels = pluginDirectoryNames(root).filter((name) => `@1outres/${name}` !== CORE_PACKAGE)
+const channels = pluginDirectoryNames(root).filter((name) => `@loutres/${name}` !== CORE_PACKAGE)
 
 describe("channel plugins", () => {
   it("depend on bot-core and inject bot when they import it (rule 18)", () => {
@@ -51,7 +51,7 @@ describe("structure rule checks", () => {
   it("report a channel plugin that breaks rules 18 and 19", () => {
     const directory = join(fixtures, "dsh-bot-bad")
     expect(coreDependencyProblems(directory)).toEqual([
-      "src/channel.ts imports @1outres/dsh-bot-core, which neither dependencies nor peerDependencies lists",
+      "src/channel.ts imports @loutres/dsh-bot-core, which neither dependencies nor peerDependencies lists",
       'src/index.ts inject does not list "bot"',
     ])
     expect(channelIdProblems(directory, "dsh-bot-bad")).toEqual([

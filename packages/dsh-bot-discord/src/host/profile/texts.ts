@@ -1,4 +1,4 @@
-import type { BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelText } from "@loutres/dsh-bot-core"
 import type { DiscordProfileRefusal } from "../discord"
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, type UsernameCheck } from "./username"
 

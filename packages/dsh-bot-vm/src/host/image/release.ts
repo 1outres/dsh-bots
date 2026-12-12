@@ -1,4 +1,4 @@
-import type { BotEnvironmentImageRelease, ImageProblem } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentImageRelease, ImageProblem } from "@loutres/dsh-bot-core"
 import { IMAGE_TAG, MANIFEST_SHA256 } from "./release-env"
 
 export const RELEASE_REPOSITORY = "1outres/dsh-bots"

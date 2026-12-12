@@ -1,4 +1,4 @@
-import type { BotChannelLink } from "@1outres/dsh-bot-core"
+import type { BotChannelLink } from "@loutres/dsh-bot-core"
 import type { DiscordActions } from "../discord"
 import { domainClosed } from "../domain"
 import type { HomeChannel } from "../home-target"

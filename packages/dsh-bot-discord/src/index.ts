@@ -1,5 +1,5 @@
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
 import type { CardRecord, DigestRecord } from "./host/actions/domain"
 import { purgeApprovalRecords, type RecordTable } from "./host/actions/records"
 import { createDiscordChannel } from "./host/channel"

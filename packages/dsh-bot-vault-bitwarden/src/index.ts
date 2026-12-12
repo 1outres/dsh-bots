@@ -1,5 +1,5 @@
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { bitwardenProvider } from "./provider"
 import { httpsTransport } from "./server/transport"
 

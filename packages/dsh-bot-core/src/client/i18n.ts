@@ -212,7 +212,7 @@ const EN = {
   "web.title": "Web lookup",
   "web.unavailable": "The web lookup settings are unavailable: {message}",
   "web.backend.missing":
-    'The web backend "{backend}" is not installed (it comes with @1outres/dsh-bot-web).',
+    'The web backend "{backend}" is not installed (it comes with @loutres/dsh-bot-web).',
   "web.capabilities": "Capabilities",
   "web.capability.search": "Web search",
   "web.capability.fetch": "Web fetch",
@@ -1122,7 +1122,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "web.title": "Web 検索・フェッチ",
   "web.unavailable": "Web 検索・フェッチの設定を使えません: {message}",
   "web.backend.missing":
-    "Web の backend「{backend}」が入っていません（@1outres/dsh-bot-web に含まれます）。",
+    "Web の backend「{backend}」が入っていません（@loutres/dsh-bot-web に含まれます）。",
   "web.capabilities": "機能",
   "web.capability.search": "Web 検索",
   "web.capability.fetch": "Web フェッチ",

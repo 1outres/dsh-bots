@@ -36,7 +36,7 @@ class FakeTools extends Service {
   }
 }
 
-describe("@1outres/dsh-bot-core/spaces", () => {
+describe("@loutres/dsh-bot-core/spaces", () => {
   it("registers every space tool for the Agents the bot service offers them to", async () => {
     const root = new Context()
     await root.plugin(FakeBot)

@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment } from "@1outres/dsh-bot-core"
+import type { BotConnectorEnvironment } from "@loutres/dsh-bot-core"
 
 export function memoryEnvironment(): BotConnectorEnvironment & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>()

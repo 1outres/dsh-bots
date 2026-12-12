@@ -1,4 +1,4 @@
-import type { BotConnectorConnection, ConnectorJson } from "@1outres/dsh-bot-core"
+import type { BotConnectorConnection, ConnectorJson } from "@loutres/dsh-bot-core"
 import { afterEach, describe, expect, it } from "vitest"
 import type { MailAccount } from "../src/access/mailbox"
 import { cursorOf, MAX_EVENTS } from "../src/events/poll"

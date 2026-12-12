@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import type { AgentParams } from "../agent/protocol"
 import { regionToScreen, type ScreenFrame, toModel } from "../frame"
 import { checkScreenshot } from "../image"

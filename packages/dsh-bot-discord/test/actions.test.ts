@@ -1,4 +1,4 @@
-import type { ConnectorActionStatus, ConnectorActionView } from "@1outres/dsh-bot-core"
+import type { ConnectorActionStatus, ConnectorActionView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import {
   decodeActionCustomId,

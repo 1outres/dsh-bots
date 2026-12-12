@@ -1,4 +1,4 @@
-import type { ConnectorRequest, ConnectorStatus } from "@1outres/dsh-bot-core"
+import type { ConnectorRequest, ConnectorStatus } from "@loutres/dsh-bot-core"
 
 export type DesktopController = "agent" | "human"
 

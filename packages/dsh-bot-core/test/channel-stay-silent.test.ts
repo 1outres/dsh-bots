@@ -53,7 +53,7 @@ async function setup() {
   return { tool, bot, run }
 }
 
-describe("@1outres/dsh-bot-core/channel stay_silent", () => {
+describe("@loutres/dsh-bot-core/channel stay_silent", () => {
   it("silences the running turn with the revision's token and ends the turn", async () => {
     const { tool, bot, run } = await setup()
     expect(tool.name).toBe("stay_silent")

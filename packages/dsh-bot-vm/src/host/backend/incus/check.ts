@@ -1,4 +1,4 @@
-import type { EnvironmentHostProblem, IncusProblemCode, ProblemFix } from "@1outres/dsh-bot-core"
+import type { EnvironmentHostProblem, IncusProblemCode, ProblemFix } from "@loutres/dsh-bot-core"
 import type { BackendCheck } from "../contract"
 import type { IncusClient, IncusDevice } from "./client"
 

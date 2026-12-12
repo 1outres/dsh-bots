@@ -1,6 +1,6 @@
-# @1outres/dsh-bot-vault-bitwarden
+# @loutres/dsh-bot-vault-bitwarden
 
-Host-only plugin (row id `bot-vault-bitwarden`) that registers **Bitwarden and Vaultwarden** as a password manager of the bots (`Bot.registerVaultProvider` of `@1outres/dsh-bot-core`, provider id `bitwarden`, docs/specs/bot-vaults.md §12). The owner connects a **personal API key** of a bot account in the dsh-bots settings → **Password managers**, then gives each bot logins (items) in its **Logins** settings; the browser and desktop connectors fill them without the model ever seeing a value.
+Host-only plugin (row id `bot-vault-bitwarden`) that registers **Bitwarden and Vaultwarden** as a password manager of the bots (`Bot.registerVaultProvider` of `@loutres/dsh-bot-core`, provider id `bitwarden`, docs/specs/bot-vaults.md §12). The owner connects a **personal API key** of a bot account in the dsh-bots settings → **Password managers**, then gives each bot logins (items) in its **Logins** settings; the browser and desktop connectors fill them without the model ever seeing a value.
 
 Set it up with [docs/bitwarden.md](../../docs/bitwarden.md): a Bitwarden account for the bots only, its personal API key and master password in the settings.
 

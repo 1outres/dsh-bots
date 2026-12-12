@@ -1,6 +1,6 @@
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { redmineConnector } from "./host/connector"
 import { redmineProvider } from "./host/provider"
 

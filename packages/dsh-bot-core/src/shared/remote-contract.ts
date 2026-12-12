@@ -25,7 +25,7 @@ import type { BotWebApi } from "./web"
 import type { WorkspaceConnectorsApi } from "./workspace-connectors"
 import type { BotWorkspacesApi } from "./workspaces"
 
-export const REMOTE_PACKAGE = "@1outres/dsh-bot-core"
+export const REMOTE_PACKAGE = "@loutres/dsh-bot-core"
 
 export const REMOTE_JSON_TYPE = `${REMOTE_PACKAGE}/json`
 

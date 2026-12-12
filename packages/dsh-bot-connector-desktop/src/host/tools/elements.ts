@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { ACT_ACTIONS, BUTTONS } from "../agent/protocol"
 import { between, ELEMENT_DESCRIPTION, elementId } from "./arguments"
 import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"

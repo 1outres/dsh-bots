@@ -1,4 +1,4 @@
-import type { BotChannelLink, BotChannelProfile, BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelLink, BotChannelProfile, BotChannelText } from "@loutres/dsh-bot-core"
 import type { MatrixApi } from "./matrix"
 import { createSerialQueue } from "./queue"
 import type { AccountRecords } from "./records/accounts"

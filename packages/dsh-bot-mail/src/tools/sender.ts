@@ -1,4 +1,4 @@
-import type { BotConnectorRun } from "@1outres/dsh-bot-core"
+import type { BotConnectorRun } from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import { accountEmail, connectionOf } from "../kit/tools"
 import { sameAddress } from "../model/addresses"

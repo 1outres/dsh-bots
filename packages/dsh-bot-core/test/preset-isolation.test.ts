@@ -317,7 +317,7 @@ describe("createIsolation: identity", () => {
     const { isolation, agent, runs } = setup()
     const old = agent("s-old", "bot-a", "a")
     isolation.created(old)
-    const record = Reflect.get(old, Symbol.for("@1outres/dsh-bot-core/isolation")) as {
+    const record = Reflect.get(old, Symbol.for("@loutres/dsh-bot-core/isolation")) as {
       pin?: { preset: string; revision: string; hostTools: ReadonlySet<string>; environment?: true }
     }
     expect(record.pin?.environment).toBe(true)

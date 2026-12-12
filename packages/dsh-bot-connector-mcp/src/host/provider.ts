@@ -13,14 +13,14 @@ import type {
   OAuthAccess,
   OAuthClientRegistration,
   SecretOpened,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   MAX_SECRET_FIELD_LENGTH,
   MCP_ACCOUNT_TOKEN_MAX,
   mcpProviderIdOf,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
-import { createHttpTransport, type McpHttpSender, openMcpSession } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import { createHttpTransport, type McpHttpSender, openMcpSession } from "@loutres/dsh-bot-core/mcp"
 import type { McpServerRecord } from "./definition"
 import { preferredAuthMethod, registerOAuthClient } from "./discovery"
 import { mcpFailureOf } from "./failures"

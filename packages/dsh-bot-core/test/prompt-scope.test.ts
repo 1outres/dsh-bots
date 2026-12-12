@@ -221,18 +221,18 @@ class Persona {
 
 const modules: Record<string, unknown> = {
   "cordis:group": Group,
-  "@1outres/dsh-bot-core/prompt": BotPrompt,
-  "@1outres/dsh-bot-core/notes": BotNotes,
-  "@1outres/dsh-bot-core/files": { name: "files", apply() {} },
-  "@1outres/dsh-bot-core/channel": { name: "channel", apply() {} },
-  "@1outres/dsh-bot-core/connectors": { name: "connectors", apply() {} },
-  "@1outres/dsh-bot-core/schedule": { name: "schedule", apply() {} },
-  "@1outres/dsh-bot-core/sessions": { name: "sessions", apply() {} },
-  "@1outres/dsh-bot-core/web": { name: "web", apply() {} },
-  "@1outres/dsh-bot-core/vaults": { name: "vaults", apply() {} },
-  "@1outres/dsh-bot-core/vault-guard": { name: "vault-guard", apply() {} },
-  "@1outres/dsh-bot-core/skills": { name: "skills", apply() {} },
-  "@1outres/dsh-bot-core/conversations": { name: "conversations", apply() {} },
+  "@loutres/dsh-bot-core/prompt": BotPrompt,
+  "@loutres/dsh-bot-core/notes": BotNotes,
+  "@loutres/dsh-bot-core/files": { name: "files", apply() {} },
+  "@loutres/dsh-bot-core/channel": { name: "channel", apply() {} },
+  "@loutres/dsh-bot-core/connectors": { name: "connectors", apply() {} },
+  "@loutres/dsh-bot-core/schedule": { name: "schedule", apply() {} },
+  "@loutres/dsh-bot-core/sessions": { name: "sessions", apply() {} },
+  "@loutres/dsh-bot-core/web": { name: "web", apply() {} },
+  "@loutres/dsh-bot-core/vaults": { name: "vaults", apply() {} },
+  "@loutres/dsh-bot-core/vault-guard": { name: "vault-guard", apply() {} },
+  "@loutres/dsh-bot-core/skills": { name: "skills", apply() {} },
+  "@loutres/dsh-bot-core/conversations": { name: "conversations", apply() {} },
   "@deepseek-ai/dsh-skill": { name: "dsh-skill", apply() {} },
   "@deepseek-ai/dsh-web": { name: "dsh-web", apply() {} },
   "@deepseek-ai/dsh-persona": Persona,
@@ -364,7 +364,7 @@ const EVERYTHING = [
   "kept",
 ]
 
-describe("@1outres/dsh-bot-core/prompt in a bot preset", () => {
+describe("@loutres/dsh-bot-core/prompt in a bot preset", () => {
   it("adds bot-core's prompt and removes the exclusions for the bot preset's Agents only", async () => {
     const h = await host()
     const bot = await h.mount(botRows())

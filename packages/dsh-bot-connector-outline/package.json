@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bot-connector-outline",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bot-connector-outline",
+  "version": "0.5.0",
   "description": "Gives the bots of DeepSeek Harness their owner's Outline wiki: an API key per account and server, tools that search, read and write private drafts freely, and publishing, changes others see, comments and deletion only after the owner approves.",
   "repository": {
     "type": "git",
@@ -43,15 +43,15 @@
     "node": ">=24.9"
   },
   "peerDependencies": {
-    "@1outres/dsh-bot-core": "workspace:^0.4.2",
+    "@loutres/dsh-bot-core": "workspace:^0.5.0",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "devDependencies": {
-    "@1outres/dsh-bot-core": "workspace:*",
+    "@loutres/dsh-bot-core": "workspace:*",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dependencies": {
-    "@1outres/dsh-bot-mail": "workspace:*",
+    "@loutres/dsh-bot-mail": "workspace:*",
     "@deepseek-ai/schemastery": "~3.19.0",
     "zod": "4.4.3"
   },

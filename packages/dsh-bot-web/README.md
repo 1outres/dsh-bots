@@ -1,6 +1,6 @@
-# @1outres/dsh-bot-web
+# @loutres/dsh-bot-web
 
-Host-only plugin (row id `bot-web`) that registers **Exa** as the web backend of every bot (`Bot.registerWebBackend` of `@1outres/dsh-bot-core`): each bot's `web_search` and `web_fetch` go through Exa, with the Exa API key set for the bots in the dsh-bots settings → **Web lookup**. The Host's own web settings and keys (the Web search settings page, `EXA_API_KEY`, `DSH_WEB_*`) are never used.
+Host-only plugin (row id `bot-web`) that registers **Exa** as the web backend of every bot (`Bot.registerWebBackend` of `@loutres/dsh-bot-core`): each bot's `web_search` and `web_fetch` go through Exa, with the Exa API key set for the bots in the dsh-bots settings → **Web lookup**. The Host's own web settings and keys (the Web search settings page, `EXA_API_KEY`, `DSH_WEB_*`) are never used.
 
 - **Search**: `POST /search` (`type: auto`, highlights of at most 1000 characters, at most 100 results; `maxResults` of the request, 10 when absent). One source per URL in Exa's order; the first highlight is the snippet, all of them joined by `…` the summary. Exa's notices are added to the answer, its warnings go to the Host's log.
 - **Fetch**: `POST /contents` (text of at most 100000 characters, `truncated` beyond). Exa's servers fetch the target URL, neither the bot's VM nor the Host. A page that failed with an HTTP status is a result with that status and an empty body; any other failure is `WEB_PROVIDER_ERROR`.

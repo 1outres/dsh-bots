@@ -6,7 +6,7 @@ export interface SshHostEntry {
   readonly knownHostsFile: string
 }
 
-export const MANAGED_HEADER = "# Managed by @1outres/dsh-bot-vm; rewritten on every ensure."
+export const MANAGED_HEADER = "# Managed by @loutres/dsh-bot-vm; rewritten on every ensure."
 
 function configValue(value: string): string {
   if (/["\r\n\0]/.test(value))

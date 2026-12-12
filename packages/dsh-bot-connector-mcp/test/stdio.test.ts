@@ -4,8 +4,8 @@ import type {
   ConnectorConnectionInfo,
   McpServerDefinition,
   SecretBytes,
-} from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 import { describe, expect, it, vi } from "vitest"
 import { createMcpStdioAttachment } from "../src/host/attachment"
 import { type McpStdioConnectorDeps, mcpStdioConnector } from "../src/host/connector"

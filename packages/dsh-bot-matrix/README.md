@@ -1,8 +1,8 @@
-# @1outres/dsh-bot-matrix
+# @loutres/dsh-bot-matrix
 
 Connects each bot of [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) to a Matrix account of its own on your self-hosted homeserver (Synapse or Tuwunel). Each bot has one home: a direct chat with its owner, or a room everyone in it can talk in. Messages there reach the bot's Main session; its replies, files, questions, approvals, connector actions and credential incident reports come back there.
 
-It needs `@1outres/dsh-bot-core` and is part of the `@1outres/dsh-bots` bundle.
+It needs `@loutres/dsh-bot-core` and is part of the `@loutres/dsh-bots` bundle.
 
 ## Matrix setup
 

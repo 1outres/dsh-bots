@@ -30,7 +30,7 @@ describe("infra/release.env", () => {
 describe("README", () => {
   it("names the plugin version and DSH version of this tree", () => {
     const env = readReleaseEnv(root)
-    expect(readme()).toContain(`@1outres/dsh-bots@${env.DSH_BOTS_VERSION}`)
+    expect(readme()).toContain(`@loutres/dsh-bots@${env.DSH_BOTS_VERSION}`)
     expect(readme()).toContain(`DeepSeek Harness ${env.DSH_VERSION}`)
   })
 })

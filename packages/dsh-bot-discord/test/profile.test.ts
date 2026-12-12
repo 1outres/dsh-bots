@@ -1,4 +1,4 @@
-import type { BotChannelProfile } from "@1outres/dsh-bot-core"
+import type { BotChannelProfile } from "@loutres/dsh-bot-core"
 import { DiscordAPIError } from "discord.js"
 import { describe, expect, it } from "vitest"
 import type { DiscordAccount, DiscordProfileOutcome } from "../src/host/discord"

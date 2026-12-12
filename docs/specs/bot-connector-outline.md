@@ -1,6 +1,6 @@
 # Outline コネクターと credential 型の接続 仕様
 
-状態: 2 段目まで実装した（2.12、3.6）。bot-core の credential 型の接続（`feat/connector-outline` の 1 段目）→ `@1outres/dsh-bot-connector-outline`（2 段目）の順に入れる。
+状態: 2 段目まで実装した（2.12、3.6）。bot-core の credential 型の接続（`feat/connector-outline` の 1 段目）→ `@loutres/dsh-bot-connector-outline`（2 段目）の順に入れる。
 調査の記録: `dsh-bots-wt/_notes/core-credential-analysis.md`（bot-core の分かれ目の洗い出し）、`dsh-bots-wt/_notes/outline-api.md`（Outline v1.13.0 と main の API）。
 
 ## 目的
@@ -26,8 +26,8 @@
 | 接続の型         | OAuth・managed・credential の 3 種類。credential は、プロバイダーが入力欄・鍵の付け方・確かめ方・口（access）の組み立てを決める | bot-core（`connector-contract.ts`）          |
 | 秘密の保存と送信 | 秘密の記録、サーバに固定した HTTP の送り口、拒否されたときの needs-reauth                                                       | bot-core                                     |
 | 入力の画面       | 宣言された欄から bot-core が描く汎用のフォーム                                                                                  | bot-core（client）                           |
-| Outline の API   | 呼び出し、応答と誤りの読み取り、下書きの公開範囲の判定                                                                          | `@1outres/dsh-bot-connector-outline`（Host） |
-| ツールの定義     | 名前・説明・既定の権限・プレビュー・recheck                                                                                     | `@1outres/dsh-bot-connector-outline`         |
+| Outline の API   | 呼び出し、応答と誤りの読み取り、下書きの公開範囲の判定                                                                          | `@loutres/dsh-bot-connector-outline`（Host） |
+| ツールの定義     | 名前・説明・既定の権限・プレビュー・recheck                                                                                     | `@loutres/dsh-bot-connector-outline`         |
 
 ## 2. bot-core: credential 型の接続
 
@@ -253,7 +253,7 @@ type BotConnectorConnections =
 - **アカウントの並び**: 全体の設定はアカウントを作った順に並べていたが、ボットの設定は、そのボットに割り当てたものを先に並べていた。そのため、割り当ての切り替えや画面の行き来で行の順が変わって見えた。どちらの画面も、Host が返す作った順（`createdAt`、同じなら id の順）にした。
 - **例外の fixture**: 例外が狭いことを示すため、例外のファイルの fixture に、そのファイルが例外ではないルールの違反も入れた（`credential-http.ts` と `credential-records.ts` の `verify()` と `SecretBytes.from()` はルール 88、`credential-signin.ts` の `use()` の中の `decode` はルール 61 で止まる）。`access.ts` の fixture にも `verify()` と `SecretBytes.from()` を足し、止まることを示した。
 
-## 3. Outline コネクター（`@1outres/dsh-bot-connector-outline`、id `outline`、sessions `main`、connections `{ kind: "credential", provider: "outline" }`）
+## 3. Outline コネクター（`@loutres/dsh-bot-connector-outline`、id `outline`、sessions `main`、connections `{ kind: "credential", provider: "outline" }`）
 
 ### 3.1 プロバイダー（id `outline`）
 
@@ -355,7 +355,7 @@ type BotConnectorConnections =
 - **コメントの本文**: ProseMirror の JSON を、段落ごとの行にする。メンションは `@名前`、絵文字は `:name:`、改行は改行、知らない葉のノードは `[種類]` と書く。
 - **添付**: 読むファイルの上限は設定 `uploads.maxBytes`（既定 1,000,000 バイト。Outline の既定に合わせた）。Outline の上限は Outline ごとに違うので、その上限を超えるファイルは `attachments.create` が断り、その文をそのまま返す（ファイルはまだ送らない）。名前の既定はファイル名、種類の既定は拡張子から決める。本文に書く markdown は、画像なら `![名前](url)`、それ以外は Outline の書き方に合わせて `[名前 バイト数](url)` にする。POST のフォームは Outline の項目を順に入れ、ファイルを最後に置く。PUT は Outline が返したヘッダーをそのまま付ける。`uploadUrl` が `/` で始まればサーバの URL につなぎ、それ以外は http か https の URL だけを受け付ける。
 - **添付を見られる人**: Outline は、ワークスペースのメンバーなら、自分だけの下書きに入れた添付でも、添付の id（リンク）で落とせるようにしている（本物の Outline 1.13.0 で、別のメンバーのキーの `attachments.redirect` が 302 から 200 になった。キーがなければ 403）。そのため「文書が見せるまではだれも見られない」とは言えない。それでも `upload_attachment` はボットでは allow のままにする。id はランダムな UUID で、ボットが markdown を書いた文書にしか出ないためである。Workspace では ask にする（`{ bot: "allow", workspace: "ask" }`）。Workspace の `readFile` は DSH の `read` と同じく Host のどのファイルも読めるので、許可のままだと、ボットが管理するセッションでプロンプト注入などがあったあと、Host のファイルが承認なしで Outline に上がりうる。ツールの説明・セットアップの案内・README にこのことを書き、ワークスペースのメンバーに見せられないファイルは上げないようにモデルに伝える。
-- **共通の部品**: `untrusted`・`bounded`・`oneLine`・`mimeTypeOf`・`workspacePath`・`sizeLabel`・`toolsFor`・`connectionOf` は `@1outres/dsh-bot-mail` のものを使う。信用しない内容の枠を Gmail と同じにするためと、bot-core を実行時に読み込まないようにするため。応答の形は zod で確かめる。読み込むのは mail の main の入口だけで、IMAP と SMTP のライブラリを読まないことを `test/packages-bundle.test.ts` で確かめる（Google と同じ）。
+- **共通の部品**: `untrusted`・`bounded`・`oneLine`・`mimeTypeOf`・`workspacePath`・`sizeLabel`・`toolsFor`・`connectionOf` は `@loutres/dsh-bot-mail` のものを使う。信用しない内容の枠を Gmail と同じにするためと、bot-core を実行時に読み込まないようにするため。応答の形は zod で確かめる。読み込むのは mail の main の入口だけで、IMAP と SMTP のライブラリを読まないことを `test/packages-bundle.test.ts` で確かめる（Google と同じ）。
 - **設計ルール 8**: `packages/dsh-bot-connector-outline/src/index.ts` を例外に足し、fixture を足した。
 - **セットアップの案内**: `docs/outline-connector-setup.md` は依頼どおり英語で書いた（`docs/google-connector-setup.md` は日本語）。
 

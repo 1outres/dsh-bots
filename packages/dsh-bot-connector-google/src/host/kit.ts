@@ -1,3 +1,3 @@
-import { toolsFor } from "@1outres/dsh-bot-mail"
+import { toolsFor } from "@loutres/dsh-bot-mail"
 
 export const { tool } = toolsFor()

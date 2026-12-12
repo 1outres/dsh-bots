@@ -1,5 +1,5 @@
-import type { BotConnectorEnvironment, SenderUnknown } from "@1outres/dsh-bot-core"
-import { botSubject } from "@1outres/dsh-bot-core"
+import type { BotConnectorEnvironment, SenderUnknown } from "@loutres/dsh-bot-core"
+import { botSubject } from "@loutres/dsh-bot-core"
 import { expect } from "vitest"
 import { createFakeGoogle } from "../../../dev/fake-google/server.js"
 import { connectionsSetup, OWNER } from "../../dsh-bot-core/test/connections-support"

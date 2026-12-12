@@ -1,4 +1,4 @@
-import type { BotApprovalAction, BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotApprovalAction, BotChannelText } from "@loutres/dsh-bot-core"
 import type { DiscordLocale } from "../texts"
 
 type Texts = { readonly [Locale in DiscordLocale]: string }

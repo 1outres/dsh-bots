@@ -3,7 +3,7 @@ import type {
   EnvironmentHostProblem,
   ProblemFix,
   ProxmoxProblemCode,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { BackendCheck } from "../contract"
 import { ProxmoxApiError, ProxmoxCertificateError, type ProxmoxClient } from "./client"
 import type { ProxmoxLayout } from "./endpoint"

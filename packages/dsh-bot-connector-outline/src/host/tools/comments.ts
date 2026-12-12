@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition, ConnectorJson } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition, ConnectorJson } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { z } from "zod"
 import { accessOf, type OutlineRun } from "../access"
 import { stateText } from "../model/facts"

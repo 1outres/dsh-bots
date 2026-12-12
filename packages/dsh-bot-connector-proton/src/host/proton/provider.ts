@@ -1,5 +1,5 @@
-import type { BotManagedConnectionProvider, ManagedReadinessSource } from "@1outres/dsh-bot-core"
-import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
+import type { BotManagedConnectionProvider, ManagedReadinessSource } from "@loutres/dsh-bot-core"
+import type { MailAccount } from "@loutres/dsh-bot-mail/imap"
 import { PROTON_NAME, PROTON_PROVIDER } from "../../shared/proton"
 import type { ProtonState } from "./state"
 

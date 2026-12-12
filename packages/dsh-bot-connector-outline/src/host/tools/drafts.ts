@@ -1,5 +1,5 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import { accessOf, type OutlineRun } from "../access"
 import { editOf, editRequest, editText } from "../model/edits"
 import { documentFacts } from "../model/facts"

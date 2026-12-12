@@ -7,7 +7,7 @@ import type { BotSessionKind } from "./shared/sessions"
 import type { BotWebStatus } from "./shared/web"
 
 export const ATTACH_ENVIRONMENT_SERVICES: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#attachEnvironmentServices",
+  "@loutres/dsh-bot-core#attachEnvironmentServices",
 ) as never
 
 export interface BotEnvironmentTcp {
@@ -27,7 +27,7 @@ export type AttachEnvironmentServices = (
 ) => () => void
 
 export const ATTACH_COMPACTION: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#attachCompaction",
+  "@loutres/dsh-bot-core#attachCompaction",
 ) as never
 
 export interface BotCompactor {
@@ -37,7 +37,7 @@ export interface BotCompactor {
 export type AttachCompaction = (botId: string, token: string, compactor: BotCompactor) => () => void
 
 export const STAY_CHANNEL_SILENT: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#stayChannelSilent",
+  "@loutres/dsh-bot-core#stayChannelSilent",
 ) as never
 
 export interface ChannelSilenceRequest {
@@ -55,7 +55,7 @@ export type StayChannelSilent = (
 ) => ChannelSilenceResult
 
 export const WATCH_CONNECTOR_TOOLS: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#watchConnectorTools",
+  "@loutres/dsh-bot-core#watchConnectorTools",
 ) as never
 
 export interface ConnectorToolDescription {
@@ -71,7 +71,7 @@ export type WatchConnectorTools = (
 ) => () => void
 
 export const CONNECTOR_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#connectorToolAvailable",
+  "@loutres/dsh-bot-core#connectorToolAvailable",
 ) as never
 
 export type ConnectorToolAvailable = (
@@ -82,7 +82,7 @@ export type ConnectorToolAvailable = (
 ) => boolean
 
 export const CALL_CONNECTOR_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callConnectorTool",
+  "@loutres/dsh-bot-core#callConnectorTool",
 ) as never
 
 export interface ConnectorToolRequest {
@@ -107,7 +107,7 @@ export type CallConnectorTool = (
 export type ScheduleToolName = "schedule" | "schedule_result"
 
 export const SCHEDULE_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#scheduleToolAvailable",
+  "@loutres/dsh-bot-core#scheduleToolAvailable",
 ) as never
 
 export type ScheduleToolAvailable = (
@@ -118,7 +118,7 @@ export type ScheduleToolAvailable = (
 ) => boolean
 
 export const CALL_SCHEDULE_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callScheduleTool",
+  "@loutres/dsh-bot-core#callScheduleTool",
 ) as never
 
 export interface ScheduleToolRequest {
@@ -160,13 +160,13 @@ export const SESSION_TOOL_NAMES = [
 export type SessionToolName = (typeof SESSION_TOOL_NAMES)[number]
 
 export const SESSION_TOOLS_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#sessionToolsAvailable",
+  "@loutres/dsh-bot-core#sessionToolsAvailable",
 ) as never
 
 export type SessionToolsAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_SESSION_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callSessionTool",
+  "@loutres/dsh-bot-core#callSessionTool",
 ) as never
 
 export interface SessionToolRequest {
@@ -188,13 +188,13 @@ export type CallSessionTool = (
 ) => Promise<SessionToolResponse>
 
 export const PEER_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#peerToolAvailable",
+  "@loutres/dsh-bot-core#peerToolAvailable",
 ) as never
 
 export type PeerToolAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_PEER_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callPeerTool",
+  "@loutres/dsh-bot-core#callPeerTool",
 ) as never
 
 export interface PeerToolRequest {
@@ -213,7 +213,7 @@ export type CallPeerTool = (
   request: PeerToolRequest,
 ) => Promise<PeerToolResponse>
 
-export const WEB_READY: unique symbol = Symbol.for("@1outres/dsh-bot-core#webReady") as never
+export const WEB_READY: unique symbol = Symbol.for("@loutres/dsh-bot-core#webReady") as never
 
 export type WebReady = (
   botId: string,
@@ -221,9 +221,9 @@ export type WebReady = (
   capability: "search" | "fetch",
 ) => Promise<boolean>
 
-export const WEB_SEARCH: unique symbol = Symbol.for("@1outres/dsh-bot-core#webSearch") as never
+export const WEB_SEARCH: unique symbol = Symbol.for("@loutres/dsh-bot-core#webSearch") as never
 
-export const WEB_FETCH: unique symbol = Symbol.for("@1outres/dsh-bot-core#webFetch") as never
+export const WEB_FETCH: unique symbol = Symbol.for("@loutres/dsh-bot-core#webFetch") as never
 
 export interface WebRefusal {
   readonly code: "WEB_PROVIDER_UNAVAILABLE" | "WEB_PROVIDER_CREDENTIAL_MISSING"
@@ -242,7 +242,7 @@ export type WebOperation<Request, Result> = (
 ) => Promise<WebOutcome<Result>>
 
 export const DESCRIBE_PROMPT: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#describePrompt",
+  "@loutres/dsh-bot-core#describePrompt",
 ) as never
 
 export type { BotSessionKind }
@@ -317,7 +317,7 @@ export type DescribePrompt = (botId: string, token: string, agentId: string) => 
 export type NoteToolName = "note_read" | "note_write" | "note_link" | "note_search"
 
 export const CALL_NOTE_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callNoteTool",
+  "@loutres/dsh-bot-core#callNoteTool",
 ) as never
 
 export interface NoteToolRequest {
@@ -338,7 +338,7 @@ export type CallNoteTool = (
 ) => Promise<NoteToolResponse>
 
 export const PREPARE_NOTES: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#prepareNotes",
+  "@loutres/dsh-bot-core#prepareNotes",
 ) as never
 
 export interface NoteStepMessage {
@@ -364,18 +364,18 @@ export type PrepareNotes = (
   signal: AbortSignal,
 ) => Promise<NoteMentionNotice | undefined>
 
-export const PINNED_NOTES: unique symbol = Symbol.for("@1outres/dsh-bot-core#pinnedNotes") as never
+export const PINNED_NOTES: unique symbol = Symbol.for("@loutres/dsh-bot-core#pinnedNotes") as never
 
 export type PinnedNotes = (botId: string, token: string, agentId: string) => string
 
 export const SKILL_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#skillToolAvailable",
+  "@loutres/dsh-bot-core#skillToolAvailable",
 ) as never
 
 export type SkillToolAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_SKILL_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callSkillTool",
+  "@loutres/dsh-bot-core#callSkillTool",
 ) as never
 
 export interface SkillToolRequest {
@@ -391,7 +391,7 @@ export type CallSkillTool = (
 ) => Promise<{ readonly text: string }>
 
 export const PREPARE_SKILLS: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#prepareSkills",
+  "@loutres/dsh-bot-core#prepareSkills",
 ) as never
 
 export type PrepareSkills = (
@@ -407,7 +407,7 @@ export interface BotSkillEntry {
   readonly directory: string
 }
 
-export const LIST_SKILLS: unique symbol = Symbol.for("@1outres/dsh-bot-core#listSkills") as never
+export const LIST_SKILLS: unique symbol = Symbol.for("@loutres/dsh-bot-core#listSkills") as never
 
 export type ListSkills = (
   botId: string,
@@ -415,7 +415,7 @@ export type ListSkills = (
   signal: AbortSignal,
 ) => Promise<readonly BotSkillEntry[]>
 
-export const LOAD_SKILL: unique symbol = Symbol.for("@1outres/dsh-bot-core#loadSkill") as never
+export const LOAD_SKILL: unique symbol = Symbol.for("@loutres/dsh-bot-core#loadSkill") as never
 
 export type LoadSkill = (
   botId: string,
@@ -424,7 +424,7 @@ export type LoadSkill = (
   signal: AbortSignal,
 ) => Promise<(BotSkillEntry & { readonly content: string }) | undefined>
 
-export const WATCH_SKILLS: unique symbol = Symbol.for("@1outres/dsh-bot-core#watchSkills") as never
+export const WATCH_SKILLS: unique symbol = Symbol.for("@loutres/dsh-bot-core#watchSkills") as never
 
 export type WatchSkills = (botId: string, token: string, listener: () => void) => () => void
 
@@ -433,13 +433,13 @@ export const CONVERSATION_TOOL_NAMES = ["conversation_search", "conversation_rea
 export type ConversationToolName = (typeof CONVERSATION_TOOL_NAMES)[number]
 
 export const CONVERSATION_TOOLS_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#conversationToolsAvailable",
+  "@loutres/dsh-bot-core#conversationToolsAvailable",
 ) as never
 
 export type ConversationToolsAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_CONVERSATION_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callConversationTool",
+  "@loutres/dsh-bot-core#callConversationTool",
 ) as never
 
 export interface ConversationToolRequest {
@@ -459,13 +459,13 @@ export type CallConversationTool = (
   signal: AbortSignal,
 ) => Promise<ConversationToolResponse>
 export const SETTINGS_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#settingsToolAvailable",
+  "@loutres/dsh-bot-core#settingsToolAvailable",
 ) as never
 
 export type SettingsToolAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_SETTINGS_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callSettingsTool",
+  "@loutres/dsh-bot-core#callSettingsTool",
 ) as never
 
 export interface SettingsToolCall {
@@ -481,7 +481,7 @@ export type CallSettingsTool = (
 ) => Promise<{ readonly text: string }>
 
 export const GUARD_TOOL_ARGUMENTS: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#guardToolArguments",
+  "@loutres/dsh-bot-core#guardToolArguments",
 ) as never
 
 export interface GuardArgumentsRequest {
@@ -501,7 +501,7 @@ export type GuardToolArguments = (
 ) => Promise<GuardArgumentsVerdict>
 
 export const GUARD_TOOL_RESULT: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#guardToolResult",
+  "@loutres/dsh-bot-core#guardToolResult",
 ) as never
 
 export interface GuardResultRequest {
@@ -527,13 +527,13 @@ export type GuardToolResult = (
 ) => Promise<GuardResultVerdict>
 
 export const CREDENTIALS_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#credentialsAvailable",
+  "@loutres/dsh-bot-core#credentialsAvailable",
 ) as never
 
 export type CredentialsAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const LIST_CREDENTIALS: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#listCredentials",
+  "@loutres/dsh-bot-core#listCredentials",
 ) as never
 
 export type ListCredentials = (
@@ -544,13 +544,13 @@ export type ListCredentials = (
 ) => Promise<{ readonly text: string; readonly data: unknown }>
 
 export const FEEDBACK_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#feedbackToolAvailable",
+  "@loutres/dsh-bot-core#feedbackToolAvailable",
 ) as never
 
 export type FeedbackToolAvailable = (botId: string, token: string, agentId: string) => boolean
 
 export const CALL_FEEDBACK_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callFeedbackTool",
+  "@loutres/dsh-bot-core#callFeedbackTool",
 ) as never
 
 export interface FeedbackToolCall {
@@ -565,7 +565,7 @@ export type CallFeedbackTool = (
 ) => Promise<{ readonly text: string }>
 
 export const SPACE_TOOLS_AVAILABLE: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#spaceToolsAvailable",
+  "@loutres/dsh-bot-core#spaceToolsAvailable",
 ) as never
 
 export type SpaceToolsAvailable = (
@@ -576,7 +576,7 @@ export type SpaceToolsAvailable = (
 ) => boolean
 
 export const CALL_SPACE_TOOL: unique symbol = Symbol.for(
-  "@1outres/dsh-bot-core#callSpaceTool",
+  "@loutres/dsh-bot-core#callSpaceTool",
 ) as never
 
 export interface SpaceToolCall {

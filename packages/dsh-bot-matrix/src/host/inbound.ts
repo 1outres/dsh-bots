@@ -1,4 +1,4 @@
-import type { BotInboundAttachment, BotInboundMessage } from "@1outres/dsh-bot-core"
+import type { BotInboundAttachment, BotInboundMessage } from "@loutres/dsh-bot-core"
 import type { MatrixApi, MatrixEvent } from "./matrix"
 
 export const COMMAND_NAMES = ["stop", "status", "new", "pending", "help"] as const

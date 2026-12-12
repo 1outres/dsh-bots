@@ -1,4 +1,4 @@
-import { type BotChannel, botOf } from "@1outres/dsh-bot-core"
+import { type BotChannel, botOf } from "@loutres/dsh-bot-core"
 
 const other: BotChannel = { id: "other" }
 

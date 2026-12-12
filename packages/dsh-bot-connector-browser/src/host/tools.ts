@@ -5,8 +5,8 @@ import type {
   BotConnectorSchemaTool,
   BotConnectorToolDefinition,
   ConnectorPreview,
-} from "@1outres/dsh-bot-core"
-import { McpCallError, toolSchema } from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core"
+import { McpCallError, toolSchema } from "@loutres/dsh-bot-core/mcp"
 import type { OfferedTool } from "./catalog"
 import type { BrowserConnections } from "./connections"
 import { mcpErrorText } from "./mcp/errors"

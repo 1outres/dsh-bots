@@ -1,4 +1,4 @@
-import { type SecretBytes, VAULT_KIT, type VaultItemSummary } from "@1outres/dsh-bot-core"
+import { type SecretBytes, VAULT_KIT, type VaultItemSummary } from "@loutres/dsh-bot-core"
 import { describe, expect, it, vi } from "vitest"
 import { serverEndpoints } from "../src/server/urls"
 import { createBitwardenSession } from "../src/session"

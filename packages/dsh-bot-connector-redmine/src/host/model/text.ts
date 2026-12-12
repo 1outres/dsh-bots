@@ -1,5 +1,5 @@
-import type { ConnectorJson } from "@1outres/dsh-bot-core"
-import { oneLine, untrusted } from "@1outres/dsh-bot-mail"
+import type { ConnectorJson } from "@loutres/dsh-bot-core"
+import { oneLine, untrusted } from "@loutres/dsh-bot-mail"
 import type {
   RedmineAttachment,
   RedmineIssue,

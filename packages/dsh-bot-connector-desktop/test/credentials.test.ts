@@ -1,4 +1,4 @@
-import { type BotVaultAccess, type CredentialTarget, SecretBytes } from "@1outres/dsh-bot-core"
+import { type BotVaultAccess, type CredentialTarget, SecretBytes } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { AgentCallError } from "../src/host/agent/rpc"
 import { execute, fakeAgent, runOf, session, toolsWith, WHERE } from "./support"

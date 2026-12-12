@@ -238,7 +238,7 @@ You remember things by writing them down; anything you do not write is gone at t
 ### 11.7 プロンプトと実装の形（§8、§9）
 
 - §8 の文面をそのまま、bot-core のプロンプト行に節 `bot:memory`（order 4400、`bot:workspace-files` の後）として足した。サブエージェントには入れない（`bot:workspace-files` と同じ）。セッションの間同じ文面。
-- **行** `env-bot-core-notes`（`@1outres/dsh-bot-core/notes`、`src/plugins/notes.ts`）を prompt 行の後に置く。ほかの bot-core の行と同じく版のトークンで封印し、テンプレート・overlay・環境の行からは名前を指せない（`@1outres/dsh-bot-core` は行の運び手として拒否、`env-` の id は予約、環境の行は bot-core の行の id もプラグインも使えない）。行を足したので、既存のボットの preset の版は更新の後に一度変わる。
+- **行** `env-bot-core-notes`（`@loutres/dsh-bot-core/notes`、`src/plugins/notes.ts`）を prompt 行の後に置く。ほかの bot-core の行と同じく版のトークンで封印し、テンプレート・overlay・環境の行からは名前を指せない（`@loutres/dsh-bot-core` は行の運び手として拒否、`env-` の id は予約、環境の行は bot-core の行の id もプラグインも使えない）。行を足したので、既存のボットの preset の版は更新の後に一度変わる。
 - 行はツール、コンテキスト、`agent/pre-step` を登録するだけで、仕事は `bot` サービスのシンボルの内部メソッド（`CALL_NOTE_TOOL`、`PREPARE_NOTES`、`PINNED_NOTES`、`src/internal.ts`）に渡す。bot-core は、この読み込みで登録した版のトークンで、そのボットのセッションだと確かめられた Agent にだけ答える（プロンプトと同じ）。
 - **fs**: 呼び出したトークンの版の files 行が渡した、ボットの環境の fs（VM の中）だけを使う。Host の fs は使わない。書き込みは dsh-fs の `writeText` で、新しいノートは `createIfAbsent`、書き換えは読んだ版に対する `replaceIfVersion`（間に bash で書き換えられていれば失敗する）。
 - **索引**（`host/notes/notebook.ts`、`host/notes/catalog.ts`）: ボットごとにメモリに持つ。使うたびに `notes/` を一覧し、版が変わったファイルだけ読み直して作り直す。消えたファイルは落とす。bot-core を読み込み直せば空から作り直す。ボットごとの操作（ツールの呼び出し、ステップの準備、初期ノートの配置）は 1 つずつ順に行う。

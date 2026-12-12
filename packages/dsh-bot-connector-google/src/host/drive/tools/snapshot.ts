@@ -1,5 +1,5 @@
-import type { ConnectorJson, ConnectorPreviewField } from "@1outres/dsh-bot-core"
-import { oneLine } from "@1outres/dsh-bot-mail"
+import type { ConnectorJson, ConnectorPreviewField } from "@loutres/dsh-bot-core"
+import { oneLine } from "@loutres/dsh-bot-mail"
 import type { DriveTarget } from "../guard"
 import { sharedReasonOf } from "../visibility"
 

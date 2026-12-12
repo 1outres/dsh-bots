@@ -1,4 +1,4 @@
-import type { ConnectorPanelFrame, ConnectorPanelProps } from "@1outres/dsh-bot-core"
+import type { ConnectorPanelFrame, ConnectorPanelProps } from "@loutres/dsh-bot-core"
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { type Resolution, resolutionOf } from "../shared/resolution"
 import { SCREEN_STREAM } from "../shared/screen"

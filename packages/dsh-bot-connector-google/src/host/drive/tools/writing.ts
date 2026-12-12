@@ -1,6 +1,6 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
-import { json, mimeTypeOf, oneLine, sizeLabel, workspacePath } from "@1outres/dsh-bot-mail"
 import type { drive_v3 } from "@googleapis/drive"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
+import { json, mimeTypeOf, oneLine, sizeLabel, workspacePath } from "@loutres/dsh-bot-mail"
 import type { Google } from "../../google"
 import { type DriveAccess, driveCalls } from "../access"
 import { DRIVE_FILE_FIELDS, factsOf } from "../facts"

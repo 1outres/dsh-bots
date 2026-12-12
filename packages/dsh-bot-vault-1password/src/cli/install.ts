@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { VaultProviderStatusSource } from "@1outres/dsh-bot-core"
+import type { VaultProviderStatusSource } from "@loutres/dsh-bot-core"
 import { type OpArchive, type OpRelease, opArchiveUrl } from "./release"
 import type { StatusCell } from "./status"
 import { extractZipEntry } from "./zip"

@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import type { Google } from "../../google"
 import type { DriveLimits } from "../limits"
 import { approvalTools } from "./approvals"

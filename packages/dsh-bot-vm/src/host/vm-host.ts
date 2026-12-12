@@ -10,7 +10,7 @@ import type {
   HostOriginView,
   HostSiteView,
   VmHostCustom,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { normalizeSha256, parseProjectName } from "./backend/incus/endpoint"
 import { type PairingDeps, pair, untrustCommand } from "./backend/incus/pairing"
 import { parseTrustToken, tokenUrls } from "./backend/incus/trust-token"

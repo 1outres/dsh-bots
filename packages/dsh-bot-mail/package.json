@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bot-mail",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bot-mail",
+  "version": "0.5.0",
   "description": "A mail library for the connectors of the dsh-bots bots of DeepSeek Harness: IMAP and SMTP with a pinned certificate, MIME, Authentication-Results, connector tools over IMAP folders, and new mail as events. It is not a plugin.",
   "repository": {
     "type": "git",
@@ -39,10 +39,10 @@
     "node": ">=24.9"
   },
   "peerDependencies": {
-    "@1outres/dsh-bot-core": "workspace:^0.4.2"
+    "@loutres/dsh-bot-core": "workspace:^0.5.0"
   },
   "devDependencies": {
-    "@1outres/dsh-bot-core": "workspace:*"
+    "@loutres/dsh-bot-core": "workspace:*"
   },
   "dependencies": {
     "imapflow": "^2.12.2",

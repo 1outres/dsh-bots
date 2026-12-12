@@ -113,4 +113,4 @@ jobs:
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "dsh-bots $DSH_BOTS_VERSION" --generate-notes \
-            --notes "Installs @1outres/dsh-bots@$DSH_BOTS_VERSION from npm for DSH $DSH_VERSION, with the base image $IMAGE_TAG."
+            --notes "Installs @loutres/dsh-bots@$DSH_BOTS_VERSION from npm for DSH $DSH_VERSION, with the base image $IMAGE_TAG."

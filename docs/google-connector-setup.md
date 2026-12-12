@@ -5,7 +5,7 @@
 
 必要なもの:
 
-- DSH に `@1outres/dsh-bots` バンドル（または `@1outres/dsh-bot-core` と `@1outres/dsh-bot-connector-google`）が入っていること。
+- DSH に `@loutres/dsh-bots` バンドル（または `@loutres/dsh-bot-core` と `@loutres/dsh-bot-connector-google`）が入っていること。
 - DSH の Web UI をブラウザで開ける URL（例: `https://dsh.example.com`）。Google から DSH に直接届く必要はありません（リダイレクトはあなたのブラウザが行います）。ただし Google は **https で、IP アドレスではないホスト名** のリダイレクト URI しか受け付けません（`http://localhost` は例外）。
 - Google アカウント（個人の Gmail でも Workspace でも可）。
 

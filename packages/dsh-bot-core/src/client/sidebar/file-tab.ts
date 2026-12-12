@@ -2,7 +2,7 @@ import type { SidebarRightTabsFace } from "../dsh/sidebar-right"
 import { baseName, botFileTarget, SESSION_FILE_PATTERN } from "../file-address"
 import type { SessionClass } from "../session-classification"
 
-export const BOT_FILE_TAB_ID = "@1outres/dsh-bot-core/file"
+export const BOT_FILE_TAB_ID = "@loutres/dsh-bot-core/file"
 export const BOT_FILE_TAB_KIND = "bot-core.file"
 
 export type ClassifySession = (sessionId: string) => Pick<SessionClass, "kind">

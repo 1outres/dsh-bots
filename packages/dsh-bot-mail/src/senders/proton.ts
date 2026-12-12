@@ -1,4 +1,4 @@
-import type { ConnectorSender } from "@1outres/dsh-bot-core"
+import type { ConnectorSender } from "@loutres/dsh-bot-core"
 import { AUTHENTICATION_RESULTS, methodCount, resultsBy } from "../auth/results"
 import { domainOf } from "../model/addresses"
 import { fieldsNamed, type ReadMessage } from "../model/message"

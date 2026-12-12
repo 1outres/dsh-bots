@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment, VaultKit } from "@1outres/dsh-bot-core"
+import type { BotConnectorEnvironment, VaultKit } from "@loutres/dsh-bot-core"
 import { type SecretHelperRun, startSecretHelper } from "../helper/run"
 import { type HelperReply, parseReply } from "./protocol"
 

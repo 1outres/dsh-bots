@@ -1,4 +1,4 @@
-import type { ManagedAccountState, ManagedAccountStates } from "@1outres/dsh-bot-core"
+import type { ManagedAccountState, ManagedAccountStates } from "@loutres/dsh-bot-core"
 import type { BridgeUser, BridgeUserState } from "../bridge/api"
 
 export interface BridgeAccount {

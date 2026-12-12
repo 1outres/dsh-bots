@@ -3,7 +3,7 @@ import type {
   CredentialHttp,
   CredentialRequest,
   CredentialResponse,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { RedmineError, type RedmineFailure } from "./failure"
 
 export const MAX_ANSWER_BYTES = 32 * 1024 * 1024

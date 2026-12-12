@@ -4,7 +4,7 @@ import type {
   VaultItemRef,
   VaultItemSummary,
   VaultSession,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { type JsonDocument, JsonSyntaxError, readJson } from "./json/reader"
 import { type OpEnvironment, opEnvironment } from "./op/environment"
 import { OpFailure } from "./op/failure"

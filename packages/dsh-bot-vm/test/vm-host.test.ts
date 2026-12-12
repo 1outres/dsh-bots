@@ -1,4 +1,4 @@
-import type { BotEnvironmentImageHost, BotEnvironmentImageView } from "@1outres/dsh-bot-core"
+import type { BotEnvironmentImageHost, BotEnvironmentImageView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import type { VmBackend } from "../src/host/backend/contract"
 import { createIncusBackend } from "../src/host/backend/incus/backend"

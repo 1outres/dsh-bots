@@ -4,7 +4,7 @@ With these steps, a bot can search, read and write in your Outline wiki as your 
 
 You need:
 
-- DSH with the `@1outres/dsh-bots` bundle (or `@1outres/dsh-bot-core` and `@1outres/dsh-bot-connector-outline`).
+- DSH with the `@loutres/dsh-bots` bundle (or `@loutres/dsh-bot-core` and `@loutres/dsh-bot-connector-outline`).
 - An Outline account that can create documents (not a guest or a viewer).
 - The address you open Outline at, such as `https://wiki.example.com`. DSH must reach it from the machine it runs on.
 

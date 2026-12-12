@@ -66,7 +66,7 @@ export class BotIsolationError extends Error {
 const RUN_CODE = "run_code"
 const NONE: Verdict = { kind: "none" }
 const MAX_PASSES = 5
-const RECORD = Symbol.for("@1outres/dsh-bot-core/isolation")
+const RECORD = Symbol.for("@loutres/dsh-bot-core/isolation")
 
 interface Pin {
   readonly preset: string

@@ -1,4 +1,4 @@
-import type { BotConnectorRecheck, ConnectorJson } from "@1outres/dsh-bot-core"
+import type { BotConnectorRecheck, ConnectorJson } from "@loutres/dsh-bot-core"
 import { isMediaType, isMessageId } from "../mime/build"
 import { type Mailbox, parseAddressList, sameAddress } from "./addresses"
 import { sha256Of, withinAttachmentLimit } from "./attachments"

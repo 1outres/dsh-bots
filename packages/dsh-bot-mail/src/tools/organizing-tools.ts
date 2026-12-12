@@ -2,7 +2,7 @@ import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorJson,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import type { MailAccount } from "../access/mailbox"
 import type { ImapSession, MailFlag } from "../imap/contract"
 import { json, oneLine, untrusted } from "../kit/text"

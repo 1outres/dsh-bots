@@ -1,6 +1,6 @@
-# @1outres/dsh-bot-connector-browser
+# @loutres/dsh-bot-connector-browser
 
-A bot-core connector (`browser`) that lets each bot drive the **Google Chrome on its VM's desktop** with [Playwright MCP](https://github.com/microsoft/playwright-mcp) running inside the VM: page snapshots, clicks and forms, screenshots, tabs, network and console. A person sees the same Chrome in the bot's **Desktop** panel and can take it over. Row id `bot-connector-browser`. Host only; it needs `@1outres/dsh-bot-core`, a bot environment (`@1outres/dsh-bot-vm`) and the desktop connector (`@1outres/dsh-bot-connector-desktop`).
+A bot-core connector (`browser`) that lets each bot drive the **Google Chrome on its VM's desktop** with [Playwright MCP](https://github.com/microsoft/playwright-mcp) running inside the VM: page snapshots, clicks and forms, screenshots, tabs, network and console. A person sees the same Chrome in the bot's **Desktop** panel and can take it over. Row id `bot-connector-browser`. Host only; it needs `@loutres/dsh-bot-core`, a bot environment (`@loutres/dsh-bot-vm`) and the desktop connector (`@loutres/dsh-bot-connector-desktop`).
 
 It is off for every bot until enabled (or the bot was created with **Turn on the desktop and browser**, `creationOption: "workstation"`). It `requires: ["desktop"]`: a bot turns it on only while the desktop is on, and the desktop off only after it (the settings say "Turn on Desktop first" / "Turn off Browser first"); bot-core keeps it `unavailable` while the desktop is off, missing or failed, `preparing` (stage `requirements`) while the desktop prepares, prepares it again whenever the desktop became ready again, and takes it out of ready (closing its server) whenever the desktop leaves ready. There is no headless browser and no other path.
 
@@ -28,7 +28,7 @@ The bot base image runs the same `vm/install-mcp.sh` with the same shrinkwrap (`
 
 ## Tools
 
-Generated, not written: `scripts/generate-tools.mjs` lists the tools of the pinned `@playwright/mcp` (`vm/mcp/package.json`, the same version as the devDependency) with `--caps vision,pdf --no-webmcp` and writes `src/generated/playwright-mcp.json`; it also refreshes `vm/mcp/npm-shrinkwrap.json` (a shrinkwrap rather than a `package-lock.json`, which `pnpm pack` leaves out; `npm ci` installs from either). To move to another version: change both versions, `pnpm install`, `pnpm --filter @1outres/dsh-bot-connector-browser generate`, `pnpm test`.
+Generated, not written: `scripts/generate-tools.mjs` lists the tools of the pinned `@playwright/mcp` (`vm/mcp/package.json`, the same version as the devDependency) with `--caps vision,pdf --no-webmcp` and writes `src/generated/playwright-mcp.json`; it also refreshes `vm/mcp/npm-shrinkwrap.json` (a shrinkwrap rather than a `package-lock.json`, which `pnpm pack` leaves out; `npm ci` installs from either). To move to another version: change both versions, `pnpm install`, `pnpm --filter @loutres/dsh-bot-connector-browser generate`, `pnpm test`.
 
 From that file (`src/host/catalog.ts`, `src/host/tools.ts`):
 

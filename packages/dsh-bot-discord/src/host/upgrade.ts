@@ -1,4 +1,4 @@
-import type { BotChannelSettingsUpgrade, BotChannelStoredSettings } from "@1outres/dsh-bot-core"
+import type { BotChannelSettingsUpgrade, BotChannelStoredSettings } from "@loutres/dsh-bot-core"
 import { DM_HOME } from "./home"
 
 const listOf = (value: string | readonly string[] | undefined): readonly string[] =>

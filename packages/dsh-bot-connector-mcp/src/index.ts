@@ -1,12 +1,12 @@
+import type { Context } from "@deepseek-ai/cordis"
 import {
   type BotConnector,
   type BotTable,
   botOf,
   type McpServerDefinition,
   mcpProviderIdOf,
-} from "@1outres/dsh-bot-core"
-import type { McpTool } from "@1outres/dsh-bot-core/mcp"
-import type { Context } from "@deepseek-ai/cordis"
+} from "@loutres/dsh-bot-core"
+import type { McpTool } from "@loutres/dsh-bot-core/mcp"
 import { createMcpServers, type McpServers } from "./host/backend"
 import { mcpConnector, mcpStdioConnector } from "./host/connector"
 import { MCP_DOMAIN, type McpServerRecord, oauthScopesOf } from "./host/definition"

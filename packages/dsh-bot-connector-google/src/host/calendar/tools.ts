@@ -1,9 +1,10 @@
+import type { calendar_v3 } from "@googleapis/calendar"
 import type {
   BotConnectorRun,
   BotConnectorToolDefinition,
   ConnectorJson,
   ConnectorPreviewField,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   bounded,
   connectionOf,
@@ -11,8 +12,7 @@ import {
   oneLine,
   parseMailbox,
   untrusted,
-} from "@1outres/dsh-bot-mail"
-import type { calendar_v3 } from "@googleapis/calendar"
+} from "@loutres/dsh-bot-mail"
 import type { Google } from "../google"
 import { tool } from "../kit"
 import type { OwnChanges } from "./own"

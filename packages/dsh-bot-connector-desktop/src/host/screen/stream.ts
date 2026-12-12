@@ -1,4 +1,4 @@
-import type { BotConnectorStream, BotConnectorStreamDefinition } from "@1outres/dsh-bot-core"
+import type { BotConnectorStream, BotConnectorStreamDefinition } from "@loutres/dsh-bot-core"
 import { parseScreenUp, SCREEN_STREAM, type ScreenUp } from "../../shared/screen"
 import type { DesktopControl } from "../control"
 import { readVmUser } from "../vm/commands"

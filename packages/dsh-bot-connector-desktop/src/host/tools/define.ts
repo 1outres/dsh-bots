@@ -4,7 +4,7 @@ import type {
   BotConnectorTool,
   BotConnectorToolDefinition,
   ConnectorPreview,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { AgentResponseError } from "../agent/check"
 import { AgentCallError, AgentUnavailableError } from "../agent/rpc"
 import type { DesktopControl, DesktopNotice } from "../control"

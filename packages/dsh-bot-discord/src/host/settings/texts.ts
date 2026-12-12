@@ -1,4 +1,4 @@
-import type { BotChannelText } from "@1outres/dsh-bot-core"
+import type { BotChannelText } from "@loutres/dsh-bot-core"
 
 export const SETTINGS_TEXTS = {
   directMessages: { en: "Direct messages", ja: "ダイレクトメッセージ" },

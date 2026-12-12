@@ -1,4 +1,4 @@
-import { verifiesFrom as verifiesFromAt } from "@1outres/dsh-bot-mail"
+import { verifiesFrom as verifiesFromAt } from "@loutres/dsh-bot-mail"
 
 export const GMAIL_AUTHSERV_ID = "mx.google.com"
 

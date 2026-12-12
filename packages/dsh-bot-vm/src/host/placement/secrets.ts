@@ -43,7 +43,7 @@ export function recordSecretStore(records: SecretRecords, record: SecretRecord):
       const payload = found.payload as Partial<Record<string, unknown>> | undefined
       const value = payload?.[field]
       if (found.kind !== "grant" || payload?.version !== 1 || typeof value !== "string") {
-        throw new Error(`the secret record "${key}" is not one @1outres/dsh-bot-vm wrote`)
+        throw new Error(`the secret record "${key}" is not one @loutres/dsh-bot-vm wrote`)
       }
       return value
     },

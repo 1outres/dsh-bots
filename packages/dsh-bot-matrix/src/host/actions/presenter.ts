@@ -2,7 +2,7 @@ import type {
   BotChannelLink,
   ConnectorActionState,
   ConnectorActionView,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import { APPROVE, REJECT } from "../cards/keys"
 import type { MatrixApi } from "../matrix"
 import type { SerialQueue } from "../queue"

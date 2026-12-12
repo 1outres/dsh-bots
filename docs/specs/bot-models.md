@@ -172,7 +172,7 @@ DSH のモデル選択には入口が二つある（`@deepseek-ai/dsh-client-ui-
 
 - Slot: bot-core はメインビューが BOT のセッション（またはまだ分類できないセッション）を出しているあいだだけ、`conversation.input.model` に何も描かないエントリを
   `BOT_SESSION_PRIORITY`（`client/slot-priority.ts`、`Number.MIN_SAFE_INTEGER`）で登録する（`client/wiring/composer-seats.ts`、シェル・右サイドバーと同じ `createSlotRegistration`。権限選択の `conversation.input.permission` も同じ配線で空にする）。
-  single Slot は最も低い priority が描くので、DSH のピッカー（0）だけでなく、ピッカーを全セッションで置き換えるプラグイン（`@1outres/dsh-plugin-model-picker` は -100）より下に来る。
+  single Slot は最も低い priority が描くので、DSH のピッカー（0）だけでなく、ピッカーを全セッションで置き換えるプラグイン（`@loutres/dsh-plugin-model-picker` は -100）より下に来る。
   ほかのセッションでは登録を外すので、DSH のピッカー（または置き換えたプラグインのもの）がそのまま出る。
   拒否（ほかのプラグインが同じ `BOT_SESSION_PRIORITY` を使っている）は最終で、別の priority は試さず、Bots セクションに出す（`registration.refused.modelSeat`）。
   頼る DSH のファイル（ui-conversation の `contract/slots.ts`、`skeleton/InputBar.tsx`、ui-model-selection の `src/client/index.ts`）は `client/upstream.ts` に固定した。

@@ -1,4 +1,4 @@
-import type { BotVaultProvider, SecretBytes, VaultSetup } from "@1outres/dsh-bot-core"
+import type { BotVaultProvider, SecretBytes, VaultSetup } from "@loutres/dsh-bot-core"
 import type { Transport } from "./server/transport"
 import { serverEndpoints } from "./server/urls"
 import { createBitwardenSession } from "./session"

@@ -21,7 +21,7 @@ describe("the guest-tcp row", () => {
       { id: "a", toolExecution: "native" } as never,
     )
     expect(rows).toContainEqual({ id: "env-guest-tcp", name: GUEST_TCP_PLUGIN })
-    expect(GUEST_TCP_PLUGIN).toBe("@1outres/dsh-bot-vm/guest-tcp")
+    expect(GUEST_TCP_PLUGIN).toBe("@loutres/dsh-bot-vm/guest-tcp")
     const index = rows.findIndex((row) => row.id === "env-guest-tcp")
     expect(rows[index - 1]?.id).toBe("env-sandbox-policy")
     expect(rows[index + 1]?.id).toBe("env-fs")

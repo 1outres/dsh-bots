@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { BotConnector, ConnectorJson } from "@1outres/dsh-bot-core"
-import { botSubject } from "@1outres/dsh-bot-core"
-import type { MailAccount } from "@1outres/dsh-bot-mail/imap"
+import type { BotConnector, ConnectorJson } from "@loutres/dsh-bot-core"
+import { botSubject } from "@loutres/dsh-bot-core"
+import type { MailAccount } from "@loutres/dsh-bot-mail/imap"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   adminCall,

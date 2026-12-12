@@ -1,4 +1,4 @@
-import type { VaultItemField, VaultItemSummary } from "@1outres/dsh-bot-core"
+import type { VaultItemField, VaultItemSummary } from "@loutres/dsh-bot-core"
 import { decryptAesCbc } from "../crypto/aes-cbc"
 import { parseAesCbcEncString } from "../crypto/enc-string"
 import { passkeyShape } from "../passkey/passkey"

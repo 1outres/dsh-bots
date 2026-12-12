@@ -1,4 +1,4 @@
-# @1outres/dsh-bot-connector-proton
+# @loutres/dsh-bot-connector-proton
 
 Gives the bots of DeepSeek Harness their owner's Proton Mail. Proton has no OAuth and no public API for other apps, so this plugin runs the official **Proton Mail Bridge** on the DSH Host and uses the IMAP and SMTP it serves. The design: [docs/specs/bot-mail-proton.md](../../docs/specs/bot-mail-proton.md) 3 and 5.
 
@@ -25,7 +25,7 @@ It adds:
 
 ## Setup
 
-1. Install the plugin (it comes with the `@1outres/dsh-bots` bundle).
+1. Install the plugin (it comes with the `@loutres/dsh-bots` bundle).
 2. Open the dsh-bots settings, **Accounts**: the Proton Mail group shows the preparation. The first start downloads Bridge (about 87 MB), checks it, checks the Host and prepares Bridge's own pass store. Then it says **ready**, or why it failed.
 3. In a bot's settings, **Connectors** → **Accounts** → Proton Mail → **Add account**. Sign in with the bot's Proton account. If Proton asks for a human check, open the link, solve it in your browser and press **Continue**.
 4. After the sign-in Bridge syncs the mailbox (about 30 seconds for a small account). Until it has finished, the tools and the events refuse with "still syncing".

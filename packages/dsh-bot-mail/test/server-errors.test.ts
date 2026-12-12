@@ -1,4 +1,4 @@
-import type { BotConnectorConnection } from "@1outres/dsh-bot-core"
+import type { BotConnectorConnection } from "@loutres/dsh-bot-core"
 import { afterEach, describe, expect, it } from "vitest"
 import type { MailAccount, MailServerError } from "../src/access/mailbox"
 import { mailSetup, run, signIn } from "./support/connector"

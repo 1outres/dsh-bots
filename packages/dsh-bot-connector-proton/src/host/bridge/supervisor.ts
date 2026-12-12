@@ -1,4 +1,4 @@
-import type { ManagedReadinessSource } from "@1outres/dsh-bot-core"
+import type { ManagedReadinessSource } from "@loutres/dsh-bot-core"
 import type { BridgeConnection, BridgeEvent, BridgeServerConfig } from "./api"
 import { BridgeSetupError } from "./configure"
 import type { LaunchedProcess, LaunchSpec, ProcessExit } from "./process"

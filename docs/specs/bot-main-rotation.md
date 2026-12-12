@@ -15,7 +15,7 @@
 - compaction の実行は DSH の `ctx.compaction.compactNow(agent, signal)`（アイドル時専用。実行中は
   `ManualCompactionError` の `busy`）。ボットのプリセットでは compaction が `compaction` グループに
   isolate されているので、Host の bot-core からは直接見えない。bot-core の新しい行
-  `env-bot-core-compaction`（`@1outres/dsh-bot-core/compaction`）を **compaction を isolate しているグループの中**
+  `env-bot-core-compaction`（`@loutres/dsh-bot-core/compaction`）を **compaction を isolate しているグループの中**
   に置き、行がそのグループの `ctx.compaction` を、トークン付きで `bot` サービスに渡す
   （`env-bot-core-files` と同じ形）。
 - 使用量は Host の `ctx.tokenMeter.contextPressure(session)`（`pressureTokens` / `contextWindow`）。

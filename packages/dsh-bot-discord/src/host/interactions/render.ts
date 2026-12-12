@@ -7,7 +7,7 @@ import type {
   BotInteractionResolution,
   BotPlanReviewInteraction,
   BotQuestionInteraction,
-} from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
 import {
   type DiscordButton,
   type DiscordButtonStyle,

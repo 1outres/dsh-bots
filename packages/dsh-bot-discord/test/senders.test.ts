@@ -1,4 +1,4 @@
-import type { SenderInquiryView } from "@1outres/dsh-bot-core"
+import type { SenderInquiryView } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { decodeInquiryCustomId, encodeInquiryCustomId } from "../src/host/senders/custom-id"
 import { renderInquiryCard } from "../src/host/senders/render"

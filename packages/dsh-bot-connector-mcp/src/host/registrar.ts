@@ -3,8 +3,8 @@ import type {
   BotConnectionProvider,
   BotConnector,
   McpServerDefinition,
-} from "@1outres/dsh-bot-core"
-import { mcpProviderIdOf } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { mcpProviderIdOf } from "@loutres/dsh-bot-core"
 import type { McpServerRecord } from "./definition"
 
 export interface McpRegistration {

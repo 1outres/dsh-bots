@@ -1,4 +1,4 @@
-import type { BotTable, McpServerDefinition } from "@1outres/dsh-bot-core"
+import type { BotTable, McpServerDefinition } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import type { McpServerRecord } from "../src/host/definition"
 import { createMcpStore } from "../src/host/store"

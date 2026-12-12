@@ -1,6 +1,6 @@
-# @1outres/dsh-bot-vault-1password
+# @loutres/dsh-bot-vault-1password
 
-Host-only plugin (row id `bot-vault-1password`) that registers **1Password** as a password manager of the bots (`Bot.registerVaultProvider` of `@1outres/dsh-bot-core`, provider id `onepassword`, docs/specs/bot-vaults.md §10). The owner connects a **service account** in the dsh-bots settings → **Password managers**, then gives each bot logins (items) in its **Logins** settings; the browser and desktop connectors fill them without the model ever seeing a value.
+Host-only plugin (row id `bot-vault-1password`) that registers **1Password** as a password manager of the bots (`Bot.registerVaultProvider` of `@loutres/dsh-bot-core`, provider id `onepassword`, docs/specs/bot-vaults.md §10). The owner connects a **service account** in the dsh-bots settings → **Password managers**, then gives each bot logins (items) in its **Logins** settings; the browser and desktop connectors fill them without the model ever seeing a value.
 
 Set it up with [docs/1password.md](../../docs/1password.md): a vault for the bots, a service account with read access to that vault only, its token in the settings.
 

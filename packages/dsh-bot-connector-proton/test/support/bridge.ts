@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type ManagedAnswer, SecretBytes } from "@1outres/dsh-bot-core"
+import { type ManagedAnswer, SecretBytes } from "@loutres/dsh-bot-core"
 import {
   createFakeBridge,
   type FakeAccount,

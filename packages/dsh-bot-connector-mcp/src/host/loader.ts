@@ -4,14 +4,14 @@ import type {
   ConnectorConnectionListing,
   McpServerDefinition,
   McpToolLoadSource,
-} from "@1outres/dsh-bot-core"
-import { mcpProviderIdOf } from "@1outres/dsh-bot-core"
+} from "@loutres/dsh-bot-core"
+import { mcpProviderIdOf } from "@loutres/dsh-bot-core"
 import {
   createHttpTransport,
   type McpHttpSender,
   type McpTool,
   openMcpSession,
-} from "@1outres/dsh-bot-core/mcp"
+} from "@loutres/dsh-bot-core/mcp"
 import { McpAccountError } from "./failures"
 import { mcpAccountSender, mcpSecretAccessOf } from "./provider"
 import {

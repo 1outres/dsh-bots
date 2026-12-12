@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
-import type { Bot } from "@1outres/dsh-bot-core"
 import type { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { GENERATED_SERVER } from "./host/catalog"
 import { createBrowserConnector } from "./host/connector"
 import type { BrowserInstallation } from "./host/preparation"

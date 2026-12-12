@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-bot-connector-mcp",
-  "version": "0.4.2",
+  "name": "@loutres/dsh-bot-connector-mcp",
+  "version": "0.5.0",
   "description": "Gives the bots and Workspaces of DeepSeek Harness any MCP server the owner adds: its tools, their permissions, accounts with a token or a header and tools that change only after the owner accepts them.",
   "repository": {
     "type": "git",
@@ -42,11 +42,11 @@
     "node": ">=24.9"
   },
   "peerDependencies": {
-    "@1outres/dsh-bot-core": "workspace:^0.4.2",
+    "@loutres/dsh-bot-core": "workspace:^0.5.0",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "devDependencies": {
-    "@1outres/dsh-bot-core": "workspace:*",
+    "@loutres/dsh-bot-core": "workspace:*",
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dependencies": {

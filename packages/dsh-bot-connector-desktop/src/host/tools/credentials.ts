@@ -1,4 +1,4 @@
-import type { BotConnectorToolDefinition, BotVaultAccess } from "@1outres/dsh-bot-core"
+import type { BotConnectorToolDefinition, BotVaultAccess } from "@loutres/dsh-bot-core"
 import { TYPED_FIELDS } from "../agent/protocol"
 import { ELEMENT_DESCRIPTION, elementId } from "./arguments"
 import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"

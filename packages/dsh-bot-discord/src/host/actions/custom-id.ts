@@ -1,4 +1,4 @@
-import type { ConnectorDecision } from "@1outres/dsh-bot-core"
+import type { ConnectorDecision } from "@loutres/dsh-bot-core"
 import { CUSTOM_ID_LIMIT } from "../discord"
 
 const PREFIX = "dshc"

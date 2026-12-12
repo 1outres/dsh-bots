@@ -1,8 +1,8 @@
-# @1outres/dsh-bot-vm
+# @loutres/dsh-bot-vm
 
 Gives every bot its own VM, on Incus or Proxmox VE. Bot Agents run `bash`, read/write/edit, grep/glob, jobs, AGENTS.md and filesystem skills inside that VM over SSH; nothing of theirs runs on the Host.
 
-The plugin (row `bot-vm`, `inject = ["bot"]`) registers the `incus-vm` environment with `@1outres/dsh-bot-core` (the id predates the Proxmox VE backend and stays, since bot-core's `environment` config names it; nothing shown to the user carries it). bot-core asks it to `ensure` every bot and puts the environment's rows into the bot's preset as an isolated group (`ssh`, `guestTcp`, `fs`, `subprocess`, `shell`, `sandboxPolicy`; for a bot whose tool execution is PTC also `sandbox` and `ptcRuntime`, which bot-core isolates for every bot). It supports both tool executions, `native` and `ptc` (`toolExecutions`; bot-core's README, "Tool execution").
+The plugin (row `bot-vm`, `inject = ["bot"]`) registers the `incus-vm` environment with `@loutres/dsh-bot-core` (the id predates the Proxmox VE backend and stays, since bot-core's `environment` config names it; nothing shown to the user carries it). bot-core asks it to `ensure` every bot and puts the environment's rows into the bot's preset as an isolated group (`ssh`, `guestTcp`, `fs`, `subprocess`, `shell`, `sandboxPolicy`; for a bot whose tool execution is PTC also `sandbox` and `ptcRuntime`, which bot-core isolates for every bot). It supports both tool executions, `native` and `ptc` (`toolExecutions`; bot-core's README, "Tool execution").
 
 Every bot session's cwd is the environment's `workspace`, `/home/bot/workspace` inside the bot's VM (the same path in every VM). It is the bot's own **workspace volume**: a block custom volume of the Incus project, `<instancePrefix><id>-workspace` (docs/specs/incus-endpoint.md §5.4), attached to the VM as the disk device `workspace` (`/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_workspace` in the guest) and mounted there as ext4. Nothing of a bot is on the Host, and bot-core never uses a Host path for a bot.
 
@@ -23,7 +23,7 @@ Bot VMs start from the image alias `image` (`dsh-bot-base`) of the project. With
 4. The joined parts must have the manifest's image sha256 (= the Incus fingerprint); then they are streamed to `POST /1.0/images` (`imageUploadTimeoutMs`), and Incus must report that same fingerprint (an image with another one is deleted again).
 5. The alias is pointed at it; the image it pointed at before is deleted when no other alias names it. The downloads, and those of other releases, are removed.
 
-There is one import at a time. `ensure` waits for it only before it creates a VM, reporting the phase `image`; a failure fails the ensure with the reason and its fix. A waiting ensure's abort stops only its wait. The settings screen reads the state and starts or cancels the import through `BotEnvironmentImageHost` (`@1outres/dsh-bot-core`'s `shared/environment-image.ts`). A cancelled or failed import keeps the downloaded bytes, and the next one continues from them. With `manageImage` off the alias is used as it is (an image built with `infra/vm/build-base-image.sh`), and ensure fails while it is missing.
+There is one import at a time. `ensure` waits for it only before it creates a VM, reporting the phase `image`; a failure fails the ensure with the reason and its fix. A waiting ensure's abort stops only its wait. The settings screen reads the state and starts or cancels the import through `BotEnvironmentImageHost` (`@loutres/dsh-bot-core`'s `shared/environment-image.ts`). A cancelled or failed import keeps the downloaded bytes, and the next one continues from them. With `manageImage` off the alias is used as it is (an image built with `infra/vm/build-base-image.sh`), and ensure fails while it is missing.
 
 Fail closed: `ensure` first checks the VM host (the backend's `check`; for Incus src/host/backend/incus/check.ts: the Incus API answers and trusts this installation, Incus 6.0.4 or later with VM support, the project exists, is not `default`, is restricted, and its `user.dsh-bots.pool` / `user.dsh-bots.network` can be used); it rejects with every problem and its fix otherwise, and bot-core keeps the bot's preset not ready. With no VM host chosen it fails with `placement-none`, and with a stored local socket of an earlier version with `migration-required`.
 
@@ -65,7 +65,7 @@ Where the VMs run is chosen in the dsh-bots settings, section **VM host** (bot-c
 ```yaml
 - {
     id: env-ssh,
-    name: "@1outres/dsh-bot-vm/ssh",
+    name: "@loutres/dsh-bot-vm/ssh",
     config:
       {
         host: dsh-bot-<id>,
@@ -79,10 +79,10 @@ Where the VMs run is chosen in the dsh-bots settings, section **VM host** (bot-c
   }
 - {
     id: env-sandbox-policy,
-    name: "@1outres/dsh-bot-vm/full-access-policy",
+    name: "@loutres/dsh-bot-vm/full-access-policy",
     config: { workspaceRoot: /home/bot/workspace },
   }
-- { id: env-fs, name: "@1outres/dsh-bot-vm/fs" }
+- { id: env-fs, name: "@loutres/dsh-bot-vm/fs" }
 - { id: env-subprocess, name: "@deepseek-ai/dsh-subprocess-ssh" }
 - { id: env-shell, name: "@deepseek-ai/dsh-bash-local", config: { cwd: /home/bot/workspace } }
 ```
@@ -90,10 +90,10 @@ Where the VMs run is chosen in the dsh-bots settings, section **VM host** (bot-c
 For a bot whose tool execution is PTC, `env-ssh`'s `launch` also carries `bootstrapPath: <ptcBootstrap>` and `bootstrapHash: <ptcBootstrapHash>` (dsh-ssh's helper reads the file at hello and the connection refuses another digest; only PTC bots get them, so a native bot or a VM without the file keeps working), and two rows follow:
 
 ```yaml
-- { id: env-sandbox, name: "@1outres/dsh-bot-vm/sandbox" }
+- { id: env-sandbox, name: "@loutres/dsh-bot-vm/sandbox" }
 - {
     id: env-ptc-runtime,
-    name: "@1outres/dsh-bot-vm/ptc-runtime",
+    name: "@loutres/dsh-bot-vm/ptc-runtime",
     config:
       {
         launch: { kind: node-script, executable: /usr/bin/node, bootstrapPath: <ptcBootstrap> },
@@ -164,9 +164,9 @@ Install a packed tarball into the DSH profile, not a `link:` to this repository:
 
 ```
 pnpm build
-pnpm --filter @1outres/dsh-bot-vm pack      # -> 1outres-dsh-bot-vm-<version>.tgz
+pnpm --filter @loutres/dsh-bot-vm pack      # -> loutres-dsh-bot-vm-<version>.tgz
 ```
 
-Add that tarball to the profile together with `@1outres/dsh-bot-core`, which the profile must hold exactly once. `@deepseek-ai/dsh-ssh`, `@deepseek-ai/dsh-fs-ssh` and `@deepseek-ai/dsh-subprocess-ssh` (exactly 0.2.2-rc.5) are dependencies: DSH does not ship them and profiles install no peers (`autoInstallPeers: false`), so `dsh plugin add` brings them (hoisted, once); `cordis`, `dsh-sandbox`, `dsh-sandbox-policy`, `dsh-ptc-runtime-node` and `dsh-util-ripgrep` come with DSH. Users install the `@1outres/dsh-bots` bundle from npm instead (see the repository's README).
+Add that tarball to the profile together with `@loutres/dsh-bot-core`, which the profile must hold exactly once. `@deepseek-ai/dsh-ssh`, `@deepseek-ai/dsh-fs-ssh` and `@deepseek-ai/dsh-subprocess-ssh` (exactly 0.2.2-rc.5) are dependencies: DSH does not ship them and profiles install no peers (`autoInstallPeers: false`), so `dsh plugin add` brings them (hoisted, once); `cordis`, `dsh-sandbox`, `dsh-sandbox-policy`, `dsh-ptc-runtime-node` and `dsh-util-ripgrep` come with DSH. Users install the `@loutres/dsh-bots` bundle from npm instead (see the repository's README).
 
 The built `lib/*.js` contain only this package's code (bot-core is imported for its types only; `test/packages-bundle.test.ts` checks it).

@@ -1,4 +1,4 @@
-import type { ConnectionProviderReadiness, ManagedReadinessSource } from "@1outres/dsh-bot-core"
+import type { ConnectionProviderReadiness, ManagedReadinessSource } from "@loutres/dsh-bot-core"
 
 export interface ReadinessCell extends ManagedReadinessSource {
   set(readiness: ConnectionProviderReadiness): void
