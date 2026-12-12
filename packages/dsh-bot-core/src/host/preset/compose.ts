@@ -252,6 +252,7 @@ const WEB_SEAM_PACKAGES = new Set([
   "@deepseek-ai/dsh-web-deepseek-api",
   "@deepseek-ai/dsh-web-search-deepseek",
   "@1outres/dsh-plugin-exa",
+  "@loutres/dsh-plugin-exa",
   "@loutres/dsh-bot-web",
 ])
 
