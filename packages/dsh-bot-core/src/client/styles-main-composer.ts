@@ -246,14 +246,14 @@ export const MAIN_COMPOSER_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 2px 8px 6px;
+  padding: 4px 8px 8px;
 }
 .dshb-mc-add {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: 999px;
   background: var(--dsw-specific-selector);
@@ -280,15 +280,14 @@ export const MAIN_COMPOSER_CSS = `
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  transform: translateY(-2px);
 }
 .dshb-mc-primary,
 .dshb-mc-stop {
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: 999px;
   cursor: pointer;

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { Context, type Fiber, Service } from "@deepseek-ai/cordis"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
 import type { SubprocessSpawnSpec } from "@deepseek-ai/dsh-subprocess"
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import manifest from "../package.json"
 import { type BotEnvironment, botOf, type EnsureOptions } from "../src/contract"
@@ -199,12 +200,14 @@ interface FakeAgent {
   guards: Set<(execution: { name: string }) => string | undefined>
 }
 
-interface HostTool {
-  readonly definition: {
-    readonly name: string
-    execute(args: unknown, exec: { agent?: { id: string } }): Promise<{ text: string }>
-  }
-  readonly options: { readonly when?: (context: { agent: { id: string } }) => boolean }
+interface HostToolDefinition {
+  readonly name: string
+  execute(args: unknown, exec: unknown): Promise<{ text: string }>
+}
+
+interface IncludedTools {
+  get(name: string, scope?: object): ToolDefinition | undefined
+  getAll(scope?: object): readonly ToolDefinition[]
 }
 
 const definitions = new Map<string, { name: string; description: string; execute(): unknown }>()
@@ -222,7 +225,7 @@ const lastEvent = (session: FakeAgent["session"], type: string) =>
   session.events.filter((event) => event.type === type).at(-1)?.data
 
 const directoryChanges = (agent: FakeAgent) =>
-  agent.session.events.filter((event) => event.type === "working-directory/change")
+  agent.session.events.filter((event) => event.type === "workspace-root/change")
 
 function gate() {
   let release: () => void = () => {}
@@ -382,7 +385,23 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   let approvalOutcome = "allowed-once"
   const workspaces = new Map<string, string[]>()
   const dshWorkspaces: { id: string; title: string; path: string; sessionIds: string[] }[] = []
-  const hostTools = new Map<string, HostTool>()
+  const included = new Set<IncludedTools>()
+  const registeredTools = () =>
+    [...included].flatMap(
+      (registry) => registry.getAll() as unknown as readonly HostToolDefinition[],
+    )
+  const hostTools = {
+    get: (name: string) => registeredTools().find((tool) => tool.name === name),
+    has: (name: string) => registeredTools().some((tool) => tool.name === name),
+    keys: () => registeredTools().map((tool) => tool.name),
+  }
+  const offered = (name: string, agentId: string) => {
+    const agent = live.get(agentId)
+    return (
+      agent !== undefined &&
+      [...included].some((registry) => registry.get(name, agent) !== undefined)
+    )
+  }
   let releaseDelay = 0
   const visibleEntries = (agent: FakeAgent) => {
     const hidden = new Set([...agent.masks].flat())
@@ -604,6 +623,13 @@ function host(rows: Map<string, BotRecord>, root: Context) {
         )
         live.set(created.id, created)
         await root.serial("agent/created" as never, { agent: created } as never)
+        await root.serial(
+          "agent/status" as never,
+          {
+            agent: created,
+            status: "running",
+          } as never,
+        )
         workspace.sessionIds.push(created.id)
         log.push(`create ${created.id} in ${workspace.id} ${request.agentPreset}`)
         return { sessionId: created.id, agentPreset: request.agentPreset }
@@ -670,7 +696,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     },
     workingDirectory: {
       get: (session: FakeAgent["session"]) => {
-        const changed = session.events.filter((event) => event.type === "working-directory/change")
+        const changed = session.events.filter((event) => event.type === "workspace-root/change")
         const last = changed.at(-1)?.data as { cwd: string } | undefined
         return last?.cwd ?? session.header.cwd ?? "/"
       },
@@ -707,16 +733,21 @@ function host(rows: Map<string, BotRecord>, root: Context) {
       },
     },
     tools: {
-      register: (definition: HostTool["definition"], options: HostTool["options"] = {}) => {
-        hostTools.set(definition.name, { definition, options })
+      include: (registry: IncludedTools) => {
+        included.add(registry)
         return () => {
-          hostTools.delete(definition.name)
+          included.delete(registry)
         }
       },
-      definitions: (scope?: FakeAgent) =>
+      getAll: (scope?: FakeAgent) =>
         scope === undefined
           ? globals.map((name) => definition("global", name))
           : visibleEntries(scope),
+      get: (name: string, scope?: FakeAgent) =>
+        (scope === undefined
+          ? globals.map((key) => definition("global", key))
+          : visibleEntries(scope)
+        ).find((entry) => entry.name === name),
     },
     agents: {
       currentInitiator: () => undefined,
@@ -769,6 +800,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     workspaces,
     dshWorkspaces,
     hostTools,
+    offered,
     memberships,
     otherTables,
     vmDirs,
@@ -777,6 +809,13 @@ function host(rows: Map<string, BotRecord>, root: Context) {
       live.set(created.id, created)
       try {
         await root.serial("agent/created" as never, { agent: created } as never)
+        await root.serial(
+          "agent/status" as never,
+          {
+            agent: created,
+            status: "running",
+          } as never,
+        )
       } catch (error) {
         live.delete(created.id)
         throw error
@@ -1974,16 +2013,16 @@ describe("bot-core apply", () => {
       (
         (Reflect.get(presets.get("bot-a")?.plugins[0] ?? {}, "config") ?? []) as PluginRowLike[]
       ).map((row) => row.id)
-    expect(members()).not.toContain("env-bot-core-tool-executor")
+    expect(members()).not.toContain("env-bot-core-tool-registry")
     await expect(backend().setToolExecution("a", "ptc")).resolves.toMatchObject({
       id: "a",
       toolExecution: "ptc",
     })
     expect(rows.get("a")?.toolExecution).toBe("ptc")
     expect(env.targets.filter((target) => target.toolExecution === "ptc")).not.toEqual([])
-    expect(members()).toContain("env-bot-core-tool-executor")
+    expect(members()).toContain("env-bot-core-tool-registry")
     await backend().setToolExecution("a", "native")
-    expect(members()).not.toContain("env-bot-core-tool-executor")
+    expect(members()).not.toContain("env-bot-core-tool-registry")
     env.state.hold = true
     const refused = backend().setToolExecution("a", "ptc")
     await flush()
@@ -2142,7 +2181,7 @@ describe("bot-core apply", () => {
     await flush()
     const desk = h.hostTools.get("bot_feedback")
     expect(desk).toBeDefined()
-    const when = (agentId: string) => desk?.options.when?.({ agent: { id: agentId } })
+    const when = (agentId: string) => h.offered("bot_feedback", agentId)
     h.dshWorkspaces.push({
       id: "w1",
       title: "dsh-bots",
@@ -2171,7 +2210,7 @@ describe("bot-core apply", () => {
     expect(when("kid")).toBe(true)
     expect(when("notes")).toBe(false)
     expect(when("nobody")).toBe(false)
-    expect((await desk?.definition.execute({ action: "list" }, { agent: dev }))?.text).toBe(
+    expect((await desk?.execute({ action: "list" }, { agent: dev } as never))?.text).toBe(
       "No bot feedback matches (status: open).",
     )
     h.globals.push("bot_feedback")
@@ -2222,7 +2261,7 @@ describe("bot-core apply", () => {
     expect(h.hostTools.has("wiki_save")).toBe(false)
     expect(h.hostTools.has("desk_look")).toBe(false)
     const search = h.hostTools.get("wiki_search")
-    const when = (agentId: string) => search?.options.when?.({ agent: { id: agentId } })
+    const when = (agentId: string) => h.offered("wiki_search", agentId)
     h.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: ["dev"] })
     h.dshWorkspaces.push({ id: "w2", title: "Code", path: "/src/code", sessionIds: [] })
     const dev = await h.announce(h.agent("dev", "standard", "standard"))
@@ -2254,7 +2293,7 @@ describe("bot-core apply", () => {
     expect(when("m")).toBe(false)
     expect(when("nobody")).toBe(false)
     const signal = new AbortController().signal
-    const reply = await search?.definition.execute({ account: "ann@acme.test", query: "x" }, {
+    const reply = await search?.execute({ account: "ann@acme.test", query: "x" }, {
       agent: dev,
       signal,
     } as never)
@@ -2279,7 +2318,7 @@ describe("bot-core apply", () => {
     })
     h.approvalRequests.length = 0
     const edit = h.hostTools.get("wiki_edit")
-    const allowed = await edit?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+    const allowed = await edit?.execute({ account: "ann@acme.test", page: "p" }, {
       agent: dev,
       callId: "call-1",
       signal,
@@ -2310,7 +2349,7 @@ describe("bot-core apply", () => {
       },
     ])
     h.setApprovalOutcome("rejected")
-    const refused = await edit?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+    const refused = await edit?.execute({ account: "ann@acme.test", page: "p" }, {
       agent: dev,
       callId: "call-2",
       signal,
@@ -2402,7 +2441,7 @@ describe("bot-core apply", () => {
     await panel.configure(owner, "w1", "wiki", { enabled: true, values: {} })
     await panel.setGrant(owner, "w1", "conn-a", true)
     const save = h.hostTools.get("wiki_save")
-    const reply = await save?.definition.execute({ account: "ann@acme.test", page: "p" }, {
+    const reply = await save?.execute({ account: "ann@acme.test", page: "p" }, {
       agent: dev,
       signal: new AbortController().signal,
     } as never)
@@ -2741,7 +2780,7 @@ describe("bot-core apply", () => {
         passed: false,
       })
       expect(directoryChanges(legacy)).toEqual([
-        { type: "working-directory/change", data: { cwd: "/home/bot/workspace" } },
+        { type: "workspace-root/change", data: { cwd: "/home/bot/workspace" } },
       ])
       expect(legacy.injected).toHaveLength(1)
       await access(h, legacy, null)

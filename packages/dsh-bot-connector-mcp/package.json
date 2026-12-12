@@ -38,16 +38,16 @@
     "access": "public"
   },
   "engines": {
-    "dsh": "0.2.2-rc.5",
+    "dsh": "0.3.0-rc.1",
     "node": ">=24.9"
   },
   "peerDependencies": {
     "@loutres/dsh-bot-core": "workspace:^0.5.0",
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "devDependencies": {
     "@loutres/dsh-bot-core": "workspace:*",
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "dependencies": {
     "zod": "4.4.3"

@@ -219,7 +219,12 @@ function ConversationContent(
   )
   const content = props.renderFactorySlot(
     FACTORY.conversationContent,
-    { variant: "main", phase: props.phase, hero: props.hero } satisfies ConversationContentInput,
+    {
+      variant: "main",
+      phase: props.phase,
+      hero: props.hero,
+      onWorkspaceSelected: props.openWorkspace,
+    } satisfies ConversationContentInput,
     { slots: scope === undefined ? CONTENT_SLOTS : MAIN_CONTENT_SLOTS },
   )
   return scope === undefined ? (

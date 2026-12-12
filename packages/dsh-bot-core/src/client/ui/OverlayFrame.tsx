@@ -6,7 +6,7 @@ import type { DataMarks } from "./marks"
 import { useCompactLayout } from "./viewport"
 
 export interface OverlayFrameProps {
-  readonly surfaceRef: RefObject<HTMLDivElement>
+  readonly surfaceRef: RefObject<HTMLDivElement | null>
   readonly titleId: string
   readonly heading: ReactNode
   readonly closeLabel: string
@@ -40,7 +40,7 @@ export function OverlayFrame(props: OverlayFrameProps) {
         (element) => element?.isConnected === true,
       ) ?? null,
   })
-  const inert = props.covered ? { inert: "" } : {}
+  const inert = props.covered ? { inert: true } : {}
   return (
     <div
       className="dshb-overlay-root"

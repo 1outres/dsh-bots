@@ -17,7 +17,7 @@ import type { PtcRuntime } from "@deepseek-ai/dsh-ptc-runtime"
 import type { SandboxProvider } from "@deepseek-ai/dsh-sandbox"
 import SshSubprocessRuntime from "@deepseek-ai/dsh-subprocess-ssh"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { PTC_BOOTSTRAP_SHA256, PTC_MAX_TIMEOUT_MS, PTC_TIMEOUT_MS } from "../src"
+import { HELPER_SHA256, PTC_BOOTSTRAP_SHA256, PTC_MAX_TIMEOUT_MS, PTC_TIMEOUT_MS } from "../src"
 import BotVmFileSystem from "../src/plugins/fs"
 import FullAccessSandboxPolicy from "../src/plugins/full-access-policy"
 import BotVmPtcRuntime from "../src/plugins/ptc-runtime"
@@ -75,47 +75,55 @@ async function until<T>(read: () => T | undefined): Promise<T> {
   throw new Error("the service did not come up")
 }
 
+async function startBot() {
+  const root = new Context()
+  const fibers = [
+    root.plugin(BotVmSsh, {
+      host: "dsh-bot-test",
+      configFile,
+      launch: {
+        kind: "node-script",
+        node: process.execPath,
+        bootstrapPath: bootstrap,
+        bootstrapHash: sha256(bootstrap),
+      },
+      helper,
+      helperHash: sha256(helper),
+      workspace,
+    }),
+    root.plugin(Projections),
+    root.plugin(FullAccessSandboxPolicy, { workspaceRoot: workspace }),
+    root.plugin(BotVmFileSystem),
+    root.plugin(SshSubprocessRuntime),
+    root.plugin(BotVmSandbox),
+    root.plugin(BotVmPtcRuntime, {
+      launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },
+      executionMode: "per-call",
+      timeoutMs: PTC_TIMEOUT_MS,
+      maxTimeoutMs: PTC_MAX_TIMEOUT_MS,
+    }),
+  ]
+  await Promise.all(fibers)
+  const runtime = await until(() => root.get("ptcRuntime") as PtcRuntime | undefined)
+  return { fibers, runtime }
+}
+
 describe("PTC in a bot's environment", () => {
-  it("pins the sha256 of the bootstrap of the DSH version it is built for", () => {
+  it("pins the sha256 of the SSH helper and the PTC bootstrap of the DSH version it is built for", () => {
+    expect(sha256(helper)).toBe(HELPER_SHA256)
     expect(sha256(bootstrap)).toBe(PTC_BOOTSTRAP_SHA256)
     const script = readFileSync(
       fileURLToPath(new URL("../../../infra/vm/build-base-image.sh", import.meta.url)),
       "utf8",
     )
+    expect(script).toContain(`HELPER_SHA256=\${HELPER_SHA256:-${HELPER_SHA256}}`)
     expect(script).toContain(
       `PTC_BOOTSTRAP_SHA256=\${PTC_BOOTSTRAP_SHA256:-${PTC_BOOTSTRAP_SHA256}}`,
     )
   })
 
   it("runs a program through the helper with the verified bootstrap, its tool calls answered on the Host", async () => {
-    const root = new Context()
-    const fibers = [
-      root.plugin(BotVmSsh, {
-        host: "dsh-bot-test",
-        configFile,
-        launch: {
-          kind: "node-script",
-          node: process.execPath,
-          bootstrapPath: bootstrap,
-          bootstrapHash: sha256(bootstrap),
-        },
-        helper,
-        helperHash: sha256(helper),
-        workspace,
-      }),
-      root.plugin(Projections),
-      root.plugin(FullAccessSandboxPolicy, { workspaceRoot: workspace }),
-      root.plugin(BotVmFileSystem),
-      root.plugin(SshSubprocessRuntime),
-      root.plugin(BotVmSandbox),
-      root.plugin(BotVmPtcRuntime, {
-        launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },
-        timeoutMs: PTC_TIMEOUT_MS,
-        maxTimeoutMs: PTC_MAX_TIMEOUT_MS,
-      }),
-    ]
-    await Promise.all(fibers)
-    const runtime = await until(() => root.get("ptcRuntime") as PtcRuntime | undefined)
+    const { fibers, runtime } = await startBot()
     expect(runtime.sandboxMode).toBeUndefined()
     expect(runtime.timeout).toEqual({ defaultMs: 600_000, maxMs: 3_600_000 })
     const calls: unknown[] = []
@@ -139,10 +147,29 @@ describe("PTC in a bot's environment", () => {
     )
     expect(result).toMatchObject({
       value: 3,
-      logs: [workspace],
+      output: [{ type: "text", text: `${workspace}\n` }],
       sandbox: { mode: "danger-full-access", denied: false },
     })
     expect(calls).toEqual([{ a: 1, b: 2 }])
+    for (const fiber of fibers.reverse()) await fiber.dispose()
+  }, 60_000)
+
+  it("runs each program as a function body in a process of its own", async () => {
+    const { fibers, runtime } = await startBot()
+    expect(runtime.retainsState).toBe(false)
+    expect(runtime.programFormat).toBe("function-body")
+    const declared = await runtime.run(
+      runtime.resolve({
+        program: "var probe = 41; return probe + 1",
+        bindings: [],
+        cwd: workspace,
+      }),
+    )
+    expect(declared).toMatchObject({ value: 42, output: [] })
+    const next = await runtime.run(
+      runtime.resolve({ program: "return typeof probe", bindings: [], cwd: workspace }),
+    )
+    expect(next).toMatchObject({ value: "undefined", output: [] })
     for (const fiber of fibers.reverse()) await fiber.dispose()
   }, 60_000)
 

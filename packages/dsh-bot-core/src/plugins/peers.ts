@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   CALL_PEER_TOOL,
@@ -67,7 +68,7 @@ const methodOf = <T>(bot: Bot, key: symbol): T => {
 }
 
 export default class BotPeerTools {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -77,31 +78,28 @@ export default class BotPeerTools {
     const bot = botOf(ctx)
     const available = methodOf<PeerToolAvailable>(bot, PEER_TOOL_AVAILABLE)
     const call = methodOf<CallPeerTool>(bot, CALL_PEER_TOOL)
-    ctx.effect(
-      () =>
-        ctx.tools.register(
-          defineTool({
-            name: "peer_send",
-            description: PEER_SEND_DESCRIPTION,
-            parameters: PEER_SEND_PARAMETERS as never,
-            output: OUTPUT,
-            async execute(args, exec) {
-              if (exec.agent === undefined) {
-                throw new ToolContextUnavailableError("peer_send requires the calling Agent")
-              }
-              const response = await call(config.botId, config.token, {
-                agentId: exec.agent.id,
-                args,
-              })
-              return { text: response.text, data: response.data as never }
-            },
-          }),
-          {
-            when: ({ agent }: { readonly agent: { readonly id: string } }) =>
-              available(config.botId, config.token, agent.id),
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      tools.register(
+        defineTool({
+          name: "peer_send",
+          description: PEER_SEND_DESCRIPTION,
+          parameters: PEER_SEND_PARAMETERS as never,
+          output: OUTPUT,
+          async execute(args, exec) {
+            if (exec.agent === undefined) {
+              throw new ToolContextUnavailableError("peer_send requires the calling Agent")
+            }
+            const response = await call(config.botId, config.token, {
+              agentId: exec.agent.id,
+              args,
+            })
+            return { text: response.text, data: response.data as never }
           },
-        ),
-      `bot-core: peer_send of bot "${config.botId}"`,
-    )
+        }),
+        (agent) => available(config.botId, config.token, agent.id),
+      )
+      return () => dispose()
+    }, `bot-core: peer_send of bot "${config.botId}"`)
   }
 }

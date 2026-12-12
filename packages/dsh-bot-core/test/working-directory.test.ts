@@ -84,7 +84,7 @@ async function setup() {
     commit(agent, directory, notice, signal) {
       signal.throwIfAborted()
       agent.ctx.fiber.assertActive()
-      agent.session.append("working-directory/change", { cwd: directory })
+      agent.session.append("workspace-root/change", { cwd: directory })
       agent.inject(notice)
     },
   })

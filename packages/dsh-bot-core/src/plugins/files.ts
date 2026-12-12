@@ -1,4 +1,4 @@
-import type { Context } from "@deepseek-ai/cordis"
+import { Context } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
 import { BOT_SERVICE } from "../contract"
 import {
@@ -29,7 +29,7 @@ export default class BotEnvironmentFiles {
   constructor(ctx: Context, config: Config) {
     const isolated = (name: string): object | undefined => {
       const own = realmOf(ctx, name)
-      if (own === undefined || own === realmOf(ctx.root, name)) return undefined
+      if (own === undefined || own === realmOf(ctx[Context.root], name)) return undefined
       const service: unknown = ctx.get(name)
       return typeof service === "object" && service !== null ? service : undefined
     }

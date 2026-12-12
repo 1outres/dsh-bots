@@ -1,15 +1,16 @@
+import type { Agent } from "@deepseek-ai/dsh-agent"
 import {
   type JsonSchemaNode,
   ToolContextUnavailableError,
   type ToolDefinition,
-  type ToolRegistrationOptions,
 } from "@deepseek-ai/dsh-tools"
 import type { ConnectorJson } from "../../shared/connectors"
 import type { WorkspaceConnectorRunner } from "./runner"
 import type { WorkspaceConnectorSurface, WorkspaceToolOffer } from "./surface"
 
 export interface WorkspaceConnectorTools {
-  register(definition: ToolDefinition, options?: ToolRegistrationOptions): () => void
+  register(definition: ToolDefinition, available: (agent: Agent) => boolean): () => void
+  refreshAll(): void
 }
 
 type ContentBlocks = ReturnType<ToolDefinition["output"]["render"]>
@@ -87,11 +88,12 @@ export function registerWorkspaceConnectorTools(
     }
     for (const [name, offer] of wanted) {
       if (registered.has(name)) continue
-      const dispose = tools.register(definitionOf(offer, runner), {
-        when: ({ agent }) => runner.available(agent.id, name),
-      })
+      const dispose = tools.register(definitionOf(offer, runner), (agent) =>
+        runner.available(agent.id, name),
+      )
       registered.set(name, { offer, dispose })
     }
+    tools.refreshAll()
   }
   sync()
   const off = surface.subscribe(sync)

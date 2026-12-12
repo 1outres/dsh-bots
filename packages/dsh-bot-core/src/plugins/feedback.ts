@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { defineTool, ToolContextUnavailableError } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
+import { botAgentTools } from "../agent-tools"
 import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   FEEDBACK_ACTIONS,
@@ -49,7 +50,7 @@ const names = (description: string) => ({
 })
 
 export default class BotFeedbackTool {
-  static inject = [BOT_SERVICE, "tools"]
+  static inject = [BOT_SERVICE, "tools", "agents"]
   static Config: z<Config> = z.object({
     botId: z.string().required().description("The bot whose preset holds this row."),
     token: z.string().required().description("Token of the preset revision holding this row."),
@@ -60,44 +61,44 @@ export default class BotFeedbackTool {
     const available = methodOf<FeedbackToolAvailable>(bot, FEEDBACK_TOOL_AVAILABLE)
     const call = methodOf<CallFeedbackTool>(bot, CALL_FEEDBACK_TOOL)
     const { botId, token } = config
-    ctx.effect(
-      () =>
-        ctx.tools.register(
-          defineTool({
-            name: FEEDBACK_TOOL,
-            description: FEEDBACK_TOOL_DESCRIPTION,
-            parameters: {
-              action: {
-                type: "string",
-                enum: [...FEEDBACK_ACTIONS],
-                required: true,
-                description: FEEDBACK_TOOL_PARAMETERS.action,
-              },
-              id: text(FEEDBACK_TOOL_PARAMETERS.id),
-              kind: {
-                type: "string",
-                enum: [...FEEDBACK_KINDS],
-                description: FEEDBACK_TOOL_PARAMETERS.kind,
-              },
-              title: text(FEEDBACK_TOOL_PARAMETERS.title),
-              tried: text(FEEDBACK_TOOL_PARAMETERS.tried),
-              happened: text(FEEDBACK_TOOL_PARAMETERS.happened),
-              workaround: text(FEEDBACK_TOOL_PARAMETERS.workaround),
-              wanted: text(FEEDBACK_TOOL_PARAMETERS.wanted),
-              tools: names(FEEDBACK_TOOL_PARAMETERS.tools),
-              connectors: names(FEEDBACK_TOOL_PARAMETERS.connectors),
+    ctx.effect(() => {
+      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      tools.register(
+        defineTool({
+          name: FEEDBACK_TOOL,
+          description: FEEDBACK_TOOL_DESCRIPTION,
+          parameters: {
+            action: {
+              type: "string",
+              enum: [...FEEDBACK_ACTIONS],
+              required: true,
+              description: FEEDBACK_TOOL_PARAMETERS.action,
             },
-            output: OUTPUT,
-            async execute(args, exec) {
-              if (exec.agent === undefined) {
-                throw new ToolContextUnavailableError(`${FEEDBACK_TOOL} requires the calling Agent`)
-              }
-              return call(botId, token, { agentId: exec.agent.id, args })
+            id: text(FEEDBACK_TOOL_PARAMETERS.id),
+            kind: {
+              type: "string",
+              enum: [...FEEDBACK_KINDS],
+              description: FEEDBACK_TOOL_PARAMETERS.kind,
             },
-          }),
-          { when: ({ agent }) => available(botId, token, agent.id) },
-        ),
-      `bot-core: ${FEEDBACK_TOOL} of bot "${botId}"`,
-    )
+            title: text(FEEDBACK_TOOL_PARAMETERS.title),
+            tried: text(FEEDBACK_TOOL_PARAMETERS.tried),
+            happened: text(FEEDBACK_TOOL_PARAMETERS.happened),
+            workaround: text(FEEDBACK_TOOL_PARAMETERS.workaround),
+            wanted: text(FEEDBACK_TOOL_PARAMETERS.wanted),
+            tools: names(FEEDBACK_TOOL_PARAMETERS.tools),
+            connectors: names(FEEDBACK_TOOL_PARAMETERS.connectors),
+          },
+          output: OUTPUT,
+          async execute(args, exec) {
+            if (exec.agent === undefined) {
+              throw new ToolContextUnavailableError(`${FEEDBACK_TOOL} requires the calling Agent`)
+            }
+            return call(botId, token, { agentId: exec.agent.id, args })
+          },
+        }),
+        (agent) => available(botId, token, agent.id),
+      )
+      return () => dispose()
+    }, `bot-core: ${FEEDBACK_TOOL} of bot "${botId}"`)
   }
 }

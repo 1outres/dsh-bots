@@ -214,12 +214,13 @@ const HOST_EXECUTION_PACKAGES = new Set([
   "@deepseek-ai/dsh-sandbox-ssh",
   "@deepseek-ai/dsh-sandbox-policy",
   "@deepseek-ai/dsh-ptc-runtime-node",
-  "@deepseek-ai/dsh-tool-executor-ptc",
+  "@deepseek-ai/dsh-tool-registry-ptc",
+  "@deepseek-ai/dsh-fs-exec-host",
+  "@deepseek-ai/dsh-tool-exec-host",
   "@deepseek-ai/dsh-workflow-ptc",
   "@deepseek-ai/dsh-tool-workflow",
-  "@deepseek-ai/dsh-tool-office",
+  "@deepseek-ai/dsh-tool-document",
   "@deepseek-ai/dsh-office-kit",
-  "@deepseek-ai/dsh-tool-working-directory",
   "@deepseek-ai/dsh-working-directory",
   "@deepseek-ai/dsh-tool-terminal",
   "@deepseek-ai/dsh-tool-bash-persistent",
@@ -238,6 +239,7 @@ const HOST_EXECUTION_PACKAGES = new Set([
 ])
 
 const HOST_EXECUTION_PREFIXES = [
+  "@deepseek-ai/dsh-exec-host",
   "@deepseek-ai/dsh-pwsh-",
   "@deepseek-ai/dsh-tool-pwsh",
   "@deepseek-ai/dsh-terminal",
@@ -256,7 +258,7 @@ const WEB_SEAM_PACKAGES = new Set([
   "@loutres/dsh-bot-web",
 ])
 
-const TOOL_EXECUTOR_PACKAGES = new Set(["@deepseek-ai/dsh-tool-executor-native"])
+const TOOL_REGISTRY_PACKAGES = new Set(["@deepseek-ai/dsh-tool-registry-native"])
 
 const SKILL_SEAM_PACKAGES = new Set([
   "@deepseek-ai/dsh-skill",
@@ -309,7 +311,7 @@ function compositionPluginProblem(name: string): string | undefined {
   if (WEB_SEAM_PACKAGES.has(packageOf(name))) {
     return `names ${quote(name)}, which provides the bot's web seam outside bot-core's settings`
   }
-  if (TOOL_EXECUTOR_PACKAGES.has(packageOf(name))) {
+  if (TOOL_REGISTRY_PACKAGES.has(packageOf(name))) {
     return `names ${quote(name)}; bot-core sets how the bot's tools run (its tool execution setting)`
   }
   if (SKILL_SEAM_PACKAGES.has(packageOf(name))) {
@@ -402,7 +404,7 @@ function environmentLayerProblem(layer: EnvironmentLayer): string | undefined {
     WEB_ROW,
     SKILL_ROW,
     PRESENT_ROW,
-    TOOL_EXECUTOR_ROW,
+    TOOL_REGISTRY_ROW,
     COMPACTION_ROW,
   ]) {
     if (ids.includes(own.id) || names.has(own.plugin)) {
@@ -536,15 +538,15 @@ export const PRESENT_TOOL = "present"
 
 const PRESENT_ROW = { id: PRESENT_ROW_ID, plugin: PRESENT_ROW_PLUGIN } as const
 
-export const TOOL_EXECUTOR_ROW_ID = "env-bot-core-tool-executor"
+export const TOOL_REGISTRY_ROW_ID = "env-bot-core-tool-registry"
 
-export const TOOL_EXECUTOR_ROW_PLUGIN = "@deepseek-ai/dsh-tool-executor-ptc"
+export const TOOL_REGISTRY_ROW_PLUGIN = "@deepseek-ai/dsh-tool-registry-ptc"
 
-const TOOL_EXECUTOR_ROW = { id: TOOL_EXECUTOR_ROW_ID, plugin: TOOL_EXECUTOR_ROW_PLUGIN } as const
+const TOOL_REGISTRY_ROW = { id: TOOL_REGISTRY_ROW_ID, plugin: TOOL_REGISTRY_ROW_PLUGIN } as const
 
 const EXECUTION_ROWS: Readonly<Record<BotToolExecution, readonly PluginRow[]>> = {
   native: [],
-  ptc: [{ id: TOOL_EXECUTOR_ROW_ID, name: TOOL_EXECUTOR_ROW_PLUGIN }],
+  ptc: [{ id: TOOL_REGISTRY_ROW_ID, name: TOOL_REGISTRY_ROW_PLUGIN }],
 }
 
 const BOT_CORE_ROWS = [
@@ -571,7 +573,7 @@ export const BOT_CORE_ROW_IDS: readonly string[] = [
   WEB_ROW_ID,
   SKILL_ROW_ID,
   PRESENT_ROW_ID,
-  TOOL_EXECUTOR_ROW_ID,
+  TOOL_REGISTRY_ROW_ID,
   COMPACTION_ROW_ID,
 ]
 

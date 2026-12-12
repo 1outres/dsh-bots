@@ -871,8 +871,11 @@ describe("composeBotPreset and the bot environment", () => {
       "@deepseek-ai/dsh-bash-local",
       "@deepseek-ai/dsh-pwsh-windows",
       "@deepseek-ai/dsh-terminal-pty",
-      "@deepseek-ai/dsh-tool-executor-ptc",
-      "@deepseek-ai/dsh-tool-working-directory",
+      "@deepseek-ai/dsh-tool-registry-ptc",
+      "@deepseek-ai/dsh-tool-document",
+      "@deepseek-ai/dsh-fs-exec-host",
+      "@deepseek-ai/dsh-tool-exec-host",
+      "@deepseek-ai/dsh-exec-host-ssh",
       "@deepseek-ai/DSH-SSH",
       "@loutres/dsh-bot-vm/ssh",
     ]) {
@@ -966,21 +969,21 @@ describe("composeBotPreset and the tool execution", () => {
     toolExecutions: ["native", "ptc"] as const,
     rows: [{ id: "env-ssh", name: "@x/ssh" }],
   })
-  const executor = { id: "env-bot-core-tool-executor", name: "@deepseek-ai/dsh-tool-executor-ptc" }
+  const registry = { id: "env-bot-core-tool-registry", name: "@deepseek-ai/dsh-tool-registry-ptc" }
   const groupIds = (result: ReturnType<typeof botPreset>) =>
     ids((ok(result).preset.plugins[0]?.config ?? []) as PluginRow[])
 
-  it("puts no executor row into a native bot's group", () => {
+  it("puts no registry row into a native bot's group", () => {
     const native = ok(botPreset([], { environment }))
-    expect(groupIds(botPreset([], { environment }))).not.toContain(executor.id)
+    expect(groupIds(botPreset([], { environment }))).not.toContain(registry.id)
     expect(native.toolExecution).toBe("native")
   })
 
-  it("puts DSH's PTC executor into a PTC bot's group, after present and before the template", () => {
+  it("puts DSH's PTC registry into a PTC bot's group, after present and before the template", () => {
     const result = ok(botPreset([], { environment, toolExecution: "ptc" }))
     const members = (result.preset.plugins[0]?.config ?? []) as PluginRow[]
-    const at = members.findIndex((member) => member.id === executor.id)
-    expect(members[at]).toEqual(executor)
+    const at = members.findIndex((member) => member.id === registry.id)
+    expect(members[at]).toEqual(registry)
     expect(members[at - 1]?.id).toBe("env-bot-core-present")
     expect(members[at + 1]?.id).toBe("env-bot-core-compaction")
     expect(result.toolExecution).toBe("ptc")
@@ -1003,10 +1006,10 @@ describe("composeBotPreset and the tool execution", () => {
     ).toContain('(tool execution "native")')
   })
 
-  it("keeps the executor row bot-core's own: environments may not use its id or plugin", () => {
+  it("keeps the registry row bot-core's own: environments may not use its id or plugin", () => {
     for (const own of [
-      { id: executor.id, name: "@x/other" },
-      { id: "env-x", name: executor.name },
+      { id: registry.id, name: "@x/other" },
+      { id: "env-x", name: registry.name },
     ]) {
       const result = botPreset([], {
         environment: { ...environment, rows: [...environment.rows, own] },
@@ -1016,18 +1019,18 @@ describe("composeBotPreset and the tool execution", () => {
     }
   })
 
-  it("refuses executor packages in templates and overlays: bot-core sets how a bot's tools run", () => {
+  it("refuses registry packages in templates and overlays: bot-core sets how a bot's tools run", () => {
     expect(
       problem(
         templateRows([
-          { op: "add", row: { id: "native", name: "@deepseek-ai/dsh-tool-executor-native" } },
+          { op: "add", row: { id: "native", name: "@deepseek-ai/dsh-tool-registry-native" } },
         ]),
       ),
     ).toContain("bot-core sets how the bot's tools run (its tool execution setting)")
     expect(
       problem(
         templateRows([
-          { op: "add", row: { id: "ptc", name: "@deepseek-ai/dsh-tool-executor-ptc" } },
+          { op: "add", row: { id: "ptc", name: "@deepseek-ai/dsh-tool-registry-ptc" } },
         ]),
       ),
     ).toContain("runs on the Host outside the bot's environment")

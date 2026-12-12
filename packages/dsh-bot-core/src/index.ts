@@ -10,10 +10,12 @@ import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
 import type { SandboxExecutionPolicy, SandboxProvider } from "@deepseek-ai/dsh-sandbox"
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy"
+import type { SessionEvent } from "@deepseek-ai/dsh-session"
 import type { SubprocessRuntime } from "@deepseek-ai/dsh-subprocess"
 import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
 import z from "@deepseek-ai/schemastery"
 import manifest from "../package.json"
+import { agentTools } from "./agent-tools"
 import type { BotPresetChange } from "./contract"
 import { createAccountReconciler } from "./host/channels/accounts"
 import { createChannelCatalog } from "./host/channels/catalog"
@@ -164,7 +166,7 @@ import { createEventStore } from "./host/events/store"
 import { createConnectorOwnTools } from "./host/events/tools"
 import { visibleEvents } from "./host/events/visibility"
 import { createFeedbackDesk } from "./host/feedback/desk"
-import { type FeedbackDeskTools, registerFeedbackDesk } from "./host/feedback/desk-tool"
+import { registerFeedbackDesk } from "./host/feedback/desk-tool"
 import {
   FEEDBACK_DOMAIN,
   type FeedbackFeatureRecord,
@@ -236,10 +238,12 @@ import { createMainForks } from "./host/managed/forks"
 import { createWorkspaceGrants } from "./host/managed/grants"
 import { createGrantStore } from "./host/managed/grants-store"
 import type { SessionNoticeEvent } from "./host/managed/notice"
+import type { ObservedPressure } from "./host/managed/observed"
 import { SESSION_COMMANDS } from "./host/managed/operations"
 import { type PermissionCatalog, workspaceOptions } from "./host/managed/options"
 import { createManagedPanel } from "./host/managed/panel"
 import { createSessionSources } from "./host/managed/reading"
+import { sessionMessages } from "./host/managed/session-messages"
 import { createManagedSessions } from "./host/managed/sessions"
 import { createManagedStore } from "./host/managed/store"
 import { createManagedTeller } from "./host/managed/teller"
@@ -1123,7 +1127,6 @@ interface SessionQueryServices {
       sessionId: string,
       options: { readonly signal: AbortSignal; readonly projectionMode: "all" },
     ): Promise<{ readonly projections?: { readonly values: unknown } } & Disposable>
-    inspectSession<T>(sessionId: string, read: (session: LiveAgent["session"]) => T): Promise<T>
   }
 }
 
@@ -1274,7 +1277,7 @@ interface LiveAgent {
       readonly origin?: string
       readonly isSeeded?: boolean
     }
-    append(type: "working-directory/change", data: { cwd: string }): unknown
+    append(type: "workspace-root/change", data: { cwd: string }): unknown
     deriveMessages(): readonly TranscriptMessage[]
     ownEvents(): readonly LoggedEvent[]
     snapshotEvents(): readonly ReviewSeedEvent[]
@@ -1309,8 +1312,8 @@ function noticeAgentOf(agent: LiveAgent): NoticeAgent {
   }
 }
 
-interface ToolsService extends FeedbackDeskTools {
-  definitions(scope?: object): readonly ToolEntry[]
+interface ToolsService {
+  getAll(scope?: object): readonly ToolEntry[]
 }
 
 interface PresetServices {
@@ -2203,14 +2206,15 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const peerMachineStopped = (botId: string) =>
     peerMachineOf(environments.status(botId)) === "stopped"
 
+  const hostTools = host.tools
   const isolation = createIsolation<LiveAgent>({
     presetOf,
     sessionOf,
     isBot: (botId) => realizer.isBot(botId),
     registration: (botId) => realizer.registration(botId),
     parentOf,
-    globalTools: () => host.tools.definitions(),
-    visibleTools: (agent) => host.tools.definitions(agent),
+    globalTools: () => hostTools.getAll(),
+    visibleTools: (agent) => hostTools.getAll(agent),
     restrict: (agent, deny) => scoped(agent).restrict({ deny: [...deny] }),
     guard: (agent, guard) =>
       scoped(agent).guard((execution) =>
@@ -2333,7 +2337,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       commit(agent, directory, notice, signal) {
         signal.throwIfAborted()
         agent.ctx.fiber.assertActive()
-        agent.session.append("working-directory/change", { cwd: directory })
+        agent.session.append("workspace-root/change", { cwd: directory })
         try {
           agent.inject(
             createUserMessage({
@@ -4087,8 +4091,19 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     newRequestId: () => randomUUID(),
   })
   const sessionSources = createSessionSources({
-    messages: (sessionId) =>
-      requireQuery().inspectSession(sessionId, (session) => session.deriveMessages()),
+    async messages(sessionId) {
+      const live = host.agents.get(sessionId)
+      if (live !== undefined) return live.session.deriveMessages()
+      const observation = await requireQuery().observeSession(sessionId, {
+        signal: AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+        projectionMode: "none",
+      })
+      try {
+        return sessionMessages(observation.events as unknown as readonly SessionEvent[])
+      } finally {
+        observation[Symbol.dispose]()
+      }
+    },
     async log(sessionId) {
       const observation = await requireQuery().observeSession(sessionId, {
         signal: AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
@@ -4118,9 +4133,19 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }
     },
     async pressure(sessionId) {
-      const meter = tokenMeter
-      if (meter === undefined) return undefined
-      return requireQuery().inspectSession(sessionId, (session) => meter.contextPressure(session))
+      if (tokenMeter === undefined) return undefined
+      const observation = await requireQuery().observeSession(sessionId, {
+        signal: AbortSignal.any([operatorReads.signal, AbortSignal.timeout(OPERATOR_READ_MS)]),
+        projectionMode: "all",
+      })
+      try {
+        const values = observation.projections?.values as
+          | { readonly contextPressure?: ObservedPressure }
+          | undefined
+        return values?.contextPressure
+      } finally {
+        observation[Symbol.dispose]()
+      }
     },
     found(rootId, sessionIds) {
       if (knownDescendants.remember(rootId, sessionIds)) services.remoteAccess.invalidate()
@@ -4714,14 +4739,28 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     maxDepth: MAX_DELEGATION_DEPTH,
     now: Date.now,
   })
-  ctx.effect(() => registerFeedbackDesk(host.tools, feedbackDesk), "bot-core: bot_feedback tool")
-
   const onWorkspaces = (listener: () => void) => {
     workspaceChanges.add(listener)
     return () => {
       workspaceChanges.delete(listener)
     }
   }
+  ctx.effect(() => {
+    const changes = (listener: () => void) => {
+      const offStore = feedbackStore.subscribe(listener)
+      const offWorkspaces = onWorkspaces(listener)
+      return () => {
+        offWorkspaces()
+        offStore()
+      }
+    }
+    const mounted = agentTools(ctx, changes)
+    const off = registerFeedbackDesk(mounted.tools, feedbackDesk)
+    return () => {
+      off()
+      mounted.dispose()
+    }
+  }, "bot-core: bot_feedback tool")
   const forgetConnectorWorkspaces = () => {
     void Promise.allSettled([
       connectorSettings.purge(subjectExists),
@@ -4828,15 +4867,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     exclusive: createExclusiveRuns(),
     ask: workspaceConnectorAsk,
   })
-  ctx.effect(
-    () =>
-      registerWorkspaceConnectorTools(
-        host.tools,
-        workspaceConnectorSurface,
-        workspaceConnectorRunner,
-      ),
-    "bot-core: connector tools of Workspaces",
-  )
+  ctx.effect(() => {
+    const mounted = agentTools(ctx)
+    const off = registerWorkspaceConnectorTools(
+      mounted.tools,
+      workspaceConnectorSurface,
+      workspaceConnectorRunner,
+    )
+    return () => {
+      off()
+      mounted.dispose()
+    }
+  }, "bot-core: connector tools of Workspaces")
   new WorkspaceConnectorsRemoteService(
     ctx,
     createWorkspaceConnectorPanel({
@@ -5195,6 +5237,19 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     feedback: {
       available: (botId, token, agentId) => feedbackTool.available(botId, token, agentId),
       call: (botId, token, request) => feedbackTool.call(botId, token, request),
+    },
+    watchToolAvailability(botId, _token, listener) {
+      const offs = [
+        registry.subscribe(listener),
+        feedbackStore.subscribe(listener),
+        onWorkspaces(listener),
+        vaultStore.subscribe((changed) => {
+          if (changed === undefined || changed === botId) listener()
+        }),
+      ]
+      return () => {
+        for (const off of offs) off()
+      }
     },
     spaces: {
       list: (botId) => botSpaces?.spaces(botId) ?? [],

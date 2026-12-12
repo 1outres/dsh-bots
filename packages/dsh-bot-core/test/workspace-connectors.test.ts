@@ -1,5 +1,5 @@
 import type { Agent } from "@deepseek-ai/dsh-agent"
-import type { ToolDefinition, ToolRegistrationOptions } from "@deepseek-ai/dsh-tools"
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it, vi } from "vitest"
 import { connectorTools } from "../src/connector-contract"
 import type { SharedConnector } from "../src/contract"
@@ -767,22 +767,26 @@ describe("Workspace connector tools: approval in the session", () => {
 })
 
 describe("Workspace connector tools: registration", () => {
-  it("registers one Host tool per offer, re-registers it when its description changes, and asks the runner in when", async () => {
+  it("registers one Host tool per offer, re-registers it when its description changes, and asks the runner before it offers it", async () => {
     const s = await workspaceSetup()
     const registered = new Map<
       string,
-      { definition: ToolDefinition; options: ToolRegistrationOptions }
+      { definition: ToolDefinition; available: (agent: Agent) => boolean }
     >()
     const log: string[] = []
+    let refreshed = 0
     const off = registerWorkspaceConnectorTools(
       {
-        register(definition, options = {}) {
+        register(definition, available) {
           log.push(`register ${definition.name}`)
-          registered.set(definition.name, { definition, options })
+          registered.set(definition.name, { definition, available })
           return () => {
             log.push(`dispose ${definition.name}`)
             registered.delete(definition.name)
           }
+        },
+        refreshAll() {
+          refreshed += 1
         },
       },
       s.surface,
@@ -794,11 +798,12 @@ describe("Workspace connector tools: registration", () => {
       "wiki_purge",
       "wiki_accounts",
     ])
+    expect(refreshed).toBeGreaterThan(0)
     const search = registered.get("wiki_search")
-    expect(search?.options.when?.({ agent: { id: "dev" } } as never)).toBe(false)
+    expect(search?.available({ id: "dev" } as never)).toBe(false)
     await s.enable()
     await s.connectionStore.assign(w1, "conn-a", true)
-    expect(search?.options.when?.({ agent: { id: "dev" } } as never)).toBe(true)
+    expect(search?.available({ id: "dev" } as never)).toBe(true)
     const result = await search?.definition.execute({ account: "ann@acme.test", query: "x" }, {
       agent: { id: "dev" },
       signal: new AbortController().signal,

@@ -40,7 +40,7 @@ function manifestOf(packageName, directoryName, name, bundleManifest) {
     license: "MIT",
     publishConfig: { access: "public" },
     engines: bundleManifest.engines,
-    peerDependencies: { "@deepseek-ai/cordis": "~4.1.0", react: "^18.2.0" },
+    peerDependencies: { "@deepseek-ai/cordis": "~4.2.0", react: "^19.3.1" },
     dsh: {
       bundle: { patch: ["./cordis.patch.yml"] },
       client: { platform: "web", inject: ["@deepseek-ai/dsh-client-locale"] },

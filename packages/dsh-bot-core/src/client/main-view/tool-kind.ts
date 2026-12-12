@@ -23,6 +23,7 @@ const DSH_VARIANT_OF: Readonly<Record<string, DshToolVariant>> = {
   edit: "edit",
   apply_patch: "edit",
   run_code: "code",
+  cua_run_code: "code",
   cordis_package_inspect: "read",
   cordis_runtime_inspect: "read",
   cordis_run: "others",

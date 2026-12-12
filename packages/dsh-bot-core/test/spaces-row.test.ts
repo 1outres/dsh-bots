@@ -1,8 +1,14 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { SPACE_TOOL_NAMES } from "../src/host/spaces/texts"
-import { CALL_SPACE_TOOL, SPACE_TOOLS_AVAILABLE, type SpaceToolCall } from "../src/internal"
+import {
+  CALL_SPACE_TOOL,
+  SPACE_TOOLS_AVAILABLE,
+  type SpaceToolCall,
+  WATCH_TOOL_AVAILABILITY,
+} from "../src/internal"
 import BotSpacesTools from "../src/plugins/spaces"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 class FakeBot extends Service {
   readonly calls: string[] = []
@@ -18,20 +24,7 @@ class FakeBot extends Service {
     )
     return { text: "done" }
   }
-}
-
-interface Registered {
-  readonly definition: { name: string; execute(args: unknown, exec: object): Promise<unknown> }
-  readonly options: { when(context: { agent: { id: string } }): boolean }
-}
-
-class FakeTools extends Service {
-  readonly registered: Registered[] = []
-  constructor(ctx: Context) {
-    super(ctx, "tools")
-  }
-  register(definition: Registered["definition"], options: Registered["options"]) {
-    this.registered.push({ definition, options })
+  [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
   }
 }
@@ -40,30 +33,29 @@ describe("@loutres/dsh-bot-core/spaces", () => {
   it("registers every space tool for the Agents the bot service offers them to", async () => {
     const root = new Context()
     await root.plugin(FakeBot)
-    await root.plugin(FakeTools)
+    await root.plugin(TestTools)
+    await root.plugin(TestAgents)
     await root.plugin(BotSpacesTools, { botId: "a", token: "t" })
-    const tools = root.get("tools") as unknown as FakeTools
+    const tools = root.get("tools") as unknown as TestTools
     const service = root.get("bot") as unknown as FakeBot
-    expect(tools.registered.map((tool) => tool.definition.name)).toEqual([...SPACE_TOOL_NAMES])
-    const publish = tools.registered.find(
-      (tool) => tool.definition.name === "space_publish",
-    ) as Registered
-    expect(publish.options.when({ agent: { id: "main" } })).toBe(true)
-    expect(publish.options.when({ agent: { id: "run" } })).toBe(false)
-    expect(publish.options.when({ agent: { id: "task" } })).toBe(true)
-    const link = tools.registered.find(
-      (tool) => tool.definition.name === "space_link",
-    ) as Registered
-    expect(link.options.when({ agent: { id: "task" } })).toBe(false)
+    const main = await agentRunning(root, { id: "main" })
+    const run = await agentRunning(root, { id: "run" })
+    const task = await agentRunning(root, { id: "task" })
+    expect(tools.getAll().map((tool) => tool.name)).toEqual([...SPACE_TOOL_NAMES])
+    const publish = tools.get("space_publish", main as never)
+    expect(publish).toBeDefined()
+    expect(tools.get("space_publish", run as never)).toBeUndefined()
+    expect(tools.get("space_publish", task as never)).toBeDefined()
+    expect(tools.get("space_link", task as never)).toBeUndefined()
     expect(
-      await publish.definition.execute(
-        { space: "demo" },
-        { agent: { id: "main" }, signal: new AbortController().signal },
-      ),
+      await publish?.execute({ space: "demo" }, {
+        agent: { id: "main" },
+        signal: new AbortController().signal,
+      } as never),
     ).toEqual({ text: "done" })
     expect(service.calls).toEqual(['a t main space_publish {"space":"demo"}'])
     await expect(
-      publish.definition.execute({ space: "demo" }, { signal: new AbortController().signal }),
+      publish?.execute({ space: "demo" }, { signal: new AbortController().signal } as never),
     ).rejects.toThrow("requires the calling Agent")
   })
 })

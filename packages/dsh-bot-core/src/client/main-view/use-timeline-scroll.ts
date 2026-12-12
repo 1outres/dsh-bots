@@ -19,7 +19,7 @@ export interface TimelineScrollOptions {
 }
 
 export interface TimelineScroll {
-  readonly root: RefObject<HTMLDivElement>
+  readonly root: RefObject<HTMLDivElement | null>
   readonly following: boolean
   readonly unseen: number
   returnToTail(): void

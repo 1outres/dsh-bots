@@ -1,4 +1,4 @@
-import type { Context } from "@deepseek-ai/cordis"
+import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { createConnectorsBackend } from "../src/host/connectors/backend"
 import { createConnectorPanel } from "../src/host/connectors/panel"
@@ -6,12 +6,13 @@ import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import {
   CALL_CONNECTOR_TOOL,
   CONNECTOR_TOOL_AVAILABLE,
-  type ConnectorToolDescription,
   WATCH_CONNECTOR_TOOLS,
+  WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotConnectorTools from "../src/plugins/connectors"
 import { botSubject } from "../src/shared/connectors"
 import { brokerSetup } from "./connectors-support"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 async function backendSetup() {
   const setup = brokerSetup()
@@ -83,54 +84,63 @@ describe("connectors backend", () => {
 })
 
 describe("connectors row", () => {
+  const botService = (backend: Awaited<ReturnType<typeof backendSetup>>["backend"]) =>
+    class extends Service {
+      constructor(ctx: Context) {
+        super(ctx, "bot")
+      }
+      [WATCH_CONNECTOR_TOOLS](
+        botId: string,
+        token: string,
+        listener: (tools: readonly { readonly name: string }[]) => void,
+      ) {
+        return backend.watchTools(botId, token, listener as never)
+      }
+      [CONNECTOR_TOOL_AVAILABLE](botId: string, token: string, agentId: string, name: string) {
+        return backend.toolAvailable(botId, token, agentId, name)
+      }
+      [CALL_CONNECTOR_TOOL](
+        botId: string,
+        token: string,
+        request: { agentId: string; name: string; args: unknown },
+        signal: AbortSignal,
+      ) {
+        return backend.callTool(botId, token, request as never, signal)
+      }
+      [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
+        return () => {}
+      }
+    }
+
   it("registers the bot's tools, follows changes and passes calls with its token", async () => {
     const { backend, permissions } = await backendSetup()
-    const registered = new Map<
-      string,
-      { execute(args: unknown, exec: unknown): Promise<unknown> }
-    >()
-    const bot = {
-      [WATCH_CONNECTOR_TOOLS]: backend.watchTools,
-      [CONNECTOR_TOOL_AVAILABLE]: backend.toolAvailable,
-      [CALL_CONNECTOR_TOOL]: backend.callTool,
-    }
-    let dispose: () => void = () => {}
-    const ctx = {
-      get: () => bot,
-      tools: {
-        register(
-          definition: ConnectorToolDescription & {
-            execute(args: unknown, exec: unknown): Promise<unknown>
-          },
-        ) {
-          registered.set(definition.name, definition)
-          return () => registered.delete(definition.name)
-        },
-      },
-      effect(setup: () => () => void) {
-        dispose = setup()
-      },
-    }
-    new BotConnectorTools(ctx as unknown as Context, { botId: "b1", token: "tok" })
-    expect([...registered.keys()]).toEqual([
+    const root = new Context()
+    await root.plugin(botService(backend))
+    await root.plugin(TestTools)
+    await root.plugin(TestAgents)
+    const plugin = root.plugin(BotConnectorTools, { botId: "b1", token: "tok" })
+    await plugin
+    const tools = root.get("tools") as unknown as TestTools
+    const main = await agentRunning(root, { id: "main-1" })
+    expect(tools.getAll().map((tool) => tool.name)).toEqual([
       "mail_echo",
       "mail_send",
       "connector_pending_list",
       "connector_pending_cancel",
     ])
-    const echo = registered.get("mail_echo")
-    const result = await echo?.execute(
-      { text: "hi" },
-      { agent: { id: "main-1" }, signal: signal() },
-    )
+    const echo = tools.get("mail_echo", main as never)
+    const result = await echo?.execute({ text: "hi" }, {
+      agent: { id: "main-1" },
+      signal: signal(),
+    } as never)
     expect(result).toMatchObject({ data: { status: "done" } })
     await permissions.set(botSubject("b1"), {
       connectorId: "mail",
       tool: "echo",
       permission: "disallow",
     })
-    expect(registered.has("mail_echo")).toBe(false)
-    dispose()
-    expect(registered.size).toBe(0)
+    expect(tools.getAll().some((tool) => tool.name === "mail_echo")).toBe(false)
+    await plugin.dispose()
+    expect(tools.getAll()).toEqual([])
   })
 })

@@ -436,6 +436,7 @@ describe("incus-vm environment", () => {
             executable: "/usr/bin/node",
             bootstrapPath: "/opt/ptc/process.js",
           },
+          executionMode: "per-call",
           timeoutMs: 600_000,
           maxTimeoutMs: 3_600_000,
         },

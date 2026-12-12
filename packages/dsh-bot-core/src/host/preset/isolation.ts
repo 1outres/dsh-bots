@@ -86,7 +86,6 @@ const NO_ALLOWANCE: Allowance = { hostTools: new Set(), toolExecution: "native" 
 interface AgentRecord {
   verdict: Verdict
   preset: string | undefined
-  own: ReadonlySet<string>
   pin?: Pin | undefined
   maskKey: string
   unmask?: (() => void) | undefined
@@ -105,8 +104,7 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function refusal(record: AgentRecord, call: ToolCall): string | undefined {
-  const { verdict } = record
+function refusal(verdict: Verdict, own: ReadonlySet<string>, call: ToolCall): string | undefined {
   const tool = call.name
   if (verdict.kind === "none") return undefined
   if (verdict.kind === "lockdown")
@@ -115,7 +113,7 @@ function refusal(record: AgentRecord, call: ToolCall): string | undefined {
   if (verdict.toolExecution === "ptc" && call.direct) {
     return `"${tool}" can only be called from inside a run_code program: this bot runs its tools as programs.`
   }
-  if (record.own.has(tool) || verdict.hostTools.has(tool)) return undefined
+  if (own.has(tool) || verdict.hostTools.has(tool)) return undefined
   return `"${tool}" is a Host tool this bot may not use.`
 }
 
@@ -193,17 +191,27 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     return { kind: "lockdown", reason }
   }
 
-  const toolsOf = (agent: A, verdict: Verdict): { own: Set<string>; deny: string[] } => {
-    const globals = new Map(deps.globalTools().map((tool) => [tool.name, tool]))
+  const ownOf = (agent: A, globals: readonly ToolEntry[] = deps.globalTools()): Set<string> => {
+    const byName = new Map(globals.map((tool) => [tool.name, tool]))
     const own = new Set<string>()
     for (const tool of deps.visibleTools(agent)) {
-      if (globals.get(tool.name) !== tool) own.add(tool.name)
+      if (byName.get(tool.name) !== tool) own.add(tool.name)
     }
-    if (verdict.kind === "none") return { own, deny: [] }
-    const deny = [...globals.keys()].filter(
-      (name) => !own.has(name) && (verdict.kind === "lockdown" || !verdict.hostTools.has(name)),
-    )
-    return { own, deny: deny.sort() }
+    return own
+  }
+
+  const denyOf = (
+    own: ReadonlySet<string>,
+    verdict: Verdict,
+    globals: readonly ToolEntry[],
+  ): string[] => {
+    if (verdict.kind === "none") return []
+    return globals
+      .map((tool) => tool.name)
+      .filter(
+        (name) => !own.has(name) && (verdict.kind === "lockdown" || !verdict.hostTools.has(name)),
+      )
+      .sort()
   }
 
   const lift = (agent: A, unmask: (() => void) | undefined) => {
@@ -223,23 +231,23 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     let record = recordOf(agent)
     if (record === undefined) {
       if (verdict.kind === "none") return
-      record = { verdict, preset, own: new Set(), pin: pendingPins.get(agent), maskKey: "" }
+      record = { verdict, preset, pin: pendingPins.get(agent), maskKey: "" }
       attach(agent, record)
     }
     const target = record
     if (target.unguard === undefined && verdict.kind !== "none") {
-      target.unguard = deps.guard(agent, (call) => refusal(target, call))
+      target.unguard = deps.guard(agent, (call) => refusal(target.verdict, ownOf(agent), call))
     }
     if (target.preset !== preset) {
       target.verdict = verdict
-      target.own = new Set()
       target.preset = preset
       const unmask = target.unmask
       target.unmask = undefined
       target.maskKey = ""
       lift(agent, unmask)
     }
-    const { own, deny } = toolsOf(agent, verdict)
+    const globals = deps.globalTools()
+    const deny = denyOf(ownOf(agent, globals), verdict, globals)
     const key = deny.join("\n")
     if (key !== target.maskKey) {
       const unmask = deny.length === 0 ? undefined : deps.restrict(agent, deny)
@@ -249,7 +257,6 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
       lift(agent, previous)
     }
     target.verdict = verdict
-    target.own = own
   }
 
   const pass = () => {
@@ -317,14 +324,8 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
 
     denial(agent, call) {
       const record = recordOf(agent)
-      if (record !== undefined) return refusal(record, call)
-      const verdict = classify(agent)
-      return verdict.kind === "none"
-        ? undefined
-        : refusal(
-            { verdict, preset: undefined, own: toolsOf(agent, verdict).own, maskKey: "" },
-            call,
-          )
+      const verdict = record?.verdict ?? classify(agent)
+      return verdict.kind === "none" ? undefined : refusal(verdict, ownOf(agent), call)
     },
 
     verdict(agent) {

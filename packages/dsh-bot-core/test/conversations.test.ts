@@ -16,8 +16,10 @@ import {
   CALL_CONVERSATION_TOOL,
   CONVERSATION_TOOLS_AVAILABLE,
   type ConversationToolRequest,
+  WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotConversationTools from "../src/plugins/conversations"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 const TZ = "Asia/Tokyo"
 const DAY = Date.UTC(2026, 10, 20, 0, 0)
@@ -743,18 +745,7 @@ describe("@loutres/dsh-bot-core/conversations", () => {
       )
       return { text: "found" }
     }
-  }
-  interface Registered {
-    readonly definition: { name: string; execute(args: unknown, exec: object): Promise<unknown> }
-    readonly options: { when(context: { agent: { id: string } }): boolean }
-  }
-  class FakeTools extends Service {
-    readonly registered: Registered[] = []
-    constructor(ctx: Context) {
-      super(ctx, "tools")
-    }
-    register(definition: Registered["definition"], options: Registered["options"]) {
-      this.registered.push({ definition, options })
+    [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
       return () => {}
     }
   }
@@ -762,26 +753,29 @@ describe("@loutres/dsh-bot-core/conversations", () => {
   it("registers both tools for the Agents the bot service lets search, and passes each call with the revision's token", async () => {
     const root = new Context()
     await root.plugin(FakeBot)
-    await root.plugin(FakeTools)
+    await root.plugin(TestTools)
+    await root.plugin(TestAgents)
     await root.plugin(BotConversationTools, { botId: "a", token: "t" })
-    const tools = root.get("tools") as unknown as FakeTools
+    const tools = root.get("tools") as unknown as TestTools
     const bot = root.get("bot") as unknown as FakeBot
-    expect(tools.registered.map((entry) => entry.definition.name)).toEqual([
+    const main = await agentRunning(root, { id: "main" })
+    const run = await agentRunning(root, { id: "run" })
+    expect(tools.getAll().map((entry) => entry.name)).toEqual([
       "conversation_search",
       "conversation_read",
     ])
-    const [search] = tools.registered as [Registered]
-    expect(search.options.when({ agent: { id: "main" } })).toBe(true)
-    expect(search.options.when({ agent: { id: "run" } })).toBe(false)
+    const search = tools.get("conversation_search", main as never)
+    expect(search).toBeDefined()
+    expect(tools.get("conversation_search", run as never)).toBeUndefined()
     expect(
-      await search.definition.execute(
-        { query: "x" },
-        { agent: { id: "main" }, signal: new AbortController().signal },
-      ),
+      await search?.execute({ query: "x" }, {
+        agent: { id: "main" },
+        signal: new AbortController().signal,
+      } as never),
     ).toEqual({ text: "found" })
     expect(bot.calls).toEqual(['a t main conversation_search {"query":"x"}'])
     await expect(
-      search.definition.execute({ query: "x" }, { signal: new AbortController().signal }),
+      search?.execute({ query: "x" }, { signal: new AbortController().signal } as never),
     ).rejects.toThrow("requires the calling Agent")
   })
 })

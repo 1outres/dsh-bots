@@ -140,7 +140,7 @@ interface GuestTransport {
 - OpenSSH は利用者の設定を `getpwuid()` のホーム（`~/.ssh/config`）から読み、`$HOME` を見ない（`HOME=/tmp/x ssh -G` で確認済み）。`PATH` に ssh の包みを置く手はプロセス全体（DSH の他の ssh 利用すべて）に効くので取らない。
 - したがって dsh-ssh のままでは `~/.ssh/config` の Include しか道が無い。これを避けるため、dsh-ssh の Host 側（`SshConnection`、MIT、約 400 行）を複製した自前の `ssh` サービスを `@loutres/dsh-bot-vm` に持つ（§10 の 2）。
   - 起動は `ssh -F <stateDir>/ssh/<id>.conf …`。`-F` を渡すと OpenSSH は `~/.ssh/config` も `/etc/ssh/ssh_config` も読まないので、利用者の設定に左右されない。設定ファイルには ProxyCommand（プロセス内の中継、§5.2）、IdentityFile、UserKnownHostsFile、HostKeyAlias、User を書く。
-  - helper（VM の中）・`@deepseek-ai/dsh-ssh/protocol`・`@deepseek-ai/dsh-ssh/schemas` はそのまま使い、複製は Host 側の接続だけにする。複製元の版（0.2.2-rc.5）と LICENSE を明記する。
+  - helper（VM の中）・`@deepseek-ai/dsh-ssh/protocol`・`@deepseek-ai/dsh-ssh/schemas` はそのまま使い、複製は Host 側の接続だけにする。複製元の版（0.3.0-rc.1。Host 側は 0.2.2-rc.5 から変わっていない）と LICENSE を明記する。
   - サービスの形（`request`、`connectStream`、`ready`、`ptcLaunch`、`dispose`）は dsh-ssh と同じにし、dsh-fs-ssh と dsh-subprocess-ssh が変更なしで動くことをテストで保つ。DSH の版を上げるときは、このテストと複製元との差分で追従する。
   - つなぎ直しと、使っていない接続を閉じる処理をサービスに組み込む（今の `./ssh` の包みが dsh-ssh の非公開の `failure`/`closed` を読む作りは無くなる）。実装: `src/node/ssh/connection.ts`（複製、`LICENSE.dsh-ssh`）、`src/host/reconnect.ts`（呼び出し中・開いたストリーム・リモートのハンドルが無い状態が `idleMs`、既定 5 分、続くと閉じる）、`src/plugins/ssh.ts`。dsh-fs-ssh と dsh-subprocess-ssh は `test/ssh-providers.test.ts`（本物の helper と、ssh の代わりのスタブ）で保つ。
 - DSH ホストに要るのは OpenSSH のクライアント（`ssh`）だけ。

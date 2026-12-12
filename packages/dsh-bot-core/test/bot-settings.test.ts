@@ -17,7 +17,12 @@ import { createSettingsPanel } from "../src/host/settings/panel"
 import { createSettingChangeStore } from "../src/host/settings/store"
 import { createSettingsTool, parseSettingsArgs } from "../src/host/settings/tool"
 import { createTurnParties, inputPartyOf } from "../src/host/turns/parties"
-import { CALL_SETTINGS_TOOL, SETTINGS_TOOL_AVAILABLE, type SettingsToolCall } from "../src/internal"
+import {
+  CALL_SETTINGS_TOOL,
+  SETTINGS_TOOL_AVAILABLE,
+  type SettingsToolCall,
+  WATCH_TOOL_AVAILABILITY,
+} from "../src/internal"
 import BotSettingsTool from "../src/plugins/settings"
 import type { BotSettingsArea } from "../src/settings-contract"
 import {
@@ -41,6 +46,7 @@ import {
 import { bot, t, value } from "./support/client"
 import { memoryTable } from "./support/skills-fs"
 import { operationLock, writeQueue } from "./support/storage"
+import { agentRunning, TestAgents, TestTools } from "./support/tools"
 
 const STRICTNESS = {
   kind: "directional",
@@ -858,18 +864,7 @@ describe("@loutres/dsh-bot-core/settings", () => {
       this.calls.push(`${botId} ${token} ${request.agentId} ${JSON.stringify(request.args)}`)
       return { text: "described" }
     }
-  }
-  interface Registered {
-    readonly definition: { name: string; execute(args: unknown, exec: object): Promise<unknown> }
-    readonly options: { when(context: { agent: { id: string } }): boolean }
-  }
-  class FakeTools extends Service {
-    readonly registered: Registered[] = []
-    constructor(ctx: Context) {
-      super(ctx, "tools")
-    }
-    register(definition: Registered["definition"], options: Registered["options"]) {
-      this.registered.push({ definition, options })
+    [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
       return () => {}
     }
   }
@@ -877,23 +872,25 @@ describe("@loutres/dsh-bot-core/settings", () => {
   it("registers bot_settings for the Agents the bot service offers it to, with the revision's token", async () => {
     const root = new Context()
     await root.plugin(FakeBot)
-    await root.plugin(FakeTools)
+    await root.plugin(TestTools)
+    await root.plugin(TestAgents)
     await root.plugin(BotSettingsTool, { botId: "a", token: "t" })
-    const tools = root.get("tools") as unknown as FakeTools
+    const tools = root.get("tools") as unknown as TestTools
     const service = root.get("bot") as unknown as FakeBot
-    const [tool] = tools.registered as [Registered]
-    expect(tool.definition.name).toBe("bot_settings")
-    expect(tool.options.when({ agent: { id: "main" } })).toBe(true)
-    expect(tool.options.when({ agent: { id: "run" } })).toBe(false)
+    const main = await agentRunning(root, { id: "main" })
+    const run = await agentRunning(root, { id: "run" })
+    const tool = tools.get("bot_settings", main as never)
+    expect(tool?.name).toBe("bot_settings")
+    expect(tools.get("bot_settings", run as never)).toBeUndefined()
     expect(
-      await tool.definition.execute(
-        { action: "describe" },
-        { agent: { id: "main" }, signal: new AbortController().signal },
-      ),
+      await tool?.execute({ action: "describe" }, {
+        agent: { id: "main" },
+        signal: new AbortController().signal,
+      } as never),
     ).toEqual({ text: "described" })
     expect(service.calls).toEqual(['a t main {"action":"describe"}'])
     await expect(
-      tool.definition.execute({ action: "describe" }, { signal: new AbortController().signal }),
+      tool?.execute({ action: "describe" }, { signal: new AbortController().signal } as never),
     ).rejects.toThrow("requires the calling Agent")
   })
 })

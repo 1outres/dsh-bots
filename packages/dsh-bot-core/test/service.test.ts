@@ -18,7 +18,9 @@ import {
   STAY_CHANNEL_SILENT,
   type StayChannelSilent,
   WATCH_CONNECTOR_TOOLS,
+  WATCH_TOOL_AVAILABILITY,
   type WatchConnectorTools,
+  type WatchToolAvailability,
 } from "../src/internal"
 import BotTemplateDeclaration from "../src/plugins/template"
 import { type BotBackend, BotService } from "../src/service"
@@ -56,6 +58,13 @@ function fakeBackend(): FakeBackend {
     feedback: {
       available: () => false,
       call: async () => ({ text: "" }),
+    },
+    watchToolAvailability: (botId, token, listener) => {
+      calls.push(`availability ${botId} ${token}`)
+      listener()
+      return () => {
+        calls.push(`unwatch ${botId} ${token}`)
+      }
     },
     settings: {
       register: () => () => {},
@@ -385,6 +394,15 @@ describe("BotService", () => {
       "call a tok mail_send",
     ])
     expect(Object.keys(bot)).not.toContain("connectors")
+  })
+
+  it("watches a bot's tool availability under a symbol", () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    const watch = Reflect.get(bot, WATCH_TOOL_AVAILABILITY) as WatchToolAvailability
+    const off = watch.call(bot, "a", "tok", () => backend.calls.push("changed"))
+    off()
+    expect(backend.calls).toEqual(["availability a tok", "changed", "unwatch a tok"])
   })
 
   it("passes its channel row's stay_silent calls to the backend under a symbol", () => {
