@@ -400,6 +400,7 @@ describe("tool-web composition", () => {
     "@deepseek-ai/dsh-web-deepseek-api",
     "@deepseek-ai/dsh-web-search-deepseek",
     "@1outres/dsh-plugin-exa",
+    "@loutres/dsh-plugin-exa",
     "@1outres/dsh-bot-web",
   ])("refuses %s in a template", (name) => {
     const result = composeRows({
