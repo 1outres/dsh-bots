@@ -27,6 +27,7 @@ export interface IsolationDeps<A extends object> {
   parentOf(agent: A): A | undefined
   globalTools(): readonly ToolEntry[]
   visibleTools(agent: A): readonly ToolEntry[] | undefined
+  offeredTools(agent: A): readonly ToolEntry[] | undefined
   restrict(agent: A, deny: readonly string[]): () => void
   guard(agent: A, guard: (call: ToolCall) => string | undefined): () => void
   agents(): Iterable<A>
@@ -210,7 +211,7 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
   const ownOf = (agent: A, globals: readonly ToolEntry[]): Set<string> => {
     const host = hostToolsOf(globals)
     const own = new Set<string>()
-    for (const tool of deps.visibleTools(agent) ?? []) {
+    for (const tool of [...(deps.visibleTools(agent) ?? []), ...(deps.offeredTools(agent) ?? [])]) {
       if (!isHostTool(tool, host)) own.add(tool.name)
     }
     return own

@@ -65,6 +65,7 @@ function setup(options: Options = {}) {
     parentOf: (agent) => agent.parent,
     globalTools: () => globals,
     visibleTools,
+    offeredTools: (agent) => agent.presetTools,
     restrict: (agent, deny) => {
       if (agent.inactive) throw Object.assign(new Error("inactive"), { code: "INACTIVE_EFFECT" })
       if (failRestrict) throw new Error("restrict failed")

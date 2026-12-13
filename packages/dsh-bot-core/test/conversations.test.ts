@@ -13,6 +13,7 @@ import { surfaceOf } from "../src/host/conversations/surface"
 import { createConversationTools, type SessionLogReader } from "../src/host/conversations/tools"
 import type { SessionKindDeps } from "../src/host/prompt/session-kind"
 import {
+  ATTACH_AGENT_TOOLS,
   CALL_CONVERSATION_TOOL,
   CONVERSATION_TOOLS_AVAILABLE,
   type ConversationToolRequest,
@@ -746,6 +747,9 @@ describe("@loutres/dsh-bot-core/conversations", () => {
       return { text: "found" }
     }
     [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
+      return () => {}
+    }
+    [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
       return () => {}
     }
   }

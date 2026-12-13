@@ -613,6 +613,22 @@ export interface ToolViewAgent {
 export interface BotToolView {
   owns(agent: ToolViewAgent): boolean
   visible(agent: ToolViewAgent): readonly ToolDefinition[]
+  shared(): readonly ToolDefinition[]
 }
 
 export type AttachToolView = (botId: string, token: string, view: BotToolView) => () => void
+
+export const ATTACH_AGENT_TOOLS: unique symbol = Symbol.for(
+  "@loutres/dsh-bot-core#attachAgentTools",
+) as never
+
+export interface BotAgentToolSource {
+  offered(agent: object): readonly ToolDefinition[]
+  subscribe(listener: () => void): () => void
+}
+
+export type AttachAgentTools = (
+  botId: string,
+  token: string,
+  registry: BotAgentToolSource,
+) => () => void

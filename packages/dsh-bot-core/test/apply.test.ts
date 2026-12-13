@@ -419,6 +419,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const toolView: BotToolView = {
     owns: (agent) => (agent as FakeAgent).preset?.startsWith("bot-") === true,
     visible: (agent) => visibleEntries(agent as FakeAgent) as unknown as ToolDefinition[],
+    shared: () => [],
   }
   const agent = (
     id: string,

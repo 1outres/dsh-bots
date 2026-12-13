@@ -22,6 +22,7 @@ import type {
 import type { FetchRequest } from "../src/host/operator/fetch"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import {
+  ATTACH_AGENT_TOOLS,
   CALL_SESSION_TOOL,
   SESSION_TOOL_NAMES,
   SESSION_TOOLS_AVAILABLE,
@@ -55,6 +56,9 @@ const sessionBot = (tools: ManagedTools) =>
       return tools.call(botId, token, request, signal)
     }
     [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
+      return () => {}
+    }
+    [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
       return () => {}
     }
   }

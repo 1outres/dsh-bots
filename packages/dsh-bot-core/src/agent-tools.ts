@@ -3,7 +3,12 @@ import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { SessionId } from "@deepseek-ai/dsh-session"
 import { BOT_SERVICE, botOf } from "./contract"
 import { AgentTools } from "./host/tools/agent-tools"
-import { WATCH_TOOL_AVAILABILITY, type WatchToolAvailability } from "./internal"
+import {
+  ATTACH_AGENT_TOOLS,
+  type AttachAgentTools,
+  WATCH_TOOL_AVAILABILITY,
+  type WatchToolAvailability,
+} from "./internal"
 
 export interface MountedAgentTools {
   readonly tools: AgentTools
@@ -63,7 +68,19 @@ export function botAgentTools(ctx: Context, botId: string, token: string): Mount
   if (typeof watch !== "function") {
     throw new Error(`the "${BOT_SERVICE}" service cannot watch a bot's tool availability`)
   }
-  return agentTools(ctx, (listener) =>
+  const attach: unknown = Reflect.get(bot, ATTACH_AGENT_TOOLS)
+  if (typeof attach !== "function") {
+    throw new Error(`the "${BOT_SERVICE}" service cannot take a bot's Agent tools`)
+  }
+  const mounted = agentTools(ctx, (listener) =>
     (watch as WatchToolAvailability).call(bot, botId, token, listener),
   )
+  const detach = (attach as AttachAgentTools).call(bot, botId, token, mounted.tools)
+  return {
+    tools: mounted.tools,
+    dispose() {
+      detach()
+      mounted.dispose()
+    },
+  }
 }

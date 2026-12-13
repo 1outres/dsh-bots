@@ -26,12 +26,15 @@ import type { EnvironmentKeeper } from "./host/environment"
 import type { TemplateCatalog } from "./host/preset/types"
 import type { BotRegistry } from "./host/registry"
 import {
+  ATTACH_AGENT_TOOLS,
   ATTACH_COMPACTION,
   ATTACH_ENVIRONMENT_SERVICES,
   ATTACH_TOOL_VIEW,
+  type AttachAgentTools,
   type AttachCompaction,
   type AttachEnvironmentServices,
   type AttachToolView,
+  type BotAgentToolSource,
   type BotCompactor,
   type BotEnvironmentServices,
   type BotToolView,
@@ -187,7 +190,10 @@ export interface BotBackend {
   ) => readonly ConnectorConnectionListing[]
   readonly environmentServices: { readonly attach: AttachEnvironmentServices }
   readonly compactors: { readonly attach: AttachCompaction }
-  readonly toolViews: { readonly attach: AttachToolView }
+  readonly toolViews: {
+    readonly attach: AttachToolView
+    readonly attachAgentTools: AttachAgentTools
+  }
   readonly mainPreparations: { register(preparation: MainPreparation): () => void }
   readonly connectors: BotConnectorsBackend
   readonly connectionProviders: Pick<ConnectionProviders, "register" | "list">
@@ -517,6 +523,10 @@ export class BotService extends Service implements Bot {
 
   [ATTACH_TOOL_VIEW](botId: string, token: string, view: BotToolView): () => void {
     return this[BACKEND].toolViews.attach(botId, token, view)
+  }
+
+  [ATTACH_AGENT_TOOLS](botId: string, token: string, registry: BotAgentToolSource): () => void {
+    return this[BACKEND].toolViews.attachAgentTools(botId, token, registry)
   }
 
   registerMainPreparation(preparation: MainPreparation): () => void {

@@ -3,7 +3,7 @@ import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
 import { botAgentTools } from "../src/agent-tools"
-import { WATCH_TOOL_AVAILABILITY } from "../src/internal"
+import { ATTACH_AGENT_TOOLS, WATCH_TOOL_AVAILABILITY } from "../src/internal"
 import { agentCreated, TestAgents, TestTools } from "./support/tools"
 
 const probe: ToolDefinition = {
@@ -14,12 +14,27 @@ const probe: ToolDefinition = {
   execute: async () => null,
 } as never
 
+interface AttachedTools {
+  readonly botId: string
+  readonly token: string
+  readonly registry: { offered(agent: object): readonly ToolDefinition[] }
+}
+
+const attached = new Set<AttachedTools>()
+
 class FakeBot extends Service {
   constructor(ctx: Context) {
     super(ctx, "bot")
   }
   [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
+  }
+  [ATTACH_AGENT_TOOLS](botId: string, token: string, registry: AttachedTools["registry"]) {
+    const entry = { botId, token, registry }
+    attached.add(entry)
+    return () => {
+      attached.delete(entry)
+    }
   }
 }
 
@@ -90,5 +105,19 @@ describe("the tools botAgentTools offers", () => {
     await expect(agentCreated(root, main)).resolves.toBe(main)
     expect(tools.get("probe", main as never)).toBeUndefined()
     mounted.dispose()
+  })
+
+  it("hands its tools to the bot service for the revision, so the Host knows what the bot offers each Agent", async () => {
+    const { root, agents } = await host()
+    const main = agents.add({ id: "main" } as Agent)
+    const mounted = botAgentTools(root, "a", "t")
+    mounted.tools.register(probe, () => true)
+    mounted.tools.refresh(main)
+    const [entry] = [...attached]
+    expect(entry?.botId).toBe("a")
+    expect(entry?.token).toBe("t")
+    expect(entry?.registry.offered(main).map((tool) => tool.name)).toEqual(["probe"])
+    mounted.dispose()
+    expect(attached.size).toBe(0)
   })
 })

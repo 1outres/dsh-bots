@@ -2217,6 +2217,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     parentOf,
     globalTools: () => hostTools.getAll(),
     visibleTools: (agent) => toolViews.viewOf(agent)?.visible(agent),
+    offeredTools: (agent) => toolViews.offered(agent),
     restrict: (agent, deny) => scoped(agent).restrict({ deny: [...deny] }),
     guard: (agent, guard) =>
       scoped(agent).guard((execution) =>

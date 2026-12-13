@@ -1,12 +1,23 @@
 import { Context, Service } from "@deepseek-ai/cordis"
 import { bindScopeParent, createScope } from "@deepseek-ai/dsh-scope"
-import { type ToolDefinition, type ToolExecution, ToolsService } from "@deepseek-ai/dsh-tools"
+import {
+  type ToolDefinition,
+  type ToolExecution,
+  type ToolRegistry,
+  ToolsService,
+} from "@deepseek-ai/dsh-tools"
 import { NativeToolRegistry } from "@deepseek-ai/dsh-tools/pipeline"
 import { afterEach, describe, expect, it } from "vitest"
 import { BOT_SERVICE } from "../src/contract"
 import { createIsolation } from "../src/host/preset/isolation"
+import { AgentTools } from "../src/host/tools/agent-tools"
 import { createToolViewKeeper, type ToolViewKeeper } from "../src/host/tools/tool-views"
-import { ATTACH_TOOL_VIEW, type BotToolView } from "../src/internal"
+import {
+  ATTACH_AGENT_TOOLS,
+  ATTACH_TOOL_VIEW,
+  type BotAgentToolSource,
+  type BotToolView,
+} from "../src/internal"
 import BotNativeToolRegistry from "../src/plugins/tool-registry-native"
 import BotPtcToolRegistry from "../src/plugins/tool-registry-ptc"
 import type { BotToolExecution } from "../src/shared/tool-execution"
@@ -37,6 +48,10 @@ class TestBotService extends Service {
   [ATTACH_TOOL_VIEW](botId: string, token: string, view: BotToolView): () => void {
     return this.views.attach(botId, token, view)
   }
+
+  [ATTACH_AGENT_TOOLS](botId: string, token: string, registry: BotAgentToolSource): () => void {
+    return this.views.attachAgentTools(botId, token, registry)
+  }
 }
 
 class TestPtcRuntime extends Service {
@@ -51,7 +66,7 @@ const scopedTools = (ctx: Context) => ctx.get("tools") as unknown as ToolsServic
 
 interface LiveAgent {
   readonly id: string
-  readonly ctx: Context
+  ctx: Context
 }
 
 const disposers: (() => Promise<void>)[] = []
@@ -75,6 +90,10 @@ async function setup(toolExecution: BotToolExecution) {
     team: definition("team_task", "host"),
   }
   for (const tool of Object.values(host)) tools.register(tool)
+  const workspace = new AgentTools()
+  tools.include(workspace.entries)
+  const workspaceGmail = definition("gmail_search", "a Workspace")
+  workspace.register(workspaceGmail, () => false)
 
   const presetKey = {}
   const preset = createScope(root, presetKey)
@@ -83,16 +102,20 @@ async function setup(toolExecution: BotToolExecution) {
   const own = { bash: definition("bash", "preset"), read: definition("read", "preset") }
   const presetTools = scopedTools(preset.ctx)
   for (const tool of Object.values(own)) presetTools.register(tool)
+  const botTools = new AgentTools()
+  presetTools.include(botTools.entries)
+  views.attachAgentTools("a", "t1", botTools)
   const row = toolExecution === "ptc" ? BotPtcToolRegistry : BotNativeToolRegistry
   await preset.ctx.plugin(row, { botId: "a", token: "t1" })
   await preset.ctx.fiber.await()
 
-  const agentKey = { id: "session-a" }
-  bindScopeParent(agentKey, presetKey)
-  const scope = createScope(root, agentKey)
+  const agent = { id: "session-a" } as LiveAgent
+  bindScopeParent(agent, presetKey)
+  const scope = createScope(root, agent)
   disposers.push(() => scope.dispose())
   await scope.ctx.fiber.await()
-  const agent: LiveAgent = { id: agentKey.id, ctx: scope.ctx }
+  agent.ctx = scope.ctx
+  const agentKey = agent
 
   const isolation = createIsolation<LiveAgent>({
     presetOf: () => "bot-a",
@@ -102,6 +125,7 @@ async function setup(toolExecution: BotToolExecution) {
     parentOf: () => undefined,
     globalTools: () => tools.getAll(),
     visibleTools: (live) => views.viewOf(live)?.visible(live),
+    offeredTools: (live) => views.offered(live),
     restrict: (live, deny) => scopedTools(live.ctx).restrict({ deny: [...deny] }),
     guard: (live, guard) =>
       scopedTools(live.ctx).guard((execution) =>
@@ -118,6 +142,7 @@ async function setup(toolExecution: BotToolExecution) {
     },
   })
   isolation.created(agent)
+  views.subscribe(() => isolation.resync())
 
   const visible = () =>
     (views.viewOf(agent)?.visible(agent) ?? []).map((tool) => tool.description).sort()
@@ -128,7 +153,11 @@ async function setup(toolExecution: BotToolExecution) {
       agent: agentKey,
       ...(program ? { parent: { token: {} } } : {}),
     } as unknown as ToolExecution)?.reason
-  return { host, own, visible, refusal, tools, agentKey }
+  const offerLater = (tool: ToolDefinition) => {
+    botTools.register(tool, () => true)
+    botTools.refresh(agent as never)
+  }
+  return { host, own, visible, refusal, tools, agentKey, workspaceGmail, offerLater }
 }
 
 describe("bot tool isolation on DSH's real tool registries", () => {
@@ -170,4 +199,17 @@ describe("bot tool isolation on DSH's real tool registries", () => {
     expect(refusal(host.ask, false)).toBeUndefined()
     expect(refusal(host.team, false)).toBe('"team_task" is a Host tool this bot may not use.')
   })
+
+  for (const toolExecution of ["ptc", "native"] as const) {
+    it(`keeps a bot tool named like a hidden Workspace connector tool usable once it is offered (${toolExecution})`, async () => {
+      const { visible, refusal, workspaceGmail, offerLater } = await setup(toolExecution)
+      const botGmail = definition("gmail_search", "the bot")
+      offerLater(botGmail)
+      expect(visible()).toContain("gmail_search of the bot")
+      expect(refusal(botGmail, toolExecution === "ptc")).toBeUndefined()
+      expect(refusal(workspaceGmail, toolExecution === "ptc")).toBe(
+        '"gmail_search" is a Host tool this bot may not use.',
+      )
+    })
+  }
 })

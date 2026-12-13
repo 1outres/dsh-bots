@@ -13,6 +13,8 @@ export class AgentTools {
   private readonly registry = new AgentToolRegistry()
   private readonly offers = new Map<string, Offer>()
   private readonly agents = new Set<Agent>()
+  private readonly shown = new WeakMap<Agent, string>()
+  private readonly listeners = new Set<() => void>()
 
   get entries(): Pick<ToolRegistry, "get" | "getAll"> {
     return this.registry
@@ -39,6 +41,10 @@ export class AgentTools {
       if (offer.available(agent)) names.push(offer.definition.name)
     }
     this.registry.set(agent, names)
+    const key = names.join("\u0000")
+    if (this.shown.get(agent) === key) return
+    this.shown.set(agent, key)
+    for (const listener of [...this.listeners]) listener()
   }
 
   refreshAll(): void {
@@ -47,5 +53,16 @@ export class AgentTools {
 
   forget(agent: Agent): void {
     this.agents.delete(agent)
+  }
+
+  offered(agent: object): readonly ToolDefinition[] {
+    return this.registry.getAll(agent)
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 }

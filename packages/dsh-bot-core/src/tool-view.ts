@@ -32,6 +32,7 @@ export function attachToolView(
     return (attach as AttachToolView).call(bot, row.botId, row.token, {
       owns: (agent) => scopeParentOf(agentScopeOf(agent)) === presetScope,
       visible: (agent) => visible(agentScopeOf(agent)),
+      shared: () => visible(presetScope),
     })
   }, `bot-core: tool view of bot "${row.botId}"`)
 }

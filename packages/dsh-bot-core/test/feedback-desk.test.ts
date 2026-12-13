@@ -137,6 +137,7 @@ describe("where bot_feedback is offered", () => {
       parentOf: () => undefined,
       globalTools: () => globals,
       visibleTools: () => globals.filter((entry) => ![...masks].flat().includes(entry.name)),
+      offeredTools: () => [],
       restrict(_agent, deny) {
         const mask = [...deny]
         masks.add(mask)
@@ -170,6 +171,7 @@ describe("where bot_feedback is offered", () => {
       parentOf: () => undefined,
       globalTools: () => globals,
       visibleTools: () => [globals[0] as ToolEntry, preset],
+      offeredTools: () => [preset],
       restrict: () => () => {},
       guard(_agent, guard) {
         guards.add(guard)
