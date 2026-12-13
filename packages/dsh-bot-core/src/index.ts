@@ -12,6 +12,7 @@ import type { SandboxExecutionPolicy, SandboxProvider } from "@deepseek-ai/dsh-s
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy"
 import type { SessionEvent } from "@deepseek-ai/dsh-session"
 import type { SubprocessRuntime } from "@deepseek-ai/dsh-subprocess"
+import type { ToolExecution } from "@deepseek-ai/dsh-tools"
 import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
 import z from "@deepseek-ai/schemastery"
 import manifest from "../package.json"
@@ -468,6 +469,7 @@ import {
 import { WRAPPER_SCRIPT } from "./host/spaces/wrapper"
 import type { TranscriptMessage } from "./host/spoken-messages"
 import { createStorageLifetime, storageClosed, unexpectedFailures } from "./host/storage/lifetime"
+import { createToolViewKeeper } from "./host/tools/tool-views"
 import { createTurnParties, peerDerived } from "./host/turns/parties"
 import { createVaultAccess } from "./host/vaults/access"
 import { createVaultAvailability } from "./host/vaults/availability"
@@ -1380,10 +1382,9 @@ interface ScopedTools {
   tools: {
     restrict(filter: { deny: readonly string[] }): () => void
     guard(
-      guard: (execution: {
-        readonly name: string
-        readonly parent?: unknown
-      }) => string | undefined,
+      guard: (
+        execution: Readonly<Pick<ToolExecution, "name" | "parent" | "definition">>,
+      ) => string | undefined,
     ): () => void
   }
 }
@@ -2207,6 +2208,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     peerMachineOf(environments.status(botId)) === "stopped"
 
   const hostTools = host.tools
+  const toolViews = createToolViewKeeper()
   const isolation = createIsolation<LiveAgent>({
     presetOf,
     sessionOf,
@@ -2214,17 +2216,22 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     registration: (botId) => realizer.registration(botId),
     parentOf,
     globalTools: () => hostTools.getAll(),
-    visibleTools: (agent) => hostTools.getAll(agent),
+    visibleTools: (agent) => toolViews.viewOf(agent)?.visible(agent),
     restrict: (agent, deny) => scoped(agent).restrict({ deny: [...deny] }),
     guard: (agent, guard) =>
       scoped(agent).guard((execution) =>
-        guard({ name: execution.name, direct: execution.parent === undefined }),
+        guard({
+          name: execution.name,
+          direct: execution.parent === undefined,
+          definition: execution.definition,
+        }),
       ),
     agents: () => host.agents.list(),
     label: (agent) => agent.id,
     warn,
   })
   ctx.effect(() => () => isolation.dispose(), "bot-core: bot tool isolation")
+  ctx.effect(() => toolViews.subscribe(() => isolation.resync()), "bot-core: bot tool views")
 
   type DshSession = Parameters<typeof setSandboxMode>[0]
   const permissions = createBotPermissions<LiveAgent["session"]>({
@@ -5357,6 +5364,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     environmentServices,
     compactors,
+    toolViews,
     mainPreparations,
     registry,
     botIds,

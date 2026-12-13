@@ -28,10 +28,13 @@ import type { BotRegistry } from "./host/registry"
 import {
   ATTACH_COMPACTION,
   ATTACH_ENVIRONMENT_SERVICES,
+  ATTACH_TOOL_VIEW,
   type AttachCompaction,
   type AttachEnvironmentServices,
+  type AttachToolView,
   type BotCompactor,
   type BotEnvironmentServices,
+  type BotToolView,
   CALL_CONNECTOR_TOOL,
   CALL_CONVERSATION_TOOL,
   CALL_FEEDBACK_TOOL,
@@ -184,6 +187,7 @@ export interface BotBackend {
   ) => readonly ConnectorConnectionListing[]
   readonly environmentServices: { readonly attach: AttachEnvironmentServices }
   readonly compactors: { readonly attach: AttachCompaction }
+  readonly toolViews: { readonly attach: AttachToolView }
   readonly mainPreparations: { register(preparation: MainPreparation): () => void }
   readonly connectors: BotConnectorsBackend
   readonly connectionProviders: Pick<ConnectionProviders, "register" | "list">
@@ -509,6 +513,10 @@ export class BotService extends Service implements Bot {
 
   [ATTACH_COMPACTION](botId: string, token: string, compactor: BotCompactor): () => void {
     return this[BACKEND].compactors.attach(botId, token, compactor)
+  }
+
+  [ATTACH_TOOL_VIEW](botId: string, token: string, view: BotToolView): () => void {
+    return this[BACKEND].toolViews.attach(botId, token, view)
   }
 
   registerMainPreparation(preparation: MainPreparation): () => void {

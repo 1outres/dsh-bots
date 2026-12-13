@@ -107,10 +107,17 @@ function setup(options: Options = {}) {
   }
   const hidden = (agent: FakeAgent) => [...new Set([...agent.masks].flat())].sort()
   const visible = (agent: FakeAgent) => visibleTools(agent).map((entry) => entry.name)
+  const callOf = (agent: FakeAgent, name: string, direct: boolean): ToolCall => ({
+    name,
+    direct,
+    definition: visibleTools(agent).find((entry) => entry.name === name),
+  })
   const runs = (agent: FakeAgent, name: string, direct = true) =>
-    [...agent.guards].every((guard) => guard({ name, direct }) === undefined)
+    [...agent.guards].every((guard) => guard(callOf(agent, name, direct)) === undefined)
   const refusalOf = (agent: FakeAgent, name: string, direct = true) =>
-    [...agent.guards].map((guard) => guard({ name, direct })).find((text) => text !== undefined)
+    [...agent.guards]
+      .map((guard) => guard(callOf(agent, name, direct)))
+      .find((text) => text !== undefined)
   return {
     isolation,
     globals,

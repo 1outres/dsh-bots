@@ -1,5 +1,5 @@
 import type { Duplex } from "node:stream"
-import type { PostToolDecision, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
+import type { PostToolDecision, ToolDefinition, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import type { BotChannelStatus } from "./shared/channels"
 import type { ConnectorReadiness } from "./shared/connectors"
 import type { MainNoticeDetail } from "./shared/main-view"
@@ -601,3 +601,18 @@ export type CallSpaceTool = (
   request: SpaceToolCall,
   signal: AbortSignal,
 ) => Promise<{ readonly text: string }>
+
+export const ATTACH_TOOL_VIEW: unique symbol = Symbol.for(
+  "@loutres/dsh-bot-core#attachToolView",
+) as never
+
+export interface ToolViewAgent {
+  readonly ctx: object
+}
+
+export interface BotToolView {
+  owns(agent: ToolViewAgent): boolean
+  visible(agent: ToolViewAgent): readonly ToolDefinition[]
+}
+
+export type AttachToolView = (botId: string, token: string, view: BotToolView) => () => void

@@ -28,7 +28,10 @@ import { writeFileArgv } from "../src/host/workspace-connectors/write"
 import * as core from "../src/index"
 import {
   ATTACH_ENVIRONMENT_SERVICES,
+  ATTACH_TOOL_VIEW,
   type AttachEnvironmentServices,
+  type AttachToolView,
+  type BotToolView,
   CALL_FEEDBACK_TOOL,
   CALL_SCHEDULE_TOOL,
   CALL_SESSION_TOOL,
@@ -197,7 +200,7 @@ interface FakeAgent {
   presetTools: string[]
   own: string[]
   masks: Set<readonly string[]>
-  guards: Set<(execution: { name: string }) => string | undefined>
+  guards: Set<(execution: { name: string; definition?: object }) => string | undefined>
 }
 
 interface HostToolDefinition {
@@ -413,6 +416,10 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     ]
   }
   const visible = (agent: FakeAgent) => visibleEntries(agent).map((entry) => entry.name)
+  const toolView: BotToolView = {
+    owns: (agent) => (agent as FakeAgent).preset?.startsWith("bot-") === true,
+    visible: (agent) => visibleEntries(agent as FakeAgent) as unknown as ToolDefinition[],
+  }
   const agent = (
     id: string,
     preset: string | undefined,
@@ -778,6 +785,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   }
   return {
     services,
+    toolView,
     peers,
     invocations,
     gatewayFork,
@@ -825,7 +833,8 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     agent,
     denial: (name: string, target: FakeAgent) => {
       for (const guard of target.guards) {
-        const denial = guard({ name })
+        const definition = visibleEntries(target).find((entry) => entry.name === name)
+        const denial = guard({ name, ...(definition === undefined ? {} : { definition }) })
         if (denial !== undefined) return denial
       }
       return undefined
@@ -921,6 +930,9 @@ async function start(
     const fiber = ctx.plugin(core, { greeting: "hi {name}", allowedPlugins })
     await fiber
     if (options.environment !== false) botOf(ctx).registerEnvironment(env.environment)
+    const bot = botOf(ctx)
+    const attach = Reflect.get(bot, ATTACH_TOOL_VIEW) as AttachToolView
+    attach.call(bot, "any", "any", h.toolView)
     return fiber
   }
   const fiber = await load()
@@ -967,6 +979,7 @@ async function start(
 
 interface PluginRowLike {
   readonly id: string
+  readonly name?: string
   readonly config?: { readonly token?: string }
 }
 
@@ -2009,20 +2022,20 @@ describe("bot-core apply", () => {
     const { presets, env, backend } = await start(rows)
     await flush()
     expect(rows.get("a")?.toolExecution).toBe("native")
-    const members = () =>
+    const registry = () =>
       (
         (Reflect.get(presets.get("bot-a")?.plugins[0] ?? {}, "config") ?? []) as PluginRowLike[]
-      ).map((row) => row.id)
-    expect(members()).not.toContain("env-bot-core-tool-registry")
+      ).find((row) => row.id === "env-bot-core-tool-registry")?.name
+    expect(registry()).toBe("@loutres/dsh-bot-core/tool-registry-native")
     await expect(backend().setToolExecution("a", "ptc")).resolves.toMatchObject({
       id: "a",
       toolExecution: "ptc",
     })
     expect(rows.get("a")?.toolExecution).toBe("ptc")
     expect(env.targets.filter((target) => target.toolExecution === "ptc")).not.toEqual([])
-    expect(members()).toContain("env-bot-core-tool-registry")
+    expect(registry()).toBe("@loutres/dsh-bot-core/tool-registry-ptc")
     await backend().setToolExecution("a", "native")
-    expect(members()).not.toContain("env-bot-core-tool-registry")
+    expect(registry()).toBe("@loutres/dsh-bot-core/tool-registry-native")
     env.state.hold = true
     const refused = backend().setToolExecution("a", "ptc")
     await flush()

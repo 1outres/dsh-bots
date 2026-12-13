@@ -414,7 +414,7 @@ function environmentLayerProblem(layer: EnvironmentLayer): string | undefined {
     WEB_ROW,
     SKILL_ROW,
     PRESENT_ROW,
-    TOOL_REGISTRY_ROW,
+    ...TOOL_REGISTRY_ROWS,
     COMPACTION_ROW,
   ]) {
     if (ids.includes(own.id) || names.has(own.plugin)) {
@@ -550,13 +550,17 @@ const PRESENT_ROW = { id: PRESENT_ROW_ID, plugin: PRESENT_ROW_PLUGIN } as const
 
 export const TOOL_REGISTRY_ROW_ID = "env-bot-core-tool-registry"
 
-export const TOOL_REGISTRY_ROW_PLUGIN = "@deepseek-ai/dsh-tool-registry-ptc"
+export const TOOL_REGISTRY_ROW_PLUGINS: Readonly<Record<BotToolExecution, string>> = {
+  native: "@loutres/dsh-bot-core/tool-registry-native",
+  ptc: "@loutres/dsh-bot-core/tool-registry-ptc",
+}
 
-const TOOL_REGISTRY_ROW = { id: TOOL_REGISTRY_ROW_ID, plugin: TOOL_REGISTRY_ROW_PLUGIN } as const
+const TOOL_REGISTRY_ROWS = Object.values(TOOL_REGISTRY_ROW_PLUGINS).map(
+  (plugin) => ({ id: TOOL_REGISTRY_ROW_ID, plugin }) as const,
+)
 
-const EXECUTION_ROWS: Readonly<Record<BotToolExecution, readonly PluginRow[]>> = {
-  native: [],
-  ptc: [{ id: TOOL_REGISTRY_ROW_ID, name: TOOL_REGISTRY_ROW_PLUGIN }],
+function toolRegistryRow(toolExecution: BotToolExecution): PluginRow {
+  return { id: TOOL_REGISTRY_ROW_ID, name: TOOL_REGISTRY_ROW_PLUGINS[toolExecution] }
 }
 
 const BOT_CORE_ROWS = [
@@ -811,8 +815,8 @@ function revisionOf(
   composition: RowsComposition & { readonly toolExecution: BotToolExecution },
   layer: EnvironmentLayer,
 ): string {
-  const execution = EXECUTION_ROWS[composition.toolExecution]
-  const plugins = [environmentGroup(layer, [...layer.rows, ...execution, ...composition.rows])]
+  const execution = toolRegistryRow(composition.toolExecution)
+  const plugins = [environmentGroup(layer, [...layer.rows, execution, ...composition.rows])]
   return presetDigest({ ...composition.head, plugins }, composition.hostTools)
 }
 
@@ -845,7 +849,7 @@ function withBotCoreRows(
       seams[row.id] === undefined ? [row] : [seams[row.id] as PluginRow, row],
     ),
     present,
-    ...EXECUTION_ROWS[composition.toolExecution],
+    { ...toolRegistryRow(composition.toolExecution), config: sealed },
   ]
   const compactor: PluginRow = {
     id: COMPACTION_ROW_ID,

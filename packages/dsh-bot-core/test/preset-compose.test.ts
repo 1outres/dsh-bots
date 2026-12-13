@@ -745,6 +745,11 @@ describe("composeBotPreset and the bot environment", () => {
           },
           { id: "env-bot-core-present", name: "@deepseek-ai/dsh-tool-present" },
           {
+            id: "env-bot-core-tool-registry",
+            name: "@loutres/dsh-bot-core/tool-registry-native",
+            config: { botId: "b1", token: result.revisionToken },
+          },
+          {
             id: "env-bot-core-compaction",
             name: "@loutres/dsh-bot-core/compaction",
             config: { botId: "b1", token: result.revisionToken },
@@ -983,25 +988,30 @@ describe("composeBotPreset and the tool execution", () => {
     toolExecutions: ["native", "ptc"] as const,
     rows: [{ id: "env-ssh", name: "@x/ssh" }],
   })
-  const registry = { id: "env-bot-core-tool-registry", name: "@deepseek-ai/dsh-tool-registry-ptc" }
-  const groupIds = (result: ReturnType<typeof botPreset>) =>
-    ids((ok(result).preset.plugins[0]?.config ?? []) as PluginRow[])
+  const registryId = "env-bot-core-tool-registry"
+  const registryOf = (result: ReturnType<typeof botPreset>) => {
+    const members = (ok(result).preset.plugins[0]?.config ?? []) as PluginRow[]
+    const at = members.findIndex((member) => member.id === registryId)
+    return { row: members[at], before: members[at - 1]?.id, after: members[at + 1]?.id }
+  }
 
-  it("puts no registry row into a native bot's group", () => {
-    const native = ok(botPreset([], { environment }))
-    expect(groupIds(botPreset([], { environment }))).not.toContain(registry.id)
-    expect(native.toolExecution).toBe("native")
-  })
-
-  it("puts DSH's PTC registry into a PTC bot's group, after present and before the template", () => {
-    const result = ok(botPreset([], { environment, toolExecution: "ptc" }))
-    const members = (result.preset.plugins[0]?.config ?? []) as PluginRow[]
-    const at = members.findIndex((member) => member.id === registry.id)
-    expect(members[at]).toEqual(registry)
-    expect(members[at - 1]?.id).toBe("env-bot-core-present")
-    expect(members[at + 1]?.id).toBe("env-bot-core-compaction")
-    expect(result.toolExecution).toBe("ptc")
-  })
+  for (const [toolExecution, name] of [
+    ["native", "@loutres/dsh-bot-core/tool-registry-native"],
+    ["ptc", "@loutres/dsh-bot-core/tool-registry-ptc"],
+  ] as const) {
+    it(`puts bot-core's ${toolExecution} registry into the bot's group, after present and before the template`, () => {
+      const result = botPreset([], { environment, toolExecution })
+      const { row, before, after } = registryOf(result)
+      expect(row).toEqual({
+        id: registryId,
+        name,
+        config: { botId: "b1", token: ok(result).revisionToken },
+      })
+      expect(before).toBe("env-bot-core-present")
+      expect(after).toBe("env-bot-core-compaction")
+      expect(ok(result).toolExecution).toBe(toolExecution)
+    })
+  }
 
   it("changes the digest and the revision token with the tool execution", () => {
     const native = ok(botPreset([], { environment }))
@@ -1022,8 +1032,9 @@ describe("composeBotPreset and the tool execution", () => {
 
   it("keeps the registry row bot-core's own: environments may not use its id or plugin", () => {
     for (const own of [
-      { id: registry.id, name: "@x/other" },
-      { id: "env-x", name: registry.name },
+      { id: registryId, name: "@x/other" },
+      { id: "env-x", name: "@loutres/dsh-bot-core/tool-registry-native" },
+      { id: "env-y", name: "@loutres/dsh-bot-core/tool-registry-ptc" },
     ]) {
       const result = botPreset([], {
         environment: { ...environment, rows: [...environment.rows, own] },
@@ -1199,9 +1210,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
       botName: "Mia",
       template: defaultTemplate(),
       overlay: [],
-      digest: "21ed3ef6599eadd4c22deed674d7a53d0d061426ee583a4afb4dbcf632cf3937",
-      revisionToken: "10886e63a447b28f6bf03ebd8597ee5a94b180d6114b5d10fb91f4e8967f949f",
-      preset: "c81d4367101d73986eec21bd9eeb577c636eec44a132e166211da5315c081ce7",
+      digest: "b964600904b2e3ebda5dc8e24ea16a6a3cacfe60a72f3128bbbc01778ec9873b",
+      revisionToken: "4120498149f4f548a4854783a4c81709b5226ecc3816dd35a43c8bebc51f6f6a",
+      preset: "e3d8ad9dc4d0dc25d85dd304f6da3474f1994308ea1cf5333232354bd1bb24ea",
     },
     {
       name: "a replaced persona",
@@ -1215,9 +1226,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
           row: { ...persona, config: { prefix: "You are Bob." } },
         },
       ],
-      digest: "862865033697a34801470aa2379e86b65e95006961cb608d149066fe0ca60281",
-      revisionToken: "0a095d20b6e387141094ad197290b84dc99fa6ad806d2d8b084f664d450b2369",
-      preset: "50a1bbb4f7b831627a6b6902bd075950f3907449e2d69be94e110d4612e9a38a",
+      digest: "a846beb44f3c5e4fa34ecb2f221d6c9acd7de9ae5d76a24f5cd14ef640e5876c",
+      revisionToken: "12b3356fae8335e85b28f93d530f59828c8e769fa0b2a6e2903d649692ebdeaa",
+      preset: "bf70c4fbfebd6c7a9b65fc49145c0a38e24fb7a3819791420a0ff2de04a65e52",
     },
     {
       name: "a removed row and an added group",
@@ -1242,9 +1253,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
           },
         },
       ],
-      digest: "bdcd8b1242d07d3d5665e65c742a47e731bb18e7a030e76370128fb79215bf51",
-      revisionToken: "b220d40b9382d472c42e32bfeab959e10bee93d610f1bcdb5d32288b14e5e322",
-      preset: "cc38e3c81e5843db0bb9d02d8e13722707f1200987985ce63d44d8bfe32c117e",
+      digest: "be1d9c9e9bffdb055a921091c3cc18a77c1d026a0e37a9fd7f39f5c92e8f620d",
+      revisionToken: "72db0755b287f569ab8761d985ecb6d84aabc68b797fe59596755a6435e5b450",
+      preset: "65ee1769303435dd008e2540c925fe1ffa5f5fff49d15ff36ff5e7a1b6180708",
     },
     {
       name: "host tools",
@@ -1257,9 +1268,9 @@ describe("composeBotPreset: byte-identical to the composition before the split",
         hostTools: ["web_search", "ask", "web_search"],
       },
       overlay: [],
-      digest: "2dbebc729273bdcba57b0312cab88b4573f5c7a51a326135a7acef4258b0e0c8",
-      revisionToken: "200518087a0f4d822eddbfb95a12aa4dc9d8f0a6584319cc70b82b1c5058900c",
-      preset: "5477b415a66817be198ee2c48d796ed1d9da0c262656902bef56627c250c5075",
+      digest: "c0da94892a3762f0cb82b5c65eb93bb75682b81db7529ee6f37ec9b4f39d5ab4",
+      revisionToken: "6d6dc8f696a455f7cc93bf1c91016c68e598a7071553f0d8ef03bc19aa653cc8",
+      preset: "e0c194184f42331f3acf1460ae90962b3aabc2509e475e228c822fa83d49c505",
     },
   ]
   for (const expected of cases) {

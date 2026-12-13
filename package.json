@@ -19,7 +19,6 @@
   },
   "//": [
     "@deepseek-ai/dsh-working-directory is a root devDependency only for packages/dsh-bot-core/test/working-directory.test.ts, which runs bot-core's working-directory/access listener against DSH's real service. bot-core itself never imports it (the Host provides workingDirectory), so it is not a dependency of any published package.",
-    "@deepseek-ai/dsh-scope is a root devDependency only for packages/dsh-bot-core/test/prompt-scope.test.ts, which mounts bot-core's prompt row under a real preset scope to prove its system-prompt/assemble listener reaches the bot's Agents only.",
     "@deepseek-ai/dsh-session-projection and @deepseek-ai/dsh-session-data-persisted are root devDependencies only for packages/dsh-bot-core/test/support/prompt.ts, which mounts DSH's real system prompt with the session projections it requires. bot-core itself never imports them (the Host provides them), so no published package depends on them.",
     "The @deepseek-ai/dsh-api-*, dsh-client-* and dsh-util-workspace-path root devDependencies are the DSH packages whose sources packages/dsh-bot-core/src/client/upstream.ts lists, pinned at UPSTREAM_DSH_VERSION: packages/dsh-bot-core/test/shell-upstream.test.ts reads them from here. No published package depends on them.",
     "@grpc/grpc-js and @grpc/proto-loader are root devDependencies only for dev/fake-proton-bridge, the fake Proton Mail Bridge the Proton connector's tests start as a separate Node process (dev/ is not a workspace package). @loutres/dsh-bots lists them in its own dependencies for the Proton row.",
@@ -54,7 +53,6 @@
     "@deepseek-ai/dsh-client-ui-theme": "0.3.0-rc.1",
     "@deepseek-ai/dsh-client-ui-tool": "0.3.0-rc.1",
     "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-scope": "0.3.0-rc.1",
     "@deepseek-ai/dsh-session-data-persisted": "0.3.0-rc.1",
     "@deepseek-ai/dsh-session-projection": "0.3.0-rc.1",
     "@deepseek-ai/dsh-storage": "0.3.0-rc.1",

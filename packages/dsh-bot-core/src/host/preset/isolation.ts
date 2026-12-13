@@ -4,11 +4,13 @@ import type { SessionIdentity } from "./identity"
 
 export interface ToolEntry {
   readonly name: string
+  readonly origin?: ToolEntry | undefined
 }
 
 export interface ToolCall {
   readonly name: string
   readonly direct: boolean
+  readonly definition?: ToolEntry | undefined
 }
 
 export interface IsolationRegistration {
@@ -24,7 +26,7 @@ export interface IsolationDeps<A extends object> {
   registration(botId: string): IsolationRegistration | undefined
   parentOf(agent: A): A | undefined
   globalTools(): readonly ToolEntry[]
-  visibleTools(agent: A): readonly ToolEntry[]
+  visibleTools(agent: A): readonly ToolEntry[] | undefined
   restrict(agent: A, deny: readonly string[]): () => void
   guard(agent: A, guard: (call: ToolCall) => string | undefined): () => void
   agents(): Iterable<A>
@@ -104,7 +106,20 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function refusal(verdict: Verdict, own: ReadonlySet<string>, call: ToolCall): string | undefined {
+type HostTools = ReadonlyMap<string, ToolEntry>
+
+function hostToolsOf(globals: readonly ToolEntry[]): HostTools {
+  return new Map(globals.map((tool) => [tool.name, tool]))
+}
+
+function isHostTool(tool: ToolEntry, host: HostTools): boolean {
+  for (let current: ToolEntry | undefined = tool; current !== undefined; current = current.origin) {
+    if (host.get(current.name) === current) return true
+  }
+  return false
+}
+
+function refusal(verdict: Verdict, host: HostTools, call: ToolCall): string | undefined {
   const tool = call.name
   if (verdict.kind === "none") return undefined
   if (verdict.kind === "lockdown")
@@ -113,7 +128,8 @@ function refusal(verdict: Verdict, own: ReadonlySet<string>, call: ToolCall): st
   if (verdict.toolExecution === "ptc" && call.direct) {
     return `"${tool}" can only be called from inside a run_code program: this bot runs its tools as programs.`
   }
-  if (own.has(tool) || verdict.hostTools.has(tool)) return undefined
+  const own = call.definition !== undefined && !isHostTool(call.definition, host)
+  if (own || verdict.hostTools.has(tool)) return undefined
   return `"${tool}" is a Host tool this bot may not use.`
 }
 
@@ -191,11 +207,11 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     return { kind: "lockdown", reason }
   }
 
-  const ownOf = (agent: A, globals: readonly ToolEntry[] = deps.globalTools()): Set<string> => {
-    const byName = new Map(globals.map((tool) => [tool.name, tool]))
+  const ownOf = (agent: A, globals: readonly ToolEntry[]): Set<string> => {
+    const host = hostToolsOf(globals)
     const own = new Set<string>()
-    for (const tool of deps.visibleTools(agent)) {
-      if (byName.get(tool.name) !== tool) own.add(tool.name)
+    for (const tool of deps.visibleTools(agent) ?? []) {
+      if (!isHostTool(tool, host)) own.add(tool.name)
     }
     return own
   }
@@ -236,7 +252,9 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     }
     const target = record
     if (target.unguard === undefined && verdict.kind !== "none") {
-      target.unguard = deps.guard(agent, (call) => refusal(target.verdict, ownOf(agent), call))
+      target.unguard = deps.guard(agent, (call) =>
+        refusal(target.verdict, hostToolsOf(deps.globalTools()), call),
+      )
     }
     if (target.preset !== preset) {
       target.verdict = verdict
@@ -325,7 +343,9 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     denial(agent, call) {
       const record = recordOf(agent)
       const verdict = record?.verdict ?? classify(agent)
-      return verdict.kind === "none" ? undefined : refusal(verdict, ownOf(agent), call)
+      return verdict.kind === "none"
+        ? undefined
+        : refusal(verdict, hostToolsOf(deps.globalTools()), call)
     },
 
     verdict(agent) {

@@ -699,6 +699,11 @@ describe("createPresetRealizer", () => {
           },
           { id: "env-bot-core-present", name: "@deepseek-ai/dsh-tool-present" },
           {
+            id: "env-bot-core-tool-registry",
+            name: "@loutres/dsh-bot-core/tool-registry-native",
+            config: { botId: "a", token: realizer.registration("a")?.revisionToken },
+          },
+          {
             id: "env-bot-core-compaction",
             name: "@loutres/dsh-bot-core/compaction",
             config: { botId: "a", token: realizer.registration("a")?.revisionToken },

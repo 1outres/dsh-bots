@@ -156,9 +156,10 @@ describe("where bot_feedback is offered", () => {
     expect(refusals).toContain(`"${FEEDBACK_DESK_TOOL}" is a Host tool this bot may not use.`)
   })
 
-  it("reads a bot's own tools again when it decides a call", () => {
-    const globals: ToolEntry[] = [{ name: "ask" }]
-    const own: ToolEntry[] = []
+  it("decides a call by the tool it resolved: a preset tool runs, a Host tool of that name does not", () => {
+    const host: ToolEntry = { name: "note_read" }
+    const preset: ToolEntry = { name: "note_read" }
+    const globals: ToolEntry[] = [{ name: "ask" }, host]
     const guards = new Set<(call: ToolCall) => string | undefined>()
     const main = { id: "m" }
     const isolation = createIsolation<typeof main>({
@@ -168,7 +169,7 @@ describe("where bot_feedback is offered", () => {
       registration: () => ({ revision: "r1", hostTools: [], toolExecution: "native" }),
       parentOf: () => undefined,
       globalTools: () => globals,
-      visibleTools: () => [...globals, ...own],
+      visibleTools: () => [globals[0] as ToolEntry, preset],
       restrict: () => () => {},
       guard(_agent, guard) {
         guards.add(guard)
@@ -180,11 +181,13 @@ describe("where bot_feedback is offered", () => {
     })
     isolation.created(main)
     const [guard] = [...guards]
-    expect(guard?.({ name: "note_read", direct: true })).toBe(
+    expect(guard?.({ name: "note_read", direct: true, definition: host })).toBe(
       '"note_read" is a Host tool this bot may not use.',
     )
-    own.push({ name: "note_read" })
-    expect(guard?.({ name: "note_read", direct: true })).toBeUndefined()
+    expect(guard?.({ name: "note_read", direct: true, definition: preset })).toBeUndefined()
+    expect(
+      guard?.({ name: "note_read", direct: true, definition: { name: "note_read", origin: host } }),
+    ).toBe('"note_read" is a Host tool this bot may not use.')
   })
 })
 

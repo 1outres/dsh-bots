@@ -174,6 +174,7 @@ function fakeBackend(): FakeBackend {
       warn: () => {},
     }),
     compactors: { attach: () => () => {} },
+    toolViews: { attach: () => () => {} },
     mainPreparations: { register: () => () => {} },
     environmentServices: {
       attach: (botId, token) => {
