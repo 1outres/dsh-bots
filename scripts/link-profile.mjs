@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const BUNDLE_DIRECTORY = "dsh-bots"
+import { PACKAGE_DIRECTORIES } from "./package-kinds.mjs"
+
 const RESERVED_PROFILE_NAMES = new Set([".", "..", "node_modules"])
 
 export function checkoutRoot(moduleUrl) {
@@ -11,7 +12,10 @@ export function checkoutRoot(moduleUrl) {
 }
 
 export function linkSpecs(root) {
-  return [`link:${join(root, "packages", BUNDLE_DIRECTORY)}`, `link:${root}`]
+  return [
+    ...PACKAGE_DIRECTORIES.map((directory) => `link:${join(root, "packages", directory)}`),
+    `link:${root}`,
+  ]
 }
 
 export function pluginAddArgv(profile, root) {

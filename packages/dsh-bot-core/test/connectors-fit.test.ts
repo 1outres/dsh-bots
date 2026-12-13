@@ -2,12 +2,12 @@ import {
   createBrowserConnector,
   GENERATED_SERVER,
   readBrowserInstallation,
-} from "@loutres/dsh-bot-connector-browser"
+} from "@loutres/dsh-bots/connector-browser"
 import {
   createDesktopConnector,
   DesktopControl,
   readVmSources,
-} from "@loutres/dsh-bot-connector-desktop"
+} from "@loutres/dsh-bots/connector-desktop"
 import { describe, expect, it } from "vitest"
 import {
   type BotConnector,

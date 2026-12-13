@@ -11,7 +11,7 @@ ALIAS=${ALIAS:-dsh-bot-base}
 PROJECT=${PROJECT:-dsh-bots}
 PART_BYTES=$((1900 * 1024 * 1024))
 RELEASE_ENV=$HERE/../release.env
-PLUGIN_RELEASE=$HERE/../../packages/dsh-bot-vm/src/host/image/release-env.ts
+PLUGIN_RELEASE=$HERE/../../packages/dsh-bots/src/vm/host/image/release-env.ts
 
 [[ $TAG =~ ^[A-Za-z0-9._-]+$ ]] || fail usage "Tag $TAG has characters a release tag cannot have." "Use letters, digits, dot, dash, underscore."
 fp=$(alias_target "$PROJECT" "$ALIAS")

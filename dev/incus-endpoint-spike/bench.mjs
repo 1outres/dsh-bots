@@ -1,10 +1,10 @@
-const M = "/home/loutres/src/dsh-bots/packages/dsh-bot-vm/node_modules/@deepseek-ai/"
+const M = "/home/loutres/src/dsh-bots/packages/dsh-bots/node_modules/@deepseek-ai/"
 const { Context, Service } = await import(`${M}cordis/lib/index.mjs`).catch(
   () => import(`${M}cordis/lib/index.js`),
 )
 const { SshConnection } = await import(`${M}dsh-ssh/lib/index.js`)
 const { default: SshSubprocessRuntime } = await import(`${M}dsh-subprocess-ssh/lib/index.js`)
-const VM = "/home/loutres/src/dsh-bots/packages/dsh-bot-vm/"
+const VM = "/home/loutres/src/dsh-bots/packages/dsh-bots/"
 const { default: Fs } = await import(`${VM}lib/fs.js`)
 
 const [alias, conc = "8"] = process.argv.slice(2)

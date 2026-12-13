@@ -12,7 +12,7 @@ import {
 } from "../fake-mail/index.js"
 
 export const PROTO_PATH = new URL(
-  "../../packages/dsh-bot-connector-proton/proto/bridge.proto",
+  "../../packages/dsh-bots/rows/connector-proton/proto/bridge.proto",
   import.meta.url,
 ).pathname
 

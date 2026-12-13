@@ -46,8 +46,8 @@ function memberNames(members: unknown): string[] {
   })
 }
 
-export function injectProblems(directory: string): string[] {
-  const file = join(directory, "src", "index.ts")
+export function injectProblems(sourceDirectory: string): string[] {
+  const file = join(sourceDirectory, "index.ts")
   const program = programOf(file)
   const declared: string[] = []
   const injected: string[] = []
@@ -82,8 +82,8 @@ export function injectProblems(directory: string): string[] {
   if (!foundHost) return []
   const problems = declared
     .filter((name) => !injected.includes(name))
-    .map((name) => `src/index.ts inject does not list "${name}", which HostServices declares`)
-  if (!foundInject) problems.unshift("src/index.ts does not export const inject = [...]")
+    .map((name) => `index.ts inject does not list "${name}", which HostServices declares`)
+  if (!foundInject) problems.unshift("index.ts does not export const inject = [...]")
   return problems
 }
 

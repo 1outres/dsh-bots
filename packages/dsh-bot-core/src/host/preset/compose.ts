@@ -258,6 +258,10 @@ const WEB_SEAM_PACKAGES = new Set([
   "@loutres/dsh-bot-web",
 ])
 
+const HOST_EXECUTION_ROWS = ["@loutres/dsh-bots/vm"]
+
+const WEB_SEAM_ROWS = ["@loutres/dsh-bots/web"]
+
 const TOOL_REGISTRY_PACKAGES = new Set(["@deepseek-ai/dsh-tool-registry-native"])
 
 const SKILL_SEAM_PACKAGES = new Set([
@@ -279,10 +283,16 @@ function packageOf(name: string): string {
   return parts[0]?.startsWith("@") === true ? parts.slice(0, 2).join("/") : (parts[0] ?? "")
 }
 
+function namesRow(name: string, rows: readonly string[]): boolean {
+  const lower = name.toLowerCase()
+  return rows.some((row) => lower === row || lower.startsWith(`${row}/`))
+}
+
 export function isHostExecutionPlugin(name: string): boolean {
   const pkg = packageOf(name)
   return (
     HOST_EXECUTION_PACKAGES.has(pkg) ||
+    namesRow(name, HOST_EXECUTION_ROWS) ||
     HOST_EXECUTION_PREFIXES.some((prefix) => pkg.startsWith(prefix)) ||
     (pkg.startsWith("@deepseek-ai/dsh-experimental-") && pkg.includes("worktree"))
   )
@@ -308,7 +318,7 @@ function compositionPluginProblem(name: string): string | undefined {
   if (isHostExecutionPlugin(name)) {
     return `names ${quote(name)}, which runs on the Host outside the bot's environment`
   }
-  if (WEB_SEAM_PACKAGES.has(packageOf(name))) {
+  if (WEB_SEAM_PACKAGES.has(packageOf(name)) || namesRow(name, WEB_SEAM_ROWS)) {
     return `names ${quote(name)}, which provides the bot's web seam outside bot-core's settings`
   }
   if (TOOL_REGISTRY_PACKAGES.has(packageOf(name))) {

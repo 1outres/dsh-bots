@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
-export const HOST_SETUP_BUNDLE_DIR = "packages/dsh-bot-vm/lib/host-setup"
+export const HOST_SETUP_BUNDLE_DIR = "packages/dsh-bots/lib/vm/host-setup"
 
 export const HOST_SETUP_FILES = [
   { path: "vm/host-setup.sh", source: "infra/vm/host-setup.sh", mode: 0o755 },

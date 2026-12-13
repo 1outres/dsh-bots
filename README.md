@@ -4,11 +4,14 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
 ## Install
 
-1. **In DSH** (DeepSeek Harness 0.3.0-rc.1 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): add `@loutres/dsh-bots` in DSH's **Plugins** screen, or
+1. **In DSH** (DeepSeek Harness 0.3.0-rc.1 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): add two packages in DSH's **Plugins** screen, first `@loutres/dsh-bot-core` (the bots themselves) and then `@loutres/dsh-bots` (everything else), or
 
    ```sh
-   dsh plugin --profile web add @loutres/dsh-bots@0.5.0
+   dsh plugin --profile web add @loutres/dsh-bot-core@0.6.0
+   dsh plugin --profile web add @loutres/dsh-bots@0.6.0
    ```
+
+   Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, each connector, each password manager and web search. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
 
 2. In DSH: **dsh-bots settings** → **VM host**, and choose where the bots' VMs run:
    - **Build on this machine** or **Build on another machine** (over SSH): x86_64 with KVM, Debian 13 or 12, Ubuntu 24.04 or Fedora 42+. The plugin installs and sets up Incus there itself; you enter the sudo password, or add its SSH key for another machine.
@@ -17,14 +20,14 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 An Incus server that already runs other things: its administrator creates a project and a token for the bots instead (no root; see [the options](infra/incus/create-project.sh)):
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.5.0 | tar -xz --strip-components=1 dsh-bots-0.5.0/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.0 | tar -xz --strip-components=1 dsh-bots-0.6.0/infra
 infra/incus/create-project.sh --help
 ```
 
 A Proxmox VE node: its administrator runs, as root on the node, a script that makes a pool, a storage, a role, a user with an API token limited to them, and checks the datacenter firewall ([details](infra/proxmox/README.md)). The node's bridge must be routed to the DSH host, which connects to each bot VM's SSH directly:
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.5.0 | tar -xz --strip-components=1 dsh-bots-0.5.0/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.0 | tar -xz --strip-components=1 dsh-bots-0.6.0/infra
 infra/proxmox/create-pool.sh --help
 ```
 

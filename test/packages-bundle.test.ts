@@ -1,21 +1,24 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { builtinModules } from "node:module"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
-import { build } from "esbuild"
+import { build, type Metafile } from "esbuild"
 import { describe, expect, it } from "vitest"
+import { rowsHostEntryPoints } from "../scripts/build-entries.mjs"
 // @ts-expect-error
-import { hostBuildOptions } from "../scripts/build-options.mjs"
-import { builtDirectoryNames } from "./support/packages"
+import { hostBuildOptions, splitHostBuildOptions } from "../scripts/build-options.mjs"
+import { CORE_DIRECTORY, ROWS_DIRECTORY } from "../scripts/package-kinds.mjs"
+import { type PackageManifest, readManifest } from "./support/packages"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
+const coreDirectory = join(root, "packages", CORE_DIRECTORY)
+const rowsDirectory = join(root, "packages", ROWS_DIRECTORY)
+const rowsLib = join(rowsDirectory, "lib")
 
-function hostEntries(directory: string): string[] {
-  const entries: string[] = []
-  const index = join(directory, "src", "index.ts")
-  if (existsSync(index)) entries.push(index)
-  for (const folder of ["modules", "plugins", "entries"]) {
-    const path = join(directory, "src", folder)
+function coreHostEntries(): string[] {
+  const entries = [join(coreDirectory, "src", "index.ts")]
+  for (const folder of ["modules", "plugins"]) {
+    const path = join(coreDirectory, "src", folder)
     if (!existsSync(path)) continue
     for (const file of readdirSync(path).filter((name) => name.endsWith(".ts"))) {
       entries.push(join(path, file))
@@ -24,7 +27,7 @@ function hostEntries(directory: string): string[] {
   return entries
 }
 
-async function metafileOf(entry: string) {
+async function coreMetafile(entry: string): Promise<Metafile> {
   const result = await build({
     ...hostBuildOptions(entry, "out.js"),
     write: false,
@@ -35,15 +38,41 @@ async function metafileOf(entry: string) {
   return result.metafile
 }
 
-async function bundledSources(entry: string): Promise<string[]> {
-  return Object.keys((await metafileOf(entry)).inputs)
+async function rowsMetafile(): Promise<Metafile> {
+  const result = await build({
+    ...splitHostBuildOptions(rowsHostEntryPoints(root), rowsLib),
+    absWorkingDir: root,
+    write: false,
+    metafile: true,
+    logLevel: "silent",
+  })
+  if (result.metafile === undefined) throw new Error("esbuild wrote no metafile for dsh-bots")
+  return result.metafile
 }
 
-async function runtimeImports(entry: string): Promise<string[]> {
-  const outputs = Object.values((await metafileOf(entry)).outputs)
-  return outputs.flatMap((output) =>
+const libPath = (path: string) => relative(rowsLib, join(root, path))
+
+function externalImports(metafile: Metafile): string[] {
+  return Object.values(metafile.outputs).flatMap((output) =>
     output.imports.filter((item) => item.external).map((item) => item.path),
   )
+}
+
+function reachableExternals(metafile: Metafile, entryOut: string): Set<string> {
+  const seen = new Set<string>()
+  const externals = new Set<string>()
+  const visit = (path: string) => {
+    if (seen.has(path)) return
+    seen.add(path)
+    for (const item of metafile.outputs[path]?.imports ?? []) {
+      if (item.external) externals.add(packageOf(item.path))
+      else if (item.kind === "import-statement") visit(item.path)
+    }
+  }
+  const start = Object.keys(metafile.outputs).find((path) => libPath(path) === `${entryOut}.js`)
+  if (start === undefined) throw new Error(`no output for ${entryOut}`)
+  visit(start)
+  return externals
 }
 
 const packageOf = (specifier: string) =>
@@ -55,43 +84,41 @@ const packageOf = (specifier: string) =>
 const isBuiltin = (specifier: string) =>
   specifier.startsWith("node:") || builtinModules.includes(packageOf(specifier))
 
-describe.each(builtDirectoryNames(root))("%s host bundles", (name) => {
+function declaredBy(manifest: PackageManifest): Set<string> {
+  return new Set([
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ])
+}
+
+const undeclared = (specifiers: readonly string[], manifest: PackageManifest) => {
+  const declared = declaredBy(manifest)
+  return specifiers.filter((item) => !isBuiltin(item) && !declared.has(packageOf(item)))
+}
+
+describe("bot-core's host bundles", () => {
   it("contain no other package's code", async () => {
     const foreign: string[] = []
-    for (const entry of hostEntries(join(root, "packages", name))) {
-      for (const source of await bundledSources(entry)) {
-        if (!source.startsWith(`packages/${name}/`)) foreign.push(`${entry}: ${source}`)
+    for (const entry of coreHostEntries()) {
+      for (const source of Object.keys((await coreMetafile(entry)).inputs)) {
+        if (!source.startsWith(`packages/${CORE_DIRECTORY}/`)) foreign.push(`${entry}: ${source}`)
       }
     }
     expect(foreign).toEqual([])
   })
 
-  it("import at run time only packages their manifest installs", async () => {
-    const directory = join(root, "packages", name)
-    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
-      dependencies?: Record<string, string>
-      peerDependencies?: Record<string, string>
+  it("import at run time only packages the manifest installs", async () => {
+    const manifest = readManifest(coreDirectory)
+    const found: string[] = []
+    for (const entry of coreHostEntries()) {
+      found.push(...undeclared(externalImports(await coreMetafile(entry)), manifest))
     }
-    const declared = new Set([
-      ...Object.keys(manifest.dependencies ?? {}),
-      ...Object.keys(manifest.peerDependencies ?? {}),
-    ])
-    const undeclared: string[] = []
-    for (const entry of hostEntries(directory)) {
-      for (const specifier of await runtimeImports(entry)) {
-        if (!isBuiltin(specifier) && !declared.has(packageOf(specifier))) {
-          undeclared.push(`${entry}: ${specifier}`)
-        }
-      }
-    }
-    expect(undeclared).toEqual([])
+    expect(found).toEqual([])
   })
-})
 
-describe("bot-core's host bundle", () => {
   it("keeps the JSON import attribute of the DSH manifest it reads at run time", async () => {
     const result = await build({
-      ...hostBuildOptions(join(root, "packages", "dsh-bot-core", "src", "index.ts"), "out.js"),
+      ...hostBuildOptions(join(coreDirectory, "src", "index.ts"), "out.js"),
       write: false,
       logLevel: "silent",
     })
@@ -101,30 +128,80 @@ describe("bot-core's host bundle", () => {
   })
 })
 
+describe("the host bundle of dsh-bots", () => {
+  it("contains no code from outside the package; bot-core stays a package import", async () => {
+    const metafile = await rowsMetafile()
+    const foreign = Object.keys(metafile.inputs).filter(
+      (source) => !source.startsWith(`packages/${ROWS_DIRECTORY}/`),
+    )
+    expect(foreign).toEqual([])
+    expect(new Set(externalImports(metafile).map(packageOf))).toContain("@loutres/dsh-bot-core")
+  })
+
+  it("imports at run time only packages the manifest installs", async () => {
+    const metafile = await rowsMetafile()
+    expect(undeclared(externalImports(metafile), readManifest(rowsDirectory))).toEqual([])
+  })
+
+  it("builds every source file into one output, so rows share one instance of common code", async () => {
+    const metafile = await rowsMetafile()
+    const owners = new Map<string, string[]>()
+    for (const [output, { inputs }] of Object.entries(metafile.outputs)) {
+      for (const input of Object.keys(inputs))
+        owners.set(input, [...(owners.get(input) ?? []), output])
+    }
+    expect([...owners].filter(([, outputs]) => outputs.length > 1)).toEqual([])
+  })
+
+  it("keeps a module that reads files beside it (import.meta.url) in its row's entry", async () => {
+    const metafile = await rowsMetafile()
+    const result = await build({
+      ...splitHostBuildOptions(rowsHostEntryPoints(root), rowsLib),
+      absWorkingDir: root,
+      write: false,
+      logLevel: "silent",
+    })
+    const readers = (result.outputFiles ?? [])
+      .filter((file) => file.text.includes("import.meta.url"))
+      .map((file) => relative(rowsLib, file.path))
+    expect(readers.filter((path) => path.startsWith("chunks/"))).toEqual([])
+    expect(readers.length).toBeGreaterThan(0)
+    expect(Object.keys(metafile.outputs).length).toBeGreaterThan(readers.length)
+  })
+})
+
 const PROTOCOL_PACKAGES = ["imapflow", "nodemailer", "postal-mime"]
 
 describe("the mail library's entry points", () => {
-  const mail = join(root, "packages", "dsh-bot-mail", "src")
-
   it("keep the protocol libraries out of the main entry", async () => {
-    const imports = (await runtimeImports(join(mail, "index.ts"))).map(packageOf)
-    expect(imports.filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
+    const reached = reachableExternals(await rowsMetafile(), "mail/index")
+    expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual([])
   })
 
-  it("load them only from the IMAP entry", async () => {
-    const imports = new Set((await runtimeImports(join(mail, "entries", "imap.ts"))).map(packageOf))
-    expect(PROTOCOL_PACKAGES.filter((name) => imports.has(name))).toEqual(PROTOCOL_PACKAGES)
+  it("load them from the IMAP entry", async () => {
+    const reached = reachableExternals(await rowsMetafile(), "mail/imap")
+    expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual(PROTOCOL_PACKAGES)
   })
 
-  it.each(["dsh-bot-connector-google", "dsh-bot-connector-outline", "dsh-bot-connector-redmine"])(
-    "let %s load only the main entry",
-    async (name) => {
-      const entry = join(root, "packages", name, "src", "index.ts")
-      const imports = [...new Set(await runtimeImports(entry))]
-      expect(imports.filter((specifier) => specifier.startsWith("@loutres/dsh-bot-mail"))).toEqual([
-        "@loutres/dsh-bot-mail",
-      ])
-      expect(imports.map(packageOf).filter((name) => PROTOCOL_PACKAGES.includes(name))).toEqual([])
+  it.each(["connector-google", "connector-outline", "connector-redmine"])(
+    "let the %s row load no protocol library",
+    async (row) => {
+      const reached = reachableExternals(await rowsMetafile(), `${row}/index`)
+      expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual([])
     },
   )
+})
+
+describe("the built tree", () => {
+  it("has a source for every export that points into lib/", () => {
+    const manifest = readManifest(rowsDirectory)
+    const outs = new Set([
+      ...rowsHostEntryPoints(root).map((entry) => `./lib/${entry.out}.js`),
+      "./lib/client.js",
+    ])
+    const missing = Object.entries(manifest.exports ?? {})
+      .filter(([, target]) => target.startsWith("./lib/") && !outs.has(target))
+      .map(([key]) => key)
+    expect(missing).toEqual([])
+  })
 })

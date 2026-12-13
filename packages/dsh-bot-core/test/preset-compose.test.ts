@@ -878,6 +878,9 @@ describe("composeBotPreset and the bot environment", () => {
       "@deepseek-ai/dsh-exec-host-ssh",
       "@deepseek-ai/DSH-SSH",
       "@loutres/dsh-bot-vm/ssh",
+      "@loutres/dsh-bots/vm",
+      "@loutres/dsh-bots/vm/ssh",
+      "@loutres/DSH-BOTS/vm/fs",
     ]) {
       expect(problem(templateRows([{ op: "add", row: { id: "x", name } }]))).toContain(
         "runs on the Host",
@@ -890,6 +893,17 @@ describe("composeBotPreset and the bot environment", () => {
     const plugins = [...template().plugins, { id: "pwsh", name: "@deepseek-ai/dsh-tool-pwsh" }]
     ok(templateRows([{ op: "remove", id: "pwsh" }], { template: template({ plugins }) }))
     ok(templateRows([{ op: "add", row: { id: "x", name: "@deepseek-ai/dsh-tool-fs" } }]))
+  })
+
+  it("judges a row of @loutres/dsh-bots by its own name, not by its package", () => {
+    for (const name of [
+      "@loutres/dsh-bots",
+      "@loutres/dsh-bots/connector-google",
+      "@loutres/dsh-bots/vm-tools",
+      "@loutres/dsh-bots/webhooks",
+    ]) {
+      ok(templateRows([{ op: "add", row: { id: "x", name } }]))
+    }
   })
 
   it("refuses present anywhere but bot-core's own row: templates, overlays, nested, environments, hostTools", () => {

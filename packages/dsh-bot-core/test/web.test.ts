@@ -402,6 +402,7 @@ describe("tool-web composition", () => {
     "@1outres/dsh-plugin-exa",
     "@loutres/dsh-plugin-exa",
     "@loutres/dsh-bot-web",
+    "@loutres/dsh-bots/web",
   ])("refuses %s in a template", (name) => {
     const result = composeRows({
       botId: "b1",

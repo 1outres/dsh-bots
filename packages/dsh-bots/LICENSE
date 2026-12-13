@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+The file rows/connector-proton/proto/bridge.proto is not covered by the MIT
+license above. It is copied from Proton Mail Bridge
+(https://github.com/ProtonMail/proton-bridge, tag v3.27.2), Copyright (c) 2022
+Proton Technologies AG, and is licensed under the GNU General Public License,
+version 3 or later. The full text of that license is in
+rows/connector-proton/proto/COPYING. See rows/connector-proton/proto/README.md
+for the source.

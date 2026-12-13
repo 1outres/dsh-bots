@@ -4,16 +4,16 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { parse } from "yaml"
-import { createPlugin, titleOf } from "../scripts/new-plugin.mjs"
+import { createPlugin, titleOf, withRowExports } from "../scripts/new-plugin.mjs"
+import { ROWS_DIRECTORY } from "../scripts/package-kinds.mjs"
 import {
-  BUNDLE_DIRECTORY,
-  clientDictionaryProblems,
-  commonManifestProblems,
   displayResourceProblems,
   displayTextProblems,
-  pluginManifestProblems,
   readManifest,
+  rowResourceDirectory,
+  rowsManifestProblems,
 } from "./support/packages"
+import { injectProblems } from "./support/plugin-entry"
 
 const repository = fileURLToPath(new URL("..", import.meta.url))
 
@@ -24,17 +24,44 @@ describe("titleOf", () => {
   })
 })
 
+describe("withRowExports", () => {
+  it("puts the row's exports in name order, before ./package.json", () => {
+    const exports = {
+      ".": "./lib/ui/index.js",
+      "./icon": "./icon.svg",
+      "./b": "./lib/b/index.js",
+      "./b/icon": "./rows/b/icon.svg",
+      "./package.json": "./package.json",
+    }
+    expect(Object.keys(withRowExports(exports, "a"))).toEqual([
+      ".",
+      "./icon",
+      "./a",
+      "./a/icon",
+      "./a/locale/*.json",
+      "./b",
+      "./b/icon",
+      "./package.json",
+    ])
+    expect(Object.keys(withRowExports(exports, "c")).slice(-4)).toEqual([
+      "./c",
+      "./c/icon",
+      "./c/locale/*.json",
+      "./package.json",
+    ])
+  })
+})
+
 describe("createPlugin", () => {
   let root: string
+  const rows = () => join(root, "packages", ROWS_DIRECTORY)
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "new-plugin-"))
-    cpSync(join(repository, "LICENSE"), join(root, "LICENSE"))
-    for (const file of ["package.json", "cordis.patch.yml"]) {
-      cpSync(
-        join(repository, "packages", BUNDLE_DIRECTORY, file),
-        join(root, "packages", BUNDLE_DIRECTORY, file),
-      )
+    for (const path of ["package.json", "cordis.patch.yml", "src"]) {
+      cpSync(join(repository, "packages", ROWS_DIRECTORY, path), join(rows(), path), {
+        recursive: true,
+      })
     }
   })
 
@@ -42,58 +69,61 @@ describe("createPlugin", () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  it("creates a package that follows the repository conventions", async () => {
-    const { directoryName } = await createPlugin(root, "my-thing")
-    const directory = join(root, "packages", directoryName)
-    const bundle = readManifest(join(root, "packages", BUNDLE_DIRECTORY))
+  it("adds a row that follows the repository conventions", async () => {
+    const created = await createPlugin(root, "my-thing")
 
-    expect(commonManifestProblems(directory, directoryName, bundle)).toEqual([])
-    expect(pluginManifestProblems(directory, directoryName)).toEqual([])
-    expect(displayResourceProblems(directory)).toEqual([])
-    expect(await clientDictionaryProblems(directory)).toEqual([])
+    expect(created).toEqual({ rowId: "bot-my-thing", rowName: "@loutres/dsh-bots/my-thing" })
+    expect(rowsManifestProblems(root)).toEqual([])
+    expect(displayResourceProblems(rowResourceDirectory(root, "my-thing"))).toEqual([])
+    expect(injectProblems(join(rows(), "src", "my-thing"))).toEqual([])
   })
 
   it("leaves placeholder text that the repository test rejects", async () => {
-    const { directoryName } = await createPlugin(root, "my-thing")
+    await createPlugin(root, "my-thing")
 
-    expect(displayTextProblems(join(root, "packages", directoryName))).not.toEqual([])
+    expect(displayTextProblems(rowResourceDirectory(root, "my-thing"))).not.toEqual([])
   })
 
-  it("adds the package to the bundle dependencies and patch", async () => {
-    const bundleDir = join(root, "packages", BUNDLE_DIRECTORY)
-    const patchPath = join(bundleDir, "cordis.patch.yml")
+  it("adds the row to the package's patch, last", async () => {
+    const patchPath = join(rows(), "cordis.patch.yml")
     const before = readFileSync(patchPath, "utf8")
     await createPlugin(root, "my-thing")
     const after = readFileSync(patchPath, "utf8")
 
-    expect(readManifest(bundleDir).dependencies?.["@loutres/dsh-bot-my-thing"]).toBe("workspace:*")
-    expect(after).toBe(`${before}    - id: bot-my-thing\n      name: "@loutres/dsh-bot-my-thing"\n`)
+    expect(after).toBe(
+      `${before}    - id: bot-my-thing\n      name: "@loutres/dsh-bots/my-thing"\n`,
+    )
     expect(parse(after)).toEqual([
       {
         insert: [
           ...parse(before)[0].insert,
-          { id: "bot-my-thing", name: "@loutres/dsh-bot-my-thing" },
+          { id: "bot-my-thing", name: "@loutres/dsh-bots/my-thing" },
         ],
       },
     ])
+    expect(readManifest(rows()).exports?.["./my-thing"]).toBe("./lib/my-thing/index.js")
   })
 
-  it("refuses a bundle patch without exactly one insert operation", async () => {
-    const patchPath = join(root, "packages", BUNDLE_DIRECTORY, "cordis.patch.yml")
-    writeFileSync(patchPath, "- remove: bot-old\n")
+  it("refuses a patch without exactly one insert operation", async () => {
+    writeFileSync(join(rows(), "cordis.patch.yml"), "- remove: bot-old\n")
 
     await expect(createPlugin(root, "my-thing")).rejects.toThrow("0 insert operations")
-    expect(existsSync(join(root, "packages", "dsh-bot-my-thing"))).toBe(false)
+    expect(existsSync(join(rows(), "src", "my-thing"))).toBe(false)
   })
 
-  it("refuses a plugin the bundle patch already inserts", async () => {
-    const patchPath = join(root, "packages", BUNDLE_DIRECTORY, "cordis.patch.yml")
+  it("refuses a row the patch already inserts", async () => {
     writeFileSync(
-      patchPath,
-      '- insert:\n    - id: bot-my-thing\n      name: "@loutres/dsh-bot-my-thing"\n',
+      join(rows(), "cordis.patch.yml"),
+      '- insert:\n    - id: bot-my-thing\n      name: "@loutres/dsh-bots/my-thing"\n',
     )
 
     await expect(createPlugin(root, "my-thing")).rejects.toThrow("already inserts bot-my-thing")
+  })
+
+  it("refuses a row that exists, the UI row and the mail library", async () => {
+    await expect(createPlugin(root, "discord")).rejects.toThrow("already exists")
+    await expect(createPlugin(root, "ui")).rejects.toThrow("reserved")
+    await expect(createPlugin(root, "mail")).rejects.toThrow("reserved")
   })
 
   it("refuses a name that is not kebab-case", async () => {

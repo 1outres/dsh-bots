@@ -11,8 +11,12 @@ describe("checkoutRoot", () => {
 })
 
 describe("linkSpecs", () => {
-  it("links the bundle first and the checkout root second", () => {
-    expect(linkSpecs(root)).toEqual([`link:${join(root, "packages", "dsh-bots")}`, `link:${root}`])
+  it("links bot-core, then dsh-bots, then the checkout root", () => {
+    expect(linkSpecs(root)).toEqual([
+      `link:${join(root, "packages", "dsh-bot-core")}`,
+      `link:${join(root, "packages", "dsh-bots")}`,
+      `link:${root}`,
+    ])
   })
 
   it("uses absolute paths", () => {
@@ -21,12 +25,13 @@ describe("linkSpecs", () => {
 })
 
 describe("pluginAddArgv", () => {
-  it("adds both links to the profile", () => {
+  it("adds every link to the profile", () => {
     expect(pluginAddArgv("web", root)).toEqual([
       "plugin",
       "--profile",
       "web",
       "add",
+      `link:${join(root, "packages", "dsh-bot-core")}`,
       `link:${join(root, "packages", "dsh-bots")}`,
       `link:${root}`,
     ])

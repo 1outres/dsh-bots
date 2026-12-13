@@ -10,6 +10,6 @@ JsCallExpression(callee = $callee) as $call where {
   },
   register_diagnostic(
     span = $call,
-    message = "Design rule 108: do not write the MCP server definitions here; go through the MCP server store (packages/dsh-bot-connector-mcp/src/host/store.ts), which serializes writes and tells the Web UI."
+    message = "Design rule 108: do not write the MCP server definitions here; go through the MCP server store (packages/dsh-bots/src/connector-mcp/host/store.ts), which serializes writes and tells the Web UI."
   )
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH bots",
-    "description": "Installs every bot plugin of this collection at once."
+    "description": "The bot plugins of this collection, on top of bot-core. Each one is a row you can turn on or off. This row loads their screens in the browser: the desktop panel and the Proton Mail sign-in."
   }
 }

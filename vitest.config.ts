@@ -37,14 +37,8 @@ export default defineConfig({
         ),
       },
       {
-        find: /^@loutres\/dsh-bot-mail\/([a-z-]+)$/,
-        replacement: fileURLToPath(
-          new URL("./packages/dsh-bot-mail/src/entries/$1.ts", import.meta.url),
-        ),
-      },
-      {
-        find: /^@loutres\/(dsh-bot-connector-[a-z-]+|dsh-bot-mail)$/,
-        replacement: fileURLToPath(new URL("./packages/$1/src/index.ts", import.meta.url)),
+        find: /^@loutres\/dsh-bots\/([a-z0-9-]+)$/,
+        replacement: fileURLToPath(new URL("./packages/dsh-bots/src/$1/index.ts", import.meta.url)),
       },
     ],
   },

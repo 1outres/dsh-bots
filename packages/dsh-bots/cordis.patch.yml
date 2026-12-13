@@ -1,29 +1,29 @@
 - insert:
-    - id: bot-core
-      name: "@loutres/dsh-bot-core"
+    - id: bot-ui
+      name: "@loutres/dsh-bots"
     - id: bot-vm
-      name: "@loutres/dsh-bot-vm"
+      name: "@loutres/dsh-bots/vm"
     - id: bot-discord
-      name: "@loutres/dsh-bot-discord"
+      name: "@loutres/dsh-bots/discord"
     - id: bot-connector-google
-      name: "@loutres/dsh-bot-connector-google"
+      name: "@loutres/dsh-bots/connector-google"
     - id: bot-connector-desktop
-      name: "@loutres/dsh-bot-connector-desktop"
+      name: "@loutres/dsh-bots/connector-desktop"
     - id: bot-web
-      name: "@loutres/dsh-bot-web"
+      name: "@loutres/dsh-bots/web"
     - id: bot-connector-browser
-      name: "@loutres/dsh-bot-connector-browser"
+      name: "@loutres/dsh-bots/connector-browser"
     - id: bot-vault-1password
-      name: "@loutres/dsh-bot-vault-1password"
+      name: "@loutres/dsh-bots/vault-1password"
     - id: bot-vault-bitwarden
-      name: "@loutres/dsh-bot-vault-bitwarden"
+      name: "@loutres/dsh-bots/vault-bitwarden"
     - id: bot-matrix
-      name: "@loutres/dsh-bot-matrix"
+      name: "@loutres/dsh-bots/matrix"
     - id: bot-connector-proton
-      name: "@loutres/dsh-bot-connector-proton"
+      name: "@loutres/dsh-bots/connector-proton"
     - id: bot-connector-outline
-      name: "@loutres/dsh-bot-connector-outline"
+      name: "@loutres/dsh-bots/connector-outline"
     - id: bot-connector-redmine
-      name: "@loutres/dsh-bot-connector-redmine"
+      name: "@loutres/dsh-bots/connector-redmine"
     - id: bot-connector-mcp
-      name: "@loutres/dsh-bot-connector-mcp"
+      name: "@loutres/dsh-bots/connector-mcp"

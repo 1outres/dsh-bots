@@ -11,72 +11,117 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { buildEntryProblems } from "../scripts/package-kinds.mjs"
 import {
-  BUNDLE_DIRECTORY,
+  buildEntryProblems,
+  CORE_DIRECTORY,
+  libraryRowNames,
+  PACKAGE_DIRECTORIES,
+  pluginRowNames,
+  ROWS_DIRECTORY,
+  rowDirectoryNames,
+  rowIdOf,
+  SCOPE,
+  UI_ROW,
+} from "../scripts/package-kinds.mjs"
+import {
   clientDictionaryProblems,
   colorDistance,
   commonManifestProblems,
+  corePatchProblems,
+  descriptionProblems,
   displayResourceProblems,
   displayTextProblems,
   entryExportProblems,
-  libraryDirectoryNames,
   libraryEntryProblems,
-  libraryManifestProblems,
   type PackageManifest,
-  pluginDirectoryNames,
-  pluginManifestProblems,
+  ROWS_LICENSE,
   readManifest,
-  rowIdOf,
-  SCOPE,
-  shownManifestProblems,
+  rowResourceDirectory,
+  rowSourceDirectory,
+  rowsManifestProblems,
   tileColorOf,
 } from "./support/packages"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
-const bundleDirectory = join(root, "packages", BUNDLE_DIRECTORY)
-const bundle = readManifest(bundleDirectory)
-const plugins = pluginDirectoryNames(root)
-const libraries = libraryDirectoryNames(root)
-const shownDirectories = [...plugins, BUNDLE_DIRECTORY]
-const packageDirectories = [...plugins, ...libraries, BUNDLE_DIRECTORY]
+const coreDirectory = join(root, "packages", CORE_DIRECTORY)
+const rowsDirectory = join(root, "packages", ROWS_DIRECTORY)
+const core = readManifest(coreDirectory)
+const rows = readManifest(rowsDirectory)
+const plugins = pluginRowNames(root)
+const libraries = libraryRowNames(root)
 
 const MIN_TILE_DISTANCE = 48
 
-describe.each(plugins)("%s", (directoryName) => {
-  const directory = join(root, "packages", directoryName)
-
-  it("shares the repository manifest conventions", () => {
-    expect(commonManifestProblems(directory, directoryName, bundle)).toEqual([])
-    expect(shownManifestProblems(directory)).toEqual([])
-    expect(pluginManifestProblems(directory, directoryName)).toEqual([])
-  })
-
-  it("ships an en and ja title, description and icon", () => {
-    expect(displayResourceProblems(directory)).toEqual([])
-    expect(displayTextProblems(directory)).toEqual([])
-  })
-
-  it("translates its client copy into en and ja", async () => {
-    expect(await clientDictionaryProblems(directory)).toEqual([])
+describe("the packages", () => {
+  it("are bot-core and dsh-bots only", () => {
+    expect(readdirSync(join(root, "packages")).sort()).toEqual([...PACKAGE_DIRECTORIES].sort())
   })
 })
 
-describe.each(libraries)("%s (library)", (directoryName) => {
-  const directory = join(root, "packages", directoryName)
-
-  it("shares the repository manifest conventions of a library", async () => {
-    expect(commonManifestProblems(directory, directoryName, bundle)).toEqual([])
-    expect(libraryManifestProblems(directory)).toEqual([])
-    expect(await libraryEntryProblems(directory)).toEqual([])
-    expect(displayTextProblems(directory)).toEqual([])
+describe(CORE_DIRECTORY, () => {
+  it("shares the repository manifest conventions", () => {
+    expect(commonManifestProblems(coreDirectory, CORE_DIRECTORY, rows)).toEqual([])
+    expect(entryExportProblems(coreDirectory, core)).toEqual([])
+    expect(corePatchProblems(coreDirectory, "bot-core")).toEqual([])
   })
 
-  it("is no plugin: no locale, icon, cordis.patch or plugin entry", () => {
+  it("ships an en and ja title, description and icon", () => {
+    expect(displayResourceProblems(coreDirectory)).toEqual([])
+    expect(displayTextProblems(coreDirectory)).toEqual([])
+    expect(descriptionProblems(core)).toEqual([])
+  })
+
+  it("translates its client copy into en and ja", async () => {
+    expect(await clientDictionaryProblems(join(coreDirectory, "src", "client"))).toEqual([])
+  })
+})
+
+describe(ROWS_DIRECTORY, () => {
+  it("shares the repository manifest conventions", () => {
+    expect(commonManifestProblems(rowsDirectory, ROWS_DIRECTORY, core, ROWS_LICENSE)).toEqual([])
+  })
+
+  it("exports every row, its icon and locale, and inserts the UI row and every plugin row", () => {
+    expect(rowsManifestProblems(root)).toEqual([])
+  })
+
+  it("ships an en and ja title, description and icon for itself and its UI row", () => {
+    expect(displayResourceProblems(rowsDirectory)).toEqual([])
+    expect(displayTextProblems(rowsDirectory)).toEqual([])
+    expect(descriptionProblems(rows)).toEqual([])
+  })
+
+  it("asks for bot-core as a peer at its own version", () => {
+    expect(rows.peerDependencies?.[`${SCOPE}/${CORE_DIRECTORY}`]).toBe(`workspace:^${core.version}`)
+  })
+})
+
+describe.each(plugins)("the %s row", (row) => {
+  it("ships an en and ja title, description and icon", () => {
+    expect(displayResourceProblems(rowResourceDirectory(root, row))).toEqual([])
+    expect(displayTextProblems(rowResourceDirectory(root, row))).toEqual([])
+  })
+
+  it("translates its client copy into en and ja", async () => {
+    expect(await clientDictionaryProblems(join(rowSourceDirectory(root, row), "client"))).toEqual(
+      [],
+    )
+  })
+})
+
+describe.each(libraries)("the %s library", (row) => {
+  it("exports no plugin entry from any entry point", async () => {
+    expect(await libraryEntryProblems(rowSourceDirectory(root, row))).toEqual([])
+  })
+
+  it("is no row: no locale, icon or client", () => {
+    const resources = rowResourceDirectory(root, row)
     expect(
-      ["locale", "icon.svg", "cordis.patch.yml"].filter((name) =>
-        existsSync(join(directory, name)),
-      ),
+      [
+        join(resources, "locale"),
+        join(resources, "icon.svg"),
+        join(rowSourceDirectory(root, row), "client"),
+      ].filter((path) => existsSync(path)),
     ).toEqual([])
   })
 })
@@ -85,69 +130,105 @@ describe("libraryEntryProblems", () => {
   const structure = join(root, "test", "fixtures", "structure", "packages")
 
   it("finds a plugin entry exported by any entry point, however it is written", async () => {
-    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-bad"))).toEqual([
-      "src/index.ts exports the plugin entry apply",
-      "src/entries/extra.ts exports the plugin entry inject",
+    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-bad", "src"))).toEqual([
+      "index.ts exports the plugin entry apply",
+      "entries/extra.ts exports the plugin entry inject",
     ])
-    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-good"))).toEqual([])
+    expect(await libraryEntryProblems(join(structure, "dsh-bot-library-good", "src"))).toEqual([])
   })
 })
 
 describe("the package kinds", () => {
-  it("let a library build only its src/index.ts and src/entries/", () => {
-    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts"])).toEqual([])
-    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts", "src/entries/imap.ts"])).toEqual([])
-    expect(buildEntryProblems("dsh-bot-mail", ["src/index.ts", "src/client/index"])).toEqual([
-      "dsh-bot-mail is a library: it builds only src/index.ts and src/entries/, not src/client/index",
+  it("let a library row build only its index.ts and entries/", () => {
+    expect(buildEntryProblems("mail", "library", ["index.ts"])).toEqual([])
+    expect(buildEntryProblems("mail", "library", ["index.ts", "entries/imap.ts"])).toEqual([])
+    expect(buildEntryProblems("mail", "library", ["index.ts", "client/index"])).toEqual([
+      "mail is a library: it builds only index.ts and entries/, not client/index",
     ])
-    expect(buildEntryProblems("dsh-bot-vm", ["src/index.ts", "src/entries/x.ts"])).toEqual([
-      "dsh-bot-vm is a plugin: src/entries/x.ts is only for libraries",
+    expect(buildEntryProblems("mail", "library", [])).toEqual([
+      "mail is a library: it needs index.ts",
     ])
-    expect(buildEntryProblems("dsh-bot-mail", [])).toEqual([
-      "dsh-bot-mail is a library: it needs src/index.ts",
-    ])
-    expect(buildEntryProblems("dsh-bot-vm", ["src/index.ts", "src/client/index"])).toEqual([])
   })
 
-  it("know every package directory", () => {
-    const named = readdirSync(join(root, "packages"))
-      .filter((name) => name !== BUNDLE_DIRECTORY)
-      .sort()
-    expect([...plugins, ...libraries].sort()).toEqual(named)
+  it("let a plugin row build its index.ts, plugins, modules and scripts, not a client", () => {
+    expect(
+      buildEntryProblems("vm", "plugin", [
+        "index.ts",
+        "plugins/ssh.ts",
+        "standalone/guest-proxy.ts",
+      ]),
+    ).toEqual([])
+    expect(buildEntryProblems("vm", "plugin", ["index.ts", "entries/x.ts"])).toEqual([
+      "vm is a plugin row: entries/x.ts is only for libraries",
+    ])
+    expect(buildEntryProblems("vm", "plugin", ["index.ts", "client/index"])).toEqual([
+      "vm is a plugin row: client/index is not a build entry; the ui row loads its client",
+    ])
+    expect(buildEntryProblems("vm", "plugin", ["plugins/ssh.ts"])).toEqual([
+      "vm is a plugin row: it needs index.ts",
+    ])
+  })
+
+  it("let the UI row build exactly its index.ts and the package's client", () => {
+    expect(buildEntryProblems("ui", "ui", ["index.ts", "client/index"])).toEqual([])
+    expect(buildEntryProblems("ui", "ui", ["index.ts"])).toEqual([
+      "ui is the UI row: it needs client/index",
+    ])
+    expect(buildEntryProblems("ui", "ui", ["index.ts", "client/index", "plugins/x.ts"])).toEqual([
+      "ui is the UI row: it builds only index.ts and client/index, not plugins/x.ts",
+    ])
+  })
+
+  it("let bot-core build anything but library entries", () => {
+    expect(buildEntryProblems(CORE_DIRECTORY, "package", ["index.ts", "client/index"])).toEqual([])
+    expect(buildEntryProblems(CORE_DIRECTORY, "package", ["entries/x.ts"])).toEqual([
+      `${CORE_DIRECTORY} is a plugin: entries/x.ts is only for libraries`,
+    ])
+  })
+
+  it("know every row directory", () => {
+    expect([UI_ROW, ...plugins, ...libraries].sort()).toEqual(rowDirectoryNames(root))
   })
 
   it("list the mail library as a library", () => {
-    expect(libraries).toEqual(["dsh-bot-mail"])
-    expect(plugins).not.toContain("dsh-bot-mail")
+    expect(libraries).toEqual(["mail"])
+    expect(plugins).not.toContain("mail")
+  })
+
+  it("keep the row ids of the packages they replace", () => {
+    expect(plugins.map(rowIdOf)).toEqual([
+      "bot-connector-browser",
+      "bot-connector-desktop",
+      "bot-connector-google",
+      "bot-connector-mcp",
+      "bot-connector-outline",
+      "bot-connector-proton",
+      "bot-connector-redmine",
+      "bot-discord",
+      "bot-matrix",
+      "bot-vault-1password",
+      "bot-vault-bitwarden",
+      "bot-vm",
+      "bot-web",
+    ])
   })
 })
 
-describe(BUNDLE_DIRECTORY, () => {
-  it("shares the repository manifest conventions", () => {
-    expect(commonManifestProblems(bundleDirectory, BUNDLE_DIRECTORY, bundle)).toEqual([])
-    expect(shownManifestProblems(bundleDirectory)).toEqual([])
-  })
-
-  it("ships an en and ja title, description and icon", () => {
-    expect(displayResourceProblems(bundleDirectory)).toEqual([])
-    expect(displayTextProblems(bundleDirectory)).toEqual([])
-  })
-
-  it("depends on every plugin package", () => {
-    const expected = Object.fromEntries(plugins.map((name) => [`${SCOPE}/${name}`, "workspace:*"]))
-    expect(bundle.dependencies).toEqual(expected)
-  })
-
-  it("inserts one row for every plugin package", () => {
-    const patch = readFileSync(join(bundleDirectory, "cordis.patch.yml"), "utf8")
-    for (const name of plugins) {
-      expect(patch).toContain(`    - id: ${rowIdOf(name)}\n      name: "${SCOPE}/${name}"`)
-    }
+describe("the UI row's client", () => {
+  it("applies the client of every row that has one", () => {
+    const source = readFileSync(
+      join(rowSourceDirectory(root, UI_ROW), "client", "index.ts"),
+      "utf8",
+    )
+    const withClient = plugins.filter((row) =>
+      existsSync(join(rowSourceDirectory(root, row), "client")),
+    )
+    expect(withClient.filter((row) => !source.includes(`from "../../${row}/client"`))).toEqual([])
   })
 })
 
 describe("every package", () => {
-  const manifests = packageDirectories.map((name) => readManifest(join(root, "packages", name)))
+  const manifests = [core, rows]
 
   it("asks for the same version range of a shared dependency", () => {
     const ranges = new Map<string, Set<string>>()
@@ -166,11 +247,15 @@ describe("every package", () => {
     expect(mixed).toEqual([])
   })
 
-  it("has an icon tile color no other package is close to", () => {
-    const tiles = shownDirectories.map((name) => {
-      const svg = readFileSync(join(root, "packages", name, "icon.svg"), "utf8")
-      return [name, tileColorOf(svg) ?? "#000000"] as const
-    })
+  it("has an icon tile color no other package or row is close to", () => {
+    const icons = [
+      [CORE_DIRECTORY, join(coreDirectory, "icon.svg")],
+      [ROWS_DIRECTORY, join(rowsDirectory, "icon.svg")],
+      ...plugins.map((row) => [row, join(rowResourceDirectory(root, row), "icon.svg")]),
+    ] as const
+    const tiles = icons.map(
+      ([name, path]) => [name, tileColorOf(readFileSync(path, "utf8")) ?? "#000000"] as const,
+    )
     const close: string[] = []
     for (const [index, [name, color]] of tiles.entries()) {
       for (const [other, otherColor] of tiles.slice(index + 1)) {
@@ -183,7 +268,7 @@ describe("every package", () => {
   })
 
   it("ask for a workspace package as workspace:* or, as a peer, workspace:^<version>", () => {
-    const allowed = ["workspace:*", `workspace:^${bundle.version}`]
+    const allowed = ["workspace:*", `workspace:^${core.version}`]
     const other: string[] = []
     for (const manifest of manifests) {
       for (const field of ["dependencies", "peerDependencies", "devDependencies"] as const) {
@@ -199,9 +284,10 @@ describe("every package", () => {
 
   it("all carry one version", () => {
     const versions = new Set(manifests.map((manifest: PackageManifest) => manifest.version))
-    expect([...versions]).toEqual([bundle.version])
+    expect([...versions]).toEqual([core.version])
   })
 })
+
 describe("entryExportProblems", () => {
   it("refuses two sources that build to the same lib/<name>.js", () => {
     const directory = mkdtempSync(join(tmpdir(), "entries-"))

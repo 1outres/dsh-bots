@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs"
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { isMap, isSeq, parseDocument, Scalar } from "yaml"
+import { LIBRARY_ROWS, ROWS_DIRECTORY, rowIdOf, rowNameOf, UI_ROW } from "./package-kinds.mjs"
+import { ROW_RESOURCES_DIRECTORY } from "./rows-manifest.mjs"
 
-const SCOPE = "@loutres"
-const BUNDLE_DIRECTORY = "dsh-bots"
-const REPOSITORY_URL = "git+https://github.com/1outres/dsh-bots.git"
 const PLACEHOLDER_TILE = "#6B7280"
+const HEADER_EXPORTS = new Set([".", "./client", "./cordis.patch.yml", "./locale/*.json", "./icon"])
+const LAST_EXPORT = "./package.json"
 
 export function titleOf(name) {
   const words = name.split("-")
@@ -17,35 +18,6 @@ export function titleOf(name) {
 
 function json(value) {
   return `${JSON.stringify(value, null, 2)}\n`
-}
-
-function manifestOf(packageName, directoryName, name, bundleManifest) {
-  return {
-    name: packageName,
-    version: bundleManifest.version,
-    description: `TODO: describe the ${name} plugin for DeepSeek Harness in one sentence.`,
-    repository: { type: "git", url: REPOSITORY_URL, directory: `packages/${directoryName}` },
-    type: "module",
-    main: "lib/index.js",
-    exports: {
-      ".": "./lib/index.js",
-      "./client": "./lib/client.js",
-      "./locale/*.json": "./locale/*.json",
-      "./icon": "./icon.svg",
-      "./package.json": "./package.json",
-    },
-    files: ["lib", "cordis.patch.yml", "locale/*.json", "icon.svg"],
-    scripts: { prepublishOnly: "node ../../scripts/build.mjs" },
-    keywords: ["dsh", "dsh-plugin", name, "deepseek-harness"],
-    license: "MIT",
-    publishConfig: { access: "public" },
-    engines: bundleManifest.engines,
-    peerDependencies: { "@deepseek-ai/cordis": "~4.2.0", react: "^19.3.1" },
-    dsh: {
-      bundle: { patch: ["./cordis.patch.yml"] },
-      client: { platform: "web", inject: ["@deepseek-ai/dsh-client-locale"] },
-    },
-  }
 }
 
 function localeOf(title, description) {
@@ -61,44 +33,16 @@ function iconOf(title) {
 `
 }
 
-const HOST_ENTRY = `import type { Context } from "@deepseek-ai/cordis"
+function hostEntry(name) {
+  return `import type { Context } from "@deepseek-ai/cordis"
+
+export const name = "${rowIdOf(name)}"
 
 export function apply(_ctx: Context): void {}
 `
-
-function clientEntry(name) {
-  return `import { en, ja } from "./i18n"
-
-export const inject = ["locale"]
-
-export const NAMESPACE = "${name}"
-
-interface ClientContext {
-  effect(setup: () => () => void, label?: string): void
-  locale: {
-    register(namespace: string, dicts: Record<string, Record<string, string>>): () => void
-  }
 }
 
-export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NAMESPACE, { en, ja }), "${name}: dictionaries")
-}
-`
-}
-
-const CLIENT_DICTIONARIES = `export const en: Record<string, string> = {}
-
-export const ja: Record<string, string> = {}
-`
-
-function patchOf(name, packageName) {
-  return `- insert:
-    - id: bot-${name}
-      name: "${packageName}"
-`
-}
-
-function bundleRowsOf(document, path) {
+function patchRowsOf(document, path) {
   if (document.errors.length > 0) throw new Error(`${path}: ${document.errors[0].message}`)
   if (!isSeq(document.contents)) throw new Error(`${path} is not a list of patch operations`)
   const inserts = document.contents.items.filter(
@@ -112,71 +56,81 @@ function bundleRowsOf(document, path) {
   return rows
 }
 
-function withBundleRow(patch, path, name, packageName) {
+function withPatchRow(patch, path, name) {
   const document = parseDocument(patch)
-  const rows = bundleRowsOf(document, path)
-  const id = `bot-${name}`
+  const rows = patchRowsOf(document, path)
+  const id = rowIdOf(name)
   if (rows.items.some((row) => isMap(row) && row.get("id") === id)) {
     throw new Error(`${path} already inserts ${id}`)
   }
-  const quotedName = new Scalar(packageName)
+  const quotedName = new Scalar(rowNameOf(name))
   quotedName.type = Scalar.QUOTE_DOUBLE
   rows.add(document.createNode({ id, name: quotedName }))
   return document.toString()
+}
+
+const rowOfExport = (key) => key.split("/")[1]
+
+export function withRowExports(exports, name) {
+  const added = {
+    [`./${name}`]: `./lib/${name}/index.js`,
+    [`./${name}/icon`]: `./${ROW_RESOURCES_DIRECTORY}/${name}/icon.svg`,
+    [`./${name}/locale/*.json`]: `./${ROW_RESOURCES_DIRECTORY}/${name}/locale/*.json`,
+  }
+  const entries = Object.entries(exports)
+  const at = entries.findIndex(
+    ([key]) => !HEADER_EXPORTS.has(key) && (key === LAST_EXPORT || rowOfExport(key) > name),
+  )
+  if (at < 0) throw new Error(`the exports of ${ROWS_DIRECTORY} lack ${LAST_EXPORT}`)
+  return Object.fromEntries([
+    ...entries.slice(0, at),
+    ...Object.entries(added),
+    ...entries.slice(at),
+  ])
 }
 
 export async function createPlugin(root, name) {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) {
     throw new Error(`invalid plugin name "${name}": use lowercase kebab-case`)
   }
-  const directoryName = `dsh-bot-${name}`
-  const packageName = `${SCOPE}/${directoryName}`
-  const packageDir = join(root, "packages", directoryName)
-  const bundleDir = join(root, "packages", BUNDLE_DIRECTORY)
-  const bundleManifestPath = join(bundleDir, "package.json")
-  const patchPath = join(bundleDir, "cordis.patch.yml")
+  if (name === UI_ROW || LIBRARY_ROWS.includes(name)) {
+    throw new Error(`"${name}" is a reserved row name`)
+  }
+  const packageDir = join(root, "packages", ROWS_DIRECTORY)
+  const sourceDir = join(packageDir, "src", name)
+  const resourceDir = join(packageDir, ROW_RESOURCES_DIRECTORY, name)
+  const manifestPath = join(packageDir, "package.json")
+  const patchPath = join(packageDir, "cordis.patch.yml")
 
-  if (existsSync(packageDir)) throw new Error(`packages/${directoryName} already exists`)
-  const patch = withBundleRow(await readFile(patchPath, "utf8"), patchPath, name, packageName)
-  const bundleManifest = JSON.parse(await readFile(bundleManifestPath, "utf8"))
+  for (const directory of [sourceDir, resourceDir]) {
+    if (existsSync(directory)) throw new Error(`${directory} already exists`)
+  }
+  const patch = withPatchRow(await readFile(patchPath, "utf8"), patchPath, name)
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
+  manifest.exports = withRowExports(manifest.exports, name)
   const title = titleOf(name)
 
-  await mkdir(join(packageDir, "src", "client"), { recursive: true })
-  await mkdir(join(packageDir, "locale"), { recursive: true })
-  await mkdir(join(packageDir, "test"), { recursive: true })
+  await mkdir(sourceDir, { recursive: true })
+  await mkdir(join(resourceDir, "locale"), { recursive: true })
+  await mkdir(join(packageDir, "test", name), { recursive: true })
+  await writeFile(join(sourceDir, "index.ts"), hostEntry(name))
   await writeFile(
-    join(packageDir, "package.json"),
-    json(manifestOf(packageName, directoryName, name, bundleManifest)),
-  )
-  await writeFile(join(packageDir, "src", "index.ts"), HOST_ENTRY)
-  await writeFile(join(packageDir, "src", "client", "index.tsx"), clientEntry(name))
-  await writeFile(join(packageDir, "src", "client", "i18n.ts"), CLIENT_DICTIONARIES)
-  await writeFile(
-    join(packageDir, "locale", "en.json"),
+    join(resourceDir, "locale", "en.json"),
     json(localeOf(title, "TODO: describe what the plugin adds, in one or two sentences.")),
   )
   await writeFile(
-    join(packageDir, "locale", "ja.json"),
+    join(resourceDir, "locale", "ja.json"),
     json(localeOf("TODO: 日本語のタイトル", "TODO: プラグインが加えるものを一、二文で書く。")),
   )
-  await writeFile(join(packageDir, "icon.svg"), iconOf(title))
-  await copyFile(join(root, "LICENSE"), join(packageDir, "LICENSE"))
+  await writeFile(join(resourceDir, "icon.svg"), iconOf(title))
   await writeFile(
-    join(packageDir, "README.md"),
-    `# ${packageName}\n\nTODO: describe what the plugin adds and how to configure it.\n`,
+    join(resourceDir, "README.md"),
+    `# ${rowNameOf(name)}\n\nTODO: describe what the plugin adds and how to configure it. Row id \`${rowIdOf(name)}\`.\n`,
   )
-  await writeFile(join(packageDir, "cordis.patch.yml"), patchOf(name, packageName))
-
-  const dependencies = { ...bundleManifest.dependencies, [packageName]: "workspace:*" }
-  bundleManifest.dependencies = Object.fromEntries(
-    Object.keys(dependencies)
-      .sort()
-      .map((key) => [key, dependencies[key]]),
-  )
-  await writeFile(bundleManifestPath, json(bundleManifest))
+  await writeFile(manifestPath, json(manifest))
   await writeFile(patchPath, patch)
 
-  return { directoryName, packageName }
+  return { rowId: rowIdOf(name), rowName: rowNameOf(name) }
 }
 
 async function main() {
@@ -187,11 +141,10 @@ async function main() {
     process.exit(1)
   }
   try {
-    const { directoryName } = await createPlugin(root, requested)
-    console.log(`created packages/${directoryName}`)
-    console.log(`added the "${requested}" row to packages/${BUNDLE_DIRECTORY}/cordis.patch.yml`)
+    const { rowId, rowName } = await createPlugin(root, requested)
+    console.log(`created the row ${rowName} (id ${rowId}) in packages/${ROWS_DIRECTORY}`)
     console.log(
-      "next: write the TODO texts and the icon, then pnpm install && pnpm build && pnpm test",
+      `next: write the TODO texts and the icon in packages/${ROWS_DIRECTORY}/${ROW_RESOURCES_DIRECTORY}/${requested}, then pnpm build && pnpm test`,
     )
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)

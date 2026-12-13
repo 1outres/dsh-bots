@@ -1,25 +1,24 @@
 #!/usr/bin/env node
-import { constants } from "node:fs"
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
-import { basename, join } from "node:path"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build, context } from "esbuild"
-import { clientBuildOptions, hostBuildOptions } from "./build-options.mjs"
+import {
+  isClient,
+  isScript,
+  rowEntries,
+  rowsHostEntryPoints,
+  scriptName,
+  sourceEntries,
+  validatedEntries,
+} from "./build-entries.mjs"
+import { clientBuildOptions, hostBuildOptions, splitHostBuildOptions } from "./build-options.mjs"
 import { HOST_SETUP_BUNDLE_DIR, writeHostSetupBundle } from "./host-setup-bundle.mjs"
-import { buildEntryProblems } from "./package-kinds.mjs"
+import { CORE_DIRECTORY, ROWS_DIRECTORY, rowDirectoryNames } from "./package-kinds.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const packagesRoot = join(root, "packages")
 const watch = process.argv.includes("--watch")
-
-async function fileExists(path) {
-  try {
-    await access(path, constants.F_OK)
-    return true
-  } catch {
-    return false
-  }
-}
 
 function wrapClient(id, code) {
   const body = code
@@ -41,285 +40,134 @@ function wrapClient(id, code) {
   ].join("\n")
 }
 
-async function standaloneEntries(targetDir) {
-  const standaloneDir = join(targetDir, "standalone")
-  if (!(await fileExists(standaloneDir))) return []
-  const files = await readdir(standaloneDir)
-  return files
-    .filter((file) => file.endsWith(".ts"))
-    .sort()
-    .map((file) => join(standaloneDir, file))
-}
-
-async function workerEntries(targetDir) {
-  const workerDir = join(targetDir, "worker")
-  if (!(await fileExists(workerDir))) return []
-  const files = await readdir(workerDir)
-  return files
-    .filter((file) => file.endsWith(".ts"))
-    .sort()
-    .map((file) => join(workerDir, file))
-}
-
-async function pluginEntries(targetDir) {
-  const pluginDir = join(targetDir, "plugins")
-  if (!(await fileExists(pluginDir))) return []
-  const files = await readdir(pluginDir)
-  return files
-    .filter((file) => file.endsWith(".ts"))
-    .sort()
-    .map((file) => join(pluginDir, file))
-}
-
-async function libraryEntries(targetDir) {
-  const entriesDir = join(targetDir, "entries")
-  if (!(await fileExists(entriesDir))) return []
-  const files = await readdir(entriesDir)
-  return files
-    .filter((file) => file.endsWith(".ts"))
-    .sort()
-    .map((file) => join(entriesDir, file))
-}
-
-async function moduleEntries(targetDir) {
-  const modulesDir = join(targetDir, "modules")
-  if (!(await fileExists(modulesDir))) return []
-  const files = await readdir(modulesDir)
-  return files
-    .filter((file) => file.endsWith(".ts"))
-    .sort()
-    .map((file) => join(modulesDir, file))
-}
-
-async function buildHostEntries(name, entries, outDir) {
-  for (const entry of entries) {
-    const script = basename(entry, ".ts")
-    const label = `${name}/lib/${script}.js`
-    const options = hostBuildOptions(entry, join(outDir, `${script}.js`))
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          {
-            name: "log-plugin-entry",
-            setup(buildApi) {
-              buildApi.onEnd((result) => {
-                if (result.errors.length === 0) console.log(`rebuilt ${label}`)
-              })
-            },
-          },
-        ],
+function logged(label, onEnd = () => console.log(`rebuilt ${label}`)) {
+  return {
+    name: "log-build",
+    setup(buildApi) {
+      buildApi.onEnd(async (result) => {
+        if (result.errors.length === 0) await onEnd(result)
       })
-      await buildContext.watch()
-    } else {
-      await build(options)
-      console.log(`built ${label}`)
-    }
+    },
   }
 }
 
-async function buildWorkerScripts(name, entries, outDir) {
-  for (const entry of entries) {
-    const script = basename(entry, ".ts")
-    const label = `${name}/lib/${script}.js`
-    const options = {
-      entryPoints: [entry],
-      outfile: join(outDir, `${script}.js`),
-      bundle: true,
-      format: "iife",
-      platform: "browser",
-      target: "es2022",
-      logLevel: "warning",
-    }
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          {
-            name: "log-worker",
-            setup(buildApi) {
-              buildApi.onEnd((result) => {
-                if (result.errors.length === 0) console.log(`rebuilt ${label}`)
-              })
-            },
-          },
-        ],
-      })
-      await buildContext.watch()
-    } else {
-      await build(options)
-      console.log(`built ${label}`)
-    }
+async function run(label, options) {
+  if (watch) {
+    const buildContext = await context({
+      ...options,
+      plugins: [...(options.plugins ?? []), logged(label)],
+    })
+    await buildContext.watch()
+  } else {
+    await build(options)
+    console.log(`built ${label}`)
   }
 }
 
-async function buildStandaloneScripts(name, entries, outDir) {
-  for (const entry of entries) {
-    const script = basename(entry, ".ts")
-    const label = `${name}/lib/${script}.js`
-    const options = {
-      entryPoints: [entry],
-      outfile: join(outDir, `${script}.js`),
-      bundle: true,
-      format: "esm",
-      platform: "node",
-      target: "es2022",
-      logLevel: "warning",
-    }
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          {
-            name: "log-standalone",
-            setup(buildApi) {
-              buildApi.onEnd((result) => {
-                if (result.errors.length === 0) console.log(`rebuilt ${label}`)
-              })
-            },
-          },
-        ],
-      })
-      await buildContext.watch()
-    } else {
-      await build(options)
-      console.log(`built ${label}`)
-    }
+function standaloneOptions(entry, outfile) {
+  return {
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    target: "es2022",
+    logLevel: "warning",
   }
 }
 
-async function buildPackage(name) {
-  const packageDir = join(packagesRoot, name)
+function workerOptions(entry, outfile) {
+  return {
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    logLevel: "warning",
+  }
+}
+
+async function buildScripts(label, entries, outDir) {
+  for (const entry of entries) {
+    const script = scriptName(entry)
+    const outfile = join(outDir, `${script}.js`)
+    const options =
+      entry.folder === "standalone"
+        ? standaloneOptions(entry.path, outfile)
+        : workerOptions(entry.path, outfile)
+    await run(`${label}/${script}.js`, options)
+  }
+}
+
+async function buildClient(label, id, entry, outfile) {
+  const options = clientBuildOptions(entry)
+  if (watch) {
+    const buildContext = await context({
+      ...options,
+      plugins: [
+        ...options.plugins,
+        logged(label, async (result) => {
+          await writeFile(outfile, wrapClient(id, result.outputFiles?.[0]?.text ?? ""))
+          console.log(`rebuilt ${label}`)
+        }),
+      ],
+    })
+    await buildContext.watch()
+  } else {
+    const result = await build(options)
+    await writeFile(outfile, wrapClient(id, result.outputFiles?.[0]?.text ?? ""))
+    console.log(`built ${label}`)
+  }
+}
+
+async function buildCore() {
+  const packageDir = join(packagesRoot, CORE_DIRECTORY)
   const manifest = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"))
   const outDir = join(packageDir, "lib")
-  const targetDir = join(packageDir, "src")
-  const hostEntry = join(targetDir, "index.ts")
-  const clientTsx = join(targetDir, "client/index.tsx")
-  const clientTs = join(targetDir, "client/index.ts")
-  const clientEntry = (await fileExists(clientTsx))
-    ? clientTsx
-    : (await fileExists(clientTs))
-      ? clientTs
-      : undefined
-
-  const hasHost = await fileExists(hostEntry)
-  const standalone = await standaloneEntries(targetDir)
-  const workers = await workerEntries(targetDir)
-  const pluginFiles = await pluginEntries(targetDir)
-  const libraryFiles = await libraryEntries(targetDir)
-  const moduleFiles = await moduleEntries(targetDir)
-  const problems = buildEntryProblems(name, [
-    ...(hasHost ? ["src/index.ts"] : []),
-    ...(clientEntry === undefined ? [] : ["src/client/index"]),
-    ...[
-      ["standalone", standalone],
-      ["worker", workers],
-      ["plugins", pluginFiles],
-      ["entries", libraryFiles],
-      ["modules", moduleFiles],
-    ].flatMap(([folder, files]) => files.map((file) => `src/${folder}/${basename(file)}`)),
-  ])
-  if (problems.length > 0) throw new Error(problems.join("; "))
-  if (
-    !hasHost &&
-    clientEntry === undefined &&
-    standalone.length === 0 &&
-    workers.length === 0 &&
-    pluginFiles.length === 0 &&
-    libraryFiles.length === 0 &&
-    moduleFiles.length === 0
-  ) {
-    return
-  }
-
-  const outputs = new Map()
-  const claim = (script, source) => {
-    const previous = outputs.get(script)
-    if (previous !== undefined) {
-      throw new Error(`${name}: ${source} and ${previous} both build to lib/${script}.js`)
-    }
-    outputs.set(script, source)
-  }
-  if (hasHost) claim("index", "src/index.ts")
-  if (clientEntry !== undefined) claim("client", "src/client/index")
-  for (const [folder, files] of [
-    ["standalone", standalone],
-    ["worker", workers],
-    ["plugins", pluginFiles],
-    ["entries", libraryFiles],
-    ["modules", moduleFiles],
-  ]) {
-    for (const file of files) claim(basename(file, ".ts"), `src/${folder}/${basename(file)}`)
-  }
-
+  const entries = validatedEntries(
+    CORE_DIRECTORY,
+    "package",
+    sourceEntries(join(packageDir, "src")),
+  )
   await mkdir(outDir, { recursive: true })
-
-  await buildStandaloneScripts(name, standalone, outDir)
-  await buildWorkerScripts(name, workers, outDir)
-  await buildHostEntries(name, pluginFiles, outDir)
-  await buildHostEntries(name, libraryFiles, outDir)
-  await buildHostEntries(name, moduleFiles, outDir)
-
-  if (hasHost) {
-    const options = hostBuildOptions(hostEntry, join(outDir, "index.js"))
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          {
-            name: "log-host",
-            setup(buildApi) {
-              buildApi.onEnd((result) => {
-                if (result.errors.length === 0) console.log(`rebuilt ${name}/lib/index.js`)
-              })
-            },
-          },
-        ],
-      })
-      await buildContext.watch()
-    } else {
-      await build(options)
-      console.log(`built ${name}/lib/index.js`)
-    }
+  const label = `${CORE_DIRECTORY}/lib`
+  await buildScripts(label, entries.filter(isScript), outDir)
+  for (const entry of entries.filter((item) => !isScript(item) && !isClient(item))) {
+    const script = scriptName(entry)
+    await run(`${label}/${script}.js`, hostBuildOptions(entry.path, join(outDir, `${script}.js`)))
   }
-
-  if (clientEntry !== undefined) {
-    const outfile = join(outDir, "client.js")
-    const options = clientBuildOptions(clientEntry)
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          ...options.plugins,
-          {
-            name: "wrap-client",
-            setup(buildApi) {
-              buildApi.onEnd(async (result) => {
-                if (result.errors.length > 0) return
-                const code = result.outputFiles?.[0]?.text ?? ""
-                await writeFile(outfile, wrapClient(manifest.name, code))
-                console.log(`rebuilt ${name}/lib/client.js`)
-              })
-            },
-          },
-        ],
-      })
-      await buildContext.watch()
-    } else {
-      const result = await build(options)
-      const code = result.outputFiles?.[0]?.text ?? ""
-      await writeFile(outfile, wrapClient(manifest.name, code))
-      console.log(`built ${name}/lib/client.js`)
-    }
+  const client = entries.find(isClient)
+  if (client !== undefined) {
+    await buildClient(`${label}/client.js`, manifest.name, client.path, join(outDir, "client.js"))
   }
 }
 
-const entries = (await readdir(packagesRoot, { withFileTypes: true }))
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort()
+async function buildRows() {
+  const packageDir = join(packagesRoot, ROWS_DIRECTORY)
+  const manifest = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"))
+  const outDir = join(packageDir, "lib")
+  await rm(outDir, { recursive: true, force: true })
+  await mkdir(outDir, { recursive: true })
 
-for (const name of entries) await buildPackage(name)
+  for (const row of rowDirectoryNames(root)) {
+    const entries = rowEntries(root, row)
+    await buildScripts(`${ROWS_DIRECTORY}/lib/${row}`, entries.filter(isScript), join(outDir, row))
+    const client = entries.find(isClient)
+    if (client !== undefined) {
+      const outfile = join(outDir, "client.js")
+      await buildClient(`${ROWS_DIRECTORY}/lib/client.js`, manifest.name, client.path, outfile)
+    }
+  }
+  const hostEntries = rowsHostEntryPoints(root)
+  await run(
+    `${ROWS_DIRECTORY}/lib (${hostEntries.length} host entries)`,
+    splitHostBuildOptions(hostEntries, outDir),
+  )
+}
+
+await buildCore()
+await buildRows()
 
 const bundle = await writeHostSetupBundle(root)
 console.log(`built ${HOST_SETUP_BUNDLE_DIR} (sha256 ${bundle.sha256})`)

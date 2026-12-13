@@ -34,17 +34,19 @@
                   "@loutres/*/lib",
                   "@loutres/*/lib/**",
                   "**/dsh-bot-*/src/**",
-                  "**/dsh-bot-*/lib/**"
+                  "**/dsh-bot-*/lib/**",
+                  "**/dsh-bots/src/**",
+                  "**/dsh-bots/lib/**"
                 ],
                 "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
               },
               {
                 "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
               },
               {
                 "group": ["postal-mime", "postal-mime/**"],
-                "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
               }
             ]
           }
@@ -174,7 +176,7 @@
     },
     {
       "path": "./.biome/plugins/108-mcp-server-writes.grit",
-      "includes": ["packages/*/src/**", "!packages/dsh-bot-connector-mcp/src/host/store.ts"]
+      "includes": ["packages/*/src/**", "!packages/dsh-bots/src/connector-mcp/host/store.ts"]
     },
     {
       "path": "./.biome/plugins/109-answer-record-writes.grit",
@@ -305,96 +307,96 @@
         "!packages/dsh-bot-core/src/host/connections/credential-records.ts",
         "!packages/dsh-bot-core/src/host/connections/credential-http.ts",
         "packages/dsh-bot-core/src/vault-*.ts",
-        "packages/dsh-bot-connector-*/src/**",
-        "!packages/dsh-bot-connector-mcp/src/host/stdio.ts",
-        "packages/dsh-bot-vault-*/src/**"
+        "packages/dsh-bots/src/connector-*/**",
+        "!packages/dsh-bots/src/connector-mcp/host/stdio.ts",
+        "packages/dsh-bots/src/vault-*/**"
       ]
     },
     {
       "path": "./.biome/plugins/62-desktop-reveal.grit",
       "includes": [
-        "packages/dsh-bot-connector-desktop/src/**",
-        "!packages/dsh-bot-connector-desktop/src/host/tools/credentials.ts"
+        "packages/dsh-bots/src/connector-desktop/**",
+        "!packages/dsh-bots/src/connector-desktop/host/tools/credentials.ts"
       ]
     },
     {
       "path": "./.biome/plugins/64-secret-channels.grit",
       "includes": [
-        "packages/dsh-bot-connector-*/src/**",
-        "!packages/dsh-bot-connector-mcp/src/host/stdio.ts"
+        "packages/dsh-bots/src/connector-*/**",
+        "!packages/dsh-bots/src/connector-mcp/host/stdio.ts"
       ]
     },
     {
       "path": "./.biome/plugins/65-browser-vault-reveals.grit",
       "includes": [
-        "packages/dsh-bot-connector-browser/src/**",
-        "!packages/dsh-bot-connector-browser/src/host/vault/tools.ts"
+        "packages/dsh-bots/src/connector-browser/**",
+        "!packages/dsh-bots/src/connector-browser/host/vault/tools.ts"
       ]
     },
     {
       "path": "./.biome/plugins/68-op-process.grit",
       "includes": [
-        "packages/dsh-bot-vault-1password/src/**",
-        "!packages/dsh-bot-vault-1password/src/op/runner.ts"
+        "packages/dsh-bots/src/vault-1password/**",
+        "!packages/dsh-bots/src/vault-1password/op/runner.ts"
       ]
     },
     {
       "path": "./.biome/plugins/69-op-environment.grit",
-      "includes": ["packages/dsh-bot-vault-1password/src/**"]
+      "includes": ["packages/dsh-bots/src/vault-1password/**"]
     },
     {
       "path": "./.biome/plugins/70-op-output-text.grit",
       "includes": [
-        "packages/dsh-bot-vault-1password/src/**",
-        "!packages/dsh-bot-vault-1password/src/json/reader.ts",
-        "!packages/dsh-bot-vault-1password/src/op/environment.ts",
-        "!packages/dsh-bot-vault-1password/src/op/runner.ts"
+        "packages/dsh-bots/src/vault-1password/**",
+        "!packages/dsh-bots/src/vault-1password/json/reader.ts",
+        "!packages/dsh-bots/src/vault-1password/op/environment.ts",
+        "!packages/dsh-bots/src/vault-1password/op/runner.ts"
       ]
     },
     {
       "path": "./.biome/plugins/71-vault-file-writes.grit",
       "includes": [
-        "packages/dsh-bot-vault-1password/src/**",
-        "!packages/dsh-bot-vault-1password/src/cli/install.ts"
+        "packages/dsh-bots/src/vault-1password/**",
+        "!packages/dsh-bots/src/vault-1password/cli/install.ts"
       ]
     },
     {
       "path": "./.biome/plugins/91-proton-process.grit",
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/process.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/process.ts"
       ]
     },
     {
       "path": "./.biome/plugins/92-proton-grpc.grit",
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/grpc.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/grpc.ts"
       ]
     },
     {
       "path": "./.biome/plugins/93-proton-environment.grit",
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host-environment.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host-environment.ts"
       ]
     },
     {
       "path": "./.biome/plugins/94-proton-openpgp.grit",
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/signature.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/signature.ts"
       ]
     },
     {
       "path": "./.biome/plugins/95-bridge-log-flags.grit",
-      "includes": ["packages/dsh-bot-connector-proton/src/**"]
+      "includes": ["packages/dsh-bots/src/connector-proton/**"]
     },
     {
       "path": "./.biome/plugins/96-proton-file-writes.grit",
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/install.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/install.ts"
       ]
     },
     {
@@ -416,11 +418,11 @@
     {
       "path": "./.biome/plugins/72-discord-record-writes.grit",
       "includes": [
-        "packages/dsh-bot-discord/src/**",
-        "!packages/dsh-bot-discord/src/host/actions/records.ts",
-        "!packages/dsh-bot-discord/src/host/incidents/records.ts",
-        "!packages/dsh-bot-discord/src/host/profile/records.ts",
-        "!packages/dsh-bot-discord/src/host/senders/records.ts"
+        "packages/dsh-bots/src/discord/**",
+        "!packages/dsh-bots/src/discord/host/actions/records.ts",
+        "!packages/dsh-bots/src/discord/host/incidents/records.ts",
+        "!packages/dsh-bots/src/discord/host/profile/records.ts",
+        "!packages/dsh-bots/src/discord/host/senders/records.ts"
       ]
     },
     {
@@ -432,11 +434,17 @@
     },
     {
       "path": "./.biome/plugins/83-matrix-server-kinds.grit",
-      "includes": ["packages/dsh-bot-matrix/src/**", "!packages/dsh-bot-matrix/src/host/servers/**"]
+      "includes": [
+        "packages/dsh-bots/src/matrix/**",
+        "!packages/dsh-bots/src/matrix/host/servers/**"
+      ]
     },
     {
       "path": "./.biome/plugins/84-matrix-record-writes.grit",
-      "includes": ["packages/dsh-bot-matrix/src/**", "!packages/dsh-bot-matrix/src/host/records/**"]
+      "includes": [
+        "packages/dsh-bots/src/matrix/**",
+        "!packages/dsh-bots/src/matrix/host/records/**"
+      ]
     },
     {
       "path": "./.biome/plugins/49-event-writes.grit",
@@ -511,19 +519,19 @@
         "!packages/dsh-bot-core/src/plugins/files.ts",
         "!packages/dsh-bot-core/src/plugins/web.ts",
         "!packages/dsh-bot-core/src/plugins/compaction.ts",
-        "!packages/dsh-bot-vm/src/index.ts",
-        "!packages/dsh-bot-vm/src/plugins/guest-tcp.ts",
-        "!packages/dsh-bot-discord/src/index.ts",
-        "!packages/dsh-bot-matrix/src/index.ts",
-        "!packages/dsh-bot-connector-google/src/index.ts",
-        "!packages/dsh-bot-connector-outline/src/index.ts",
-        "!packages/dsh-bot-connector-proton/src/index.ts",
-        "!packages/dsh-bot-connector-redmine/src/index.ts",
-        "!packages/dsh-bot-web/src/index.ts",
-        "!packages/dsh-bot-connector-desktop/src/index.ts",
-        "!packages/dsh-bot-connector-browser/src/index.ts",
-        "!packages/dsh-bot-vault-1password/src/index.ts",
-        "!packages/dsh-bot-vault-bitwarden/src/index.ts"
+        "!packages/dsh-bots/src/vm/index.ts",
+        "!packages/dsh-bots/src/vm/plugins/guest-tcp.ts",
+        "!packages/dsh-bots/src/discord/index.ts",
+        "!packages/dsh-bots/src/matrix/index.ts",
+        "!packages/dsh-bots/src/connector-google/index.ts",
+        "!packages/dsh-bots/src/connector-outline/index.ts",
+        "!packages/dsh-bots/src/connector-proton/index.ts",
+        "!packages/dsh-bots/src/connector-redmine/index.ts",
+        "!packages/dsh-bots/src/web/index.ts",
+        "!packages/dsh-bots/src/connector-desktop/index.ts",
+        "!packages/dsh-bots/src/connector-browser/index.ts",
+        "!packages/dsh-bots/src/vault-1password/index.ts",
+        "!packages/dsh-bots/src/vault-bitwarden/index.ts"
       ]
     },
     {
@@ -532,11 +540,7 @@
     },
     {
       "path": "./.biome/plugins/17-channel-host-services.grit",
-      "includes": [
-        "packages/dsh-bot-*/src/**",
-        "!packages/dsh-bot-core/**",
-        "!packages/dsh-bot-vm/src/index.ts"
-      ]
+      "includes": ["packages/dsh-bots/src/**", "!packages/dsh-bots/src/vm/index.ts"]
     },
     {
       "path": "./.biome/plugins/20-service-private-members.grit",
@@ -556,7 +560,11 @@
     },
     {
       "path": "./.biome/plugins/24-double-cast.grit",
-      "includes": ["packages/*/src/**", "!packages/*/src/index.ts"]
+      "includes": [
+        "packages/*/src/**",
+        "!packages/*/src/index.ts",
+        "!packages/dsh-bots/src/*/index.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/25-preset-casts.grit",
@@ -564,46 +572,59 @@
     },
     {
       "path": "./.biome/plugins/26-host-clock.grit",
-      "includes": ["packages/*/src/host/**", "packages/dsh-bot-mail/src/**"]
+      "includes": [
+        "packages/*/src/host/**",
+        "packages/dsh-bots/src/*/host/**",
+        "packages/dsh-bots/src/mail/**"
+      ]
     },
     {
       "path": "./.biome/plugins/29-shared-readonly.grit",
-      "includes": ["packages/*/src/shared/**"]
+      "includes": ["packages/*/src/shared/**", "packages/dsh-bots/src/*/shared/**"]
     },
     {
       "path": "./.biome/plugins/31-document-body.grit",
       "includes": [
         "packages/*/src/client/**",
+        "packages/dsh-bots/src/*/client/**",
         "!packages/dsh-bot-core/src/client/hide-picker-workspaces.ts"
       ]
     },
     {
       "path": "./.biome/plugins/32-style-colors.grit",
-      "includes": ["packages/*/src/client/styles*.ts", "packages/*/src/client/ui/styles*.ts"]
+      "includes": [
+        "packages/*/src/client/styles*.ts",
+        "packages/*/src/client/ui/styles*.ts",
+        "packages/dsh-bots/src/*/client/styles*.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/47-locale-format.grit",
-      "includes": ["packages/*/src/client/**", "!packages/dsh-bot-core/src/client/locale-format.ts"]
+      "includes": [
+        "packages/*/src/client/**",
+        "packages/dsh-bots/src/*/client/**",
+        "!packages/dsh-bot-core/src/client/locale-format.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/103-vault-process.grit",
-      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
+      "includes": ["packages/dsh-bots/src/vault-bitwarden/**"]
     },
     {
       "path": "./.biome/plugins/104-vault-environment.grit",
-      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
+      "includes": ["packages/dsh-bots/src/vault-bitwarden/**"]
     },
     {
       "path": "./.biome/plugins/105-vault-text.grit",
       "includes": [
-        "packages/dsh-bot-vault-bitwarden/src/**",
-        "!packages/dsh-bot-vault-bitwarden/src/vault/metadata.ts",
-        "!packages/dsh-bot-vault-bitwarden/src/server/json.ts"
+        "packages/dsh-bots/src/vault-bitwarden/**",
+        "!packages/dsh-bots/src/vault-bitwarden/vault/metadata.ts",
+        "!packages/dsh-bots/src/vault-bitwarden/server/json.ts"
       ]
     },
     {
       "path": "./.biome/plugins/106-vault-file-writes.grit",
-      "includes": ["packages/dsh-bot-vault-bitwarden/src/**"]
+      "includes": ["packages/dsh-bots/src/vault-bitwarden/**"]
     }
   ],
   "overrides": [
@@ -624,7 +645,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-*/**", "!packages/dsh-bot-core/**"],
+      "includes": ["packages/dsh-bots/**"],
       "linter": {
         "rules": {
           "style": {
@@ -639,7 +660,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -658,11 +681,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -673,16 +696,16 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-connector-proton/src/**",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/process.ts",
-        "!packages/dsh-bot-connector-proton/src/host-environment.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/install.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/layout.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/config-file.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/keychain.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/host-check.ts",
-        "!packages/dsh-bot-connector-proton/src/host/bridge/lock-holder.ts",
-        "!packages/dsh-bot-connector-proton/src/host/proton/certificate.ts"
+        "packages/dsh-bots/src/connector-proton/**",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/process.ts",
+        "!packages/dsh-bots/src/connector-proton/host-environment.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/install.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/layout.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/config-file.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/keychain.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/host-check.ts",
+        "!packages/dsh-bots/src/connector-proton/host/bridge/lock-holder.ts",
+        "!packages/dsh-bots/src/connector-proton/host/proton/certificate.ts"
       ],
       "linter": {
         "rules": {
@@ -698,7 +721,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -717,11 +742,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   },
                   {
                     "group": ["node:child_process", "child_process"],
@@ -743,7 +768,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-connector-proton/src/host/bridge/process.ts"],
+      "includes": ["packages/dsh-bots/src/connector-proton/host/bridge/process.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -758,7 +783,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -777,11 +804,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   },
                   {
                     "group": ["node:fs", "node:fs/promises", "fs", "fs/promises"],
@@ -800,13 +827,13 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-connector-proton/src/host/bridge/install.ts",
-        "packages/dsh-bot-connector-proton/src/host/bridge/layout.ts",
-        "packages/dsh-bot-connector-proton/src/host/bridge/config-file.ts",
-        "packages/dsh-bot-connector-proton/src/host/bridge/keychain.ts",
-        "packages/dsh-bot-connector-proton/src/host/bridge/host-check.ts",
-        "packages/dsh-bot-connector-proton/src/host/bridge/lock-holder.ts",
-        "packages/dsh-bot-connector-proton/src/host/proton/certificate.ts"
+        "packages/dsh-bots/src/connector-proton/host/bridge/install.ts",
+        "packages/dsh-bots/src/connector-proton/host/bridge/layout.ts",
+        "packages/dsh-bots/src/connector-proton/host/bridge/config-file.ts",
+        "packages/dsh-bots/src/connector-proton/host/bridge/keychain.ts",
+        "packages/dsh-bots/src/connector-proton/host/bridge/host-check.ts",
+        "packages/dsh-bots/src/connector-proton/host/bridge/lock-holder.ts",
+        "packages/dsh-bots/src/connector-proton/host/proton/certificate.ts"
       ],
       "linter": {
         "rules": {
@@ -822,7 +849,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -841,11 +870,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   },
                   {
                     "group": ["node:child_process", "child_process"],
@@ -863,7 +892,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-connector-proton/src/host-environment.ts"],
+      "includes": ["packages/dsh-bots/src/connector-proton/host-environment.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -878,7 +907,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -897,11 +928,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   },
                   {
                     "group": ["node:child_process", "child_process"],
@@ -920,8 +951,8 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-discord/src/**",
-        "!packages/dsh-bot-discord/src/host/discordjs/**"
+        "packages/dsh-bots/src/discord/**",
+        "!packages/dsh-bots/src/discord/host/discordjs/**"
       ],
       "linter": {
         "rules": {
@@ -937,7 +968,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -978,11 +1011,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -993,11 +1026,11 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-matrix/src/**",
-        "!packages/dsh-bot-matrix/src/index.ts",
-        "!packages/dsh-bot-matrix/src/host/client-server/**",
-        "!packages/dsh-bot-matrix/src/host/format/**",
-        "!packages/dsh-bot-matrix/src/host/servers/**"
+        "packages/dsh-bots/src/matrix/**",
+        "!packages/dsh-bots/src/matrix/index.ts",
+        "!packages/dsh-bots/src/matrix/host/client-server/**",
+        "!packages/dsh-bots/src/matrix/host/format/**",
+        "!packages/dsh-bots/src/matrix/host/servers/**"
       ],
       "linter": {
         "rules": {
@@ -1013,7 +1046,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1064,11 +1099,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1078,7 +1113,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-matrix/src/host/client-server/**"],
+      "includes": ["packages/dsh-bots/src/matrix/host/client-server/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1093,7 +1128,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1131,11 +1168,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1145,7 +1182,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-matrix/src/host/format/**"],
+      "includes": ["packages/dsh-bots/src/matrix/host/format/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1160,7 +1197,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1207,11 +1246,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1222,8 +1261,8 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-matrix/src/host/servers/**",
-        "!packages/dsh-bot-matrix/src/host/servers/index.ts"
+        "packages/dsh-bots/src/matrix/host/servers/**",
+        "!packages/dsh-bots/src/matrix/host/servers/index.ts"
       ],
       "linter": {
         "rules": {
@@ -1239,7 +1278,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1290,11 +1331,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1304,7 +1345,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-matrix/src/host/servers/index.ts"],
+      "includes": ["packages/dsh-bots/src/matrix/host/servers/index.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -1319,7 +1360,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1366,11 +1409,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1380,7 +1423,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-matrix/src/index.ts"],
+      "includes": ["packages/dsh-bots/src/matrix/index.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -1395,7 +1438,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1433,11 +1478,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1447,7 +1492,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-discord/src/host/discordjs/**"],
+      "includes": ["packages/dsh-bots/src/discord/host/discordjs/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1462,7 +1507,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1492,11 +1539,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1507,10 +1554,10 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-mail/src/**",
-        "!packages/dsh-bot-mail/src/imap/**",
-        "!packages/dsh-bot-mail/src/smtp/**",
-        "!packages/dsh-bot-mail/src/mime/**"
+        "packages/dsh-bots/src/mail/**",
+        "!packages/dsh-bots/src/mail/imap/**",
+        "!packages/dsh-bots/src/mail/smtp/**",
+        "!packages/dsh-bots/src/mail/mime/**"
       ],
       "linter": {
         "rules": {
@@ -1526,7 +1573,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1545,11 +1594,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1559,7 +1608,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-mail/src/imap/**"],
+      "includes": ["packages/dsh-bots/src/mail/imap/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1574,7 +1623,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1593,11 +1644,11 @@
                   },
                   {
                     "group": ["nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1607,7 +1658,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-mail/src/smtp/**"],
+      "includes": ["packages/dsh-bots/src/mail/smtp/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1622,7 +1673,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1641,11 +1694,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1655,7 +1708,7 @@
       }
     },
     {
-      "includes": ["packages/dsh-bot-mail/src/mime/**"],
+      "includes": ["packages/dsh-bots/src/mail/mime/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1670,7 +1723,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -1689,7 +1744,7 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   }
                 ]
               }
@@ -1717,11 +1772,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1764,11 +1819,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1811,11 +1866,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1865,11 +1920,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1927,11 +1982,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1974,11 +2029,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   }
                 ]
               }
@@ -1988,7 +2043,11 @@
       }
     },
     {
-      "includes": ["packages/*/src/host/**", "packages/dsh-bot-mail/src/**"],
+      "includes": [
+        "packages/*/src/host/**",
+        "packages/dsh-bots/src/*/host/**",
+        "packages/dsh-bots/src/mail/**"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -2007,8 +2066,8 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-matrix/src/host/**",
-        "!packages/dsh-bot-matrix/src/host/client-server/**"
+        "packages/dsh-bots/src/matrix/host/**",
+        "!packages/dsh-bots/src/matrix/host/client-server/**"
       ],
       "linter": {
         "rules": {
@@ -2029,8 +2088,8 @@
     },
     {
       "includes": [
-        "packages/dsh-bot-vault-bitwarden/src/**",
-        "!packages/dsh-bot-vault-bitwarden/src/server/transport.ts"
+        "packages/dsh-bots/src/vault-bitwarden/**",
+        "!packages/dsh-bots/src/vault-bitwarden/server/transport.ts"
       ],
       "linter": {
         "rules": {
@@ -2046,7 +2105,9 @@
                       "@loutres/*/lib",
                       "@loutres/*/lib/**",
                       "**/dsh-bot-*/src/**",
-                      "**/dsh-bot-*/lib/**"
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
                     ],
                     "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
                   },
@@ -2065,11 +2126,11 @@
                   },
                   {
                     "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
-                    "message": "Design rule 89: only packages/dsh-bot-mail/src/imap/ imports imapflow and only packages/dsh-bot-mail/src/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
                   },
                   {
                     "group": ["postal-mime", "postal-mime/**"],
-                    "message": "Design rule 90: only packages/dsh-bot-mail/src/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
                   },
                   {
                     "group": [
@@ -2082,7 +2143,7 @@
                       "undici",
                       "undici/**"
                     ],
-                    "message": "Design rule 107: only packages/dsh-bot-vault-bitwarden/src/server/transport.ts speaks https; everything else reads the vault through that one transport, so the certificate check, the timeout, the size limit and the redirect rule stay in one place."
+                    "message": "Design rule 107: only packages/dsh-bots/src/vault-bitwarden/server/transport.ts speaks https; everything else reads the vault through that one transport, so the certificate check, the timeout, the size limit and the redirect rule stay in one place."
                   }
                 ]
               }

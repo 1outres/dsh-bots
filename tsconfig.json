@@ -15,9 +15,9 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"],
     "paths": {
-      "@loutres/dsh-bot-mail/*": ["./packages/dsh-bot-mail/src/entries/*.ts"],
       "@loutres/dsh-bot-core/mcp": ["./packages/dsh-bot-core/src/modules/mcp.ts"],
-      "@loutres/dsh-bot-*": ["./packages/dsh-bot-*/src/index.ts"]
+      "@loutres/dsh-bot-core": ["./packages/dsh-bot-core/src/index.ts"],
+      "@loutres/dsh-bots/*": ["./packages/dsh-bots/src/*/index.ts"]
     }
   },
   "include": ["packages/*/src/**/*", "packages/*/test/**/*", "test/**/*", "vitest.config.ts"],

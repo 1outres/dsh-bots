@@ -1,31 +1,28 @@
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { CORE_PACKAGE, channelIdProblems, coreDependencyProblems } from "./support/channels"
-import { pluginDirectoryNames } from "./support/packages"
+import { CORE_DIRECTORY, pluginRowNames, ROWS_DIRECTORY } from "../scripts/package-kinds.mjs"
+import { channelIdProblems, coreDependencyProblems, packageUnit, rowUnit } from "./support/channels"
 import { injectProblems } from "./support/plugin-entry"
+import { crossRowImportProblems } from "./support/rows"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const fixtures = join(root, "test", "fixtures", "structure", "packages")
-const channels = pluginDirectoryNames(root).filter((name) => `@loutres/${name}` !== CORE_PACKAGE)
+const rows = pluginRowNames(root)
 
 describe("channel plugins", () => {
   it("depend on bot-core and inject bot when they import it (rule 18)", () => {
     expect(
-      channels.flatMap((name) =>
-        coreDependencyProblems(join(root, "packages", name)).map(
-          (problem) => `${name}: ${problem}`,
-        ),
+      rows.flatMap((row) =>
+        coreDependencyProblems(rowUnit(root, row)).map((problem) => `${row}: ${problem}`),
       ),
     ).toEqual([])
   })
 
   it("register only their own channel id (rule 19)", () => {
     expect(
-      channels.flatMap((name) =>
-        channelIdProblems(join(root, "packages", name), name).map(
-          (problem) => `${name}: ${problem}`,
-        ),
+      rows.flatMap((row) =>
+        channelIdProblems(rowUnit(root, row)).map((problem) => `${row}: ${problem}`),
       ),
     ).toEqual([])
   })
@@ -33,9 +30,13 @@ describe("channel plugins", () => {
 
 describe("plugin entries", () => {
   it("inject every service their HostServices interface declares", () => {
+    const units = [
+      [CORE_DIRECTORY, join(root, "packages", CORE_DIRECTORY, "src")],
+      ...rows.map((row) => [row, rowUnit(root, row).sourceDirectory]),
+    ] as const
     expect(
-      pluginDirectoryNames(root).flatMap((name) =>
-        injectProblems(join(root, "packages", name)).map((problem) => `${name}: ${problem}`),
+      units.flatMap(([name, directory]) =>
+        injectProblems(directory).map((problem) => `${name}: ${problem}`),
       ),
     ).toEqual([])
   })
@@ -43,28 +44,54 @@ describe("plugin entries", () => {
 
 describe("structure rule checks", () => {
   it("accept a channel plugin that follows rules 18 and 19", () => {
-    const directory = join(fixtures, "dsh-bot-good")
-    expect(coreDependencyProblems(directory)).toEqual([])
-    expect(channelIdProblems(directory, "dsh-bot-good")).toEqual([])
+    const unit = packageUnit(join(fixtures, "dsh-bot-good"), "good")
+    expect(coreDependencyProblems(unit)).toEqual([])
+    expect(channelIdProblems(unit)).toEqual([])
   })
 
   it("report a channel plugin that breaks rules 18 and 19", () => {
-    const directory = join(fixtures, "dsh-bot-bad")
-    expect(coreDependencyProblems(directory)).toEqual([
-      "src/channel.ts imports @loutres/dsh-bot-core, which neither dependencies nor peerDependencies lists",
-      'src/index.ts inject does not list "bot"',
+    const unit = packageUnit(join(fixtures, "dsh-bot-bad"), "bad")
+    expect(coreDependencyProblems(unit)).toEqual([
+      "channel.ts imports @loutres/dsh-bot-core, which neither dependencies nor peerDependencies lists",
+      'index.ts inject does not list "bot"',
     ])
-    expect(channelIdProblems(directory, "dsh-bot-bad")).toEqual([
-      'src/channel.ts registers channel "discord"; expected "bad"',
-      'src/channel.ts registers channel "other"; expected "bad"',
+    expect(channelIdProblems(unit)).toEqual([
+      'channel.ts registers channel "discord"; expected "bad"',
+      'channel.ts registers channel "other"; expected "bad"',
     ])
   })
 
   it("accept bot-core as a peer dependency (rule 18)", () => {
-    expect(coreDependencyProblems(join(fixtures, "dsh-bot-peer"))).toEqual([])
+    expect(coreDependencyProblems(packageUnit(join(fixtures, "dsh-bot-peer"), "peer"))).toEqual([])
   })
 
   it("ignore a package that does not import bot-core", () => {
-    expect(coreDependencyProblems(join(fixtures, "dsh-bot-plain"))).toEqual([])
+    expect(coreDependencyProblems(packageUnit(join(fixtures, "dsh-bot-plain"), "plain"))).toEqual(
+      [],
+    )
+  })
+})
+
+describe("rows of dsh-bots (rule 15)", () => {
+  const rowsDirectory = join(root, "packages", ROWS_DIRECTORY)
+
+  it("import another row only through its index or entries/, and the UI row its client", () => {
+    expect(
+      crossRowImportProblems(join(rowsDirectory, "src"), join(rowsDirectory, "rows"), [
+        join(rowsDirectory, "package.json"),
+      ]),
+    ).toEqual([])
+  })
+
+  it("are checked: a deep import, a row's client outside the UI row, a file outside and another row's resource are found", () => {
+    const rows = join(root, "test", "fixtures", "structure", "rows")
+    expect(
+      crossRowImportProblems(join(rows, "src"), join(rows, "rows"), [join(rows, "package.json")]),
+    ).toEqual([
+      "a/x.ts imports ../../other.json, which is outside the rows",
+      "a/x.ts imports ../b/client, inside the b row; import its index or entries/",
+      "a/x.ts imports ../b/inner, inside the b row; import its index or entries/",
+      "a/y.ts imports ../../rows/b/data.txt, which is outside the rows",
+    ])
   })
 })

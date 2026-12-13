@@ -1,3 +1,0 @@
-- insert:
-    - id: bot-connector-redmine
-      name: "@loutres/dsh-bot-connector-redmine"
