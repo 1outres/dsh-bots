@@ -28,7 +28,7 @@ from a checkout (Usage).
 | `check-image-release.sh` | author and the Release workflow: the release `IMAGE_TAG` is published with the manifest `IMAGE_MANIFEST_SHA256` and every part                                                                                          |
 
 The base image is imported by the plugin, from the DSH host (dsh-bots settings → VM host →
-Base image; `packages/dsh-bot-vm/README.md`).
+Base image; `packages/dsh-bots/rows/vm/README.md`).
 
 ### VM hosts
 
@@ -139,13 +139,13 @@ anyone to that group.
 
 ### Desktop packages, Google Chrome and Playwright MCP
 
-The image also has the packages of `@loutres/dsh-bot-connector-desktop`
+The image also has the packages of `@loutres/dsh-bots/connector-desktop`
 (XFCE, Xvnc, LibreOffice, Google Chrome, AT-SPI, fonts, fcitx5; the published image
 grew from 858 MiB to 1607 MiB, the VM's root file system uses ~4.2 GiB of 10).
 Measured: turning the desktop on for a new bot went from ~10 min (apt
 downloading ~400 packages) to ~80 s, of which ~45 s is the VM restart for
 memory and ~35 s the preparation itself. Their one list is
-`packages/dsh-bot-connector-desktop/debian-packages.txt` (one Debian package
+`packages/dsh-bots/rows/connector-desktop/debian-packages.txt` (one Debian package
 name per line): `build-base-image.sh` passes it to `provision-base.sh`
 (`DESKTOP_PACKAGES`), which installs it with `--no-install-recommends`, and
 the connector embeds the same file at build time. The connector's preparation
@@ -216,7 +216,7 @@ bootstrap and cannot run PTC.
 
 DSH's grep and glob spawn the host DSH's own ripgrep path (wherever DSH is
 installed: `/usr/lib/node_modules/…`, `~/.npm-global/…`, `/nix/store/…`) in
-the bot's environment. The image has no DSH; dsh-bot-vm resolves that path
+the bot's environment. The image has no DSH; `@loutres/dsh-bots/vm` resolves that path
 with `@deepseek-ai/dsh-util-ripgrep` and makes it, inside each VM, a symlink to
 `/usr/bin/rg` (Debian's ripgrep 14.1.1; DSH ships 15.0.0, and the flags DSH
 passes — `--no-config --json --regexp --glob --files --sort=modified --hidden --no-ignore` —
@@ -224,7 +224,7 @@ gave the same matches and file lists on both, measured).
 
 ### What the plugin creates
 
-`packages/dsh-bot-vm/README.md` ("What `ensure` does") is the reference: per bot an instance
+`packages/dsh-bots/rows/vm/README.md` ("What `ensure` does") is the reference: per bot an instance
 `dsh-bot-<id>` and a block volume `dsh-bot-<id>-workspace` in the project, keys and an OpenSSH
 config under `~/.dsh/bots-vm` on the DSH host, cloud-init user-data that installs the client key
 for `bot` and the host key and mounts the workspace.

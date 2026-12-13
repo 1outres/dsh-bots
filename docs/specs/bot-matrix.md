@@ -1,6 +1,6 @@
 # Matrix チャネル
 
-2026-11-26 に決めたこと（仕様と spike）。新しいパッケージ `packages/dsh-bot-matrix`（row id `bot-matrix`、チャネル id `matrix`）と、bot-core のチャネル contract に足す汎用の仕組み（チャネル全体の設定、新しいボットで既定でオン、ボットごとのアカウント）を作る。`feat/channel-profile`（ボットの名前とアバターをチャネルに反映する `profile` 出力と `profileSync`、main の 8c1f078）の上に作った。spike の記録は「11. spike で確かめたこと」、実装で決めたことは「13. 実装で確定したこと」。
+2026-11-26 に決めたこと（仕様と spike）。新しいパッケージ `packages/dsh-bots/src/matrix`（row id `bot-matrix`、チャネル id `matrix`）と、bot-core のチャネル contract に足す汎用の仕組み（チャネル全体の設定、新しいボットで既定でオン、ボットごとのアカウント）を作る。`feat/channel-profile`（ボットの名前とアバターをチャネルに反映する `profile` 出力と `profileSync`、main の 8c1f078）の上に作った。spike の記録は「11. spike で確かめたこと」、実装で決めたことは「13. 実装で確定したこと」。
 
 ## 1. 考え方
 
@@ -353,7 +353,7 @@ type MatrixRetirement =
 
 ## 8. パッケージの形とライブラリ
 
-- `packages/dsh-bot-matrix`（`@loutres/dsh-bot-matrix`、`inject: ["bot", "storageDomain"]`、バンドル `@loutres/dsh-bots` に入れる）。
+- `packages/dsh-bots/src/matrix`（`@loutres/dsh-bots/matrix`、`inject: ["bot", "storageDomain"]`、バンドル `@loutres/dsh-bots` に入れる）。
 
 | 場所                                                | 役割                                                                                                                                                   |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -376,10 +376,10 @@ type MatrixRetirement =
   - matrix-js-sdk 45.2.0: 依存 17、`node_modules` 28 MB（`@matrix-org/matrix-sdk-crypto-wasm` を含む）、ESM。クライアントの状態（ルーム、タイムライン、ストア）を丸ごと持つ作りで、`since` の保存と穴埋めをこちらの規則で持ちにくい。`queryParams` で identity assertion はできる。
   - matrix-bot-sdk 0.8.0（最終更新 2026-01）: 依存 167、非推奨の `request`、`express`、ネイティブの `@matrix-org/matrix-sdk-crypto-nodejs`。`Appservice` は HTTP の受け口が前提（`url: null` と合わない）。
 - 新しい設計ルール（`docs/design-rules.md` に足す）:
-  - `fetch`（グローバル）と `node:http(s)` は `packages/dsh-bot-matrix/src/host/client-server/` と `src/index.ts` だけ（Discord のルール 33 にあたる）。`markdown-it` は `host/format/` だけ。
+  - `fetch`（グローバル）と `node:http(s)` は `packages/dsh-bots/src/matrix/host/client-server/` と `src/index.ts` だけ（Discord のルール 33 にあたる）。`markdown-it` は `host/format/` だけ。
   - `host/servers/<kind>.ts` を import できるのは `host/servers/index.ts` だけ。`MatrixServerKind` のリテラル（`"synapse"`、`"tuwunel"`）は `host/servers/` の外に書かない。
   - `accounts` / `homes` / `cursors` / `cards` / `digests` / `incidents` の `.put/delete()` は `host/records/` だけ（ルール 72 にあたる）。
-  - `node:fs`、`node:child_process` を import しない（ルール 35 にあたる）。ルール 8 の例外に `packages/dsh-bot-matrix/src/index.ts` を足す。ルール 18・19（`dsh-bot-matrix` と id `matrix`）はそのまま当てはまる。
+  - `node:fs`、`node:child_process` を import しない（ルール 35 にあたる）。ルール 8 の例外に `packages/dsh-bots/src/matrix/index.ts` を足す。ルール 18・19（`@loutres/dsh-bots/matrix` と id `matrix`）はそのまま当てはまる。
 
 ## 9. 対象外
 
@@ -395,7 +395,7 @@ type MatrixRetirement =
 1. `feat/channel-profile` が main に入るのを待つ。
 2. bot-core: §3 の contract（`shared`、`initialSettings`、`describeInitial`、`accounts`、`unconfigured`、`snippets`、data URL の候補の画像）、`host/channels/shared-settings.ts`、vault の鍵、hub の readiness と revision、`host/channels/initial.ts` と `lifecycle.create` の配線、`BotCreateInput.channels`、Remote、設計ルール、スナップショット。テスト（純粋な関数は表で、hub・settings・initial は偽のチャネルで）。
 3. bot-core の画面: 全体設定のチャネルのセクション、Channels の `unconfigured` と自動でオンの失敗、New bot ダイアログとウィザードのチェックボックス、ウィザードのチャネル全体の部品。
-4. `dsh-bot-matrix`: アダプター（偽の `fetch` でテスト）→ servers → accounts → sync とホーム → 受け取りと出力 → カード → コネクターの操作と漏洩 → 設定の hooks。設計ルールとそのフィクスチャ。README（全体設定と登録ファイルの手順、実装ごとの案内）。
+4. `@loutres/dsh-bots/matrix`: アダプター（偽の `fetch` でテスト）→ servers → accounts → sync とホーム → 受け取りと出力 → カード → コネクターの操作と漏洩 → 設定の hooks。設計ルールとそのフィクスチャ。README（全体設定と登録ファイルの手順、実装ごとの案内）。
 5. 確認: `/tmp` に立てた確認用の DSH と、使い捨てのコンテナの Synapse・Tuwunel（spike と同じ作り）で、Playwright で全体設定 → 新しいボット → オーナーのアカウント（Element Web か curl）で DM に参加 → 発言・ファイル・カードの答え・コマンド → ボットの削除と後片付け、を両方の実装で通す。
 
 ## 11. spike で確かめたこと
@@ -447,7 +447,7 @@ type MatrixRetirement =
 - ボットの Channels: `unconfigured` は「先に dsh-bots の設定で <チャネル> を設定してください」と全体設定の該当 section を開くボタン、自動でオンの失敗は「自動でオンにできませんでした: <理由>」の行。
 - New bot ダイアログとウィザード: 「ボットと一緒に設定」に `defaults()` を Switch で並べる（`ready` のものは既定でオン、`unavailable` は理由付きで押せない）。ウィザードのチャネルの手順は `shared` を持つチャネルで `SharedChannelGroup` を出し（すぐ保存）、下書きの対象から外す。手順の見出しと説明を Discord 専用でない文言にした。
 
-**Matrix**（`packages/dsh-bot-matrix`）
+**Matrix**（`packages/dsh-bots/src/matrix`）
 
 - 構成は §8 のとおり。`src/host/matrix.ts` が `MatrixApi`（ボットの MXID で `as()` した identity assertion の要求）とエラーの種類（`token`、`forbidden`、`not-found`、`user-in-use`、`exclusive`、`bad-since`、`too-large`、`unreachable`、`rejected`）。`src/host/client-server/` が `fetch` を受け取る実装（429 は `retry_after_ms`、無ければ 1 秒、5 回まで。答えは zod で検査し、読めないイベントは捨てる）。`src/host/servers/` が Synapse と Tuwunel（`MATRIX_SERVERS`、全体設定の `server` の choices もここから）。`src/host/records/` がテーブルごとの記録（設計ルール 84）。
 - 設計ルール: 81（`fetch`・`node:http(s)` は `client-server/` と `src/index.ts` だけ）、82（`markdown-it` は `format/` だけ）、83（`servers/<kind>.ts` の import は `servers/index.ts` だけ、`"synapse"`/`"tuwunel"` の文字列は `servers/` の外に書かない）、84（Matrix の記録の書き込みは `records/` だけ）。ルール 35（`node:fs`・`node:child_process`）とルール 8 の例外（`src/index.ts`）を Matrix にも当てた。

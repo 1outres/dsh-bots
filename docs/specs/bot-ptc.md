@@ -26,7 +26,7 @@
 - PTC の入れ子の呼び出しは、ツールの登録（`tools.restrict`）、pre-execute、guard、承認を native と同じ道で通る。入れ子の呼び出しは `ToolExecution.parent` を持つ。
 - 動いている Agent は、始めたときのプリセットの版のまま（docs/specs/bot-web.md「決めたこと」1）。Main は DSH を再起動するまで今の版で動く。
 
-spike（`packages/dsh-bot-vm/test/` で、bot-vm の `ssh`・dsh-ssh の本物の helper・`dsh-subprocess-ssh` の上で `NodePtcRuntime` を動かした）: `stdio.control: "pipe"` は SSH の helper を通っても動き、binding の呼び出しと戻り値、`console.log`、cwd（ボットの workspace）が返った。結果の `sandbox` は `{ mode: "danger-full-access", denied: false }`。
+spike（`packages/dsh-bots/test/vm/` で、bot-vm の `ssh`・dsh-ssh の本物の helper・`dsh-subprocess-ssh` の上で `NodePtcRuntime` を動かした）: `stdio.control: "pipe"` は SSH の helper を通っても動き、binding の呼び出しと戻り値、`console.log`、cwd（ボットの workspace）が返った。結果の `sandbox` は `{ mode: "danger-full-access", denied: false }`。
 
 ## 1. 設定の値（`src/shared/tool-execution.ts`）
 
@@ -119,7 +119,7 @@ bot-environment（cordis:group、isolate は今のまま）
 - PTC の executor が選ばれていれば、直接の呼び出しは executor が先に `UNKNOWN_TOOL` で断るので、この guard に届かない。届くのは executor の行が使えずルートの native が選ばれたときだけで、そのときボットのツールは動かない（native で動くことはない）。
 - 入れ子の呼び出しは今と同じ規則（ボットのツールか、許された Host のツールか）で調べる。
 
-## 6. 環境（`@loutres/dsh-bot-vm`）
+## 6. 環境（`@loutres/dsh-bots/vm`）
 
 ### 行（`src/host/rows.ts`）
 
@@ -127,7 +127,7 @@ native は今と同じ。PTC では次のように変わる。
 
 ```yaml
 - id: env-ssh
-  name: "@loutres/dsh-bot-vm/ssh"
+  name: "@loutres/dsh-bots/vm/ssh"
   config:
     launch:
       kind: node-script
@@ -140,9 +140,9 @@ native は今と同じ。PTC では次のように変わる。
 - { id: env-subprocess, … }
 - { id: env-shell, … }
 - id: env-sandbox # PTC のときだけ
-  name: "@loutres/dsh-bot-vm/sandbox"
+  name: "@loutres/dsh-bots/vm/sandbox"
 - id: env-ptc-runtime # PTC のときだけ
-  name: "@loutres/dsh-bot-vm/ptc-runtime"
+  name: "@loutres/dsh-bots/vm/ptc-runtime"
   config:
     launch: { kind: node-script, executable: /usr/bin/node, bootstrapPath: <ptcBootstrap> }
     timeoutMs: <ptcTimeoutMs>

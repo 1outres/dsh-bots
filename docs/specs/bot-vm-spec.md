@@ -85,6 +85,6 @@
 ## 9. デスクトップとブラウザの最低値を外した（2026-12-09、`feat/no-workstation-min-memory`）
 
 - それまでデスクトップは `{ memoryMiB: 4096 }`、ブラウザは `{ memoryMiB: 3072 }` を宣言していた。そのため、どちらかが有効なボットはメモリを 4 GiB（ブラウザだけなら 3 GiB）より下げられず、メモリが少ないボットでは有効にできなかった。
-- オーナーの判断で、小さな VM でも使えるように両方の `minimumSpec` を消した。メモリの下限は VM 全体の 1 GiB（dsh-bot-vm の `MIN_MEMORY_MIB`）だけになる。
+- オーナーの判断で、小さな VM でも使えるように両方の `minimumSpec` を消した。メモリの下限は VM 全体の 1 GiB（`@loutres/dsh-bots/vm` の `MIN_MEMORY_MIB`）だけになる。
 - `minimumSpec` の仕組みは残す。dev の connector-probe が `CONNECTOR_PROBE_MIN_MEMORY_MIB` で使う。
 - 新しいボットの既定のスペック（4 vCPU / 6 GiB / 20 GiB）は変えない。

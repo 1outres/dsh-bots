@@ -1,6 +1,6 @@
 # チャネルへの名前とアバターの反映
 
-2026-11-26 に決めたこと。ボットの名前やアバターを dsh-bots で変えたとき（Web UI でも、ボット自身が `bot_settings` で変えたときでも）、設定したチャネル（今は Discord だけ）の名前とアイコンも変える。bot-core のチャネル contract と `packages/dsh-bot-discord` を変える。
+2026-11-26 に決めたこと。ボットの名前やアバターを dsh-bots で変えたとき（Web UI でも、ボット自身が `bot_settings` で変えたときでも）、設定したチャネル（今は Discord だけ）の名前とアイコンも変える。bot-core のチャネル contract と `packages/dsh-bots/src/discord` を変える。
 
 ## 1. 考え方
 

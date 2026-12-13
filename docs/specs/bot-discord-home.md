@@ -1,6 +1,6 @@
 # Discord のホーム（DM モードとチャンネルモード）
 
-2026-11-26 に決めたこと。`packages/dsh-bot-discord` と bot-core のチャネル contract を作り直す。実装で確定したことは末尾の「9. 実装で確定したこと」に書く。
+2026-11-26 に決めたこと。`packages/dsh-bots/src/discord` と bot-core のチャネル contract を作り直す。実装で確定したことは末尾の「9. 実装で確定したこと」に書く。
 
 ## 1. 考え方
 

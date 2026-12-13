@@ -197,7 +197,7 @@ type CredentialTarget =
 - **オーナーに必ず届ける**: Web（ボットのシェルの上部に未確認の事故の帯、Bots 一覧のバッジ、設定の「ログイン情報」に履歴と「確認した」）と、owners を宣言したチャネル（新しい出力 `credential-incident`。Discord は owners の DM）。outcome が `exposed` のときはパスワードの変更を勧める文を必ず添える。確認されるまで帯は消えない。
 - ボットへ: 伏せた結果の置き換え文がそのまま知らせになる（「値を読まない手順に変えて続ける」）。
 
-## 8. ブラウザ（`@loutres/dsh-bot-connector-browser`）
+## 8. ブラウザ（`@loutres/dsh-bots/connector-browser`）
 
 - `browser_fill_credential { credential, field: "username" | "password" | "otp", ref, submit?: boolean }`（Allow、exclusive `page`、`vault: true`）:
   1. `run.vault.describe` で許可を確かめ、`field` が `kinds` に無ければ断る。
@@ -207,13 +207,13 @@ type CredentialTarget =
   5. `{ fill: { origin, submit, length } }` の行と値の生バイトを 1 つの配列で stdin に書き、すぐ 0 埋め。補助は origin が 3 の値と同じか確かめ、フレームの origin を取り直して照合 → `DOM.focus` → 既存の値を選択 → もう一度 origin を照合 → `Input.insertText`（CDP のメッセージは補助が自前の WebSocket でバイト列から組み立て、値を JS の文字列にしない）→ 印を外す → `submit` なら Enter。
   6. 結果は「Filled the <field> of "<label>" in <origin>」だけ。値もスナップショットも返さない。補助は閉じたコード（`not-found`、`origin-changed` など）しか出力せず、Host は固定の文に直す。
 - `browser_use_passkey { credential }`（Allow、exclusive `page`、`vault: true`）: `passkey` の無い許可（1Password）は「"<label>" has no passkey this bot may use … browser_fill_credential を使う」でページにも vault にも触れずに失敗。Playwright MCP で今のタブの `documentElement` に印（`data-dsh-passkey`）を付け、補助 `dsh-browser-passkey` がその page の主フレームの `securityOrigin` を返す → `run.vault.passkey(handle, { kind: "browser", origin })` → 秘密鍵（PKCS#8）を stdin のバイトで渡す → 補助がそのタブのセッションで `WebAuthn.enable` → `addVirtualAuthenticator`（ctap2、internal、resident、UV あり、自動で presence）→ `addCredential` → `ready`。ツールはここで返り「60 秒以内にサイトのパスキーでのサインインを押す」と案内する。補助は **60 秒、`credentialAsserted` 1 回、主フレームが別 origin へ移る、タブが閉じる、Host が終わらせる** のどれかで認証器を外して終わる。補助のプロセスはコネクターの常駐リソース（attachment）が持ち（ツールの呼び出しの signal は呼び出しが終わると切れるため）、次の `browser_use_passkey` と常駐リソースの破棄で終わらせる。
-- 準備: Chrome のパスワード保存と自動入力を切る（デスクトップの Chrome の managed policy `PasswordManagerEnabled=false`、`PasswordLeakDetectionEnabled=false`、`AutofillAddressEnabled=false`、`AutofillCreditCardEnabled=false`。`packages/dsh-bot-connector-desktop/vm/config/chrome-policy.json` を準備が `/etc/opt/chrome/policies/managed/dsh-desktop.json` に置き、ベースイメージにも入れる。Chrome は書き換えを再起動なしで反映する。Chrome 158 では Autofill の 2 つは Deprecated と表示されるが有効）。
+- 準備: Chrome のパスワード保存と自動入力を切る（デスクトップの Chrome の managed policy `PasswordManagerEnabled=false`、`PasswordLeakDetectionEnabled=false`、`AutofillAddressEnabled=false`、`AutofillCreditCardEnabled=false`。`packages/dsh-bots/rows/connector-desktop/vm/config/chrome-policy.json` を準備が `/etc/opt/chrome/policies/managed/dsh-desktop.json` に置き、ベースイメージにも入れる。Chrome は書き換えを再起動なしで反映する。Chrome 158 では Autofill の 2 つは Deprecated と表示されるが有効）。
 
-## 9. デスクトップ（`@loutres/dsh-bot-connector-desktop`）
+## 9. デスクトップ（`@loutres/dsh-bots/connector-desktop`）
 
 - `desktop_type_credential { credential, field: "username" | "password" | "otp", element?: string, submit?: boolean }`（Allow、exclusive `display`、`vault: true`）: 許可の `desktop` が true のときだけ（bot-core が検査）。フォーカスが Chrome（ブラウザ）なら断る（origin の照合を迂回させない。ブラウザは `browser_fill_credential` を使う）。agent のメソッドは 2 段: `secret_target { field, element? }` がフォーカス（または element にフォーカスを移して）の AT-SPI の役割を確かめ（password は `password text`、他は編集できるテキスト）、アプリ名と一度きりのトークンを返す → `reveal(… { kind: "desktop", application })` → `type_secret { token, submit }` に値を要求の `secret` メンバー（base64 をバイト列で組み立てた JSON-RPC の行）で渡し、送ったら 0 埋め。agent は同じ欄がまだフォーカスを持つことを確かめ直し、`xdotool type --file -` に stdin で渡す（argv に入れない、**クリップボードは使わない**）。キーで打てない文字（印字可能な ASCII 以外）があれば何も打たずに失敗する。agent はこのメソッドの引数を記録・エラー・応答に入れない。詳細は末尾「実装で確定したこと（`feat/vault-desktop`）」。
 
-## 10. 1Password（`@loutres/dsh-bot-vault-1password`、row `bot-vault-1password`）
+## 10. 1Password（`@loutres/dsh-bots/vault-1password`、row `bot-vault-1password`）
 
 - 認証は **サービスアカウント**（オーナーがボット用の Vault だけに読み取りで作る。ガイドに手順）。setup は `token`（secret）だけ。
 - **op CLI は dsh-bots が管理する**: パッケージにピン留めした版と、プラットフォームごとの公式 zip（`https://cache.agilebits.com/dist/1P/op2/pkg/v<ver>/op_<os>_<arch>_v<ver>.zip`）と中の `op` の SHA-256 を持ち、初回に DSH のホームの下（`<DSH_HOME>/bot-vault-1password/op/<ver>/op`、0700）へ取得・検証・展開する。検証できなければ使わない（PATH の op は使わない。fallback なし）。状態（取得中・ready・失敗）を provider の `status` で出す。
@@ -229,7 +229,7 @@ type CredentialTarget =
 - ボットの設定に「ログイン情報」: 許可の一覧（label、口座と Vault、サイト、種類、デスクトップ、最後に使った時刻、missing）、追加（口座 → 項目を検索。タイトル・ユーザ名・サイトだけ見える → 種類・サイト・デスクトップ・名前を決めて保存）、編集、外す、利用の履歴、事故の履歴と確認。
 - Remote `botVaults`（owner のみ。11.1 の decide と同じ principal の検査）: `watch()`、`addAccount`、`renameAccount`、`removeAccount`、`listItems(accountId, query)`、`watchBot(botId)`、`grant`、`updateGrant`、`revoke`、`acknowledgeIncident`。どれも値を返さない。
 
-## 12. Bitwarden / Vaultwarden（`@loutres/dsh-bot-vault-bitwarden`、row `bot-vault-bitwarden`）
+## 12. Bitwarden / Vaultwarden（`@loutres/dsh-bots/vault-bitwarden`、row `bot-vault-bitwarden`）
 
 状態: 実装（`feat/vault-bitwarden`）。bot-core・ブラウザ・デスクトップは変えない。provider を 1 つ足すだけ。
 
@@ -339,7 +339,7 @@ type CredentialTarget =
 - **Discord（`feat/vault-discord`）**: `credentialIncidents: true` を宣言し、オーナー（設定の「オーナー」、キー `approvers`）各人の DM にカードを送る（会話できるユーザーには送らない）。カードは通知の言語（en/ja）で、見出し（ボット名。redacted は 🔒、exposed は 🚨）、ログイン情報の label と種類、どこで（ツール名つきの結果／引数、ボットの返答、ボットに送られたメッセージ `inbound-message`、ボットに渡す情報 `bot-context`）、いつ（Discord のタイムスタンプ。`repeats` があれば合計の回数と `lastAt`。カードを送った時点の値で、後で増えてもカードは変えない）、outcome（redacted＝伏せてモデルには渡っていない／exposed＝モデルが読んだ）、exposed なら今すぐ変えるもの（password はパスワード、passkey・otp はそれとパスワード）、最後に Web UI のボットの設定「ログイン情報」で確認するよう案内。カードに出すのはこれらのフィールドだけ（sessionId・grantId などは出さない）。bot-core にチャネルからの確認の入口が無いので確認ボタンは置かず、確認されてもカードは変えない（bot-core はそのとき何も送らない）。「1 回だけ」は事故 × オーナーごと: 送れたら `dsh_bot_discord` の表 `incidents`（キー `<botId>:<incidentId>:<userId>`、version 2 で追加、version 1 を読める）に記録し、記録のあるオーナーには送らない。DM に送れなかったオーナーには次の接続で送り直し、新しく加わったオーナーには未確認のものが届く。送るべきオーナーの誰にも届かなかったときだけ出力を失敗にする（bot-core が警告を記録）。オーナーが空なら何もしない。記録はボットの削除まで残す（未確認の事故は古くても接続のたびに来るため）。表の書き込みは設計ルール 72（`host/actions/records.ts`・`host/incidents/records.ts` だけ）。
 - **Web**: 全体設定「パスワード管理」（provider ごとの状態・扱える種類・口座の追加（名前と setup の form。secret は password 入力）・名前の変更・削除の確認）、ボット設定「ログイン情報」（一覧、項目の検索から追加、詳細で名前・ユーザ名を見せるか・デスクトップ・種類・サイト（1 行 1 origin、`https://*.host` でサブドメインも）・削除、事故の履歴と「確認した」、利用履歴）。サイトの既定は項目の https の origin だけなので、http の localhost などはオーナーが書く。
 - **rpId の検査**は「origin の host と同じか、ドット付きの上位ドメイン」。公開接尾辞リストは持たない（許可の sites の検査とブラウザ自身の WebAuthn の検査が先にある）。
-- **設計ルール** 58（vaults の表は `host/vaults/store.ts` だけ）、59（provider の `reveal` / `passkey` は `host/vaults/access.ts` だけ）、60（`tools/pre-execute` / `tools/post-execute` は `plugins/vault-guard.ts` だけ）、61（`SecretBytes.use` のコールバックで文字列化しない。`host/vaults/`、`vault-*.ts`、コネクターと `dsh-bot-vault-*` のパッケージ）。34 の例外に `plugins/vaults.ts`。
+- **設計ルール** 58（vaults の表は `host/vaults/store.ts` だけ）、59（provider の `reveal` / `passkey` は `host/vaults/access.ts` だけ）、60（`tools/pre-execute` / `tools/post-execute` は `plugins/vault-guard.ts` だけ）、61（`SecretBytes.use` のコールバックで文字列化しない。`host/vaults/`、`vault-*.ts`、コネクターと `vault-*` の行）。34 の例外に `plugins/vaults.ts`。
 - **dev/fake-vault**: provider は `Bot.vaultKit().secret` で値を渡す。passkey は口座のセッションを開くたびに作り、`FAKE_VAULT_PASSKEYS` のファイルに公開鍵側を書く。テストページは `node dev/fake-vault/cli.js`（`/login`、`/otp`、`/passkey`、`/account`）。
 - **セキュリティレビューで直したこと**:
   - `SecretBytes.from` は受け取った配列を自分の配列へ移し、元を 0 埋めする（Node の Buffer はプールの view のことがあり、`slice` は view を返すため）。bot-core の中のコピーは `new Uint8Array(bytes)`。設計ルール 61 で `use` のコールバックの `slice` / `subarray` / `Buffer.from` / `Array.from` / `join` と、関数参照を渡すことも禁止した。
@@ -382,7 +382,7 @@ type CredentialTarget =
 
 ## 実装で確定したこと（`feat/vault-1password`）
 
-- **パッケージ**: `@loutres/dsh-bot-vault-1password`（行 `bot-vault-1password`、`@loutres/dsh-bots` に追加）。Host だけ（client なし）。provider id は `onepassword`（2 章の例の `1password` は id の形 `[a-z][a-z0-9-]*` に合わないため）。bot-core は peer で型だけ、`ctx.get("bot")`（設計ルール 8 の例外に追加）。設定の手順は `docs/1password.md`（provider の `guide`）。bot-core の変更は 1 か所だけ: 全体設定「パスワード管理」の口座の追加の form で、setup の各項目の `help` を項目名の下に出す（`client/vaults/VaultsSettings.tsx` の `Row` に `meta` を渡す。これまで `help` は表示されていなかった）。
+- **パッケージ**: `@loutres/dsh-bots/vault-1password`（行 `bot-vault-1password`、`@loutres/dsh-bots` に追加）。Host だけ（client なし）。provider id は `onepassword`（2 章の例の `1password` は id の形 `[a-z][a-z0-9-]*` に合わないため）。bot-core は peer で型だけ、`ctx.get("bot")`（設計ルール 8 の例外に追加）。設定の手順は `docs/1password.md`（provider の `guide`）。bot-core の変更は 1 か所だけ: 全体設定「パスワード管理」の口座の追加の form で、setup の各項目の `help` を項目名の下に出す（`client/vaults/VaultsSettings.tsx` の `Row` に `meta` を渡す。これまで `help` は表示されていなかった）。
 - **op CLI**: 版（2.42.0）とプラットフォームごと（linux / darwin × amd64 / arm64）に **zip の SHA-256 と中の `op` の SHA-256** の両方を `src/cli/release.ts` に固定（どちらも GPG 署名を確かめた zip から取った）。置き場所は `<DSH のホーム>/bot-vault-1password/op/<ver>/op`（`~/.dsh` か `$DSH_HOME`、途中のディレクトリはすべて 0700、シンボリックリンクは拒否）。起動時に既存の `op` を SHA-256 で確かめ、合わなければ取得 → zip の SHA-256 → 名前がちょうど `op` の項目だけを取り出し（項目名は比較するだけでパスに使わない。stored / deflate、サイズ上限、暗号化・重複は拒否）→ `op` の SHA-256 → 一時ファイル（`wx`、0700）から rename。ほかの版のディレクトリは消す。失敗したら status が `failed`（理由つき）で、次の接続時にやり直す（PATH の op は使わない）。status の `preparing` の step は Checking / Downloading / Installing。版の上げ方は infra/RELEASING.md「1Password CLI」。
 - **実行**: 環境変数は `OP_SERVICE_ACCOUNT_TOKEN`・`HOME`・`OP_CONFIG_DIR`・`OP_FORMAT=json`・`OP_CACHE=false` だけ（親の env を継承しない）。`HOME` は口座のセッションごとに OS の一時ディレクトリに作る 0700 のディレクトリ（`OP_CONFIG_DIR` はその下の 0700）で、セッションを閉じると消す。コマンドごとにタイムアウトと出力の上限、口座あたり同時 4 つまで。stdout は読んだチャンクを連結したら 0 埋めし、失敗時も 0 埋めする。
 - **トークン**: setup の `SecretBytes` から 1 回だけコピーしてセッションが持ち（閉じると 0 埋め）、形（`ops_` で始まる・使える文字・長さ）を値を引用せずに検査する。op が受け取れるのは環境変数だけなので、コマンドごとに JS の文字列になる（0 章の接続の秘密の例外）。
@@ -399,7 +399,7 @@ type CredentialTarget =
 
 ## 実装で確定したこと（`feat/vault-bitwarden`）
 
-- **パッケージ**: `@loutres/dsh-bot-vault-bitwarden`（行 `bot-vault-bitwarden`、`@loutres/dsh-bots` に追加）。Host だけ（client なし）。provider id は `bitwarden`、名前は `Bitwarden / Vaultwarden`、`kinds` は `["password", "otp", "passkey"]`。bot-core は peer で型だけ、`ctx.get("bot")`（設計ルール 8 の例外に追加）。手順は `docs/bitwarden.md`（provider の `guide`）。
+- **パッケージ**: `@loutres/dsh-bots/vault-bitwarden`（行 `bot-vault-bitwarden`、`@loutres/dsh-bots` に追加）。Host だけ（client なし）。provider id は `bitwarden`、名前は `Bitwarden / Vaultwarden`、`kinds` は `["password", "otp", "passkey"]`。bot-core は peer で型だけ、`ctx.get("bot")`（設計ルール 8 の例外に追加）。手順は `docs/bitwarden.md`（provider の `guide`）。
 - **Node**: `flake.nix` を `nodejs_24` にし、ルートと各パッケージの `engines.node` を `>=24.9` にした（DSH 本体の `>=24.9.0` に合わせる）。CI は `node-version-file: package.json` のまま。KDF は `crypto.pbkdf2` と `crypto.argon2`（コールバック版を Promise に包む。Node 24.22.2 では `crypto.argon2` は Promise を返さない）を使い、イベントループを止めない。
 - **URL とヘッダー**: 12.2 の表のとおり。cloud の 2 つだけ API / identity を表で決め、それ以外は `<server>/api` と `<server>/identity`。パスは末尾の `/` を除いて残す。ユーザー名・パスワード・クエリ・フラグメント・http は setup の時点で断る。ヘッダーは fixture の `bw` 2026.11.1 に合わせて `User-Agent: Bitwarden_CLI/2026.11.1 (LINUX)`、`Bitwarden-Client-Name: cli`、`Bitwarden-Client-Version`、`Device-Type: 25`。状態（`status`）は無い（用意するものが無いため）。
 - **ログイン**: form は `scope`、`client_id`、`deviceType`、`deviceIdentifier`、`deviceName=dsh-bots`、`grant_type=client_credentials`、`client_secret` の順。client_secret はバイトのまま percent-encode し、本文は送ったら 0 埋めする。`deviceIdentifier` は HMAC-SHA256(client_secret, "dsh-bots device identifier") の先頭 16 バイトを UUID にしたもの。fixture に合わせて UUID の version（`0x40`）と variant（`0x80`）のビットを立てる。トークンは `expires_in` の 60 秒前まで使い回し、同時に来た操作は 1 回のログインを共有する。401 での作り直しはしない（期限で決める）。
@@ -411,7 +411,7 @@ type CredentialTarget =
 - **TOTP**: base32 は空白と `=` を無視し、大小文字を同じに扱う（文字列にしない）。`otpauth://` はクエリをバイトのまま percent-decode し、`secret` の重複・`hotp`・未知の algorithm・digits 0 と 11 以上・period 0 を断る。既定は SHA1・6 桁・30 秒。Steam は SHA1 の 31 ビットから 5 文字。RFC 6238 の SHA1/SHA256/SHA512・8 桁のテストベクタと、fixture の 3 つの書き方（時刻 `1700000000` で 324550 / 71205722 / 2KM2P）で確かめる。
 - **URI の checksum**: 復号した `uriChecksum` は **SHA-256 の base64 文字列**（ASCII のバイト）だった。base64 をデコードした 32 バイトと、復号した URI の SHA-256 を `timingSafeEqual` で比べる。合わない URI と checksum の無い URI は捨て、項目は残す（12.6）。
 - **失敗**: HTTP は 401 / 403 / 404 / 429 / 3xx / その他の 4xx / 5xx を固定の理由にし、本文も URL も例外の文に入れない。ログインの 400・401・403・404 は「the server did not accept the personal API key」にする。応答は 32 MiB まで、リダイレクトは追わない、タイムアウトは 30 秒、`AbortSignal` で中断できる。応答の JSON の解析は `src/server/json.ts` だけが行い、バイト列を文字列にするのは `src/server/json.ts`（暗号文とトークン）と `src/vault/metadata.ts`（メタデータ）だけ。
-- **0 埋め**: `Decipher` と `createHmac` の `Buffer` は自分の `Uint8Array` に写してから 0 埋めする。RSA の DER は `createPrivateKey` に渡したあと 0 埋めし、復号結果の `Buffer` も写して 0 埋めする。リクエストの本文は送ったら 0 埋めする。マスターキー・client_secret・ユーザーキー・組織キー・項目キー・伸ばした鍵・復号した値は操作の終わりに 0 埋めする。`SecretBytes` は `Bot.vaultKit().secret` で作り、`use` のコールバックでは文字列化も view も作らない（設計ルール 61 の対象に `packages/dsh-bot-vault-*/src` が入っている）。
-- **設計ルール**: 103（プロセスの起動は禁止、例外なし）、104（`process.env` は禁止）、105（バイト列を文字列にするのは `src/vault/metadata.ts` と `src/server/json.ts` だけ）、106（ファイルの書き込みは禁止）、107（`node:https` は `src/server/transport.ts` だけ）。8 の例外に `src/index.ts`。lint の fixture は `test/fixtures/lint/packages/dsh-bot-vault-bitwarden/src/bad-server.ts`（103〜107 と 61）と、許可される 3 つのモジュール。
+- **0 埋め**: `Decipher` と `createHmac` の `Buffer` は自分の `Uint8Array` に写してから 0 埋めする。RSA の DER は `createPrivateKey` に渡したあと 0 埋めし、復号結果の `Buffer` も写して 0 埋めする。リクエストの本文は送ったら 0 埋めする。マスターキー・client_secret・ユーザーキー・組織キー・項目キー・伸ばした鍵・復号した値は操作の終わりに 0 埋めする。`SecretBytes` は `Bot.vaultKit().secret` で作り、`use` のコールバックでは文字列化も view も作らない（設計ルール 61 の対象に `packages/dsh-bots/src/vault-*` が入っている）。
+- **設計ルール**: 103（プロセスの起動は禁止、例外なし）、104（`process.env` は禁止）、105（バイト列を文字列にするのは `src/vault/metadata.ts` と `src/server/json.ts` だけ）、106（ファイルの書き込みは禁止）、107（`node:https` は `src/server/transport.ts` だけ）。8 の例外に `src/index.ts`。lint の fixture は `test/fixtures/lint/packages/dsh-bots/src/vault-bitwarden/bad-server.ts`（103〜107 と 61）と、許可される 3 つのモジュール。
 - **テスト**: fixture の pbkdf2 / argon2id で、マスターキー → ユーザーキー → 項目の復号、一覧（メタデータ・fields・削除済み・reprompt・ログイン以外・組織の vaultId と vaultName）、password、TOTP の 3 形態、パスキー（GUID と `b64.`、DER）を確かめる。断るテストは、パスワード違い、MAC の違う暗号文、type 0/1/6/7、KDF の範囲外、http、userinfo・クエリ・フラグメント、`user.` でない client_id、応答の ID 違い、UUID でない ID、3xx、大きすぎる応答、HOTP。偽の transport で、トークンの使い回しと期限切れのログインし直し、form の本文、`deviceIdentifier` が API キーごとに一定、ヘッダー、本文の 0 埋め、`close` 後のマスターキーと client_secret の 0 埋めを確かめる。テストは VM に依存しない。
 - **動作確認用 Vaultwarden**: fixture を作った VM（`lab-vaultwarden-6b1e`、`https://vault.lab.local`、Caddy の内部 CA）は残してある。`NODE_EXTRA_CA_CERTS=test/fixtures/vaultwarden-ca.pem` で信頼できる。テストはこの VM を使わない。

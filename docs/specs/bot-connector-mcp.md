@@ -34,8 +34,8 @@
 | 層                               | 内容                                                                                      | 誰が持つか                                                            |
 | -------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | MCP の通信                       | JSON-RPC、初期化、stdio と Streamable HTTP の送り方、受け取ったものの検査、スキーマの変換 | bot-core の `@loutres/dsh-bot-core/mcp`（ブラウザのコネクターも使う） |
-| サーバの定義                     | 保存、下書きから使えるまでの流れ、ツール一覧の固定、OAuth の発見とクライアント登録        | `@loutres/dsh-bot-connector-mcp`（Host）                              |
-| コネクターとプロバイダーの登録   | 定義から `registerConnector` / `registerConnectionProvider` を作り、変わったら登録し直す  | `@loutres/dsh-bot-connector-mcp`                                      |
+| サーバの定義                     | 保存、下書きから使えるまでの流れ、ツール一覧の固定、OAuth の発見とクライアント登録        | `@loutres/dsh-bots/connector-mcp`（Host）                             |
+| コネクターとプロバイダーの登録   | 定義から `registerConnector` / `registerConnectionProvider` を作り、変わったら登録し直す  | `@loutres/dsh-bots/connector-mcp`                                     |
 | 権限・承認・接続・秘密・準備状態 | 今までどおり                                                                              | bot-core（9 章の追加だけ）                                            |
 | 画面と Remote                    | dsh-bots の設定の「MCP サーバ」、Remote `botMcpServers`                                   | bot-core（VM host と同じ形。実装は `registerMcpServers` で受け取る）  |
 
@@ -281,9 +281,9 @@ dsh-bots の設定に節「MCP サーバ」を足す（`registerMcpServers` が�
 
 ## 10. パッケージ
 
-- `@loutres/dsh-bot-connector-mcp`（新しい、Host だけ）: 定義の保存、下書きから使えるまでの流れ、OAuth の発見とクライアント登録、定義からのコネクターとプロバイダーの登録、`registerMcpServers` の中身。`@loutres/dsh-bots` の束に足す。
+- `@loutres/dsh-bots/connector-mcp`（新しい、Host だけ）: 定義の保存、下書きから使えるまでの流れ、OAuth の発見とクライアント登録、定義からのコネクターとプロバイダーの登録、`registerMcpServers` の中身。`@loutres/dsh-bots` の束に足す。
 - `@loutres/dsh-bot-core`: 9 章と、画面（`client/mcp-servers/`）。
-- `@loutres/dsh-bot-connector-browser`: MCP クライアントを bot-core のものに替える（振る舞いは変えない）。
+- `@loutres/dsh-bots/connector-browser`: MCP クライアントを bot-core のものに替える（振る舞いは変えない）。
 
 ## 11. テスト
 

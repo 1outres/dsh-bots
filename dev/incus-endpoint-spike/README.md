@@ -1,6 +1,6 @@
 # incus-endpoint spike（使い捨て）
 
-docs/specs/incus-endpoint.md の spike に使ったコード。本体（packages/）には入れない。依存なし（Node 24 の標準ライブラリのみ）。bench.mjs だけは main worktree の packages/dsh-bot-vm/node_modules にある dsh-ssh / dsh-fs-ssh / dsh-subprocess-ssh を絶対パスで読む。
+docs/specs/incus-endpoint.md の spike に使ったコード。本体（packages/）には入れない。依存なし（Node 24 の標準ライブラリのみ）。bench.mjs だけは main worktree の packages/dsh-bots/node_modules にある dsh-ssh / dsh-fs-ssh / dsh-subprocess-ssh を絶対パスで読む。
 
 | file                              | what                                                                                                                                                            |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |

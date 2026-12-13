@@ -47,8 +47,8 @@ Discord と Matrix は bot-core の型しか import できない（設計ルー�
 ## 3. 閉じた後の書き込み
 
 - bot-core の列と錠が断るときの型は `StorageClosedError`（`storageClosed(error)` で判定する）。「アンロード中」という予期した結果なので、警告を出さない。次の呼び出し元で警告を出さないようにした: コネクターのイベントの通知（`host/events/delivery.ts`）、Spaces の操作の通知（`host/spaces/events.ts`）、コネクターの操作の保存と通知、イベントのポーリング、notice の配達済み、ボットのグループの通知・期限切れ・取り下げ、スケジュール、Main の活動の記録、heartbeat、スキルの整理、チャネルの初期設定の失敗の記録、削除したボットのデータの忘却、送信者の問い合わせの期限切れなど。
-- Matrix は bot-core の列を使わず、自分のドメインに直接書く。閉じた後の書き込みは DSH の `DomainError`（`code: "closed"`）で断られる。同期ループは、カーソルの保存がこのエラーで断られたら、警告も「接続できない」の報告もせずに止まる（`domainClosed`、`packages/dsh-bot-matrix/src/host/records/domain.ts`）。
-- Discord も自分のドメインに直接書く。カード・一覧・プロフィール・問い合わせの記録の書き込みがこのエラーで断られたときは警告を出さない（`domainClosed`、`packages/dsh-bot-discord/src/host/domain.ts`）。
+- Matrix は bot-core の列を使わず、自分のドメインに直接書く。閉じた後の書き込みは DSH の `DomainError`（`code: "closed"`）で断られる。同期ループは、カーソルの保存がこのエラーで断られたら、警告も「接続できない」の報告もせずに止まる（`domainClosed`、`packages/dsh-bots/src/matrix/host/records/domain.ts`）。
+- Discord も自分のドメインに直接書く。カード・一覧・プロフィール・問い合わせの記録の書き込みがこのエラーで断られたときは警告を出さない（`domainClosed`、`packages/dsh-bots/src/discord/host/domain.ts`）。
 - 複数の片付けをまとめて待つところ（削除したボットのデータの忘却、イベントの刈り込み）は `Promise.allSettled` で待ち、`StorageClosedError` ではない失敗をそれぞれ警告する（`unexpectedFailures`）。セッションの記録の忘却（`registry.forget`）は、失敗がすべて `StorageClosedError` なら `StorageClosedError` で失敗する。
 
 ## 実装で確定したこと

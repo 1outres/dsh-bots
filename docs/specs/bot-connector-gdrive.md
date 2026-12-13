@@ -37,15 +37,15 @@
 
 ## 1. 置き場所と層
 
-| 層                | 内容                                                                                                                                 | 置き場所                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| コネクターの定義  | id `gdrive`、名前 `Google Drive`、説明、subjects、sessions、scopes                                                                   | `dsh-bot-connector-google/src/host/connectors.ts` の `driveConnector` |
-| スコープ          | `DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive"]`                                                                           | `src/host/scopes.ts`                                                  |
-| API の口          | `@googleapis/drive`（v3）と `@googleapis/sheets`（v4、読むだけ）を `GoogleApis` に足す。アップロードは resumable を自分で送る（4.3） | `src/host/google.ts`、`src/host/drive/`                               |
-| 見える範囲の判定  | ファイルが「オーナーだけ」か「ほかの人も」かを決める純粋な関数                                                                       | `src/host/drive/visibility.ts`                                        |
-| 読み取りの変換    | Google の形式ごとの書き出し方、テキストとして読める MIME の判定                                                                      | `src/host/drive/formats.ts`                                           |
-| ツール            | 名前・説明・既定の権限・プレビュー・snapshot・recheck                                                                                | `src/host/drive/tools/*.ts`                                           |
-| 開発用の偽 Google | Drive v3 と Sheets v4 の、ツールが使う範囲                                                                                           | `dev/fake-google/server.js`                                           |
+| 層                | 内容                                                                                                                                 | 置き場所                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| コネクターの定義  | id `gdrive`、名前 `Google Drive`、説明、subjects、sessions、scopes                                                                   | `packages/dsh-bots/src/connector-google/host/connectors.ts` の `driveConnector` |
+| スコープ          | `DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive"]`                                                                           | `src/host/scopes.ts`                                                            |
+| API の口          | `@googleapis/drive`（v3）と `@googleapis/sheets`（v4、読むだけ）を `GoogleApis` に足す。アップロードは resumable を自分で送る（4.3） | `src/host/google.ts`、`src/host/drive/`                                         |
+| 見える範囲の判定  | ファイルが「オーナーだけ」か「ほかの人も」かを決める純粋な関数                                                                       | `src/host/drive/visibility.ts`                                                  |
+| 読み取りの変換    | Google の形式ごとの書き出し方、テキストとして読める MIME の判定                                                                      | `src/host/drive/formats.ts`                                                     |
+| ツール            | 名前・説明・既定の権限・プレビュー・snapshot・recheck                                                                                | `src/host/drive/tools/*.ts`                                                     |
+| 開発用の偽 Google | Drive v3 と Sheets v4 の、ツールが使う範囲                                                                                           | `dev/fake-google/server.js`                                                     |
 
 - 新しいパッケージは作らない。Google の接続（`google` プロバイダー）を Gmail・Calendar と共有するため。
 - `GoogleEndpoints` に `driveRoot`（`https://www.googleapis.com/`）と `sheetsRoot`（`https://sheets.googleapis.com/`）を足す。`developmentEndpoints` ではどちらも偽 Google の origin にする。
@@ -174,7 +174,7 @@ interface Config {
 
 - `docs/google-connector-setup.md`: Google Drive API と Google Sheets API を有効にする手順、スコープ `drive`、Drive の承認の線引きを足す。題を「Gmail・Google カレンダー・Google ドライブ」にする。
 - `docs/google-oauth-pages/`（日本語と英語）: 使うデータに Google ドライブのファイルを足す。
-- `packages/dsh-bot-connector-google/README.md`、`package.json` の `description` と `keywords`、ルートの `README.md`。
+- `packages/dsh-bots/rows/connector-google/README.md`、`package.json` の `description` と `keywords`、ルートの `README.md`。
 - `docs/specs/bot-connectors.md` と `workspace-connectors.md` の、コネクターの一覧。
 
 ## 7. テスト

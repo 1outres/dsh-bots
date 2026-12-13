@@ -14,14 +14,14 @@ Host の provider プラグイン、`DSH_WEB_*` 環境変数）から切り離�
 
 現状（`main` b0300cd）: default テンプレートの `tool-web` 行はボットの `bot-environment` グループに入るが、
 グループは `web` を isolate しないので Host の `@deepseek-ai/dsh-web`（dsh-base の行 `web`）を使う。
-作者の環境（この仕様を書いた時点）では `@1outres/dsh-plugin-exa` が Host の `web` を `searchProvider: exa, fetchProvider: exa` にしている。
+作者の環境（この仕様を書いた時点）では `@loutres/dsh-plugin-exa` が Host の `web` を `searchProvider: exa, fetchProvider: exa` にしている。
 Host の `http` fetch provider を選ぶと、ボットのフェッチは Host のネットワークから出て、Host から届くプライベートアドレスにも届く
 （作者環境での spike で、Host の LAN 上のアドレス `http://<Host LAN address>:3231/` に届いた。同じ要求は VM の中からは届かない）。
 
 ## 範囲
 
 - 実装する backend は **Exa だけ**（検索もフェッチも）。dsh-bots の既定は検索もフェッチも Exa。
-- Exa backend は新しいパッケージ `@loutres/dsh-bot-web` に**独自に実装する**。`@1outres/dsh-plugin-exa`（my-dsh-plugins）には
+- Exa backend は新しいパッケージ `@loutres/dsh-bots/web` に**独自に実装する**。`@loutres/dsh-plugin-exa`（my-dsh-plugins）には
   依存せず、関数も借りない（中身が似るのは構わない）。
 - bot-core に backend 登録のコントラクトを置き、`bot-web` が Exa を登録する。実行場所は今は `placement: "host"` だけ。
 - キーと有効・無効は、dsh-bots 独自の **全体設定画面**（枠は `feat/global-settings` が先に入れる）の最初のタブ「Web lookup」で扱う。
@@ -32,9 +32,9 @@ Host の `http` fetch provider を選ぶと、ボットのフェッチは Host �
 - 合成、有効・無効とキーの保存、状態、Remote、Web lookup セクションは **bot-core の中**（`src/web-contract.ts`、`shared/web.ts`、`host/web/`、
   `plugins/web.ts`、`client/web/`）。全体設定画面の枠は `feat/global-settings` のもの（「6.」）。ボットのグループの合成（`compose.ts`）と、
   グループ内に bot-core の行を置けるのは bot-core だけ（設計ルール 34 と同じ理由）。
-- Exa の実装は bot-core の外、`@loutres/dsh-bot-web`（row id `bot-web`、`inject: ["bot"]`、`@loutres/dsh-bots` バンドルに入れる）。
+- Exa の実装は bot-core の外、`@loutres/dsh-bots/web`（row id `bot-web`、`inject: ["bot"]`、`@loutres/dsh-bots` バンドルに入れる）。
 - グループの中の `web` は DSH の `@deepseek-ai/dsh-web` をそのまま使い、その上の `tool-web` もテンプレートの行のまま使う。
-  DSH や他リポジトリの provider プラグイン（`dsh-web-fetch-http`、`dsh-web-deepseek-api`、`@1outres/dsh-plugin-exa`）はグループに入れない。
+  DSH や他リポジトリの provider プラグイン（`dsh-web-fetch-http`、`dsh-web-deepseek-api`、`@loutres/dsh-plugin-exa`）はグループに入れない。
   bot-core の行が、登録された backend を橋渡しする provider をグループの `web` に登録する（理由は「spike で確かめたこと」2）。
 
 ## 1. コントラクト（`src/web-contract.ts`、パッケージ入口から再エクスポート）
@@ -213,13 +213,13 @@ bot-environment（cordis:group、isolate: 既存 + web）
 - bridge は bot-core がこの読み込みの間に登録したリビジョンの token をすべて受け付ける（connector の行と違い、登録中のリビジョンだけに絞らない）。
   動いている Agent は古いリビジョンの bridge を使い続けるため。
 - **テンプレート・overlay で拒否するパッケージ**に足す: `@deepseek-ai/dsh-web`、`@deepseek-ai/dsh-web-fetch-http`、
-  `@deepseek-ai/dsh-web-deepseek-api`、`@deepseek-ai/dsh-web-search-deepseek`、`@1outres/dsh-plugin-exa`、`@loutres/dsh-bot-web`。
+  `@deepseek-ai/dsh-web-deepseek-api`、`@deepseek-ai/dsh-web-search-deepseek`、`@loutres/dsh-plugin-exa`（古い名前の `@1outres/dsh-plugin-exa` も）、`@loutres/dsh-bots/web`（古いパッケージ名の `@loutres/dsh-bot-web` も）。
   provider を持ち込む行は bot-core の設定と credential を迂回するため。理由の文は「provides the bot's web seam outside bot-core's settings」。
   これら以外の provider パッケージは名前で判別できない。`bot-core` 以外の id で登録されても選ばれないので使われない
   （同じ id は bot-core の行が先に登録しているので `WEB_DUPLICATE_PROVIDER` でその行が失敗する）。
 - `allowedHostTools` に `web_search` / `web_fetch` を入れる道（Host の web を使う）は残るが、README で使わないよう書く。
 
-## 4. Exa backend（`@loutres/dsh-bot-web`、`src/exa/`）
+## 4. Exa backend（`@loutres/dsh-bots/web`、`src/exa/`）
 
 Exa の部分はパッケージ内のライブラリとして切り出し、DSH のサービスにも bot-core にも依存しない
 （`src/exa/` が import するのは `@deepseek-ai/dsh-web` の型と `WebError` だけ）。bot-core とつなぐのは `src/index.ts` だけ。
@@ -336,7 +336,7 @@ bot-web が足すのは、最初のセクション「Web lookup」（`client/web
   全体設定画面の Web lookup と Bots 見出しの ⚙ の印でキー未設定を知らせる。
 - Host の Exa のキー（`EXA_API_KEY` の credential や環境変数）は写さない。ボットの credential を Host から独立させるのが目的のため。
   README の移行手順に「dsh-bots の設定 → Web lookup で Exa のキーを入れる」と書く。
-- `@loutres/dsh-bot-web` が入っていなければ「使えない（backend が入っていない）」。`@loutres/dsh-bots` バンドルに入れるので通常は起きない。
+- `@loutres/dsh-bots/web` が入っていなければ「使えない（backend が入っていない）」。`@loutres/dsh-bots` バンドルに入れるので通常は起きない。
 - `ENVIRONMENT_SERVICES` と bot-core の行が増えるので全ボットのリビジョンが一度変わる。
   overlay の `remove tool-web` / `replace tool-web` はそのまま適用できる。
 
@@ -346,7 +346,7 @@ bot-web が足すのは、最初のセクション「Web lookup」（`client/web
   するかをそのとき決める（storage の version を上げる）。
 - **DeepSeek Search / Fetch API**: `dsh-web-deepseek-api` は `DeepSeekSearchApiProvider` / `DeepSeekFetchApiProvider` を公開しており、
   auth に API キーの source を一つ渡せば Host の model route を使わずに動かせる見込み（Host 実行）。
-- **VM の中の HTTP fetch**: `placement` に `environment` を足し、`@loutres/dsh-bot-vm` が backend を登録する。connector の環境アクセス（`BotConnectorEnvironment`、
+- **VM の中の HTTP fetch**: `placement` に `environment` を足し、`@loutres/dsh-bots/vm` が backend を登録する。connector の環境アクセス（`BotConnectorEnvironment`、
   `host/connectors/environment.ts`: ボットの環境の `subprocess` を呼ぶたびに引き、stdin を pipe で渡せる）と同じ道で VM の node にイメージの `dsh-web-fetch-http` の `HttpFetchProvider` を動かす（spike 4 で動作と ACL を確認済み）。
   VM のイメージの DSH の版が Host とずれる問題と、その確かめ方は、そのときに決める。
 - **Exa の検索オプション**（件数、検索の種類、本文上限、ドメインの絞り込み）を画面に出す。
@@ -357,7 +357,7 @@ bot-web が足すのは、最初のセクション「Web lookup」（`client/web
    `ENVIRONMENT_SERVICES` に `web`、`env-bot-core-web` と `plugins/web.ts`、tool-web の組み立て、拒否パッケージ、設計ルール 44・45、
    Remote `botWeb`。
 2. bot-core の画面: `feat/global-settings` の全体設定画面に Web lookup セクションを登録する（`feat/global-settings` が main に入ってから）。
-3. `@loutres/dsh-bot-web`: `exa`。バンドル `@loutres/dsh-bots` に追加。
+3. `@loutres/dsh-bots/web`: `exa`。バンドル `@loutres/dsh-bots` に追加。
 4. README（bot-core の Composition・Known limits・Web lookup、移行手順、ルート README の設計ルール表（44・45）とパッケージ表）。
 
 ## spike で確かめたこと
@@ -367,7 +367,7 @@ bot-web が足すのは、最初のセクション「Web lookup」（`client/web
 `dev/web-probe`（検証専用。ビルド・公開・バンドルされない）を、`/tmp/dsh-bot-web-spike` に立てた検証用 DSH
 （0.2.2-rc.5、Host に exa を入れ Host の `web` は exa/exa、Host の exa は `EXA_API_KEY` を環境から読む）に入れて確かめた。
 Agent プリセット `webspike` に `cordis:group`（`isolate: { web: true }`）を置き、その中に
-`@deepseek-ai/dsh-web`（`searchProvider: probe-bot, fetchProvider: exa`）、`@1outres/dsh-plugin-exa`
+`@deepseek-ai/dsh-web`（`searchProvider: probe-bot, fetchProvider: exa`）、`@loutres/dsh-plugin-exa`
 （`apiKeyEnv: BOT_WEB_EXA_KEY`、`baseURL` は probe の偽 Exa）、`dsh-web-fetch-http`、`dsh-web-deepseek-api`、probe（search provider `probe-bot`）、
 `tool-web` を入れた。ボットのグループと同じ isolate の仕組み（bot-core はまだ `web` を isolate しないので、プリセットの group で再現）。
 
@@ -392,7 +392,7 @@ Agent プリセット `webspike` に `cordis:group`（`isolate: { web: true }`�
      (b) DeepSeek の provider は Host の model route（Models ページのキー、アカウント token、`llm` と `loader` の行）から credential と宛先を決める。
      (c) `dsh-web-fetch-http` は Host のネットワークから出る。(d) 実行場所を宣言する仕組みが無い。(e) グループの行の config は画面から触れない。
      よって bot-core 独自の backend コントラクト（1）を作り、グループの `web` には橋渡しの provider だけを置く。
-     Exa は `@1outres/dsh-plugin-exa` に依存せず `bot-web` が自前で持つ（4）。
+     Exa は `@loutres/dsh-plugin-exa` に依存せず `bot-web` が自前で持つ（4）。
 3. **グループ内の tool-web はグループの web だけを使う**。probe が `tools.get("web_search", scopeOf(ctx))` で取った定義を直接実行すると
    `probe-bot` が呼ばれ、`web_fetch` はグループの exa（`bot-secret`）で取った。どちらも scope 付きの登録で、global の `tools.get()` には無い。
 4. **VM 内フェッチ**（将来の拡張のための確認。今回は範囲外）: `dsh-bot-base` から一時 VM（`-p dsh-bot`、`--ephemeral`）を起こし、Node 24 とイメージの

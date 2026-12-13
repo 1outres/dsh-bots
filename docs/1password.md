@@ -5,7 +5,7 @@
 
 必要なもの:
 
-- DSH に `@loutres/dsh-bots` バンドル（または `@loutres/dsh-bot-core` と `@loutres/dsh-bot-vault-1password`）が入っていること。DSH が動くのは Linux か macOS（amd64 / arm64）。
+- DSH に `@loutres/dsh-bot-core` と `@loutres/dsh-bots` が入っていて、`@loutres/dsh-bots/vault-1password` の行（`bot-vault-1password`）がオンになっていること。DSH が動くのは Linux か macOS（amd64 / arm64）。
 - 1Password のアカウント（個人・ファミリー・Teams・Business のどれでも）。サービスアカウントを作れるのはアカウントの所有者・管理者です。
 - DSH の Host から `https://cache.agilebits.com`（初回だけ、1Password CLI の取得）と 1Password のサーバーに https で届くこと。
 
@@ -39,7 +39,7 @@
 ## 制限
 
 - 1Password はサービスアカウントの読み取り回数を制限しています（個人・Teams はトークンごとに 1 時間 1,000 回、ほかにアカウントの 1 日の上限）。入力 1 回で 2 回（項目と値）、項目の検索で「Vault の一覧 + Vault ごとの一覧 + 変わった項目ごとに 1 回」を使います。上限に達すると、その旨のエラーになります。
-- 1Password CLI は dsh-bots が版を固定して取得・検証したものだけを使い、PATH の `op` は使いません（packages/dsh-bot-vault-1password/README.md）。
+- 1Password CLI は dsh-bots が版を固定して取得・検証したものだけを使い、PATH の `op` は使いません（packages/dsh-bots/rows/vault-1password/README.md）。
 
 ## 本物のアカウントで確かめる（開発者向け）
 
