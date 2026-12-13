@@ -91,12 +91,18 @@ export interface NoticeDelivery {
 
 export type NoticeWithdrawal = "withdrawn" | "recorded" | "gone"
 
+interface Handed {
+  readonly sessionId: string
+  readonly woke: boolean
+  failed: boolean
+}
+
 interface BotState {
   running: boolean
   again: boolean
   failures: number
   retry: (() => void) | undefined
-  readonly handed: Map<string, { readonly sessionId: string; lost: boolean }>
+  readonly handed: Map<string, Handed>
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -141,9 +147,15 @@ export function createNoticeDelivery(deps: NoticeDeliveryDeps): NoticeDelivery {
   }
 
   const pass = async (botId: string, state: BotState): Promise<boolean> => {
-    if (deps.outbox.pending(botId).length === 0) return true
+    if (deps.outbox.pending(botId).length === 0) {
+      state.failures = 0
+      return true
+    }
     return deps.admit(botId, (sessionId) => handOver(botId, state, sessionId))
   }
+
+  const turnEndedWithout = (handed: Handed | undefined, queued: boolean) =>
+    handed !== undefined && !handed.failed && (handed.woke || !queued)
 
   const handOver = async (
     botId: string,
@@ -159,35 +171,39 @@ export function createNoticeDelivery(deps: NoticeDeliveryDeps): NoticeDelivery {
       if (deps.outbox.entry(entry.id) === undefined) continue
       if (agent.recorded(entry.messageId)) {
         state.handed.delete(entry.id)
+        state.failures = 0
         await deps.outbox.delivered(entry.id)
         continue
       }
       const message = noticeMessage(entry)
-      if (agent.queued(entry.messageId)) {
-        if (agent.status === "idle") {
-          deps.hand(() => {
-            agent.unqueue(entry.messageId)
-            agent.followup(message)
-          })
+      const queued = agent.queued(entry.messageId)
+      const earlier = state.handed.get(entry.id)
+      const handed = earlier?.sessionId === sessionId ? earlier : undefined
+      if (agent.status === "running") {
+        if (queued || (handed !== undefined && !handed.failed)) {
+          state.handed.set(entry.id, handed ?? { sessionId, woke: false, failed: false })
+          continue
         }
-        state.handed.set(entry.id, { sessionId, lost: false })
+        deps.hand(() => {
+          if (handOffOf(NOTICE_DELIVERY[entry.topic], agent.status) === "inject") {
+            agent.inject(message)
+          } else {
+            agent.followup(message)
+          }
+        })
+        state.handed.set(entry.id, { sessionId, woke: false, failed: false })
         continue
       }
-      const handed = state.handed.get(entry.id)
-      if (handed?.sessionId === sessionId && !handed.lost) {
-        if (agent.status === "running") continue
-        handed.lost = true
+      if (turnEndedWithout(handed, queued)) {
+        if (handed !== undefined) handed.failed = true
         complete = false
         continue
       }
       deps.hand(() => {
-        if (handOffOf(NOTICE_DELIVERY[entry.topic], agent.status) === "inject") {
-          agent.inject(message)
-        } else {
-          agent.followup(message)
-        }
+        if (queued) agent.unqueue(entry.messageId)
+        agent.followup(message)
       })
-      state.handed.set(entry.id, { sessionId, lost: false })
+      state.handed.set(entry.id, { sessionId, woke: true, failed: false })
     }
     return complete
   }
@@ -204,8 +220,7 @@ export function createNoticeDelivery(deps: NoticeDeliveryDeps): NoticeDelivery {
     void pass(botId, state)
       .then(
         (complete) => {
-          if (complete) state.failures = 0
-          else schedule(botId, state)
+          if (!complete) schedule(botId, state)
         },
         (error: unknown) => {
           deps.warn(`bot-core: could not deliver a notice to bot "${botId}": ${messageOf(error)}`)
@@ -246,7 +261,9 @@ export function createNoticeDelivery(deps: NoticeDeliveryDeps): NoticeDelivery {
     recorded(messageId) {
       const entry = deps.outbox.byMessage(messageId)
       if (entry === undefined) return
-      states.get(entry.botId)?.handed.delete(entry.id)
+      const state = states.get(entry.botId)
+      state?.handed.delete(entry.id)
+      if (state !== undefined) state.failures = 0
       deps.outbox.delivered(entry.id).catch((error: unknown) => {
         if (storageClosed(error)) return
         deps.warn(`bot-core: could not mark notice "${entry.id}" delivered: ${messageOf(error)}`)

@@ -156,6 +156,49 @@ describe("notice outbox and delivery", () => {
     ])
   })
 
+  it("waits a backoff before waking the Main again when its turn failed and gave the notice back", async () => {
+    const { outbox, main, delivery, clock } = setup()
+    const entry = await outbox.enqueue("b1", "schedule", { text: "s", summary: "s" })
+    await settle()
+    main.state.status = "idle"
+    delivery.idle("main-1")
+    await settle()
+    expect(main.state.handed).toEqual([`followup ${entry.messageId}`])
+    await clock.advance(1_000)
+    expect(main.state.handed).toEqual([
+      `followup ${entry.messageId}`,
+      `followup ${entry.messageId}`,
+    ])
+    expect(main.state.inbox.map((message) => message.id)).toEqual([entry.messageId])
+  })
+
+  it("doubles the backoff while the turns keep failing, and starts over once a notice is recorded", async () => {
+    const { outbox, main, delivery, clock } = setup()
+    const fail = () => {
+      main.state.status = "idle"
+      delivery.idle("main-1")
+    }
+    const first = await outbox.enqueue("b1", "schedule", { text: "s", summary: "s" })
+    await settle()
+    fail()
+    await clock.advance(1_000)
+    expect(main.state.handed).toHaveLength(2)
+    fail()
+    await clock.advance(1_000)
+    expect(main.state.handed).toHaveLength(2)
+    await clock.advance(1_000)
+    expect(main.state.handed).toHaveLength(3)
+    for (const id of main.record()) delivery.recorded(id)
+    main.state.status = "idle"
+    await settle()
+    const second = await outbox.enqueue("b1", "schedule", { text: "t", summary: "t" })
+    await settle()
+    fail()
+    await clock.advance(1_000)
+    expect(main.state.handed.filter((line) => line.endsWith(second.messageId))).toHaveLength(2)
+    expect(main.state.handed.filter((line) => line.endsWith(first.messageId))).toHaveLength(3)
+  })
+
   it("re-sends undelivered notices after a restart, never twice", async () => {
     const stored: [string, NoticeRecord][] = [
       [
