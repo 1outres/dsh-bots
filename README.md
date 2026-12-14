@@ -16,7 +16,19 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
    `'--allow-build=!protobufjs'` tells pnpm not to run the install script of `protobufjs`, which the Proton Mail row uses through `@grpc/grpc-js` and `@grpc/proto-loader`. The script only prints a warning, so the plugin works without it. pnpm writes `allowBuilds: protobufjs: false` into the profile's `pnpm-workspace.yaml`, so later `dsh plugin` commands (`remove` too) need no flag. The single quotes keep the shell from reading `!`.
 
-   Without the flag, `dsh plugin … add` stops with `ERR_PNPM_IGNORED_BUILDS: protobufjs` and exit code 1. The package is then in the profile's `node_modules`, but not in its bundles, so DSH does not load it; `dsh plugin … remove` stops in the same way and leaves the package in the bundles. Run the `add` line above again to finish, or use the **Plugins** screen, which asks about the script itself.
+   Without the flag, `dsh plugin … add` stops with `ERR_PNPM_IGNORED_BUILDS: protobufjs` and exit code 1. The package is then in the profile's `node_modules`, but not in its bundles, so DSH does not load it; `dsh plugin … remove` stops in the same way and leaves the package in the bundles. Running `add` again, even with the flag, does not finish it. To finish it, add these lines to `~/.dsh/profiles/web/pnpm-workspace.yaml`, then remove the package and add it again:
+
+   ```yaml
+   allowBuilds:
+     protobufjs: false
+   ```
+
+   ```sh
+   dsh plugin --profile web remove @loutres/dsh-bots
+   dsh plugin --profile web add @loutres/dsh-bots@0.6.1
+   ```
+
+   The **Plugins** screen asks about the script itself, so it does not have this problem.
 
    Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, each connector, each password manager and web search. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
 
