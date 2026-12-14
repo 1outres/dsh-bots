@@ -1,4 +1,4 @@
-export const UPSTREAM_DSH_VERSION = "0.3.0-rc.1"
+export const UPSTREAM_DSH_VERSION = "0.3.0-rc.2"
 
 export interface UpstreamFile {
   readonly package: string
@@ -473,7 +473,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-chat",
     path: "src/client/conversation-nodes/tool.ts",
-    sha256: "c970c8b442ebf4f5a646d707b9aef34823aaf7e6db46015faf00f77fd21da1e1",
+    sha256: "44f4dc9d4d65b829cb428161861d811909c10fbab2308ca46329150e10e2a402",
     reason: 'the "tool-call" node: ToolChatData { root } with recursively nested subCalls',
     reliedOnBy: "dsh/chat.ts, main-view/process.ts",
   },

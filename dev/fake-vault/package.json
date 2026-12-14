@@ -28,7 +28,7 @@
     "connector.js"
   ],
   "engines": {
-    "dsh": "0.3.0-rc.1",
+    "dsh": "0.3.0-rc.2",
     "node": ">=22"
   },
   "dsh": {
