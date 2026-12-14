@@ -3,6 +3,8 @@ import { join } from "node:path"
 
 export const SCOPE = "@loutres"
 export const CORE_DIRECTORY = "dsh-bot-core"
+export const CORE_PACKAGE = `${SCOPE}/${CORE_DIRECTORY}`
+export const CORE_ROW_ID = "bot-core"
 export const ROWS_DIRECTORY = "dsh-bots"
 export const ROWS_PACKAGE = `${SCOPE}/${ROWS_DIRECTORY}`
 export const PACKAGE_DIRECTORIES = [CORE_DIRECTORY, ROWS_DIRECTORY]

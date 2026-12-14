@@ -4,7 +4,7 @@ A release is the two npm packages `@loutres/dsh-bot-core` and `@loutres/dsh-bots
 `infra/release.env` names. GitHub Actions publishes the packages; the author builds and
 uploads the image, which is too large for Actions (about 1.6 GiB).
 
-Users add `@loutres/dsh-bot-core@<version>` and `@loutres/dsh-bots@<version>` to DSH; the VM row builds the VM host with the
+Users add `@loutres/dsh-bots@<version>` to DSH, which brings `@loutres/dsh-bot-core@<version>` with it; the VM row builds the VM host with the
 `host-setup.sh` it ships (a copy of `infra/vm/`, `infra/incus/objects.sh` and `release.env` made
 by `pnpm build`) and imports the image `release.env` names into the VM host's project. Nothing
 reads `main`: an Incus administrator takes `infra/incus/create-project.sh` from the source of
@@ -75,8 +75,7 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
    tag (npm, the image, a secret) and use **Re-run failed jobs**: published versions are
    skipped. A fix in the tree needs a new version: npm never takes the same version twice.
 6. **Check**: `npm view @loutres/dsh-bots@<version> dependencies peerDependencies`; in a verification DSH,
-   `dsh plugin --profile <profile> add @loutres/dsh-bot-core@<version>` and
-   `dsh plugin --profile <profile> add @loutres/dsh-bots@<version>`, then dsh-bots settings → VM
+   `dsh plugin --profile <profile> add @loutres/dsh-bots@<version>` (this one only: it brings bot-core), then dsh-bots settings → VM
    host → **Build on another machine** with a clean throw-away VM (nested KVM) as the VM host,
    through to the base image; and the README's `create-project.sh` command, which reads the
    new tag.

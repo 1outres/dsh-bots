@@ -52,7 +52,7 @@ describe("structure rule checks", () => {
   it("report a channel plugin that breaks rules 18 and 19", () => {
     const unit = packageUnit(join(fixtures, "dsh-bot-bad"), "bad")
     expect(coreDependencyProblems(unit)).toEqual([
-      "channel.ts imports @loutres/dsh-bot-core, which neither dependencies nor peerDependencies lists",
+      "channel.ts imports @loutres/dsh-bot-core, which dependencies does not list",
       'index.ts inject does not list "bot"',
     ])
     expect(channelIdProblems(unit)).toEqual([
@@ -61,8 +61,10 @@ describe("structure rule checks", () => {
     ])
   })
 
-  it("accept bot-core as a peer dependency (rule 18)", () => {
-    expect(coreDependencyProblems(packageUnit(join(fixtures, "dsh-bot-peer"), "peer"))).toEqual([])
+  it("report bot-core listed only as a peer, which DSH does not install (rule 18)", () => {
+    expect(coreDependencyProblems(packageUnit(join(fixtures, "dsh-bot-peer"), "peer"))).toEqual([
+      "index.ts imports @loutres/dsh-bot-core, which dependencies does not list",
+    ])
   })
 
   it("ignore a package that does not import bot-core", () => {

@@ -4,18 +4,17 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
 ## Install
 
-1. **In DSH** (DeepSeek Harness 0.3.0-rc.1 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): in DSH's **Plugins** screen, press **Add plugin** and add two packages, first `@loutres/dsh-bot-core` (the bots themselves) and then `@loutres/dsh-bots` (everything else).
-   - `@loutres/dsh-bots` asks you to allow the install script of `protobufjs` (a package the Proton Mail row uses). Press **Allow these scripts and retry**.
+1. **In DSH** (DeepSeek Harness 0.3.0-rc.1 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): in DSH's **Plugins** screen, press **Add plugin** and add `@loutres/dsh-bots`. It brings `@loutres/dsh-bot-core` (the bots themselves) with it and loads it too, so this one package is all you add.
+   - It asks you to allow the install script of `protobufjs` (a package the Proton Mail row uses). Press **Allow these scripts and retry**.
    - When the screen shows **Activate now**, press it, then **reload the page**. Until you reload, the page still follows the old plugins, so **dsh-bots settings** can miss some sections (Matrix, MCP servers).
 
    From a shell instead:
 
    ```sh
-   dsh plugin --profile web add @loutres/dsh-bot-core@0.6.0
    dsh plugin --profile web add @loutres/dsh-bots@0.6.0
    ```
 
-   If the second command fails with `ERR_PNPM_IGNORED_BUILDS` (`protobufjs`), add these lines to `~/.dsh/profiles/web/pnpm-workspace.yaml` and run it again (`false` skips the script, which only prints a warning):
+   If the command fails with `ERR_PNPM_IGNORED_BUILDS` (`protobufjs`), add these lines to `~/.dsh/profiles/web/pnpm-workspace.yaml` and run it again (`false` skips the script, which only prints a warning):
 
    ```yaml
    allowBuilds:
@@ -23,6 +22,8 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
    ```
 
    Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, each connector, each password manager and web search. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
+
+   You do not need to add `@loutres/dsh-bot-core` on its own. If you added it as well (for example, with an earlier build of 0.6.0 that asked for it first), it does no harm: both packages add the same row `bot-core`, and DSH keeps one row for one id, so bot-core still loads only once, from the copy that `@loutres/dsh-bots` brings. You can remove the extra `@loutres/dsh-bot-core` from **Plugins**; the bots keep working.
 
 2. In DSH: **dsh-bots settings** → **VM host**, and choose where the bots' VMs run:
    - **Build on this machine** or **Build on another machine** (over SSH): x86_64 with KVM, Debian 13 or 12, Ubuntu 24.04 or Fedora 42+. The plugin installs and sets up Incus there itself; you enter the sudo password, or add its SSH key for another machine.

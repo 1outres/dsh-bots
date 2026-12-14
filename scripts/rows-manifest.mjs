@@ -1,6 +1,8 @@
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import {
+  CORE_PACKAGE,
+  CORE_ROW_ID,
   ROWS_DIRECTORY,
   rowDirectoryNames,
   rowIdOf,
@@ -49,7 +51,8 @@ export function expectedRowsExports(root) {
 }
 
 export function expectedPatchRows(root) {
-  return rowDirectoryNames(root)
+  const rows = rowDirectoryNames(root)
     .filter((row) => rowKind(row) !== "library")
     .map((row) => ({ id: rowIdOf(row), name: rowNameOf(row) }))
+  return [...rows, { id: CORE_ROW_ID, name: CORE_PACKAGE }]
 }

@@ -413,6 +413,9 @@ importers:
       '@grpc/proto-loader':
         specifier: 0.8.1
         version: 0.8.1
+      '@loutres/dsh-bot-core':
+        specifier: workspace:*
+        version: link:../dsh-bot-core
       discord.js:
         specifier: ^14.28.1
         version: 14.28.1
@@ -465,9 +468,6 @@ importers:
       '@deepseek-ai/dsh-web':
         specifier: 0.3.0-rc.1
         version: 0.3.0-rc.1(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-error@0.3.0-rc.1(@deepseek-ai/cordis@4.2.0))
-      '@loutres/dsh-bot-core':
-        specifier: workspace:*
-        version: link:../dsh-bot-core
       '@novnc/novnc':
         specifier: 1.7.0
         version: 1.7.0

@@ -1,9 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { CORE_DIRECTORY, ROWS_DIRECTORY, SCOPE } from "../../scripts/package-kinds.mjs"
+import { CORE_PACKAGE, ROWS_DIRECTORY } from "../../scripts/package-kinds.mjs"
 import { readManifest } from "./packages"
-
-export const CORE_PACKAGE = `${SCOPE}/${CORE_DIRECTORY}`
 
 export interface PluginUnit {
   readonly manifestDirectory: string
@@ -37,13 +35,8 @@ export function coreDependencyProblems(unit: PluginUnit): string[] {
   if (importers.length === 0) return []
   const problems: string[] = []
   const manifest = readManifest(unit.manifestDirectory)
-  if (
-    manifest.dependencies?.[CORE_PACKAGE] === undefined &&
-    manifest.peerDependencies?.[CORE_PACKAGE] === undefined
-  ) {
-    problems.push(
-      `${importers[0]} imports ${CORE_PACKAGE}, which neither dependencies nor peerDependencies lists`,
-    )
+  if (manifest.dependencies?.[CORE_PACKAGE] === undefined) {
+    problems.push(`${importers[0]} imports ${CORE_PACKAGE}, which dependencies does not list`)
   }
   const entry = join(unit.sourceDirectory, "index.ts")
   const source = existsSync(entry) ? readFileSync(entry, "utf8") : ""

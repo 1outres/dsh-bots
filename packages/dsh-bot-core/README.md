@@ -1,6 +1,6 @@
 # @loutres/dsh-bot-core
 
-Host-only plugin (row id `bot-core`) that registers the `bot` Cordis service. Other packages in this repository import its types from `@loutres/dsh-bot-core` and declare `inject = ["bot"]`, so they stay inactive until this row is loaded.
+Host-only plugin (row id `bot-core`) that registers the `bot` Cordis service. Other packages in this repository import its types from `@loutres/dsh-bot-core` and declare `inject = ["bot"]`, so they stay inactive until this row is loaded. Users do not add this package on its own: `@loutres/dsh-bots` lists it in `dependencies`, and its patch adds this row too.
 
 ## Bot templates
 

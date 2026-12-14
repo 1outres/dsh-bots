@@ -1,6 +1,8 @@
 - insert:
     - id: bot-ui
       name: "@loutres/dsh-bots"
+    - id: bot-core
+      name: "@loutres/dsh-bot-core"
     - id: bot-vm
       name: "@loutres/dsh-bots/vm"
     - id: bot-discord

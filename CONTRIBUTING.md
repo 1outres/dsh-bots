@@ -1,6 +1,6 @@
 # Contributing to dsh-bots
 
-There are two npm packages under `packages/`: `@loutres/dsh-bot-core` (the bots themselves) and `@loutres/dsh-bots` (every other plugin, one row each, and the mail library). Each is a bundle of its own.
+There are two npm packages under `packages/`: `@loutres/dsh-bot-core` (the bots themselves) and `@loutres/dsh-bots` (every other plugin, one row each, and the mail library). Each is a bundle of its own. Users add only `@loutres/dsh-bots`: it lists bot-core in `dependencies`, and its `cordis.patch.yml` adds bot-core's row `bot-core` too, so one install brings both.
 
 ## Requirements
 
@@ -65,7 +65,7 @@ The generator creates `src/<name>/index.ts` and `rows/<name>/` (icon, locale and
 
 A plugin that uses the core service:
 
-1. `@loutres/dsh-bots` lists `@loutres/dsh-bot-core` in `peerDependencies`; the row imports only its types.
+1. `@loutres/dsh-bots` lists `@loutres/dsh-bot-core` in `dependencies`, not in `peerDependencies`: DSH does not install peers, and it loads a row from a bundle only when that bundle lists the row's package in its own `dependencies`. The row imports only its types.
 2. Declare `export const inject = ["bot"]` so the row stays inactive without `bot-core`.
 3. Read the service with `ctx.get("bot")` in the row's `src/<name>/index.ts` (the one exception to rule 8 there).
 

@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest"
 import {
   buildEntryProblems,
   CORE_DIRECTORY,
+  CORE_PACKAGE,
+  CORE_ROW_ID,
   libraryRowNames,
   PACKAGE_DIRECTORIES,
   pluginRowNames,
@@ -62,7 +64,7 @@ describe(CORE_DIRECTORY, () => {
   it("shares the repository manifest conventions", () => {
     expect(commonManifestProblems(coreDirectory, CORE_DIRECTORY, rows)).toEqual([])
     expect(entryExportProblems(coreDirectory, core)).toEqual([])
-    expect(corePatchProblems(coreDirectory, "bot-core")).toEqual([])
+    expect(corePatchProblems(coreDirectory, CORE_ROW_ID)).toEqual([])
   })
 
   it("ships an en and ja title, description and icon", () => {
@@ -81,7 +83,7 @@ describe(ROWS_DIRECTORY, () => {
     expect(commonManifestProblems(rowsDirectory, ROWS_DIRECTORY, core, ROWS_LICENSE)).toEqual([])
   })
 
-  it("exports every row, its icon and locale, and inserts the UI row and every plugin row", () => {
+  it("exports every row, its icon and locale, and inserts the UI row, bot-core's row and every plugin row", () => {
     expect(rowsManifestProblems(root)).toEqual([])
   })
 
@@ -91,8 +93,9 @@ describe(ROWS_DIRECTORY, () => {
     expect(descriptionProblems(rows)).toEqual([])
   })
 
-  it("asks for bot-core as a peer at its own version", () => {
-    expect(rows.peerDependencies?.[`${SCOPE}/${CORE_DIRECTORY}`]).toBe(`workspace:^${core.version}`)
+  it("installs bot-core with itself, as a dependency and not a peer", () => {
+    expect(rows.dependencies?.[CORE_PACKAGE]).toBe("workspace:*")
+    expect(rows.peerDependencies?.[CORE_PACKAGE]).toBeUndefined()
   })
 })
 

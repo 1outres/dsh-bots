@@ -3,6 +3,8 @@ export type EntryKind = RowKind | "package"
 
 export const SCOPE: string
 export const CORE_DIRECTORY: string
+export const CORE_PACKAGE: string
+export const CORE_ROW_ID: string
 export const ROWS_DIRECTORY: string
 export const ROWS_PACKAGE: string
 export const PACKAGE_DIRECTORIES: readonly string[]
