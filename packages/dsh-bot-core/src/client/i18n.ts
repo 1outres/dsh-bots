@@ -315,6 +315,12 @@ const EN = {
   "environment.notice.restoreFailed":
     "Files from the old VM's home folder could not be put back: {reason}. They are kept in {path}.",
   "environment.rebuild": "Create the VM again",
+  "environment.createHere": "Create the VM here",
+  "environment.notice.elsewhere.label": "VM on another host",
+  "environment.notice.elsewhere":
+    "This bot's VM and workspace were made on another VM host ({was}). Choose that VM host again, or create the VM here with an empty workspace.",
+  "environment.notice.elsewhere.unknown":
+    "This bot had a VM, but neither it nor its workspace is on the chosen VM host. Choose the VM host that holds them, or create the VM here with an empty workspace.",
   "environment.rebuild.title": "Create the VM again?",
   "environment.rebuild.description":
     "{bot}'s VM is deleted and made again from the current base image. The workspace stays. The home folder is saved first and put back in the new VM. Programs installed with apt are not kept.",
@@ -1243,6 +1249,12 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "environment.notice.restoreFailed":
     "古い VM のホームフォルダのファイルを戻せませんでした（{reason}）。{path} に残してあります。",
   "environment.rebuild": "作り直す",
+  "environment.createHere": "ここに VM を作る",
+  "environment.notice.elsewhere.label": "別の VM ホストにある VM",
+  "environment.notice.elsewhere":
+    "このボットの VM とワークスペースは別の VM ホスト（{was}）で作られました。その VM ホストを選び直すか、ここに空のワークスペースで VM を作ってください。",
+  "environment.notice.elsewhere.unknown":
+    "このボットには VM がありましたが、VM もワークスペースも今の VM ホストにありません。それらがある VM ホストを選ぶか、ここに空のワークスペースで VM を作ってください。",
   "environment.rebuild.title": "VM を作り直しますか？",
   "environment.rebuild.description":
     "{bot} の VM を消して、今のベースイメージから作り直します。ワークスペースはそのまま残ります。ホームフォルダは先に退避し、新しい VM に戻します。apt で入れたプログラムは戻りません。",

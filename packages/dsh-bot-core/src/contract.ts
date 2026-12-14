@@ -123,6 +123,7 @@ export interface BotEnvironmentHost {
   readonly setup: VmHostSetup
   readonly custom: VmHostCustom
   forget(): Promise<EnvironmentHostView>
+  adoptLocal(project: string, signal?: AbortSignal): Promise<EnvironmentHostView>
   readonly image?: BotEnvironmentImageHost
 }
 

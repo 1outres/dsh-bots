@@ -310,6 +310,7 @@ function fakeFiles() {
 }
 
 interface Harness {
+  place: string
   incus: ReturnType<typeof fakeIncus>
   files: ReturnType<typeof fakeFiles>
   digests: Map<string, string>
@@ -327,6 +328,7 @@ function setup(
   change: Partial<EnvironmentSettings> = {},
 ) {
   const h: Harness = {
+    place: "incus SERVER dsh-bots",
     incus: fakeIncus(),
     files: fakeFiles(),
     digests: guestDigests(),
@@ -345,6 +347,7 @@ function setup(
     { ...settings, ...change },
     {
       backend: async () => incusBackend(h.incus.client, "dsh-bots"),
+      place: async () => h.place,
       image: { ready: async () => {} },
       egress: (botId, report) => h.egress.push({ botId, report }),
       files: h.files.api,
@@ -1313,6 +1316,7 @@ describe("a bot VM made by an older dsh-bots", () => {
     })
     expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
       version: 1,
+      place: "incus SERVER dsh-bots",
     })
     expect(environment.upkeep.notices(target.id)).toEqual([])
     expect(h.egress).toHaveLength(2)
@@ -1333,6 +1337,7 @@ describe("a bot VM made by an older dsh-bots", () => {
     expect(h.incus.instances.has(alias)).toBe(true)
     expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
       version: 1,
+      place: "incus SERVER dsh-bots",
     })
   })
 
@@ -1355,6 +1360,7 @@ describe("a bot VM made by an older dsh-bots", () => {
     expect(h.incus.instances.has(alias)).toBe(false)
     expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
       version: 1,
+      place: "incus SERVER dsh-bots",
       restore: saved,
     })
     h.incus.client.create = create
@@ -1364,6 +1370,7 @@ describe("a bot VM made by an older dsh-bots", () => {
     expect(remote(again.h).some((command) => command.includes("-xpf"))).toBe(true)
     expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
       version: 1,
+      place: "incus SERVER dsh-bots",
     })
   })
 
@@ -1433,5 +1440,63 @@ describe("a bot VM made by an older dsh-bots", () => {
     h.clock.now += 60_000
     environment.fault(target.id, "Connection refused")
     expect(changes).toEqual([target.id, target.id])
+  })
+})
+
+describe("a bot whose VM was made on another VM host", () => {
+  const state = (h: Harness) => JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")
+
+  it("records the VM host a VM was made on, and keeps it current", async () => {
+    const { h, environment } = setup()
+    await environment.ensure(target)
+    expect(state(h)).toEqual({ version: 1, place: "incus SERVER dsh-bots" })
+    await h.files.api.write(`${dir}/state.json`, `${JSON.stringify({ version: 1 })}\n`, 0o600)
+    await environment.ensure(target)
+    expect(state(h)).toEqual({ version: 1, place: "incus SERVER dsh-bots" })
+  })
+
+  it("does not make a new empty VM on another host, but says where it was and waits for a click", async () => {
+    const { h, environment } = setup()
+    await environment.ensure(target)
+    h.incus.instances.clear()
+    h.incus.volumes.clear()
+    h.place = "incus OTHER lab"
+    h.incus.log.length = 0
+    await expect(environment.ensure(target)).rejects.toThrow(
+      "were made on another VM host (incus SERVER dsh-bots), not in the Incus project",
+    )
+    expect(h.incus.log.filter((line) => /^(create|volume)/.test(line))).toEqual([])
+    expect(environment.upkeep.notices(target.id)).toEqual([
+      { kind: "elsewhere", was: "incus SERVER dsh-bots", here: "incus OTHER lab" },
+    ])
+    environment.upkeep.rebuild(target.id)
+    await environment.ensure(target)
+    expect(h.incus.instances.has(alias)).toBe(true)
+    expect(state(h)).toEqual({ version: 1, place: "incus OTHER lab" })
+    expect(environment.upkeep.notices(target.id)).toEqual([])
+  })
+
+  it("asks the same of a bot from before 0.6.1 whose VM and workspace are not on the chosen host", async () => {
+    const { h, environment } = setup()
+    await environment.ensure(target)
+    await h.files.api.write(`${dir}/state.json`, `${JSON.stringify({ version: 1 })}\n`, 0o600)
+    h.incus.instances.clear()
+    h.incus.volumes.clear()
+    await expect(environment.ensure(target)).rejects.toThrow(
+      "had a VM before, but neither its VM nor its workspace volume is in the Incus project",
+    )
+    expect(environment.upkeep.notices(target.id)).toEqual([
+      { kind: "elsewhere", here: "incus SERVER dsh-bots" },
+    ])
+  })
+
+  it("makes the VM again on the same host when only the VM is gone and the workspace is there", async () => {
+    const { h, environment } = setup()
+    await environment.ensure(target)
+    await h.files.api.write(`${dir}/state.json`, `${JSON.stringify({ version: 1 })}\n`, 0o600)
+    h.incus.instances.clear()
+    await environment.ensure(target)
+    expect(h.incus.instances.has(alias)).toBe(true)
+    expect(environment.upkeep.notices(target.id)).toEqual([])
   })
 })

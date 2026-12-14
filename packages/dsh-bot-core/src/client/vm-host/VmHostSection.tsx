@@ -9,6 +9,7 @@ import type {
   EnvironmentHostProblem,
   EnvironmentHostSettingsView,
   HostOriginView,
+  LocalHostFound,
 } from "../../shared/environment-host"
 import type { HostSiteView } from "../../shared/vm-host-setup"
 import type { GlobalSettingsSectionProps } from "../global-settings/sections"
@@ -182,6 +183,14 @@ function VmHostBody(
         />
       )}
       {failure !== null && <ErrorText>{failure}</ErrorText>}
+      {view.found !== undefined && placement.kind !== "placed" && (
+        <FoundGroup
+          t={t}
+          found={view.found}
+          busy={busy || building}
+          onAdopt={(project) => run(() => props.host.adoptLocal(project))}
+        />
+      )}
       {placement.kind === "reading" && (
         <Group>
           <Row label={t("vmHost.reading")} />
@@ -214,6 +223,36 @@ function VmHostBody(
         />
       )}
     </div>
+  )
+}
+
+function FoundGroup(props: {
+  readonly t: Translate
+  readonly found: LocalHostFound
+  readonly busy: boolean
+  onAdopt(project: string): void
+}) {
+  const { t, found } = props
+  return (
+    <Group
+      title={t("vmHost.found")}
+      tag={<StatusPill tone="warning" label={t(`vmHost.found.hold.${found.hold}`)} />}
+      marks={{ "data-dshb-vm-host-found": found.hold }}
+    >
+      <Row label={t("vmHost.socket")} trailing={<Code>{found.socket}</Code>} />
+      {found.reason !== undefined && (
+        <Row label={t("vmHost.found.reason")} meta={found.reason} metaTone="danger" />
+      )}
+      {found.projects.map((entry) => (
+        <ButtonRow
+          key={entry.project}
+          label={t("vmHost.found.use", { project: entry.project, bots: String(entry.bots) })}
+          disabled={props.busy}
+          onClick={() => props.onAdopt(entry.project)}
+          marks={{ "data-dshb-vm-host-adopt": entry.project }}
+        />
+      ))}
+    </Group>
   )
 }
 

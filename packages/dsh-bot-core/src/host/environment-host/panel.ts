@@ -38,6 +38,7 @@ export interface EnvironmentHostPanel {
   dismissSetup(jobId: unknown): Promise<BotEnvironmentHostState>
   investigateSetup(jobId: unknown): Promise<SetupInvestigation>
   forget(): Promise<BotEnvironmentHostState>
+  adoptLocal(project: string): Promise<BotEnvironmentHostState>
   refreshImage(): Promise<BotEnvironmentHostState>
   startImage(): Promise<BotEnvironmentHostState>
   cancelImage(): Promise<BotEnvironmentHostState>
@@ -124,6 +125,7 @@ export function createEnvironmentHostPanel(deps: EnvironmentHostPanelDeps): Envi
     investigateSetup: async (jobId) =>
       deps.investigate(await required().setup.brief(parseJobId(jobId))),
     forget: async () => stateOf(await required().forget()),
+    adoptLocal: async (project) => stateOf(await required().adoptLocal(project)),
     async refreshImage() {
       await imageOf().refresh()
       return state()

@@ -231,22 +231,38 @@ function NoticeRow({
       />
     )
   }
+  const button = (
+    <Button
+      variant="secondary"
+      disabled={busy}
+      onClick={onRebuild}
+      marks={{ "data-dshb-environment-rebuild": "" }}
+    >
+      {t(notice.kind === "elsewhere" ? "environment.createHere" : "environment.rebuild")}
+    </Button>
+  )
+  if (notice.kind === "elsewhere") {
+    return (
+      <Row
+        label={t("environment.notice.elsewhere.label")}
+        detail={
+          notice.was === undefined
+            ? t("environment.notice.elsewhere.unknown")
+            : t("environment.notice.elsewhere", { was: notice.was })
+        }
+        detailTone="warning"
+        marks={{ "data-dshb-environment-notice": notice.kind }}
+        trailing={button}
+      />
+    )
+  }
   return (
     <Row
       label={t("environment.notice.staleImage.label")}
       detail={t("environment.notice.staleImage", { image: notice.image, current: notice.current })}
       detailTone="warning"
       marks={{ "data-dshb-environment-notice": notice.kind }}
-      trailing={
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={onRebuild}
-          marks={{ "data-dshb-environment-rebuild": "" }}
-        >
-          {t("environment.rebuild")}
-        </Button>
-      }
+      trailing={button}
     />
   )
 }

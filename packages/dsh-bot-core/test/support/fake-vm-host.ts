@@ -474,5 +474,8 @@ export function createFakeVmHost(options: FakeVmHostOptions = {}): FakeVmHost {
       notify()
       return view()
     },
+    async adoptLocal() {
+      throw new Error("no Incus with earlier bot VMs was found on this machine")
+    },
   }
 }

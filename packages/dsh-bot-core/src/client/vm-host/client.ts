@@ -32,6 +32,7 @@ export interface VmHostClient extends Observable<FeedState<BotEnvironmentHostSta
   dismissSetup(jobId: string): Promise<BotEnvironmentHostState>
   investigateSetup(jobId: string): Promise<SetupInvestigation>
   forget(): Promise<BotEnvironmentHostState>
+  adoptLocal(project: string): Promise<BotEnvironmentHostState>
   refreshImage(): Promise<BotEnvironmentHostState>
   startImage(): Promise<BotEnvironmentHostState>
   cancelImage(): Promise<BotEnvironmentHostState>
@@ -63,6 +64,7 @@ export function createVmHostClient(mount: Promise<RemoteMount>): VmHostClient {
     dismissSetup: (jobId) => call((remote) => remote.dismissSetup(jobId)),
     investigateSetup: (jobId) => call((remote) => remote.investigateSetup(jobId)),
     forget: () => call((remote) => remote.forget()),
+    adoptLocal: (project) => call((remote) => remote.adoptLocal(project)),
     refreshImage: () => call((remote) => remote.refreshImage()),
     startImage: () => call((remote) => remote.startImage()),
     cancelImage: () => call((remote) => remote.cancelImage()),

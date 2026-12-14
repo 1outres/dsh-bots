@@ -9,6 +9,7 @@ import type {
   EnvironmentHostView,
   HostOriginView,
   HostSiteView,
+  LocalHostFound,
   VmHostCustom,
 } from "@loutres/dsh-bot-core"
 import { normalizeSha256, parseProjectName } from "./backend/incus/endpoint"
@@ -21,6 +22,7 @@ import {
   parseTokenSecret,
 } from "./backend/proxmox/endpoint"
 import type { EgressReport } from "./egress-probe"
+import type { LocalHostFinder } from "./local-host"
 import type {
   StoredOrigin,
   StoredPlacement,
@@ -55,11 +57,13 @@ export interface VmHostDeps {
   readonly pinHostKey: PinHostKey
   readonly setupUpdate: (setup: StoredSetup) => "current" | "available"
   readonly setup: (host: SetupHost) => ManagedSetup
+  readonly local: LocalHostFinder
   readonly now: () => number
   readonly log: (message: string) => void
 }
 
 export interface VmHost extends BotEnvironmentHost {
+  findLocal(): Promise<void>
   egress(botId: string, report: EgressReport): void
   dispose(): void
 }
@@ -83,6 +87,8 @@ export function createVmHost(deps: VmHostDeps): VmHost {
   let placement: EnvironmentHostPlacement = { kind: "reading" }
   let check: EnvironmentHostCheck = { state: "unchecked" }
   let checks = 0
+  let found: LocalHostFound | undefined
+  let finding: Promise<void> | undefined
   const egress = new Map<string, EnvironmentEgressMeasure>()
   const released: EnvironmentHostRelease[] = []
 
@@ -95,6 +101,7 @@ export function createVmHost(deps: VmHostDeps): VmHost {
   const view = (): EnvironmentHostView => {
     const job = setup?.view()
     return {
+      ...(found === undefined ? {} : { found }),
       placement,
       check,
       egress: [...egress].map(([botId, measure]) => ({ botId, measure })),
@@ -283,6 +290,54 @@ export function createVmHost(deps: VmHostDeps): VmHost {
     },
   }
 
+  async function adoptLocal(
+    socket: string,
+    project: string,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentHostView> {
+    const adoption = await deps.local.prepare(socket, project)
+    await custom.connect(
+      { backend: "incus", token: adoption.token, url: adoption.url, project: adoption.project },
+      signal,
+    )
+    found = undefined
+    notify()
+    return view()
+  }
+
+  async function findLocalOnce(): Promise<void> {
+    const result = await deps.local.find()
+    switch (result.kind) {
+      case "nothing":
+        found = undefined
+        break
+      case "offer":
+        found = result.found
+        deps.log(
+          `bot-vm: found this machine's Incus (${result.found.socket}) with earlier bot VMs, but did not choose it by itself (${result.found.hold}${result.found.reason === undefined ? "" : `: ${result.found.reason}`})`,
+        )
+        break
+      case "adopt":
+        deps.log(
+          `bot-vm: choosing this machine's Incus (project ${result.project}) by itself, as it holds the VMs of ${result.bots} earlier bot(s)`,
+        )
+        try {
+          await adoptLocal(result.socket, result.project)
+        } catch (error) {
+          found = {
+            socket: result.socket,
+            expected: result.project,
+            projects: [{ project: result.project, bots: result.bots }],
+            hold: "failed",
+            reason: messageOf(error),
+          }
+          deps.log(`bot-vm: choosing this machine's Incus failed: ${messageOf(error)}`)
+        }
+        break
+    }
+    notify()
+  }
+
   async function managedSite(): Promise<
     { readonly placement: StoredPlacement; readonly site: StoredSite } | undefined
   > {
@@ -360,6 +415,17 @@ export function createVmHost(deps: VmHostDeps): VmHost {
     },
     setup: managedSetup,
     custom,
+    findLocal() {
+      finding ??= findLocalOnce().finally(() => {
+        finding = undefined
+      })
+      return finding
+    },
+    async adoptLocal(project, signal) {
+      if (found === undefined)
+        throw new Error("no Incus with earlier bot VMs was found on this machine")
+      return adoptLocal(found.socket, project, signal)
+    },
     async forget() {
       await leaving()
       await scope.clear()

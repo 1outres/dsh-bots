@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { VmBackend } from "../../src/vm/host/backend/contract"
 import { createIncusBackend } from "../../src/vm/host/backend/incus/backend"
 import type { IncusClient } from "../../src/vm/host/backend/incus/client"
+import type { LocalHostFinder } from "../../src/vm/host/local-host"
 import type { StoredPlacement } from "../../src/vm/host/placement/placement"
 import { createPlacementScope } from "../../src/vm/host/placement/scope"
 import type { SecretStore } from "../../src/vm/host/placement/secrets"
@@ -128,7 +129,9 @@ function idleSetup(): ManagedSetup {
   }
 }
 
-function setup(options: { reading?: PlacementReading; unreadable?: boolean } = {}) {
+function setup(
+  options: { reading?: PlacementReading; unreadable?: boolean; local?: LocalHostFinder } = {},
+) {
   let reading: PlacementReading = options.reading ?? { kind: "none" }
   let key: string | undefined
   let tokenSecret: string | undefined
@@ -223,6 +226,12 @@ function setup(options: { reading?: PlacementReading; unreadable?: boolean } = {
       return idleSetup()
     },
     setupUpdate: (setup) => (setup.bundleSha256 === "c".repeat(64) ? "current" : "available"),
+    local: options.local ?? {
+      find: async () => ({ kind: "nothing" }),
+      prepare: async () => {
+        throw new Error("not used here")
+      },
+    },
     now: () => 1_000,
     log: () => {},
   })
@@ -251,6 +260,114 @@ const connectRequest = (token = tokenText()) => ({
 })
 
 const HOST_KEY = `ssh-ed25519 ${Buffer.from("host key bytes").toString("base64")}`
+
+describe("VM host on this machine's Incus with earlier bot VMs", () => {
+  const adoption = (project = "dsh-bots") => ({
+    token: tokenText(),
+    url: "https://vm-host:8443",
+    project,
+  })
+
+  it("chooses it by itself and pairs over HTTPS with a token restricted to the project", async () => {
+    const prepared: string[] = []
+    const t = setup({
+      local: {
+        find: async () => ({
+          kind: "adopt",
+          socket: "/var/lib/incus/unix.socket",
+          project: "dsh-bots",
+          bots: 2,
+        }),
+        prepare: async (socket, project) => {
+          prepared.push(`${socket} ${project}`)
+          return adoption(project)
+        },
+      },
+    })
+    await t.host.findLocal()
+    expect(prepared).toEqual(["/var/lib/incus/unix.socket dsh-bots"])
+    const stored = t.reading()
+    if (stored.kind !== "placed" || stored.placement.backend.kind !== "incus")
+      throw new Error("not placed")
+    expect(stored.placement.backend.project).toBe("dsh-bots")
+    expect(stored.placement.origin).toEqual({ kind: "custom" })
+    expect(t.calls).toContain(`trust ${tokenText().length}`)
+    expect(t.host.view().found).toBeUndefined()
+    expect(t.rehomed()).toBe(1)
+  })
+
+  it("does nothing when a VM host is chosen already", async () => {
+    let asked = 0
+    const t = setup({
+      local: {
+        find: async () => {
+          asked++
+          return { kind: "nothing" }
+        },
+        prepare: async () => {
+          throw new Error("not used here")
+        },
+      },
+    })
+    await t.host.findLocal()
+    expect(asked).toBe(1)
+    expect(t.reading()).toEqual({ kind: "none" })
+    expect(t.host.view().found).toBeUndefined()
+    await expect(t.host.adoptLocal("dsh-bots")).rejects.toThrow("no Incus with earlier bot VMs")
+  })
+
+  it("offers it with one click when choosing it by itself is not safe", async () => {
+    const found = {
+      socket: "/var/lib/incus/unix.socket",
+      expected: "dsh-bots",
+      projects: [
+        { project: "dsh-bots", bots: 1 },
+        { project: "lab", bots: 1 },
+      ],
+      hold: "several-projects" as const,
+    }
+    const t = setup({
+      local: {
+        find: async () => ({ kind: "offer", found }),
+        prepare: async (_socket, project) => adoption(project),
+      },
+    })
+    await t.host.findLocal()
+    expect(t.reading()).toEqual({ kind: "none" })
+    expect(t.host.view().found).toEqual(found)
+    await t.host.adoptLocal("lab")
+    const stored = t.reading()
+    if (stored.kind !== "placed" || stored.placement.backend.kind !== "incus")
+      throw new Error("not placed")
+    expect(stored.placement.backend.project).toBe("lab")
+    expect(t.host.view().found).toBeUndefined()
+  })
+
+  it("shows why choosing it failed and offers to try again", async () => {
+    let fail = true
+    const t = setup({
+      local: {
+        find: async () => ({ kind: "adopt", socket: "/s", project: "dsh-bots", bots: 1 }),
+        prepare: async (_socket, project) => {
+          if (fail) throw new Error("Incus refused PATCH /1.0: port 8443 is in use")
+          return adoption(project)
+        },
+      },
+    })
+    await t.host.findLocal()
+    expect(t.reading()).toEqual({ kind: "none" })
+    expect(t.host.view().found).toEqual({
+      socket: "/s",
+      expected: "dsh-bots",
+      projects: [{ project: "dsh-bots", bots: 1 }],
+      hold: "failed",
+      reason: "Incus refused PATCH /1.0: port 8443 is in use",
+    })
+    fail = false
+    await t.host.adoptLocal("dsh-bots")
+    expect(t.reading().kind).toBe("placed")
+  })
+})
 
 describe("VM host", () => {
   it("is nothing until a VM host is chosen, and says so in the check", async () => {

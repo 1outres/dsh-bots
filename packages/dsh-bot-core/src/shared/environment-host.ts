@@ -179,7 +179,28 @@ export interface EnvironmentHostRelease {
   readonly command: string
 }
 
+export type LocalHostHold =
+  | "several-projects"
+  | "project-differs"
+  | "not-for-dsh-bots"
+  | "no-bot-vms"
+  | "failed"
+
+export interface LocalHostProject {
+  readonly project: string
+  readonly bots: number
+}
+
+export interface LocalHostFound {
+  readonly socket: string
+  readonly expected: string
+  readonly projects: readonly LocalHostProject[]
+  readonly hold: LocalHostHold
+  readonly reason?: string
+}
+
 export interface EnvironmentHostView {
+  readonly found?: LocalHostFound
   readonly placement: EnvironmentHostPlacement
   readonly check: EnvironmentHostCheck
   readonly egress: readonly EnvironmentEgressReport[]
@@ -263,6 +284,7 @@ export interface BotEnvironmentHostApi {
   dismissSetup(jobId: string): Promise<BotEnvironmentHostState>
   investigateSetup(jobId: string): Promise<SetupInvestigation>
   forget(): Promise<BotEnvironmentHostState>
+  adoptLocal(project: string): Promise<BotEnvironmentHostState>
   refreshImage(): Promise<BotEnvironmentHostState>
   startImage(): Promise<BotEnvironmentHostState>
   cancelImage(): Promise<BotEnvironmentHostState>

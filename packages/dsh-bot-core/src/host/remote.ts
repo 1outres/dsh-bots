@@ -1476,6 +1476,11 @@ export class BotEnvironmentHostRemoteService
   }
 
   @Remote
+  adoptLocal(project: string): Promise<BotEnvironmentHostState> {
+    return this[ENVIRONMENT_HOST].adoptLocal(project)
+  }
+
+  @Remote
   refreshImage(): Promise<BotEnvironmentHostState> {
     return this[ENVIRONMENT_HOST].refreshImage()
   }

@@ -315,6 +315,7 @@ export const REMOTE_METHODS: {
     dismissSetup: { parameters: [{ name: "jobId" }] },
     investigateSetup: { parameters: [{ name: "jobId" }] },
     forget: { parameters: [] },
+    adoptLocal: { parameters: [{ name: "project" }] },
     refreshImage: { parameters: [] },
     startImage: { parameters: [] },
     cancelImage: { parameters: [] },

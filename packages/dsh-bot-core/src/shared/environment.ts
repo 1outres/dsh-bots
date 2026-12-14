@@ -221,6 +221,7 @@ export type BotEnvironmentCapacityState =
 export type BotEnvironmentNotice =
   | { readonly kind: "stale-image"; readonly image: string; readonly current: string }
   | { readonly kind: "restore-failed"; readonly path: string; readonly reason: string }
+  | { readonly kind: "elsewhere"; readonly was?: string; readonly here: string }
 
 export interface BotEnvironmentView {
   readonly botId: string

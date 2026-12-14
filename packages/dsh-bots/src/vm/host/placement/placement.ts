@@ -183,6 +183,13 @@ export function placementOfRecord(record: Fields, what: string): StoredPlacement
   }
 }
 
+export function placeIdOf(placement: StoredPlacement): string {
+  const { backend } = placement
+  return backend.kind === "incus"
+    ? `incus ${backend.serverCertificateSha256} ${backend.project}`
+    : `proxmox ${backend.serverCertificateSha256} ${backend.node} ${backend.pool}`
+}
+
 export function serializePlacement(placement: StoredPlacement): string {
   return `${JSON.stringify(placement, null, 2)}\n`
 }

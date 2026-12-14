@@ -47,6 +47,10 @@ function hostWith(calls: string[]): BotEnvironmentHost {
       },
     },
     forget: async () => VIEW,
+    adoptLocal: async (project) => {
+      calls.push(`adopt ${project}`)
+      return VIEW
+    },
   }
 }
 

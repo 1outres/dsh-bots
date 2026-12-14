@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { homedir, hostname } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -28,8 +28,14 @@ import { createImporter } from "./host/image/importer"
 import { createImageManager, type ImageManager } from "./host/image/manager"
 import { releaseOf } from "./host/image/release"
 import { DSH_VERSION } from "./host/image/release-env"
+import { createLocalHostFinder } from "./host/local-host"
 import { decideOwner, OWNER_FILE } from "./host/owner"
-import type { StoredPlacement, StoredProxmox, StoredSetup } from "./host/placement/placement"
+import {
+  placeIdOf,
+  type StoredPlacement,
+  type StoredProxmox,
+  type StoredSetup,
+} from "./host/placement/placement"
 import { type BackendConnection, createPlacementScope } from "./host/placement/scope"
 import {
   clientKeyRecord,
@@ -50,6 +56,7 @@ import { certificateFingerprint, createSelfSignedIdentity } from "./node/client-
 import { startGuestRelay } from "./node/guest-relay"
 import { nodeImageFiles, nodeImageHttp, sha256 } from "./node/image-io"
 import { unpackImage } from "./node/image-unpack"
+import { createLocalIncus } from "./node/incus-socket"
 import { createIncusTransport } from "./node/incus-transport"
 import { createProxmoxTransport, probeProxmox } from "./node/proxmox-transport"
 import { tcpReachable } from "./node/reachable"
@@ -284,6 +291,24 @@ function expandHome(path: string): string {
   return path === "~" || path.startsWith("~/") ? resolve(homedir(), `.${path.slice(1)}`) : path
 }
 
+export async function knownBotsOf(stateDir: string): Promise<readonly string[]> {
+  let names: string[]
+  try {
+    names = await readdir(join(stateDir, "bots"))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+    throw error
+  }
+  const found = await Promise.all(
+    names.map(async (name) =>
+      (await nodeFiles.read(join(stateDir, "bots", name, "state.json"))) === undefined
+        ? []
+        : [name],
+    ),
+  )
+  return found.flat()
+}
+
 export const nodeFiles: EnvironmentFiles & StoreFiles = {
   async read(path) {
     try {
@@ -446,6 +471,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.inject(["credentials"], (scope) => {
     records = (scope as unknown as CredentialServices).credentials
     void host?.check().catch(() => {})
+    void host?.findLocal().catch(() => {})
     scope.effect(
       () => () => {
         records = undefined
@@ -550,6 +576,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => () => images.close(), "bot-vm: base image")
   const environment = createVmEnvironment(settings, {
     backend: () => scope.backend(),
+    place: async () => placeIdOf((await scope.current()).placement),
     image: images,
     egress: (botId, report) => host?.egress(botId, report),
     hostRipgrep,
@@ -588,6 +615,14 @@ export function apply(ctx: Context, config: Config): void {
     fingerprintOf: certificateFingerprint,
     pinHostKey: pinnedHostKey,
     setupUpdate: (setup: StoredSetup) => setupUpdateOf(hostSetup, setup),
+    local: createLocalHostFinder({
+      incusAt: createLocalIncus,
+      reading: () => scope.reading(),
+      knownBots: () => knownBotsOf(stateDir),
+      owner: settings.owner,
+      configuredProject: config.incusProject,
+      clientName,
+    }),
     setup: (vmHost) =>
       createVmHostSetup(
         {
@@ -639,6 +674,13 @@ export function apply(ctx: Context, config: Config): void {
   })
   const vmHost = host
   ctx.effect(() => () => vmHost.dispose(), "bot-vm: VM host")
+  if (records !== undefined) {
+    void vmHost
+      .findLocal()
+      .catch((error: unknown) =>
+        ctx.logger.warn(`bot-vm: looking for this machine's Incus failed: ${String(error)}`),
+      )
+  }
   void vmHost
     .check()
     .then(() => images.refresh())

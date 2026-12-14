@@ -78,6 +78,7 @@ export type RunCommand = (
 export interface EnvironmentDeps {
   readonly backend: () => Promise<VmBackend>
   readonly image: ImageGate
+  readonly place: (signal?: AbortSignal) => Promise<string>
   readonly egress: (botId: string, report: EgressReport) => void
   readonly hostRipgrep: () => Promise<string>
   readonly files: EnvironmentFiles
@@ -109,8 +110,14 @@ interface SavedHomeLeft {
 
 interface BotState {
   readonly version: 1
+  readonly place?: string
   readonly restore?: string
   readonly leftover?: SavedHomeLeft
+}
+
+interface Elsewhere {
+  readonly was?: string
+  readonly here: string
 }
 
 interface StaleImage {
@@ -172,6 +179,7 @@ export function createVmEnvironment(
   let polling = false
   const busy = new Map<string, number>()
   const forced = new Set<string>()
+  const elsewhere = new Map<string, Elsewhere>()
   const faults = new Map<string, number>()
   const staleImages = new Map<string, StaleImage>()
   const leftovers = new Map<string, SavedHomeLeft>()
@@ -397,6 +405,22 @@ export function createVmEnvironment(
       )
     }
     const volume = await backend.workspaces.get(volumeOf(botId), signal)
+    const here = await deps.place(signal)
+    if (
+      instance === undefined &&
+      volume === undefined &&
+      state !== undefined &&
+      state.place !== here &&
+      !forced.has(botId)
+    ) {
+      elsewhere.set(botId, { ...(state.place === undefined ? {} : { was: state.place }), here })
+      throw new Error(
+        state.place === undefined
+          ? `bot ${botId} had a VM before, but neither its VM nor its workspace volume is in ${backend.where}: they are on another VM host, or both were deleted. Choose the VM host that holds them, or create the VM here with an empty workspace from the bot's VM page`
+          : `bot ${botId}'s VM and workspace were made on another VM host (${state.place}), not in ${backend.where}. Choose that VM host again, or create the VM here with an empty workspace from the bot's VM page`,
+      )
+    }
+    elsewhere.delete(botId)
     const volumeChange = volumePlan(volume, target.spec.diskGiB, (found) =>
       oursVolume(found, botId),
     )
@@ -443,7 +467,14 @@ export function createVmEnvironment(
       if (!imported) report("queued")
       outcome = await provisions.run(bring, signal)
     } else outcome = await bring()
-    if (outcome.kind === "ready") return
+    if (outcome.kind === "ready") {
+      forced.delete(botId)
+      const after = await readState(botId)
+      if (after !== undefined && after.place !== here) {
+        await writeState(botId, { ...after, place: here })
+      }
+      return
+    }
     report("updating")
     await deps.image.ready(signal, () => {})
     await provisions.run(
@@ -545,7 +576,11 @@ export function createVmEnvironment(
     const file = paths(botId)
     let instance: InstanceRecord | undefined
     if (existing === undefined) {
-      await writeState(botId, { ...(await readState(botId)), version: 1 })
+      await writeState(botId, {
+        ...(await readState(botId)),
+        version: 1,
+        place: await deps.place(signal),
+      })
       report("creating")
       await applyVolume(backend, botId, volumeChange, target.spec.diskGiB, signal)
       deps.log(`creating ${name} for bot ${target.id} (${target.name})`)
@@ -719,6 +754,7 @@ export function createVmEnvironment(
         deps.log(`put the saved home folder back into ${alias} and removed ${dir}`)
         await writeState(botId, {
           version: 1,
+          ...(state.place === undefined ? {} : { place: state.place }),
           ...(state.leftover === undefined ? {} : { leftover: state.leftover }),
         })
         return
@@ -727,7 +763,11 @@ export function createVmEnvironment(
       deps.log(
         `could not put the saved home folder back into ${alias} (${reason}); it is kept in ${dir}`,
       )
-      await writeState(botId, { version: 1, leftover: { path: dir, reason } })
+      await writeState(botId, {
+        version: 1,
+        ...(state.place === undefined ? {} : { place: state.place }),
+        leftover: { path: dir, reason },
+      })
       return
     }
     if (state?.leftover === undefined) return
@@ -740,7 +780,12 @@ export function createVmEnvironment(
       },
     )
     signal?.throwIfAborted()
-    if (result.code === 1) await writeState(botId, { version: 1 })
+    if (result.code === 1) {
+      await writeState(botId, {
+        version: 1,
+        ...(state.place === undefined ? {} : { place: state.place }),
+      })
+    }
   }
 
   async function checkImage(
@@ -770,7 +815,9 @@ export function createVmEnvironment(
   function noticesOf(botId: string): readonly BotEnvironmentNotice[] {
     const stale = staleImages.get(botId)
     const leftover = leftovers.get(botId)
+    const away = elsewhere.get(botId)
     return [
+      ...(away === undefined ? [] : [{ kind: "elsewhere" as const, ...away }]),
       ...(stale === undefined ? [] : [{ kind: "stale-image" as const, ...stale }]),
       ...(leftover === undefined ? [] : [{ kind: "restore-failed" as const, ...leftover }]),
     ]
@@ -913,6 +960,7 @@ export function createVmEnvironment(
       forced.delete(botId)
       staleImages.delete(botId)
       leftovers.delete(botId)
+      elsewhere.delete(botId)
       return serial.run(botId, async () => {
         const backend = await placement()
         await retire(backend, botId)
@@ -1072,6 +1120,7 @@ function stateOf(value: unknown): BotState | undefined {
   const record = value as Record<string, unknown>
   if (record.version !== 1) return undefined
   const restore = typeof record.restore === "string" ? record.restore : undefined
+  const place = typeof record.place === "string" ? record.place : undefined
   const left = record.leftover
   const leftover =
     typeof left === "object" &&
@@ -1085,6 +1134,7 @@ function stateOf(value: unknown): BotState | undefined {
       : undefined
   return {
     version: 1,
+    ...(place === undefined ? {} : { place }),
     ...(restore === undefined ? {} : { restore }),
     ...(leftover === undefined ? {} : { leftover }),
   }
