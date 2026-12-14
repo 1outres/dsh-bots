@@ -60,7 +60,11 @@ Set up dsh-bots: follow https://raw.githubusercontent.com/1outres/dsh-bots/main/
 
 ## Upgrading from 0.4.x or 0.5.x
 
-Add `@loutres/dsh-bots` as above (and remove the old packages, such as `@1outres/dsh-bots` or `@loutres/dsh-bot-vm`, in **Plugins**). The rest happens by itself:
+1. Upgrade DeepSeek Harness to the version under "Install".
+2. Add `@loutres/dsh-bots` as above, and remove the old packages (`@1outres/dsh-bots`, or `@loutres/dsh-bot-*` of 0.5.x) in **Plugins** or with `dsh plugin --profile web remove`.
+3. Start DSH. You do not need to press anything; the rest happens by itself:
+
+- **The VM host.** 0.4.x used this machine's Incus through its Unix socket, and 0.5.x stored that socket. 0.6.x talks to Incus over HTTPS. If this machine's Incus holds your earlier bots' VMs in one project, and that project is the one dsh-bots uses (`dsh-bots`, or the one 0.5.x stored), dsh-bots chooses it by itself. Through the socket, it turns on Incus's HTTPS API on `127.0.0.1:8443` (only if it is off), and pairs with a client certificate that can use only that project. Incus, the project, the pool and the network stay as they are. If choosing it is not safe (the VMs are in several projects, or in another project than the settings name, or the project was not made for dsh-bots), or it fails, nothing is chosen. In that case, press **Use this host** under **Existing bots' VMs found** in dsh-bots settings → **VM host**.
 
 - **Your settings.** Your profile's `cordis.patch.yml` may name the rows by their old packages (`@1outres/dsh-bot-vm`, `@loutres/dsh-bot-discord`, …). When dsh-bots starts, it changes only these names to the new ones (`@loutres/dsh-bots/vm`, …). The row ids, your settings, `disabled` and your comments stay. The file before the change is kept next to it as `cordis.patch.yml.bak-<time>`, and the DSH log says which rows changed. If DSH does not accept the change, the file is put back, the settings are copied to the new rows, and the log lists the old rows for you to remove.
 - **The bots' VMs.** A VM made by an older version can lack the files this version runs in it. Before a bot works, dsh-bots checks those files in its VM. If they differ, the bot's VM page shows **Updating the bot's VM…**, and dsh-bots:
@@ -73,3 +77,4 @@ Add `@loutres/dsh-bots` as above (and remove the old packages, such as `@1outres
 
   If the home folder cannot be saved, or the VM does not answer over SSH, the VM is not touched, and the VM page shows why. If the home folder cannot be put back, the saved copy stays where it is, and the VM page shows where.
 - A VM that works but was made from an older base image is not made again by itself. Its VM page says so and has a **Create the VM again** button, which does the steps above.
+- **A bot whose VM is on another VM host.** dsh-bots notes which VM host each bot's VM was made on. If the chosen VM host has neither the bot's VM nor its workspace, dsh-bots does not make a new, empty one there. The bot's VM page says so and has a **Create the VM here** button. Choose the VM host that holds the VM instead if you want to keep its workspace.
