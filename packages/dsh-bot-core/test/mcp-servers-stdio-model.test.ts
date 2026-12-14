@@ -409,6 +409,7 @@ const environmentOf = (botId: string, state: BotEnvironmentView["application"]) 
       capacity: { status: "unavailable", reason: "unread" },
       needs: [],
       application: state,
+      notices: [],
     },
   }) as const satisfies FeedState<BotEnvironmentView>
 

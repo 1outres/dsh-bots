@@ -82,8 +82,10 @@ async function until<T>(read: () => T | undefined): Promise<T> {
 
 async function startBot() {
   const root = new Context()
+  root.provide("botVm", { fault: () => {} })
   const fibers = [
     root.plugin(BotVmSsh, {
+      botId: "test",
       host: "dsh-bot-test",
       configFile,
       launch: {

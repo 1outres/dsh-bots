@@ -218,15 +218,21 @@ export type BotEnvironmentCapacityState =
   | BotEnvironmentAllowance
   | { readonly status: "unavailable"; readonly reason: string }
 
+export type BotEnvironmentNotice =
+  | { readonly kind: "stale-image"; readonly image: string; readonly current: string }
+  | { readonly kind: "restore-failed"; readonly path: string; readonly reason: string }
+
 export interface BotEnvironmentView {
   readonly botId: string
   readonly spec?: BotEnvironmentSpec
   readonly capacity: BotEnvironmentCapacityState
   readonly needs: readonly BotEnvironmentNeed[]
   readonly application: BotEnvironmentApplication
+  readonly notices: readonly BotEnvironmentNotice[]
 }
 
 export interface BotEnvironmentApi {
   watch(botId: string, signal?: AbortSignal): AsyncIterable<BotEnvironmentView>
   configure(botId: string, spec: BotEnvironmentSpec): Promise<BotEnvironmentView>
+  rebuild(botId: string): Promise<BotEnvironmentView>
 }

@@ -71,6 +71,7 @@ export type InstanceChange =
 export interface InstanceBackend {
   list(owner: string, signal?: AbortSignal): Promise<readonly InstanceRecord[]>
   get(name: string, signal?: AbortSignal): Promise<InstanceRecord | undefined>
+  baseImage(name: string, signal?: AbortSignal): Promise<string | undefined>
   create(spec: InstanceSpec, signal?: AbortSignal): Promise<void>
   change(shape: InstanceShape, signal?: AbortSignal): Promise<InstanceChange>
   conform(shape: InstanceShape, signal?: AbortSignal): Promise<void>

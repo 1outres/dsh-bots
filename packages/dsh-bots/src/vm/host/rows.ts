@@ -78,6 +78,7 @@ export function environmentRows(
       id: "env-ssh",
       name: SSH_PLUGIN,
       config: {
+        botId: bot.id,
         host: hostAliasOf(settings, bot.id),
         configFile: `${settings.sshConfigDir}/${bot.id}.conf`,
         launch: helperLaunch(settings, bot.toolExecution),

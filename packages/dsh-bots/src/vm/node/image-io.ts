@@ -1,4 +1,4 @@
-import { createHash, type Hash } from "node:crypto"
+import { createHash, type Hash, randomUUID } from "node:crypto"
 import { createReadStream } from "node:fs"
 import {
   chmod,
@@ -26,7 +26,7 @@ export const nodeImageFiles: ImageFiles = {
     }
   },
   async writeText(path, text) {
-    const temporary = `${path}.${process.pid}.tmp`
+    const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`
     await writeFile(temporary, text, { mode: 0o600 })
     await rename(temporary, path)
   },

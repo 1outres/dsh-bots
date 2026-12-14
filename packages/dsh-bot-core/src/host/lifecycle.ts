@@ -63,6 +63,7 @@ export function creationPhase(
   if (bot.failure !== undefined) return bot.failure.phase
   if (bot.startingMain) return "starting-main"
   if (environment.ready) return "preset"
+  if (progress === "updating") return "creating"
   return progress ?? "queued"
 }
 

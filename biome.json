@@ -521,6 +521,8 @@
         "!packages/dsh-bot-core/src/plugins/compaction.ts",
         "!packages/dsh-bots/src/vm/index.ts",
         "!packages/dsh-bots/src/vm/plugins/guest-tcp.ts",
+        "!packages/dsh-bots/src/vm/plugins/ssh.ts",
+        "!packages/dsh-bots/src/ui/index.ts",
         "!packages/dsh-bots/src/discord/index.ts",
         "!packages/dsh-bots/src/matrix/index.ts",
         "!packages/dsh-bots/src/connector-google/index.ts",

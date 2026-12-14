@@ -29,11 +29,13 @@ export function sessionsOfBot(bot: BotView): readonly string[] {
   return [bot.mainSessionId, ...bot.sessionIds]
 }
 
-export const ENVIRONMENT_PHASES = ["queued", "image", "creating", "booting", "connecting"] as const
+const PROVISION_PHASES = ["queued", "image", "creating", "booting", "connecting"] as const
+
+export const ENVIRONMENT_PHASES = [...PROVISION_PHASES, "updating"] as const
 
 export type EnvironmentPhase = (typeof ENVIRONMENT_PHASES)[number]
 
-export const CREATION_PHASES = [...ENVIRONMENT_PHASES, "preset", "starting-main"] as const
+export const CREATION_PHASES = [...PROVISION_PHASES, "preset", "starting-main"] as const
 
 export type CreationPhase = (typeof CREATION_PHASES)[number]
 

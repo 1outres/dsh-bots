@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-bots",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "The bot plugins of dsh-bots for DeepSeek Harness, on top of @loutres/dsh-bot-core: a VM for each bot, Discord and Matrix, connectors for Google, Proton Mail, Outline, Redmine, MCP servers, a desktop and a browser, 1Password and Bitwarden, and web search. Each plugin is a row you can turn on or off.",
   "repository": {
     "type": "git",
@@ -99,16 +99,21 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-app-boot": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.1",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.1",
     "@deepseek-ai/dsh-ptc-runtime-node": "0.3.0-rc.1",
     "@deepseek-ai/dsh-sandbox": "0.3.0-rc.1",
     "@deepseek-ai/dsh-sandbox-policy": "0.3.0-rc.1",
     "@deepseek-ai/dsh-util-ripgrep": "0.3.0-rc.1",
     "@deepseek-ai/dsh-web": "0.3.0-rc.1",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-app-boot": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.1",
     "@deepseek-ai/dsh-fs-ssh": "0.3.0-rc.1",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.1",
     "@deepseek-ai/dsh-ptc-runtime": "0.3.0-rc.1",
@@ -120,7 +125,8 @@
     "@deepseek-ai/dsh-util-ripgrep": "0.3.0-rc.1",
     "@deepseek-ai/dsh-web": "0.3.0-rc.1",
     "@novnc/novnc": "1.7.0",
-    "@playwright/mcp": "0.0.86"
+    "@playwright/mcp": "0.0.86",
+    "yaml": "^2.9.1"
   },
   "dependencies": {
     "@deepseek-ai/dsh-fs-ssh": "0.3.0-rc.1",

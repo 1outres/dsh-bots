@@ -170,6 +170,12 @@ export function createInstances(options: InstancesOptions): Instances {
       const vm = await inventory.bot(name, signal)
       return vm === undefined ? undefined : recordOf(vm, await statusOf(vm, signal))
     },
+    async baseImage(name, signal) {
+      const template = baseTemplateOf((await found(name, signal)).config)
+      if (template === undefined) return undefined
+      const images = await inventory.images(signal)
+      return images.find((image) => image.vmid === template)?.meta.fingerprint
+    },
     async create(spec, signal) {
       const template = await options.images.template(spec.image, signal)
       const workspace = await options.workspaces.volid(spec.workspace, signal)

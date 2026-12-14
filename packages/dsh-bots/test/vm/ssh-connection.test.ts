@@ -137,6 +137,7 @@ describe("the TCP forward of an SSH connection", () => {
       idleMs: 0,
       now: () => 0,
       later: () => () => {},
+      unreachable: () => {},
     })
     const first = await front.connectTcp(3000)
     first.emit("close")

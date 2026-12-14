@@ -8,18 +8,15 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
    - It asks you to allow the install script of `protobufjs` (a package the Proton Mail row uses). Press **Allow these scripts and retry**.
    - When the screen shows **Activate now**, press it, then **reload the page**. Until you reload, the page still follows the old plugins, so **dsh-bots settings** can miss some sections (Matrix, MCP servers).
 
-   From a shell instead:
+   From a shell instead (copy the line as it is, with the single quotes):
 
    ```sh
-   dsh plugin --profile web add @loutres/dsh-bots@0.6.0
+   dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.6.1
    ```
 
-   If the command fails with `ERR_PNPM_IGNORED_BUILDS` (`protobufjs`), add these lines to `~/.dsh/profiles/web/pnpm-workspace.yaml` and run it again (`false` skips the script, which only prints a warning):
+   `'--allow-build=!protobufjs'` tells pnpm not to run the install script of `protobufjs`, which the Proton Mail row uses through `@grpc/grpc-js` and `@grpc/proto-loader`. The script only prints a warning, so the plugin works without it. pnpm writes `allowBuilds: protobufjs: false` into the profile's `pnpm-workspace.yaml`, so later `dsh plugin` commands (`remove` too) need no flag. The single quotes keep the shell from reading `!`.
 
-   ```yaml
-   allowBuilds:
-     protobufjs: false
-   ```
+   Without the flag, `dsh plugin … add` stops with `ERR_PNPM_IGNORED_BUILDS: protobufjs` and exit code 1. The package is then in the profile's `node_modules`, but not in its bundles, so DSH does not load it; `dsh plugin … remove` stops in the same way and leaves the package in the bundles. Run the `add` line above again to finish, or use the **Plugins** screen, which asks about the script itself.
 
    Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, each connector, each password manager and web search. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
 
@@ -32,14 +29,14 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 An Incus server that already runs other things: its administrator creates a project and a token for the bots instead (no root; see [the options](infra/incus/create-project.sh)):
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.0 | tar -xz --strip-components=1 dsh-bots-0.6.0/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.1 | tar -xz --strip-components=1 dsh-bots-0.6.1/infra
 infra/incus/create-project.sh --help
 ```
 
 A Proxmox VE node: its administrator runs, as root on the node, a script that makes a pool, a storage, a role, a user with an API token limited to them, and checks the datacenter firewall ([details](infra/proxmox/README.md)). The node's bridge must be routed to the DSH host, which connects to each bot VM's SSH directly:
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.0 | tar -xz --strip-components=1 dsh-bots-0.6.0/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.6.1 | tar -xz --strip-components=1 dsh-bots-0.6.1/infra
 infra/proxmox/create-pool.sh --help
 ```
 
@@ -48,3 +45,19 @@ Or paste this to a coding agent (DeepSeek Harness, Claude Code, Codex, …):
 ```
 Set up dsh-bots: follow https://raw.githubusercontent.com/1outres/dsh-bots/main/docs/agent-setup.md
 ```
+
+## Upgrading from 0.4.x or 0.5.x
+
+Add `@loutres/dsh-bots` as above (and remove the old packages, such as `@1outres/dsh-bots` or `@loutres/dsh-bot-vm`, in **Plugins**). The rest happens by itself:
+
+- **Your settings.** Your profile's `cordis.patch.yml` may name the rows by their old packages (`@1outres/dsh-bot-vm`, `@loutres/dsh-bot-discord`, …). When dsh-bots starts, it changes only these names to the new ones (`@loutres/dsh-bots/vm`, …). The row ids, your settings, `disabled` and your comments stay. The file before the change is kept next to it as `cordis.patch.yml.bak-<time>`, and the DSH log says which rows changed. If DSH does not accept the change, the file is put back, the settings are copied to the new rows, and the log lists the old rows for you to remove.
+- **The bots' VMs.** A VM made by an older version can lack the files this version runs in it. Before a bot works, dsh-bots checks those files in its VM. If they differ, the bot's VM page shows **Updating the bot's VM…**, and dsh-bots:
+  1. saves the home folder of the VM (without `workspace`, `.ssh`, `.cache` and `lost+found`) to `workspace/.dsh-vm-migrate/<time>/`,
+  2. deletes the VM, but not its workspace disk,
+  3. makes the VM again from the current base image, with the same workspace disk, SSH keys and pairing,
+  4. puts the saved home folder back and deletes the saved copy.
+
+  The workspace (AGENTS.md, SOUL.md, notes, …) and the home folder (for example, the browser's logins) stay. **Programs you installed in the VM with `apt` (or anything else outside the home folder) are not kept**: install them again.
+
+  If the home folder cannot be saved, or the VM does not answer over SSH, the VM is not touched, and the VM page shows why. If the home folder cannot be put back, the saved copy stays where it is, and the VM page shows where.
+- A VM that works but was made from an older base image is not made again by itself. Its VM page says so and has a **Create the VM again** button, which does the steps above.

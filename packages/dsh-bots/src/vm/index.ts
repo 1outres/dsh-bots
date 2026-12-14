@@ -23,6 +23,7 @@ import {
   type EnvironmentSettings,
   type RunCommand,
 } from "./host/environment"
+import { BOT_VM_SERVICE, type BotVmFaults } from "./host/fault"
 import { createImporter } from "./host/image/importer"
 import { createImageManager, type ImageManager } from "./host/image/manager"
 import { releaseOf } from "./host/image/release"
@@ -657,6 +658,9 @@ export function apply(ctx: Context, config: Config): void {
     )
     return () => relay.then((started) => started.close()).catch(() => {})
   }, "bot-vm: guest relay")
+  ctx.provide(BOT_VM_SERVICE, {
+    fault: (botId, reason) => environment.fault(botId, reason),
+  } satisfies BotVmFaults)
   ctx.effect(() => bot.registerEnvironment({ ...environment, host: vmHost }), "bot-vm: environment")
 
   const lifetime = new AbortController()

@@ -72,7 +72,10 @@ vi.mock("../../src/vm/node/ssh/connection", () => ({
 
 const { default: BotVmSsh } = await import("../../src/vm/plugins/ssh")
 
+const faults: { botId: string; reason: string }[] = []
+
 const config = {
+  botId: "x",
   host: "dsh-bot-x",
   configFile: "/state/ssh/x.conf",
   launch: { kind: "node-script" as const, node: "/usr/bin/node" },
@@ -83,6 +86,9 @@ const config = {
 
 async function mount() {
   const root = new Context()
+  root.provide("botVm", {
+    fault: (botId: string, reason: string) => faults.push({ botId, reason }),
+  })
   const fiber = root.plugin(BotVmSsh, config)
   await fiber
   const ssh = root.get("ssh") as unknown as InstanceType<typeof BotVmSsh>
@@ -92,6 +98,7 @@ async function mount() {
 const schema = { parse: (value: unknown) => value } as never
 
 beforeEach(() => {
+  faults.length = 0
   connections.length = 0
   reachable.length = 0
   streams.length = 0
@@ -104,11 +111,13 @@ describe("@loutres/dsh-bots/vm/ssh", () => {
     expect(await ssh.request("fs.stat", {}, schema)).toBe("fs.stat@0")
     expect(await ssh.request("fs.list", {}, schema)).toBe("fs.list@0")
     expect(connections).toHaveLength(1)
+    const { botId: _botId, ...connection } = config
     expect(connections[0]?.config).toMatchObject({
-      ...config,
+      ...connection,
       requestTimeoutMs: 60_000,
       leaseMs: 30_000,
     })
+    expect(connections[0]?.config).not.toHaveProperty("botId")
     expect(connections[0]?.config).not.toHaveProperty("retryDelayMs")
     expect(connections[0]?.config).not.toHaveProperty("idleMs")
   })
@@ -182,6 +191,9 @@ describe("@loutres/dsh-bots/vm/ssh", () => {
         "cannot reach the bot VM over SSH (dsh-bot-x): ssh: connect to host dsh-bot-x port 22: Connection refused",
       )
       expect((failure as Error).cause).toBeUndefined()
+      expect(faults).toEqual([
+        { botId: "x", reason: "ssh: connect to host dsh-bot-x port 22: Connection refused" },
+      ])
       expect(connections).toHaveLength(2)
       await expect(ssh.request("a", {}, schema)).rejects.toThrow("cannot reach the bot VM")
       expect(connections).toHaveLength(2)
@@ -194,6 +206,7 @@ describe("@loutres/dsh-bots/vm/ssh", () => {
 
   it("tries connecting again within the same call when the first handshake fails", async () => {
     reachable.push(false)
+    expect(faults).toEqual([])
     const { ssh } = await mount()
     expect(await ssh.request("a", {}, schema)).toBe("a@1")
     expect(connections).toHaveLength(2)
@@ -250,6 +263,7 @@ describe("Reconnector handle table", () => {
       idleMs: 0,
       now: () => 0,
       later: () => () => {},
+      unreachable: () => {},
     })
     for (let index = 0; index < MAX_HANDLES + 10; index++) {
       await front.request("process.prepare", {}, { parse: (value: unknown) => value })
@@ -286,6 +300,7 @@ describe("idle connections", () => {
         return { connection, close }
       },
       failed: () => false,
+      unreachable: () => {},
       retryDelayMs: 0,
       idleMs: 1_000,
       now: () => 0,

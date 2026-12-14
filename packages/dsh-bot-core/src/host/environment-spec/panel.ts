@@ -2,6 +2,7 @@ import {
   type BotEnvironmentApplication,
   type BotEnvironmentCapacityState,
   type BotEnvironmentNeed,
+  type BotEnvironmentNotice,
   type BotEnvironmentView,
   parseEnvironmentSpec,
   sameEnvironmentSpec,
@@ -11,7 +12,10 @@ import type { EnvironmentSpecStore } from "./store"
 
 export interface EnvironmentPanelDeps {
   readonly store: EnvironmentSpecStore
-  readonly environment: Pick<EnvironmentKeeper, "current" | "status" | "ensured" | "progress">
+  readonly environment: Pick<
+    EnvironmentKeeper,
+    "current" | "status" | "ensured" | "progress" | "ensuring"
+  >
   needs(botId: string): readonly BotEnvironmentNeed[]
   listed(botId: string): boolean
 }
@@ -20,6 +24,7 @@ export interface EnvironmentPanel {
   view(botId: string): BotEnvironmentView
   refresh(botId: string): Promise<void>
   configure(botId: string, spec: unknown): Promise<BotEnvironmentView>
+  rebuild(botId: string): BotEnvironmentView
   subscribe(listener: () => void): () => void
 }
 
@@ -66,13 +71,21 @@ export function createEnvironmentPanel(deps: EnvironmentPanelDeps): EnvironmentP
       }
     }
     const ensured = deps.environment.ensured(botId)
-    if (status.ready && ensured !== undefined && sameEnvironmentSpec(ensured.spec, spec)) {
-      return { state: "applied" }
-    }
-    if (!status.ready && status.pending !== true) return { state: "failed", reason: status.problem }
     const phase = deps.environment.progress(botId)
+    const ensuring = deps.environment.ensuring(botId)
+    if (status.ready && ensured !== undefined && sameEnvironmentSpec(ensured.spec, spec)) {
+      return ensuring && phase === "updating" ? { state: "applying", phase } : { state: "applied" }
+    }
+    if (!status.ready && status.pending !== true) {
+      return ensuring && phase !== undefined
+        ? { state: "applying", phase }
+        : { state: "failed", reason: status.problem }
+    }
     return phase === undefined ? { state: "applying" } : { state: "applying", phase }
   }
+
+  const notices = (botId: string): readonly BotEnvironmentNotice[] =>
+    deps.environment.current()?.upkeep?.notices(botId) ?? []
 
   const view = (botId: string): BotEnvironmentView => {
     if (!deps.listed(botId)) throw new Error(`bot "${botId}" does not exist`)
@@ -83,6 +96,7 @@ export function createEnvironmentPanel(deps: EnvironmentPanelDeps): EnvironmentP
       capacity: capacities.get(botId) ?? NO_ENVIRONMENT,
       needs: deps.needs(botId),
       application: application(botId),
+      notices: notices(botId),
     }
   }
 
@@ -97,6 +111,15 @@ export function createEnvironmentPanel(deps: EnvironmentPanelDeps): EnvironmentP
       view(botId)
       const spec = parseEnvironmentSpec(input)
       await deps.store.configure(botId, spec, await read(botId))
+      return view(botId)
+    },
+    rebuild(botId) {
+      view(botId)
+      const upkeep = deps.environment.current()?.upkeep
+      if (upkeep === undefined) {
+        throw new Error("the bot's environment cannot create its VM again")
+      }
+      upkeep.rebuild(botId)
       return view(botId)
     },
     subscribe(listener) {

@@ -1,6 +1,7 @@
 import type {
   BotEnvironment,
   BotEnvironmentAllowance,
+  BotEnvironmentNotice,
   BotEnvironmentSpec,
   BotEnvironmentTarget,
   EnsureOptions,
@@ -19,6 +20,16 @@ import type {
 import { CONFIG_BOT_ID, CONFIG_ORPHANED, CONFIG_OWNER } from "./backend/tags"
 import { BOOT_FINISHED, isCanonicalPath, userDataText } from "./cloud-init"
 import { type EgressReport, egressProbeScript, egressReportOf } from "./egress-probe"
+import {
+  type ArtifactDigest,
+  digestScript,
+  digestsOf,
+  driftOf,
+  restoreHomeScript,
+  savedHomeDirOf,
+  saveHomeScript,
+  stampOf,
+} from "./guest-home"
 import { checkInstanceName, type GuestProxy, proxyCommandOf } from "./guest-transport"
 import type { ImageGate } from "./image/manager"
 import { createLimiter } from "./limit"
@@ -91,8 +102,20 @@ export interface EnvironmentSettings extends RowSettings {
   readonly maxConcurrentProvisions: number
 }
 
+interface SavedHomeLeft {
+  readonly path: string
+  readonly reason: string
+}
+
 interface BotState {
   readonly version: 1
+  readonly restore?: string
+  readonly leftover?: SavedHomeLeft
+}
+
+interface StaleImage {
+  readonly image: string
+  readonly current: string
 }
 
 const BOT_ID = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/
@@ -102,6 +125,9 @@ const MAX_INSTANCE_NAME = 63
 const WARM_UP_MIN_MS = 120_000
 const WARM_UP_LOG_MS = 5_000
 const EGRESS_PROBE_TIMEOUT_MS = 30_000
+const SAVE_HOME_TIMEOUT_MS = 1_800_000
+const FAULT_INTERVAL_MS = 60_000
+const SHORT_FINGERPRINT = 12
 const SSH_FAILURE = 255
 
 export interface VmEnvironment extends BotEnvironment {
@@ -111,6 +137,8 @@ export interface VmEnvironment extends BotEnvironment {
   reconcile(keep: Iterable<string>, signal?: AbortSignal): Promise<ReconcileResult>
   openGuest(instance: string, signal?: AbortSignal): Promise<GuestChannel>
   rehome(): void
+  fault(botId: string, reason: string): void
+  readonly upkeep: NonNullable<BotEnvironment["upkeep"]>
 }
 
 export interface ReconcileResult {
@@ -143,6 +171,10 @@ export function createVmEnvironment(
   const healthy = new Set<string>()
   let polling = false
   const busy = new Map<string, number>()
+  const forced = new Set<string>()
+  const faults = new Map<string, number>()
+  const staleImages = new Map<string, StaleImage>()
+  const leftovers = new Map<string, SavedHomeLeft>()
   const listeners = new Set<(botId: string) => void>()
   const { files } = deps
   const botsDir = `${settings.stateDir}/bots`
@@ -183,20 +215,26 @@ export function createVmEnvironment(
     }
   }
 
-  async function readState(path: string): Promise<BotState | undefined> {
-    const text = await files.read(path)
+  async function readState(botId: string): Promise<BotState | undefined> {
+    const text = await files.read(paths(botId).state)
     if (text === undefined) return undefined
+    let value: unknown
     try {
-      const value = JSON.parse(text) as Partial<BotState>
-      if (value.version !== 1) return undefined
-      return { version: 1 }
+      value = JSON.parse(text)
     } catch {
       return undefined
     }
+    const state = stateOf(value)
+    if (state?.leftover === undefined) leftovers.delete(botId)
+    else leftovers.set(botId, state.leftover)
+    return state
   }
 
-  const writeState = (path: string, state: BotState) =>
-    files.write(path, `${JSON.stringify(state, null, 2)}\n`, 0o600)
+  async function writeState(botId: string, state: BotState): Promise<void> {
+    await files.write(paths(botId).state, `${JSON.stringify(state, null, 2)}\n`, 0o600)
+    if (state.leftover === undefined) leftovers.delete(botId)
+    else leftovers.set(botId, state.leftover)
+  }
 
   async function keyPair(path: string, comment: string, mayCreate: boolean, signal?: AbortSignal) {
     let privateKey = await files.read(path)
@@ -346,7 +384,7 @@ export function createVmEnvironment(
     await files.mkdir(file.dir, 0o700)
     await files.mkdir(sshDir, 0o700)
 
-    const state = await readState(file.state)
+    const state = await readState(botId)
     const instance = await backend.instances.get(name, signal)
     if (instance !== undefined && !ours(instance, botId)) {
       throw new Error(
@@ -392,6 +430,7 @@ export function createVmEnvironment(
         report,
         signal,
       )
+    if (existing !== undefined && forced.has(botId)) report("updating")
     let imported = false
     if (existing === undefined) {
       await deps.image.ready(signal, () => {
@@ -399,10 +438,18 @@ export function createVmEnvironment(
         report("image")
       })
     }
+    let outcome: BringUpOutcome
     if (needsBoot) {
       if (!imported) report("queued")
-      await provisions.run(bring, signal)
-    } else await bring()
+      outcome = await provisions.run(bring, signal)
+    } else outcome = await bring()
+    if (outcome.kind === "ready") return
+    report("updating")
+    await deps.image.ready(signal, () => {})
+    await provisions.run(
+      () => recreate({ backend, target, shape, keys: { client, host } }, outcome.reason, signal),
+      signal,
+    )
   }
 
   const stopsFor = (instance: InstanceRecord, change: InstanceChange, volume: VolumePlan) =>
@@ -468,6 +515,10 @@ export function createVmEnvironment(
     return updated
   }
 
+  type BringUpOutcome =
+    | { readonly kind: "ready" }
+    | { readonly kind: "outdated"; readonly reason: string }
+
   interface BringUp {
     readonly backend: VmBackend
     readonly target: BotEnvironmentTarget
@@ -486,7 +537,7 @@ export function createVmEnvironment(
     work: BringUp,
     report: (phase: EnvironmentPhase) => void,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<BringUpOutcome> {
     const { backend, target, shape, existing, volumeChange, keys } = work
     const botId = target.id
     const name = instanceOf(botId)
@@ -494,7 +545,7 @@ export function createVmEnvironment(
     const file = paths(botId)
     let instance: InstanceRecord | undefined
     if (existing === undefined) {
-      await writeState(file.state, { version: 1 })
+      await writeState(botId, { ...(await readState(botId)), version: 1 })
       report("creating")
       await applyVolume(backend, botId, volumeChange, target.spec.diskGiB, signal)
       deps.log(`creating ${name} for bot ${target.id} (${target.name})`)
@@ -553,25 +604,180 @@ export function createVmEnvironment(
       }),
       0o600,
     )
-    await waitForSsh(alias, signal)
+    try {
+      await waitForSsh(alias, signal)
+    } catch (error) {
+      if (existing === undefined || signal?.aborted) throw error
+      throw new Error(
+        `${messageOf(error)}; the VM is kept as it is: its home folder cannot be saved while SSH does not answer, so it is not created again`,
+        { cause: error },
+      )
+    }
     await backend.instances.settle(name, signal)
+    const drift = await artifactDrift(alias, target, signal)
+    if (existing === undefined && drift.length > 0) {
+      throw new Error(
+        `the bot VM (${alias}) was just created from the base image ${settings.image}, but ${drift.join(", ")}: that image does not hold what this version of dsh-bots needs; import the base image this version names (infra/release.env) and try again`,
+      )
+    }
+    if (drift.length > 0) {
+      return { kind: "outdated", reason: `it is out of date (${drift.join(", ")})` }
+    }
+    if (existing !== undefined && forced.has(botId)) {
+      return { kind: "outdated", reason: "you asked to create it again" }
+    }
+    await putHomeBack(botId, alias, signal)
     await linkHostRipgrep(alias, signal)
-    if (target.toolExecution === "ptc") await verifyPtcBootstrap(alias, signal)
     await measureEgress(botId, alias, signal)
+    await checkImage(backend, botId, existing === undefined, signal)
+    return { kind: "ready" }
   }
 
-  async function verifyPtcBootstrap(alias: string, signal?: AbortSignal): Promise<void> {
+  function expectedArtifacts(target: BotEnvironmentTarget): readonly ArtifactDigest[] {
+    const helper = { path: settings.helper, sha256: settings.helperHash }
+    return target.toolExecution === "ptc"
+      ? [helper, { path: settings.ptcBootstrap, sha256: settings.ptcBootstrapHash }]
+      : [helper]
+  }
+
+  async function artifactDrift(
+    alias: string,
+    target: BotEnvironmentTarget,
+    signal?: AbortSignal,
+  ): Promise<readonly string[]> {
+    const expected = expectedArtifacts(target)
     const result = await deps.run(
       "ssh",
-      sshArgs(alias, `sha256sum -- ${shellQuote(settings.ptcBootstrap)}`),
+      sshArgs(alias, digestScript(expected.map((artifact) => artifact.path))),
       { signal, timeoutMs: 30_000 },
     )
     signal?.throwIfAborted()
-    const [digest] = result.stdout.trim().split(/\s+/)
-    if (result.code === 0 && digest === settings.ptcBootstrapHash) return
-    throw new Error(
-      `the bot VM (${alias}) has no PTC bootstrap ${settings.ptcBootstrap} with sha256 ${settings.ptcBootstrapHash}: it was created from a base image without it; switch the bot's tool execution back to native, or let its VM be created again from a current base image`,
+    if (result.code === SSH_FAILURE) {
+      throw new Error(
+        `the bot VM (${alias}) stopped answering over SSH while its files were checked: ${result.stderr.trim()}`,
+      )
+    }
+    return driftOf(expected, digestsOf(result.stdout))
+  }
+
+  async function recreate(
+    work: Omit<BringUp, "existing" | "volumeChange">,
+    reason: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const { backend, target } = work
+    const botId = target.id
+    const name = instanceOf(botId)
+    const alias = hostAliasOf(settings, botId)
+    const dir = savedHomeDirOf(settings.workspace, stampOf(deps.now()))
+    deps.log(`${name} must be created again: ${reason}; saving its home folder to ${dir}`)
+    const saved = await deps.run("ssh", sshArgs(alias, saveHomeScript(dir, settings.workspace)), {
+      signal,
+      timeoutMs: SAVE_HOME_TIMEOUT_MS,
+    })
+    signal?.throwIfAborted()
+    if (saved.code !== 0) {
+      throw new Error(
+        `the bot VM (${alias}) must be created again because ${reason}, but its home folder could not be saved to ${dir} (exit ${saved.code}): ${saved.stderr.trim()}; the VM is kept as it is`,
+      )
+    }
+    await writeState(botId, { ...(await readState(botId)), version: 1, restore: dir })
+    deps.log(
+      `deleting ${name} to create it again from ${settings.image}; its workspace volume stays`,
     )
+    await backend.instances.remove(name, signal)
+    forced.delete(botId)
+    staleImages.delete(botId)
+    const volume = await backend.workspaces.get(volumeOf(botId), signal)
+    const outcome = await bringUp(
+      {
+        ...work,
+        existing: undefined,
+        volumeChange: volumePlan(volume, target.spec.diskGiB, (found) => oursVolume(found, botId)),
+      },
+      () => {},
+      signal,
+    )
+    if (outcome.kind !== "ready") {
+      throw new Error(
+        `the bot VM (${alias}) was created again but is still not ready: ${outcome.reason}`,
+      )
+    }
+  }
+
+  async function putHomeBack(botId: string, alias: string, signal?: AbortSignal): Promise<void> {
+    const state = await readState(botId)
+    if (state?.restore !== undefined) {
+      const dir = state.restore
+      const result = await deps.run(
+        "ssh",
+        sshArgs(alias, restoreHomeScript(dir, settings.workspace)),
+        { signal, timeoutMs: SAVE_HOME_TIMEOUT_MS },
+      )
+      signal?.throwIfAborted()
+      if (result.code === 0) {
+        deps.log(`put the saved home folder back into ${alias} and removed ${dir}`)
+        await writeState(botId, {
+          version: 1,
+          ...(state.leftover === undefined ? {} : { leftover: state.leftover }),
+        })
+        return
+      }
+      const reason = `exit ${result.code}: ${result.stderr.trim()}`
+      deps.log(
+        `could not put the saved home folder back into ${alias} (${reason}); it is kept in ${dir}`,
+      )
+      await writeState(botId, { version: 1, leftover: { path: dir, reason } })
+      return
+    }
+    if (state?.leftover === undefined) return
+    const result = await deps.run(
+      "ssh",
+      sshArgs(alias, `test -e ${shellQuote(state.leftover.path)}`),
+      {
+        signal,
+        timeoutMs: 30_000,
+      },
+    )
+    signal?.throwIfAborted()
+    if (result.code === 1) await writeState(botId, { version: 1 })
+  }
+
+  async function checkImage(
+    backend: VmBackend,
+    botId: string,
+    created: boolean,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (created) {
+      staleImages.delete(botId)
+      return
+    }
+    const [base, current] = await Promise.all([
+      backend.instances.baseImage(instanceOf(botId), signal),
+      backend.images.target(settings.image, signal),
+    ])
+    if (base === undefined || current === undefined || base === current) {
+      staleImages.delete(botId)
+      return
+    }
+    staleImages.set(botId, {
+      image: base.slice(0, SHORT_FINGERPRINT),
+      current: current.slice(0, SHORT_FINGERPRINT),
+    })
+  }
+
+  function noticesOf(botId: string): readonly BotEnvironmentNotice[] {
+    const stale = staleImages.get(botId)
+    const leftover = leftovers.get(botId)
+    return [
+      ...(stale === undefined ? [] : [{ kind: "stale-image" as const, ...stale }]),
+      ...(leftover === undefined ? [] : [{ kind: "restore-failed" as const, ...leftover }]),
+    ]
+  }
+
+  const askAgain = (botId: string) => {
+    for (const listener of [...listeners]) listener(botId)
   }
 
   async function measureEgress(botId: string, alias: string, signal?: AbortSignal): Promise<void> {
@@ -704,6 +910,9 @@ export function createVmEnvironment(
       }
       seen.delete(botId)
       healthy.delete(botId)
+      forced.delete(botId)
+      staleImages.delete(botId)
+      leftovers.delete(botId)
       return serial.run(botId, async () => {
         const backend = await placement()
         await retire(backend, botId)
@@ -773,9 +982,26 @@ export function createVmEnvironment(
     },
     rehome() {
       healthy.clear()
-      for (const botId of [...seen]) {
-        for (const listener of [...listeners]) listener(botId)
-      }
+      for (const botId of [...seen]) askAgain(botId)
+    },
+    fault(botId, reason) {
+      if (!seen.has(botId) || busy.has(botId)) return
+      const last = faults.get(botId)
+      if (last !== undefined && deps.now() - last < FAULT_INTERVAL_MS) return
+      faults.set(botId, deps.now())
+      deps.log(
+        `a session of bot ${botId} could not use its VM (${reason}); asking bot-core to ensure it again`,
+      )
+      askAgain(botId)
+    },
+    upkeep: {
+      notices: noticesOf,
+      rebuild(botId) {
+        checkId(botId)
+        if (!seen.has(botId)) throw new Error(`bot "${botId}" has no VM here yet`)
+        forced.add(botId)
+        askAgain(botId)
+      },
     },
     onChange(listener) {
       listeners.add(listener)
@@ -796,7 +1022,7 @@ export function createVmEnvironment(
         for (const botId of [...healthy]) {
           if (busy.has(botId) || running.has(instanceOf(botId))) continue
           deps.log(`${instanceOf(botId)} is not running; asking bot-core to ensure it again`)
-          for (const listener of [...listeners]) listener(botId)
+          askAgain(botId)
         }
       } finally {
         polling = false
@@ -836,6 +1062,31 @@ export function createVmEnvironment(
       await reconcileVolumes(backend, kept, signal, outcome)
       return { marked: [...outcome.marked], removed: [...outcome.removed] }
     },
+  }
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function stateOf(value: unknown): BotState | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (record.version !== 1) return undefined
+  const restore = typeof record.restore === "string" ? record.restore : undefined
+  const left = record.leftover
+  const leftover =
+    typeof left === "object" &&
+    left !== null &&
+    typeof (left as Record<string, unknown>).path === "string" &&
+    typeof (left as Record<string, unknown>).reason === "string"
+      ? {
+          path: (left as Record<string, string>).path as string,
+          reason: (left as Record<string, string>).reason as string,
+        }
+      : undefined
+  return {
+    version: 1,
+    ...(restore === undefined ? {} : { restore }),
+    ...(leftover === undefined ? {} : { leftover }),
   }
 }
 

@@ -48,6 +48,7 @@ import {
 import {
   type BotEnvironmentAllowance,
   type BotEnvironmentCapacity,
+  type BotEnvironmentNotice,
   type BotEnvironmentSpec,
   DEFAULT_BOT_ENVIRONMENT_SPEC,
 } from "../src/shared/environment"
@@ -858,12 +859,15 @@ function environmentFake() {
     hold: boolean
     inspected: Map<string, BotEnvironmentSpec>
     allowance: BotEnvironmentAllowance
+    notices: Map<string, readonly BotEnvironmentNotice[]>
   } = {
     hold: false,
     inspected: new Map(),
     allowance: TEST_ALLOWANCE,
+    notices: new Map(),
   }
   const inspections: string[] = []
+  const rebuilt: string[] = []
   const environment: BotEnvironment = {
     id: "incus-vm",
     isolate: ["fs", "shell"],
@@ -892,10 +896,18 @@ function environmentFake() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    upkeep: {
+      notices: (botId) => state.notices.get(botId) ?? [],
+      rebuild(botId) {
+        rebuilt.push(botId)
+        for (const listener of listeners) listener(botId)
+      },
+    },
   }
   return {
     environment,
     inspections,
+    rebuilt,
     ensured,
     targets,
     signals,
@@ -3164,6 +3176,33 @@ describe("bot-core apply", () => {
       expect(h.env.targets.at(-1)?.spec).toEqual(larger)
     })
 
+    it("shows a ready bot's VM being updated, then its notices, and asks the environment to create it again", async () => {
+      const h = await start(new Map())
+      const view = await h.created()
+      const panel = environmentPanels.at(-1)
+      if (panel === undefined) throw new Error("no botEnvironment Remote")
+      expect(panel.view(view.id).notices).toEqual([])
+      h.env.state.hold = true
+      h.env.changed(view.id)
+      await flush()
+      h.env.report(view.id, "connecting")
+      expect(panel.view(view.id).application).toEqual({ state: "applied" })
+      h.env.report(view.id, "updating")
+      expect(panel.view(view.id).application).toEqual({ state: "applying", phase: "updating" })
+      h.env.release(view.id)
+      await vi.waitFor(() => expect(panel.view(view.id).application).toEqual({ state: "applied" }))
+      const stale = { kind: "stale-image", image: "000000000000", current: "111111111111" } as const
+      h.env.state.notices.set(view.id, [stale])
+      expect(panel.view(view.id).notices).toEqual([stale])
+      h.env.state.hold = false
+      const before = h.env.targets.length
+      expect(panel.rebuild(view.id).botId).toBe(view.id)
+      await flush()
+      expect(h.env.rebuilt).toEqual([view.id])
+      expect(h.env.targets.length).toBe(before + 1)
+      expect(() => panel.rebuild("nobody")).toThrow('bot "nobody" does not exist')
+    })
+
     it("ensures a bot whose ensure failed again at once when its spec is saved, not after the backoff", async () => {
       const h = await start(new Map())
       const view = await h.created()
@@ -3172,6 +3211,13 @@ describe("bot-core apply", () => {
       h.env.state.hold = true
       h.env.changed(view.id)
       await flush()
+      h.env.release(view.id, new Error("Incus refused: project limits.memory exceeded"))
+      await vi.waitFor(() => expect(panel.view(view.id).application.state).toBe("failed"))
+      h.env.changed(view.id)
+      await flush()
+      expect(panel.view(view.id).application.state).toBe("failed")
+      h.env.report(view.id, "updating")
+      expect(panel.view(view.id).application).toEqual({ state: "applying", phase: "updating" })
       h.env.release(view.id, new Error("Incus refused: project limits.memory exceeded"))
       await vi.waitFor(() => expect(panel.view(view.id).application.state).toBe("failed"))
       const before = h.env.targets.length

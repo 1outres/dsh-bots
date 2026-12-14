@@ -9,6 +9,7 @@ export type { FeedState } from "../remote-feed"
 export interface EnvironmentClient {
   bot(botId: string): Observable<FeedState<BotEnvironmentView>>
   configure(botId: string, spec: BotEnvironmentSpec): Promise<BotEnvironmentView>
+  rebuild(botId: string): Promise<BotEnvironmentView>
 }
 
 async function environmentOf(mount: Promise<RemoteMount>): Promise<BotEnvironmentRemote> {
@@ -32,5 +33,6 @@ export function createEnvironmentClient(mount: Promise<RemoteMount>): Environmen
       return feed
     },
     configure: (botId, spec) => call((remote) => remote.configure(botId, spec)),
+    rebuild: (botId) => call((remote) => remote.rebuild(botId)),
   }
 }

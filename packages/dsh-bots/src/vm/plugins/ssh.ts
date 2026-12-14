@@ -1,5 +1,6 @@
 import { type Context, Service } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
+import { BOT_VM_SERVICE, type BotVmFaults } from "../host/fault"
 import { Reconnector } from "../host/reconnect"
 import {
   SSH_CONNECTION_DEFAULTS,
@@ -8,6 +9,7 @@ import {
 } from "../node/ssh/connection"
 
 export interface Config extends SshConnectionConfig {
+  botId: string
   retryDelayMs?: number
   connectAttempts?: number
   idleMs?: number
@@ -15,11 +17,22 @@ export interface Config extends SshConnectionConfig {
 
 const FRONT = Symbol("botVmSshFront")
 
+function faultsOf(ctx: Context): BotVmFaults {
+  const faults = ctx.get(BOT_VM_SERVICE) as BotVmFaults | undefined
+  if (faults === undefined) {
+    throw new Error(`the "${BOT_VM_SERVICE}" service is not available; inject it`)
+  }
+  return faults
+}
+
 type Request = SshConnection["request"]
 type ConnectStream = SshConnection["connectStream"]
 
 export default class BotVmSsh extends Service {
+  static inject = [BOT_VM_SERVICE]
+
   static Config: z<Config> = z.object({
+    botId: z.string().required().description("The bot whose VM this connection reaches."),
     host: z.string().required().description("OpenSSH host alias of the bot VM."),
     configFile: z.string().required().description("The bot's OpenSSH client config (ssh -F)."),
     launch: z
@@ -66,7 +79,14 @@ export default class BotVmSsh extends Service {
 
   constructor(ctx: Context, config: Config) {
     super(ctx, "ssh")
-    const { retryDelayMs = 2_000, connectAttempts = 2, idleMs = 300_000, ...connection } = config
+    const {
+      botId,
+      retryDelayMs = 2_000,
+      connectAttempts = 2,
+      idleMs = 300_000,
+      ...connection
+    } = config
+    const faults = faultsOf(ctx)
     const front = new Reconnector<SshConnection>({
       host: config.host,
       open: async () => {
@@ -84,6 +104,7 @@ export default class BotVmSsh extends Service {
         return () => clearTimeout(timer)
       },
       log: (message) => ctx.logger.debug(message),
+      unreachable: (message) => faults.fault(botId, message),
     })
     this[FRONT] = front
     ctx.effect(() => () => front.close(), "bot-vm: ssh connection")

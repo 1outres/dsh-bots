@@ -50,6 +50,33 @@ const settings: EnvironmentSettings = {
 }
 
 const HOST_RG = "/opt/dsh/node_modules/@vscode/ripgrep/bin/rg"
+const IMAGE_NOW = "1".repeat(64)
+const IMAGE_OLD = "0".repeat(64)
+
+function guestDigests(): Map<string, string> {
+  return new Map([
+    [settings.helper, settings.helperHash],
+    [settings.ptcBootstrap, settings.ptcBootstrapHash],
+  ])
+}
+
+function digestAnswer(
+  digests: ReadonlyMap<string, string>,
+  command: string | undefined,
+): CommandResult | undefined {
+  if (command?.startsWith("sha256sum -- ") !== true) return undefined
+  const asked = [...command.matchAll(/'([^']+)'/g)].map((match) => match[1] as string)
+  const lines = asked.flatMap((path) => {
+    const digest = digests.get(path)
+    return digest === undefined ? [] : [`${digest}  ${path}`]
+  })
+  const missing = asked.filter((path) => !digests.has(path))
+  return {
+    code: missing.length === 0 ? 0 : 1,
+    stdout: lines.map((line) => `${line}\n`).join(""),
+    stderr: missing.map((path) => `sha256sum: ${path}: No such file or directory\n`).join(""),
+  }
+}
 const proxyOf = (name: string) => `/node /lib/guest-proxy.js /state/run/guest.sock ${name}`
 
 const SPEC = { cpus: 4, memoryMiB: 6144, diskGiB: 20 }
@@ -101,6 +128,7 @@ function fakeIncus() {
     resources: { cpus: 8, memoryBytes: 64 * 1024 ** 3 },
     project: { ...PROJECT } as Record<string, string>,
     poolBytes: 80 * 1024 ** 3,
+    image: IMAGE_NOW as string | undefined,
   }
   const bytesOf = (text: string | undefined) => (text === undefined ? 0 : must(sizeBytesOf(text)))
   const projectState = () => {
@@ -165,12 +193,16 @@ function fakeIncus() {
     async instances() {
       return [...instances.values()].map((instance) => structuredClone(instance))
     },
+    alias: async (name) => (name === settings.image ? host.image : undefined),
     async create(spec) {
       enforced(`create ${spec.name}`, () =>
         instances.set(spec.name, {
           name: spec.name,
           status: spec.start ? "Running" : "Stopped",
-          config: { ...spec.config },
+          config: {
+            ...spec.config,
+            ...(host.image === undefined ? {} : { "volatile.base_image": host.image }),
+          },
           devices: structuredClone(spec.devices) as FakeInstance["devices"],
         }),
       )
@@ -280,6 +312,9 @@ function fakeFiles() {
 interface Harness {
   incus: ReturnType<typeof fakeIncus>
   files: ReturnType<typeof fakeFiles>
+  digests: Map<string, string>
+  guest: { save: CommandResult; restore: CommandResult }
+  logs: string[]
   commands: string[][]
   clock: { now: number }
   probe: number[]
@@ -294,6 +329,12 @@ function setup(
   const h: Harness = {
     incus: fakeIncus(),
     files: fakeFiles(),
+    digests: guestDigests(),
+    guest: {
+      save: { code: 0, stdout: "", stderr: "" },
+      restore: { code: 0, stdout: "", stderr: "" },
+    },
+    logs: [],
     commands: [],
     clock: { now: 0 },
     probe: [],
@@ -324,6 +365,11 @@ function setup(
           )
           return { code: 0, stdout: "", stderr: "" }
         }
+        const command = args.at(-1)
+        const digest = digestAnswer(h.digests, command)
+        if (digest !== undefined) return digest
+        if (command?.includes("-cpf") === true) return h.guest.save
+        if (command?.includes("-xpf") === true) return h.guest.restore
         const code = h.probe.shift() ?? 0
         return { code, stdout: "", stderr: code === 255 ? "Connection refused" : "" }
       },
@@ -331,7 +377,7 @@ function setup(
         h.clock.now += ms
       },
       now: () => h.clock.now,
-      log: () => {},
+      log: (message) => h.logs.push(message),
       ...patch,
     },
   )
@@ -381,6 +427,7 @@ describe("incus-vm environment", () => {
         id: "env-ssh",
         name: "@loutres/dsh-bots/vm/ssh",
         config: {
+          botId: target.id,
           host: alias,
           configFile: "/state/ssh/1a2b3c4d.conf",
           launch: { kind: "node-script", node: "/usr/bin/node" },
@@ -444,64 +491,36 @@ describe("incus-vm environment", () => {
     ])
   })
 
-  it("checks the PTC bootstrap in a PTC bot's VM before measuring its egress", async () => {
-    const answers: Record<string, CommandResult> = {
-      "sha256sum -- '/opt/ptc/process.js'": {
-        code: 0,
-        stdout: `${"b".repeat(64)}  /opt/ptc/process.js\n`,
-        stderr: "",
-      },
-    }
-    const { h, environment } = setup(
-      {},
-      {
-        async run(file, args) {
-          h.commands.push([file, ...args])
-          if (file === "ssh-keygen") {
-            const path = args[args.indexOf("-f") + 1] as string
-            await h.files.api.write(path, "PRIVATE", 0o600)
-            await h.files.api.write(`${path}.pub`, "ssh-ed25519 K", 0o600)
-          }
-          return answers[args.at(-1) as string] ?? { code: 0, stdout: "", stderr: "" }
-        },
-      },
-    )
+  it("checks the SSH helper of every VM, and the PTC bootstrap of a PTC bot's, before measuring its egress", async () => {
+    const { h, environment } = setup()
     await environment.ensure(ptcTarget)
     const remote = sshCommands(h).map((command) => command.at(-1))
-    expect(remote.indexOf("sha256sum -- '/opt/ptc/process.js'")).toBe(remote.length - 2)
+    expect(remote).toContain("sha256sum -- '/opt/helper.js' '/opt/ptc/process.js'")
     expect(remote.at(-1)).toBe(egressProbeScript())
     h.commands.length = 0
     await environment.ensure(target)
-    expect(sshCommands(h).map((command) => command.at(-1))).not.toContain(
-      "sha256sum -- '/opt/ptc/process.js'",
+    expect(sshCommands(h).map((command) => command.at(-1))).toContain(
+      "sha256sum -- '/opt/helper.js'",
     )
   })
 
-  it("refuses a PTC bot whose VM has no bootstrap or another one, naming the way back", async () => {
-    for (const answer of [
-      { code: 1, stdout: "", stderr: "sha256sum: /opt/ptc/process.js: No such file or directory" },
-      { code: 0, stdout: `${"c".repeat(64)}  /opt/ptc/process.js\n`, stderr: "" },
-    ]) {
-      const { h, environment } = setup(
-        {},
-        {
-          async run(file, args) {
-            h.commands.push([file, ...args])
-            if (file === "ssh-keygen") {
-              const path = args[args.indexOf("-f") + 1] as string
-              await h.files.api.write(path, "PRIVATE", 0o600)
-              await h.files.api.write(`${path}.pub`, "ssh-ed25519 K", 0o600)
-            }
-            return args.at(-1) === "sha256sum -- '/opt/ptc/process.js'"
-              ? answer
-              : { code: 0, stdout: "", stderr: "" }
-          },
-        },
+  it("refuses a VM it just created from an image without the files this version needs", async () => {
+    for (const [path, digest] of [
+      ["/opt/ptc/process.js", undefined],
+      ["/opt/ptc/process.js", "c".repeat(64)],
+      ["/opt/helper.js", "d".repeat(64)],
+    ] as const) {
+      const { h, environment } = setup()
+      if (digest === undefined) h.digests.delete(path)
+      else h.digests.set(path, digest)
+      const failure = await environment.ensure(ptcTarget).catch((error: Error) => error)
+      expect(failure).toBeInstanceOf(Error)
+      expect((failure as Error).message).toContain(
+        `the bot VM (${alias}) was just created from the base image dsh-bot-base, but ${path}`,
       )
-      await expect(environment.ensure(ptcTarget)).rejects.toThrow(
-        `the bot VM (${alias}) has no PTC bootstrap /opt/ptc/process.js with sha256 ${"b".repeat(64)}: it was created from a base image without it; switch the bot's tool execution back to native, or let its VM be created again from a current base image`,
-      )
+      expect((failure as Error).message).toContain("infra/release.env")
       expect(h.egress).toEqual([])
+      expect(h.incus.log.filter((line) => line.startsWith("destroy"))).toEqual([])
     }
   })
 
@@ -583,8 +602,9 @@ describe("incus-vm environment", () => {
       alias,
       "test -e /var/lib/cloud/instance/boot-finished && mountpoint -q '/home/bot/workspace' && test -w '/home/bot/workspace'",
     ])
-    expect(sshCommands(h)).toHaveLength(4)
-    expect(sshCommands(h)[3]?.at(-1)).toBe(egressProbeScript())
+    expect(sshCommands(h)).toHaveLength(5)
+    expect(sshCommands(h)[2]?.at(-1)).toBe("sha256sum -- '/opt/helper.js'")
+    expect(sshCommands(h)[4]?.at(-1)).toBe(egressProbeScript())
     expect(sshCommands(h)[1]?.slice(-2)).toEqual([
       alias,
       "cd '/home/bot/workspace' && '/usr/bin/node' --disable-sigusr1 '/opt/helper.js' </dev/null >/dev/null 2>&1; exit 0",
@@ -625,9 +645,8 @@ describe("incus-vm environment", () => {
               await h.files.api.write(`${path}.pub`, "ssh-ed25519 K", 0o600)
               return { code: 0, stdout: "", stderr: "" }
             }
-            return args.at(-1) === egressProbeScript()
-              ? output
-              : { code: 0, stdout: "", stderr: "" }
+            if (args.at(-1) === egressProbeScript()) return output
+            return digestAnswer(guestDigests(), args.at(-1)) ?? { code: 0, stdout: "", stderr: "" }
           },
         },
       )
@@ -659,15 +678,14 @@ describe("incus-vm environment", () => {
           if (file === "ssh-keygen") return { code: 0, stdout: "ssh-ed25519 K", stderr: "" }
           calls++
           timeouts.push(options?.timeoutMs)
-          return calls === 2
-            ? { code: 255, stdout: "", stderr: "timed out" }
-            : { code: 0, stdout: "", stderr: "" }
+          if (calls === 2) return { code: 255, stdout: "", stderr: "timed out" }
+          return digestAnswer(guestDigests(), _args.at(-1)) ?? { code: 0, stdout: "", stderr: "" }
         },
         log: (message) => logs.push(message),
       },
     )
     await prepared.environment.ensure(target)
-    expect(timeouts).toEqual([30_000, 120_000, 30_000, 30_000])
+    expect(timeouts).toEqual([30_000, 120_000, 30_000, 30_000, 30_000])
     expect(
       logs.some((line) => line.includes("warming up the SSH helper") && line.includes("timed out")),
     ).toBe(true)
@@ -854,7 +872,7 @@ describe("incus-vm environment", () => {
   it("links DSH's ripgrep path to the VM's ripgrep after the VM is ready", async () => {
     const { h, environment } = setup()
     await environment.ensure(target)
-    const link = sshCommands(h)[2]
+    const link = sshCommands(h)[3]
     expect(link?.at(-2)).toBe(alias)
     expect(link?.at(-1)).toBe(
       [
@@ -1239,5 +1257,181 @@ describe("Incus sizes", () => {
     expect(sizeBytesOf("512")).toBe(512)
     expect(sizeBytesOf("50%")).toBeUndefined()
     expect(sizeBytesOf(undefined)).toBeUndefined()
+  })
+})
+
+describe("a bot VM made by an older dsh-bots", () => {
+  const saved = "/home/bot/workspace/.dsh-vm-migrate/20261214T000000Z"
+  const remote = (h: Harness) => sshCommands(h).map((command) => command.at(-1) as string)
+  const at = (h: Harness) => {
+    h.clock.now = Date.parse("2026-12-14T00:00:00.000Z")
+  }
+  async function oldVm() {
+    const made = setup()
+    at(made.h)
+    made.h.incus.host.image = IMAGE_OLD
+    await made.environment.ensure(target)
+    made.h.incus.host.image = IMAGE_NOW
+    made.h.digests.set(settings.helper, "9".repeat(64))
+    made.h.commands.length = 0
+    made.h.incus.log.length = 0
+    return made
+  }
+
+  it("saves its home folder, creates it again from the current image on the same volume, and puts the home back", async () => {
+    const { h, environment } = await oldVm()
+    const steps: string[] = []
+    const ensuring = environment.ensure(target, {
+      progress: (phase) => {
+        steps.push(phase)
+        if (phase === "updating") h.digests.set(settings.helper, settings.helperHash)
+      },
+    })
+    await ensuring
+    expect(steps).toEqual(["connecting", "updating"])
+    const commands = remote(h)
+    const save = commands.findIndex((command) => command.includes("-cpf"))
+    const restore = commands.findIndex((command) => command.includes("-xpf"))
+    expect(save).toBeGreaterThan(-1)
+    expect(restore).toBeGreaterThan(save)
+    expect(commands[save]).toContain(`mkdir -p -- '${saved}'`)
+    expect(commands[restore]).toContain(`'${saved}/home.tar'`)
+    for (const kept of ["./workspace", "./.ssh", "./.cache", "./lost+found"]) {
+      expect(commands[save]).toContain(`--exclude='${kept}'`)
+      expect(commands[restore]).toContain(`--exclude='${kept}'`)
+    }
+    expect(h.incus.log.filter((line) => /^(destroy|create|volume)/.test(line))).toEqual([
+      `destroy ${alias}`,
+      `create ${alias}`,
+    ])
+    expect(h.incus.volumes.has(`dsh/${volumeName}`)).toBe(true)
+    expect(h.incus.instances.get(alias)?.config["volatile.base_image"]).toBe(IMAGE_NOW)
+    expect(h.incus.instances.get(alias)?.devices.workspace).toEqual({
+      type: "disk",
+      pool: "dsh",
+      source: volumeName,
+    })
+    expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
+      version: 1,
+    })
+    expect(environment.upkeep.notices(target.id)).toEqual([])
+    expect(h.egress).toHaveLength(2)
+  })
+
+  it("keeps the VM as it is and says why when its home folder cannot be saved", async () => {
+    const { h, environment } = await oldVm()
+    h.guest.save = {
+      code: 2,
+      stdout: "",
+      stderr: "tar: ./.config/x: Cannot open: Permission denied",
+    }
+    const failure = await environment.ensure(target).catch((error: Error) => error)
+    expect((failure as Error).message).toBe(
+      `the bot VM (${alias}) must be created again because it is out of date (/opt/helper.js differs from sha256 ${"a".repeat(64)}), but its home folder could not be saved to ${saved} (exit 2): tar: ./.config/x: Cannot open: Permission denied; the VM is kept as it is`,
+    )
+    expect(h.incus.log.filter((line) => line.startsWith("destroy"))).toEqual([])
+    expect(h.incus.instances.has(alias)).toBe(true)
+    expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
+      version: 1,
+    })
+  })
+
+  it("keeps the VM and says so when it does not answer over SSH, since its home cannot be saved", async () => {
+    const { h, environment } = await oldVm()
+    h.probe = Array(50).fill(255)
+    await expect(environment.ensure(target)).rejects.toThrow(
+      "the VM is kept as it is: its home folder cannot be saved while SSH does not answer, so it is not created again",
+    )
+    expect(h.incus.instances.has(alias)).toBe(true)
+  })
+
+  it("puts the home back on the next ensure when DSH stopped after deleting the old VM", async () => {
+    const { h, environment } = await oldVm()
+    const create = h.incus.client.create
+    h.incus.client.create = async () => {
+      throw new Error("DSH stopped here")
+    }
+    await expect(environment.ensure(target)).rejects.toThrow("DSH stopped here")
+    expect(h.incus.instances.has(alias)).toBe(false)
+    expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
+      version: 1,
+      restore: saved,
+    })
+    h.incus.client.create = create
+    h.digests.set(settings.helper, settings.helperHash)
+    const again = setup({ incus: h.incus, files: h.files, digests: h.digests, clock: h.clock })
+    await again.environment.ensure(target)
+    expect(remote(again.h).some((command) => command.includes("-xpf"))).toBe(true)
+    expect(JSON.parse(h.files.files.get(`${dir}/state.json`)?.content ?? "")).toEqual({
+      version: 1,
+    })
+  })
+
+  it("keeps the saved home and shows where it is when it cannot be put back", async () => {
+    const { h, environment } = await oldVm()
+    h.guest.restore = { code: 2, stdout: "", stderr: "tar: Unexpected EOF in archive" }
+    await environment.ensure(target, {
+      progress: (phase) => {
+        if (phase === "updating") h.digests.set(settings.helper, settings.helperHash)
+      },
+    })
+    const notice = {
+      kind: "restore-failed",
+      path: saved,
+      reason: "exit 2: tar: Unexpected EOF in archive",
+    }
+    expect(environment.upkeep.notices(target.id)).toEqual([notice])
+    expect(h.logs.some((line) => line.includes(`it is kept in ${saved}`))).toBe(true)
+    h.commands.length = 0
+    await environment.ensure(target)
+    expect(remote(h).some((command) => command.includes("-xpf"))).toBe(false)
+    expect(environment.upkeep.notices(target.id)).toEqual([notice])
+    h.probe = [0, 0, 1]
+    await environment.ensure(target)
+    expect(environment.upkeep.notices(target.id)).toEqual([])
+  })
+
+  it("does not create a working VM again only because its image is older, but says so and offers it", async () => {
+    const { h, environment } = await oldVm()
+    h.digests.set(settings.helper, settings.helperHash)
+    const changes: string[] = []
+    environment.onChange((botId) => changes.push(botId))
+    await environment.ensure(target)
+    expect(h.incus.log.filter((line) => line.startsWith("destroy"))).toEqual([])
+    expect(environment.upkeep.notices(target.id)).toEqual([
+      { kind: "stale-image", image: IMAGE_OLD.slice(0, 12), current: IMAGE_NOW.slice(0, 12) },
+    ])
+    environment.upkeep.rebuild(target.id)
+    expect(changes).toEqual([target.id])
+    const steps: string[] = []
+    await environment.ensure(target, { progress: (phase) => steps.push(phase) })
+    expect(steps[0]).toBe("updating")
+    expect(h.incus.log.filter((line) => line.startsWith("destroy"))).toEqual([`destroy ${alias}`])
+    expect(remote(h).some((command) => command.includes("-xpf"))).toBe(true)
+    expect(environment.upkeep.notices(target.id)).toEqual([])
+    expect(() => environment.upkeep.rebuild("b0000009")).toThrow("has no VM here yet")
+  })
+
+  it("shows no image notice when the VM does not record its image", async () => {
+    const { h, environment } = await oldVm()
+    h.digests.set(settings.helper, settings.helperHash)
+    delete h.incus.instances.get(alias)?.config["volatile.base_image"]
+    await environment.ensure(target)
+    expect(environment.upkeep.notices(target.id)).toEqual([])
+  })
+
+  it("asks bot-core to ensure a bot again when a session cannot use its VM, at most once a minute", async () => {
+    const { h, environment } = setup()
+    const changes: string[] = []
+    environment.onChange((botId) => changes.push(botId))
+    environment.fault(target.id, "helper digest differs")
+    expect(changes).toEqual([])
+    await environment.ensure(target)
+    environment.fault(target.id, "SSH helper digest differs from the configured artifact")
+    environment.fault(target.id, "SSH helper digest differs from the configured artifact")
+    expect(changes).toEqual([target.id])
+    h.clock.now += 60_000
+    environment.fault(target.id, "Connection refused")
+    expect(changes).toEqual([target.id, target.id])
   })
 })

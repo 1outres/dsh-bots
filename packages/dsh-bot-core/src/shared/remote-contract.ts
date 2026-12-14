@@ -299,6 +299,7 @@ export const REMOTE_METHODS: {
   botEnvironment: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     configure: { parameters: [{ name: "botId" }, { name: "spec" }] },
+    rebuild: { parameters: [{ name: "botId" }] },
   },
   botEnvironmentHost: {
     watch: { parameters: [], stream: true, cancellable: true },

@@ -336,6 +336,17 @@ describe("image import", () => {
     expect(served.requests.filter((request) => request.startsWith("manifest.txt"))).toHaveLength(1)
   })
 
+  it("writes one text file from two writers at once, leaving one whole copy and no temporary file", async () => {
+    const path = join(dir, "manifests", "same.txt")
+    await nodeImageFiles.mkdir(join(dir, "manifests"))
+    await Promise.all([
+      nodeImageFiles.writeText(path, "first"),
+      nodeImageFiles.writeText(path, "second"),
+    ])
+    expect(["first", "second"]).toContain(await nodeImageFiles.readText(path))
+    expect(await nodeImageFiles.list(join(dir, "manifests"))).toEqual(["same.txt"])
+  })
+
   it("keeps a part whose download ended before it was renamed, without a request", async () => {
     const done = join(dir, "downloads", made.manifestSha256)
     await nodeImageFiles.mkdir(done)

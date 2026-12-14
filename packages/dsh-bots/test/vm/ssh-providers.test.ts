@@ -71,7 +71,9 @@ interface Spawned {
 describe("SSH providers on the bot-vm ssh service", () => {
   it("reads, writes and runs through the helper, with the bot's config", async () => {
     const root = new Context()
+    root.provide("botVm", { fault: () => {} })
     const ssh = root.plugin(BotVmSsh, {
+      botId: "test",
       host: "dsh-bot-test",
       configFile,
       launch: { kind: "node-script", node: process.execPath },

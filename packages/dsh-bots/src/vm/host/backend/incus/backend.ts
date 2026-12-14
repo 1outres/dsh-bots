@@ -26,6 +26,8 @@ export interface IncusBackendOptions {
 
 export const SSHD_COMMAND = ["/usr/sbin/sshd", "-i"] as const
 
+const BASE_IMAGE_KEY = "volatile.base_image"
+
 const STATUS: Readonly<Record<string, InstanceStatus>> = {
   Running: "running",
   Stopped: "stopped",
@@ -98,6 +100,11 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
     async get(name, signal) {
       const found = await incus.instance(name, signal)
       return found === undefined ? undefined : instanceRecordOf(found)
+    },
+    async baseImage(name, signal) {
+      const found = await incus.instance(name, signal)
+      if (found === undefined) throw new Error(`the Incus instance "${name}" disappeared`)
+      return found.config[BASE_IMAGE_KEY]
     },
     async create(spec, signal) {
       const layout = layoutOf(spec, await declaration(signal))

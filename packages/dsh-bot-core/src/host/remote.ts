@@ -1383,6 +1383,11 @@ export class BotEnvironmentRemoteService extends TypertRemoteService implements 
   configure(botId: string, spec: BotEnvironmentSpec): Promise<BotEnvironmentView> {
     return this[ENVIRONMENT].configure(botId, spec)
   }
+
+  @Remote
+  async rebuild(botId: string): Promise<BotEnvironmentView> {
+    return this[ENVIRONMENT].rebuild(botId)
+  }
 }
 
 export const BOT_ENVIRONMENT_HOST_REMOTE = "botEnvironmentHost" satisfies RemoteNamespace

@@ -308,6 +308,17 @@ const EN = {
   "environment.confirm.description":
     "{bot}'s VM stops, gets the new spec and starts again. Running work in it is interrupted.",
   "environment.confirm.accept": "Restart the VM",
+  "environment.notice.staleImage.label": "Older base image",
+  "environment.notice.restoreFailed.label": "Home folder not put back",
+  "environment.notice.staleImage":
+    "This bot's VM runs on an older base image ({image}). The current image is {current}.",
+  "environment.notice.restoreFailed":
+    "Files from the old VM's home folder could not be put back: {reason}. They are kept in {path}.",
+  "environment.rebuild": "Create the VM again",
+  "environment.rebuild.title": "Create the VM again?",
+  "environment.rebuild.description":
+    "{bot}'s VM is deleted and made again from the current base image. The workspace stays. The home folder is saved first and put back in the new VM. Programs installed with apt are not kept.",
+  "environment.rebuild.accept": "Create the VM again",
   "connectors.group.on": "On",
   "connectors.group.off": "Off",
   "connectors.group.settings": "Settings",
@@ -713,6 +724,7 @@ const EN = {
   "phase.connecting": "Connecting…",
   "phase.preset": "Setting up…",
   "phase.starting-main": "Starting Main…",
+  "phase.updating": "Updating the bot's VM…",
   "step.queued": "Wait for a free slot",
   "step.image": "Prepare the base image",
   "step.creating": "Create the virtual machine",
@@ -1224,6 +1236,17 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "environment.confirm.description":
     "{bot} の VM を停止し、新しいスペックにして起動し直します。VM の中で動いている作業は中断されます。",
   "environment.confirm.accept": "VM を再起動する",
+  "environment.notice.staleImage.label": "古いベースイメージ",
+  "environment.notice.restoreFailed.label": "ホームフォルダを戻せませんでした",
+  "environment.notice.staleImage":
+    "このボットの VM は古いイメージ（{image}）で動いています。今のイメージは {current} です。",
+  "environment.notice.restoreFailed":
+    "古い VM のホームフォルダのファイルを戻せませんでした（{reason}）。{path} に残してあります。",
+  "environment.rebuild": "作り直す",
+  "environment.rebuild.title": "VM を作り直しますか？",
+  "environment.rebuild.description":
+    "{bot} の VM を消して、今のベースイメージから作り直します。ワークスペースはそのまま残ります。ホームフォルダは先に退避し、新しい VM に戻します。apt で入れたプログラムは戻りません。",
+  "environment.rebuild.accept": "VM を作り直す",
   "connectors.group.on": "オン",
   "connectors.group.off": "オフ",
   "connectors.group.settings": "設定",
@@ -1631,6 +1654,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "phase.connecting": "接続しています…",
   "phase.preset": "構成を準備しています…",
   "phase.starting-main": "メインを開始しています…",
+  "phase.updating": "ボットの VM を更新しています…",
   "step.queued": "空きを待つ",
   "step.image": "ベースイメージを用意",
   "step.creating": "仮想マシンを作成",

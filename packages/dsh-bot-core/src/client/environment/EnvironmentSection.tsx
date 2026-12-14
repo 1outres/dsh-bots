@@ -3,6 +3,7 @@ import {
   BOT_ENVIRONMENT_SPEC_KEYS,
   type BotEnvironmentApplication,
   type BotEnvironmentCapacity,
+  type BotEnvironmentNotice,
   type BotEnvironmentSpec,
   type BotEnvironmentSpecKey,
   type BotEnvironmentSpecProblem,
@@ -73,6 +74,22 @@ function EnvironmentForm({ t, bot, environment, confirm, view, spec }: FormProps
     check.changed.length === 0 ||
     check.problems.length > 0
 
+  const rebuild = async () => {
+    const confirmed = await confirm({
+      title: t("environment.rebuild.title"),
+      description: t("environment.rebuild.description", { bot: bot.name }),
+      confirm: t("environment.rebuild.accept"),
+      tone: "danger",
+    })
+    if (!confirmed) return
+    setFailure(null)
+    try {
+      await environment.rebuild(bot.id)
+    } catch (cause) {
+      setFailure(messageOf(cause))
+    }
+  }
+
   const save = async () => {
     const next = check.spec
     if (next === undefined) return
@@ -98,6 +115,15 @@ function EnvironmentForm({ t, bot, environment, confirm, view, spec }: FormProps
     <div className="dshb-settings-groups" data-dshb-environment="">
       <Group>
         <ApplicationRow t={t} application={view.application} />
+        {view.notices.map((notice) => (
+          <NoticeRow
+            key={notice.kind}
+            t={t}
+            notice={notice}
+            busy={view.application.state === "applying"}
+            onRebuild={() => void rebuild()}
+          />
+        ))}
       </Group>
       <Group>
         {BOT_ENVIRONMENT_SPEC_KEYS.map((key) => (
@@ -176,6 +202,50 @@ function ApplicationRow({
           label={t(`environment.state.${application.state}`)}
           marks={{ "data-dshb-environment-state": application.state }}
         />
+      }
+    />
+  )
+}
+
+function NoticeRow({
+  t,
+  notice,
+  busy,
+  onRebuild,
+}: {
+  readonly t: Translate
+  readonly notice: BotEnvironmentNotice
+  readonly busy: boolean
+  onRebuild(): void
+}) {
+  if (notice.kind === "restore-failed") {
+    return (
+      <Row
+        label={t("environment.notice.restoreFailed.label")}
+        detail={t("environment.notice.restoreFailed", {
+          reason: notice.reason,
+          path: notice.path,
+        })}
+        detailTone="danger"
+        marks={{ "data-dshb-environment-notice": notice.kind }}
+      />
+    )
+  }
+  return (
+    <Row
+      label={t("environment.notice.staleImage.label")}
+      detail={t("environment.notice.staleImage", { image: notice.image, current: notice.current })}
+      detailTone="warning"
+      marks={{ "data-dshb-environment-notice": notice.kind }}
+      trailing={
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={onRebuild}
+          marks={{ "data-dshb-environment-rebuild": "" }}
+        >
+          {t("environment.rebuild")}
+        </Button>
       }
     />
   )

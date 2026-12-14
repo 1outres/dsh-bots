@@ -40,6 +40,7 @@ export interface EnvironmentKeeper {
   reconcile(botId: string): void
   status(botId: string): EnvironmentStatus
   progress(botId: string): EnvironmentPhase | undefined
+  ensuring(botId: string): boolean
   removal(botId: string): RemovalStatus | undefined
   retry(botId: string): void
   retryRemoval(botId: string): void
@@ -211,6 +212,7 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
           entry.failures = 0
           entry.warned = undefined
           entry.ensured = target
+          entry.progress = undefined
           entry.status = { ready: true }
           notify(botId)
         },
@@ -419,6 +421,8 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
     },
 
     progress: (botId) => tracked.get(botId)?.progress,
+
+    ensuring: (botId) => tracked.get(botId)?.controller !== undefined,
 
     removal: (botId) => removalStates.get(botId),
 

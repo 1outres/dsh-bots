@@ -31,6 +31,7 @@ export interface ReconnectOptions<C> {
   readonly now: () => number
   readonly later: (ms: number, task: () => void) => () => void
   readonly log?: (message: string) => void
+  readonly unreachable: (message: string) => void
 }
 
 export const MAX_HANDLES = 4096
@@ -292,6 +293,7 @@ export class Reconnector<C extends SshLike> {
           `cannot reach the bot VM over SSH (${this.options.host}): ${message}`,
         )
         this.lastFailure = { error, at: this.options.now() }
+        this.options.unreachable(message)
         throw error
       }
     }

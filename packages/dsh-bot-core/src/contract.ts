@@ -20,7 +20,11 @@ import type {
   ConnectorPermissionChange,
   ConnectorToolPermission,
 } from "./shared/connectors"
-import type { BotEnvironmentAllowance, BotEnvironmentSpec } from "./shared/environment"
+import type {
+  BotEnvironmentAllowance,
+  BotEnvironmentNotice,
+  BotEnvironmentSpec,
+} from "./shared/environment"
 import type {
   CustomConnectRequest,
   CustomCredential,
@@ -104,6 +108,12 @@ export interface BotEnvironment {
   rows(bot: BotEnvironmentBot): readonly PluginRow[]
   onChange?(listener: (botId: string) => void): () => void
   readonly host?: BotEnvironmentHost
+  readonly upkeep?: BotEnvironmentUpkeep
+}
+
+export interface BotEnvironmentUpkeep {
+  notices(botId: string): readonly BotEnvironmentNotice[]
+  rebuild(botId: string): void
 }
 
 export interface BotEnvironmentHost {
