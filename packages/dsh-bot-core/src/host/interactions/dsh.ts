@@ -38,12 +38,17 @@ export interface DshQuestionAnswer {
   readonly answers: DshAnswerItem[]
 }
 
-export interface DshQuestionRequest<A> {
+export type DshQuestionRequest<A> = {
   readonly questions: readonly DshQuestionItem[]
   readonly agent?: A
   readonly signal?: AbortSignal
-  readonly wait?: { readonly callId: string; readonly timed?: boolean }
-}
+} & (
+  | {
+      readonly wait?: { readonly callId: string; readonly timed?: boolean }
+      readonly timeout?: never
+    }
+  | { readonly wait?: never; readonly timeout: { readonly id: string } }
+)
 
 export interface DshApprovalRequest<A> {
   readonly agent: A

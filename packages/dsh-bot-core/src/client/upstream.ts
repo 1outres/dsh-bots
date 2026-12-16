@@ -1,4 +1,4 @@
-export const UPSTREAM_DSH_VERSION = "0.3.0-rc.2"
+export const UPSTREAM_DSH_VERSION = "0.3.0-rc.3"
 
 export interface UpstreamFile {
   readonly package: string
@@ -144,7 +144,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-approval",
     path: "src/client/contract/slots.ts",
-    sha256: "d01d3c1680e284a403ed1998edee72a1f760f810abb6bdfb670015dc400a3760",
+    sha256: "44016114ffb1808a0b27a917695b81fcc2a50936306a8565c6913b2e318459ee",
     reason:
       "conversation.approval.detail: a single session-scoped slot whose owner props are { callId }; a single slot renders only its lowest-priority entry and has no select",
     reliedOnBy: "dsh/approval.ts, wiring/approval-detail.ts, slot-priority.ts",
@@ -152,7 +152,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-approval",
     path: "src/client/ApprovalCard.tsx",
-    sha256: "50b69b0c640e09a99970fcc511e1bcfd2ebca5115b89c96d1a2c2d848ee1409b",
+    sha256: "fafc60d7eb89dec98d99476b69c6683148ee06b3f0dfbd1fc53b94f17e0cb29a",
     reason:
       "the card renders conversation.approval.detail with the request's callId, only when it has one, inside its code-font .command block under the title",
     reliedOnBy: "workspace-connectors/ApprovalDetail.tsx, styles-approvals.ts",

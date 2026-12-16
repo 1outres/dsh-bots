@@ -4,7 +4,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
 ## Install
 
-1. **In DSH** (DeepSeek Harness 0.3.0-rc.2 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): in DSH's **Plugins** screen, press **Add plugin** and add `@loutres/dsh-bots`. It brings `@loutres/dsh-bot-core` (the bots themselves) with it and loads it too, so this one package is all you add.
+1. **In DSH** (DeepSeek Harness 0.3.0-rc.3 on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): in DSH's **Plugins** screen, press **Add plugin** and add `@loutres/dsh-bots`. It brings `@loutres/dsh-bot-core` (the bots themselves) with it and loads it too, so this one package is all you add.
    - It asks you to allow the install script of `protobufjs` (a package the Proton Mail row uses). Press **Allow these scripts and retry**.
    - When the screen shows **Activate now**, press it, then **reload the page**. Until you reload, the page still follows the old plugins, so **dsh-bots settings** can miss some sections (Matrix, MCP servers).
 

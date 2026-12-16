@@ -181,6 +181,22 @@ describe("bot-core in DSH's waterfalls", () => {
     expect(published.at(-1)).toMatchObject({ closure: { resolution: { kind: "withdrawn" } } })
   })
 
+  it("withdraws a question with a Host deadline when DSH expires it, without claiming a foreground wait", async () => {
+    const { answerers, board, published, claims } = setup()
+    const controller = new AbortController()
+    const pending = answerers.question(
+      { questions: [PICK], agent: BOT, signal: controller.signal, timeout: { id: "deadline-1" } },
+      nextAnswer,
+    )
+    await settle()
+    expect(board.openIn("main-a")).toHaveLength(1)
+    controller.abort(questionRejection("ASK_TIMED_OUT"))
+    await expect(pending).rejects.toMatchObject({ code: "ASK_TIMED_OUT" })
+    expect(claims).toEqual([])
+    expect(board.openIn("main-a")).toEqual([])
+    expect(published.at(-1)).toMatchObject({ closure: { resolution: { kind: "withdrawn" } } })
+  })
+
   it("answers tool approvals once or rejects them, and cancels a withdrawn one", async () => {
     const { answerers, board, scope, web } = setup()
     const pending = answerers.approval(
