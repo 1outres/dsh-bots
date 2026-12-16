@@ -4,7 +4,6 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -50,6 +49,10 @@ function filesOf(list: FileList | null | undefined): File[] {
   return list === null || list === undefined ? [] : [...list]
 }
 
+function coarsePointer(): boolean {
+  return window.matchMedia("(pointer: coarse)").matches
+}
+
 function ComposerCard(props: MainComposerProps & { readonly model: MainComposerModel }) {
   const { t, model } = props
   const composer = useObservable(model)
@@ -66,15 +69,8 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
   const placeholder = placeholderOf(props, composer)
   const { text } = composer.draft
 
-  useLayoutEffect(() => {
-    const area = textRef.current
-    if (area === null) return
-    area.style.height = "auto"
-    area.style.height = `${area.scrollHeight}px`
-  }, [text])
-
   useEffect(() => {
-    if (!editable || window.matchMedia("(pointer: coarse)").matches) return
+    if (!editable || coarsePointer()) return
     textRef.current?.focus({ preventScroll: true })
   }, [editable, model])
 
@@ -94,6 +90,7 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
       metaKey: event.metaKey,
       isComposing: event.nativeEvent.isComposing,
       keyCode: event.keyCode,
+      coarsePointer: coarsePointer(),
     })
     if (intent !== "submit") return
     event.preventDefault()

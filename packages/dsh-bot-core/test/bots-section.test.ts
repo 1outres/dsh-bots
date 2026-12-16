@@ -19,6 +19,7 @@ interface Scene {
   readonly archivedShown?: Record<string, boolean>
   readonly menuSession?: string
   readonly spaces?: ActionProps["spaces"]
+  readonly unread?: Readonly<Record<string, number>>
 }
 
 function props(state: BotsState, shell = IDLE, rightbar = IDLE, scene: Scene = {}): ActionProps {
@@ -37,6 +38,7 @@ function props(state: BotsState, shell = IDLE, rightbar = IDLE, scene: Scene = {
     status: value({}),
     waiting: value({}),
     incidents: value({}),
+    unread: value(scene.unread ?? {}),
     managed: Object.assign(value({ sessions: [] }), {
       entrust: () => {},
       release: () => {},
@@ -238,5 +240,28 @@ describe("BotsSection sessions", () => {
       menuSession: "s7",
     })
     expect(html).toMatch(/data-dshb-key="session:s7"[^>]*data-menu-open=""/)
+  })
+})
+
+describe("BotsSection unread badges", () => {
+  it("shows the Main unread count on the bot row with its label and description", () => {
+    const html = render({ status: "ready", snapshot: listed }, IDLE, IDLE, {
+      unread: { x: 3 },
+    })
+    expect(html).toContain("bot.unread.other(3)")
+    expect(html).toMatch(/class="dshb-waiting" data-tone="unread" data-dshb-unread=""/)
+    expect(html).toContain('title="bot.unread.other(3)"')
+    expect(html).toContain('aria-label="bot.unread.other(3)"')
+    expect(html).toContain(">3</span>")
+    expect(html).toContain('aria-description="bot.unread.other(3)"')
+  })
+
+  it("shows no unread badge for zero or a missing count", () => {
+    const none = render({ status: "ready", snapshot: listed }, IDLE, IDLE, { unread: {} })
+    const zero = render({ status: "ready", snapshot: listed }, IDLE, IDLE, { unread: { x: 0 } })
+    for (const html of [none, zero]) {
+      expect(html).not.toContain("data-dshb-unread")
+      expect(html).not.toContain("bot.unread")
+    }
   })
 })

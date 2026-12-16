@@ -3,7 +3,9 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { BOTS_CSS } from "../src/client/styles"
+import { APPROVALS_CSS } from "../src/client/styles-approvals"
 import { MAIN_COMPOSER_CSS } from "../src/client/styles-main-composer"
+import { MAIN_VIEW_CSS } from "../src/client/styles-main-view"
 
 const THEME_PACKAGE = "@deepseek-ai/dsh-client-ui-theme"
 
@@ -47,5 +49,35 @@ describe("the Main composer's notice", () => {
   it("is written in the error color, so a refused send stands out", () => {
     const rule = /\.dshb-mc-notice\s*\{([^}]*)\}/.exec(MAIN_COMPOSER_CSS)?.[1] ?? ""
     expect(rule).toContain("color: var(--dsw-alias-state-error-primary)")
+  })
+})
+
+describe("the Main composer's input growth", () => {
+  it("sizes the textarea from its content in CSS", () => {
+    const input = /\.dshb-mc-input\s*\{([^}]*)\}/.exec(MAIN_COMPOSER_CSS)?.[1] ?? ""
+    expect(input).toContain("field-sizing: content")
+  })
+
+  it("keeps the scroll area bounded and scrollable", () => {
+    const scroll = /\.dshb-mc-scroll\s*\{([^}]*)\}/.exec(MAIN_COMPOSER_CSS)?.[1] ?? ""
+    expect(scroll).toContain("max-height")
+    expect(scroll).toContain("overflow-y: auto")
+  })
+})
+
+describe("the unread marker's styles", () => {
+  it("draws the unread line in the business color", () => {
+    expect(MAIN_VIEW_CSS).toMatch(
+      /\.dshb-mv-unread\s*\{[^}]*color: var\(--dsw-alias-state-business-primary\)/u,
+    )
+    expect(MAIN_VIEW_CSS).toMatch(
+      /\.dshb-mv-unread::before, \.dshb-mv-unread::after\s*\{[^}]*var\(--dsw-alias-state-business-primary\)/u,
+    )
+  })
+
+  it("draws the unread badge in the business color", () => {
+    expect(APPROVALS_CSS).toContain(
+      ".dshb-waiting[data-tone='unread'] { background: var(--dsw-alias-state-business-primary); }",
+    )
   })
 })

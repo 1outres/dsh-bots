@@ -57,6 +57,7 @@ export function timelineProps(
     useChat: fakeChat(),
     connectors: [],
     decide: async () => ({ kind: "unreachable", message: "idle" }),
+    reportUnread() {},
     openFile() {},
     ...overrides,
   }

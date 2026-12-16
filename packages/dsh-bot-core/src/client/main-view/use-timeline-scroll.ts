@@ -7,6 +7,7 @@ import {
   scrolledTo,
   type TailEntry,
   type TailState,
+  unreadStart,
   unseenCount,
 } from "./tail"
 
@@ -22,6 +23,7 @@ export interface TimelineScroll {
   readonly root: RefObject<HTMLDivElement | null>
   readonly following: boolean
   readonly unseen: number
+  readonly unreadStart: string | undefined
   returnToTail(): void
 }
 
@@ -34,12 +36,17 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
   return element?.closest<HTMLElement>("[data-conversation-scroll]") ?? null
 }
 
+function documentHidden(): boolean {
+  return typeof document !== "undefined" && document.hidden === true
+}
+
 export function useTimelineScroll(options: TimelineScrollOptions): TimelineScroll {
   const { entries, earlier, loadEarlier } = options
   const root = useRef<HTMLDivElement>(null)
   const tailRef = useRef<TailState>(INITIAL_TAIL)
   const top = useRef(0)
   const measured = useRef<{ first?: string; height: number }>({ height: 0 })
+  const initial = useRef(true)
   const [tail, setTail] = useState<TailState>(INITIAL_TAIL)
 
   const commit = useCallback((next: TailState) => {
@@ -52,7 +59,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     if (scroller === null) return
     top.current = scroller.scrollTop
     const onScroll = () => {
-      commit(scrolledTo(tailRef.current, top.current, scroller))
+      commit(scrolledTo(tailRef.current, top.current, scroller, documentHidden()))
       top.current = scroller.scrollTop
       if (scroller.scrollTop < EARLIER_SLACK_PX) loadEarlier()
     }
@@ -65,7 +72,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     const scroller = scrollerOf(content)
     if (content === null || scroller === null) return
     const observer = new ResizeObserver(() => {
-      if (tailRef.current.following) pinned(scroller, top)
+      if (tailRef.current.following && !documentHidden()) pinned(scroller, top)
       measured.current = { ...measured.current, height: scroller.scrollHeight }
     })
     const observeSiblings = () => {
@@ -87,7 +94,11 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     const scroller = scrollerOf(root.current)
     if (scroller === null) return
     const previous = measured.current
-    const settled = itemsSettled(tailRef.current, entries)
+    const settled = itemsSettled(tailRef.current, entries, {
+      hidden: documentHidden(),
+      initial: initial.current,
+    })
+    initial.current = false
     if (settled.pin) {
       pinned(scroller, top)
     } else if (previous.first !== undefined && previous.first !== first) {
@@ -106,5 +117,11 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     commit(followedTail(tailRef.current))
   }, [commit])
 
-  return { root, following: tail.following, unseen: unseenCount(tail, entries), returnToTail }
+  return {
+    root,
+    following: tail.following,
+    unseen: unseenCount(tail, entries),
+    unreadStart: unreadStart(tail, entries),
+    returnToTail,
+  }
 }

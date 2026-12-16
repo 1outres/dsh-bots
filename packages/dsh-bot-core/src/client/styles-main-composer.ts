@@ -224,6 +224,7 @@ export const MAIN_COMPOSER_CSS = `
   outline: none;
   resize: none;
   overflow: hidden;
+  field-sizing: content;
   background: transparent;
   font-family: var(--dsw-font-family);
   font-size: inherit;

@@ -48,6 +48,7 @@ import type { EarlierState, ReadyTimeline } from "./state"
 import { tailEntries } from "./tail"
 import type { ConnectorName } from "./tool-kind"
 import { UndeliveredLines } from "./UndeliveredLines"
+import { UnreadLine } from "./UnreadLine"
 import { useDayClock } from "./use-day-clock"
 import { useLiveTurn } from "./use-live-turn"
 import { useTimelineScroll } from "./use-timeline-scroll"
@@ -62,6 +63,7 @@ export interface MainTimelineProps {
   readonly useChat: UseTurnChat
   readonly connectors: readonly ConnectorName[]
   decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
+  reportUnread(count: number): void
   openFile(path: string): void
 }
 
@@ -110,10 +112,6 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
           },
     [live?.streaming, state.running],
   )
-  const rows = useMemo(
-    () => timelineRows(state.items, format.dayOf, streaming),
-    [state.items, format, streaming],
-  )
   const questions = useMemo(() => questionsByCall(state.items), [state.items])
   const entries = useMemo(
     () => tailEntries(state.items, state.pending),
@@ -127,6 +125,15 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
     earlier: state.earlier,
     loadEarlier: feed.loadEarlier,
   })
+  const unreadId = scroll.unreadStart
+  const rows = useMemo(
+    () => timelineRows(state.items, format.dayOf, streaming, unreadId),
+    [state.items, format, streaming, unreadId],
+  )
+  const { reportUnread } = props
+  useEffect(() => {
+    reportUnread(scroll.unseen)
+  }, [reportUnread, scroll.unseen])
 
   return (
     <div className="dshb-mv" data-dshb-main-view="" data-state="ready" ref={scroll.root}>
@@ -155,7 +162,10 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
           />
         )}
         {state.pending.map((message) => (
-          <PendingMessage key={message.id} {...props} format={format} message={message} />
+          <Fragment key={message.id}>
+            {unreadId === message.id && <UnreadLine t={t} />}
+            <PendingMessage {...props} format={format} message={message} />
+          </Fragment>
         ))}
         {state.reconnecting && (
           <p className="dshb-mv-status" role="status">
@@ -274,6 +284,8 @@ function Row(props: RowProps) {
           question={props.questions.get(row.item.callId)}
         />
       )
+    case "unread":
+      return <UnreadLine t={t} />
   }
 }
 

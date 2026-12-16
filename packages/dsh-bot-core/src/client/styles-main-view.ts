@@ -50,6 +50,21 @@ export const MAIN_VIEW_CSS = `
   flex: 1;
   border-top: 0.5px solid var(--dsw-alias-border-l3);
 }
+.dshb-mv-unread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-state-business-primary);
+}
+.dshb-mv-unread::before, .dshb-mv-unread::after {
+  content: "";
+  flex: 1;
+  border-top: 0.5px solid var(--dsw-alias-state-business-primary);
+}
 .dshb-mv-meta {
   display: flex;
   align-items: baseline;

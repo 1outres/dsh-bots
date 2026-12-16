@@ -7,6 +7,7 @@ import type { MainViewFace } from "../src/client/main-view/face"
 import { MainConversationView } from "../src/client/main-view/MainConversationView"
 import { createSessionLogSeats } from "../src/client/main-view/seats"
 import type { TimelineState } from "../src/client/main-view/state"
+import { createUnreadStore } from "../src/client/main-view/unread"
 import type {
   BotsState,
   RegistrationStatus,
@@ -48,6 +49,7 @@ function mainViewFace(): MainViewFace {
     seats: createSessionLogSeats(),
     width: { ...value(640), resize: () => {} },
     connectors: idleConnectorPanels.connectors,
+    unread: createUnreadStore(),
     decide: async () => ({ kind: "unreachable", message: "idle" }),
   }
 }

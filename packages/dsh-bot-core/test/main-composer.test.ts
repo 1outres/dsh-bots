@@ -45,6 +45,7 @@ const KEY = {
   metaKey: false,
   isComposing: false,
   keyCode: 13,
+  coarsePointer: false,
 }
 
 const STATE: MainInputState = {
@@ -83,6 +84,11 @@ describe("Main composer keys", () => {
   it("never sends the Enter that confirms an IME composition", () => {
     expect(keyIntent({ ...KEY, isComposing: true })).toBe("type")
     expect(keyIntent({ ...KEY, keyCode: 229 })).toBe("type")
+  })
+
+  it("lets Enter add a line on a touch device instead of sending", () => {
+    expect(keyIntent({ ...KEY, coarsePointer: true })).toBe("type")
+    expect(keyIntent({ ...KEY, coarsePointer: false })).toBe("submit")
   })
 })
 

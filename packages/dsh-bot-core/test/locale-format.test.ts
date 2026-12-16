@@ -94,6 +94,9 @@ describe("localeFormat", () => {
     expect(english.count("files.search.count", 0)).toBe("0 files")
     expect(english.count("files.search.count", 1200)).toBe("1,200 files")
     expect(english.count("bot.waiting", 1)).toBe("1 connector action waits for your decision")
+    expect(english.count("bot.unread", 1)).toBe("1 new message in Main")
+    expect(english.count("bot.unread", 3)).toBe("3 new messages in Main")
+    expect(japanese.count("bot.unread", 1)).toBe("Main に新着 1 件")
     expect(english.count("sessions.expand", 1)).toBe("Show 1 more session")
     expect(english.count("archive.confirm.jobs", 1, { names: "build" })).toBe(
       "1 background job: build",
@@ -105,6 +108,11 @@ describe("localeFormat", () => {
 
 describe("dictionaries", () => {
   const dictionaries = { en, ja }
+
+  it("names the unread line in both languages", () => {
+    expect(translateWith(en)("mainView.unread")).toBe("New messages")
+    expect(translateWith(ja)("mainView.unread")).toBe("新しいメッセージ")
+  })
   const pluralKeys = Object.keys(en)
     .filter((key) => key.endsWith(".other"))
     .map((key) => key.slice(0, -".other".length))

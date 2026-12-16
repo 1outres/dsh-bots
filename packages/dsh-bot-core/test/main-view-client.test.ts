@@ -141,6 +141,42 @@ describe("timeline state", () => {
   })
 })
 
+describe("unread rows", () => {
+  const day = (at: number) => (at < 1000 ? "2026-11-25" : "2026-11-26")
+
+  it("inserts an unread line and splits a group of the same speaker", () => {
+    const rows = timelineRows([person("a", 1), person("b", 2), person("c", 3)], day, undefined, "b")
+    expect(rows.map((row) => row.kind)).toEqual(["day", "person", "unread", "person"])
+    expect(rows[1]).toMatchObject({ messages: [{ id: "a" }] })
+    expect(rows[3]).toMatchObject({ messages: [{ id: "b" }, { id: "c" }] })
+  })
+
+  it("splits a bot group", () => {
+    const rows = timelineRows([reply("r1", 1), reply("r2", 2)], day, undefined, "r2")
+    expect(rows.map((row) => row.kind)).toEqual(["day", "bot", "unread", "bot"])
+    expect(rows[1]).toMatchObject({ entries: [{ id: "r1" }] })
+    expect(rows[3]).toMatchObject({ entries: [{ id: "r2" }] })
+  })
+
+  it("puts the unread line after the day line when the day changes", () => {
+    const rows = timelineRows([person("a", 1), reply("r", 1001)], day, undefined, "r")
+    expect(rows.map((row) => row.kind)).toEqual(["day", "person", "day", "unread", "bot"])
+  })
+
+  it("puts the unread line before the first item", () => {
+    const rows = timelineRows([person("a", 1)], day, undefined, "a")
+    expect(rows.map((row) => row.kind)).toEqual(["day", "unread", "person"])
+  })
+
+  it("adds no unread line for an unknown or missing id", () => {
+    expect(timelineRows([person("a", 1)], day).map((row) => row.kind)).toEqual(["day", "person"])
+    expect(timelineRows([person("a", 1)], day, undefined, "gone").map((row) => row.kind)).toEqual([
+      "day",
+      "person",
+    ])
+  })
+})
+
 describe("timelineRows", () => {
   const dayOf = (at: number) => (at < 1000 ? "2026-11-25" : "2026-11-26")
 

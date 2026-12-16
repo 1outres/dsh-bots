@@ -5,6 +5,7 @@ import type { TimelineImages } from "./images"
 import type { TimelinesHub } from "./model"
 import type { PresentedImages } from "./presented-images"
 import type { SessionLogSeats } from "./seats"
+import type { UnreadStore } from "./unread"
 
 export interface MainViewFace {
   readonly timelines: TimelinesHub
@@ -13,5 +14,6 @@ export interface MainViewFace {
   readonly seats: SessionLogSeats
   readonly width: PanelWidth
   readonly connectors: ConnectorsHub
+  readonly unread: UnreadStore
   decide: MainViewClient["decide"]
 }

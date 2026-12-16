@@ -25,14 +25,19 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
   const spaces = node.spaces
   const listed = 1 + sessions.length + (overflow === undefined ? 0 : 1)
   const size = listed + (spaces === undefined ? 0 : 1)
+  const format = localeFormat(t)
   const botStatus = useObservable(status)[bot.id]
   const waiting = useObservable(props.waiting)[bot.id]
   const incidents = useObservable(props.incidents)[bot.id]
-  const waitingText =
-    waiting === undefined ? undefined : localeFormat(t).count("bot.waiting", waiting)
+  const unread = useObservable(props.unread)[bot.id]
+  const waitingText = waiting === undefined ? undefined : format.count("bot.waiting", waiting)
   const incidentsText =
-    incidents === undefined ? undefined : localeFormat(t).count("bot.incidents", incidents)
-  const description = [incidentsText, waitingText].filter((part) => part !== undefined).join(", ")
+    incidents === undefined ? undefined : format.count("bot.incidents", incidents)
+  const unreadText =
+    unread === undefined || unread <= 0 ? undefined : format.count("bot.unread", unread)
+  const description = [incidentsText, waitingText, unreadText]
+    .filter((part) => part !== undefined)
+    .join(", ")
   const menuOpen = useObservable(props.menuBot) === bot.id
   const opener = rowMenuOpener(bot.id)
   const buttonExpanded = useObservable(props.menuOpener) === opener
@@ -111,6 +116,18 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
             aria-label={waitingText}
           >
             {waiting}
+          </span>
+        )}
+        {unreadText !== undefined && unread !== undefined && (
+          <span
+            className="dshb-waiting"
+            data-tone="unread"
+            data-dshb-unread=""
+            title={unreadText}
+            role="img"
+            aria-label={unreadText}
+          >
+            {format.number(unread)}
           </span>
         )}
         {running && <span className="dshb-dot" />}

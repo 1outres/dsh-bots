@@ -5,16 +5,21 @@ import {
   isOwnMessage,
   itemsAfter,
   nearTail,
+  type SettleOptions,
   scrolledTo,
   itemsSettled as settled,
   type TailState,
   tailEntries,
+  unreadStart,
   unseenCount as unseen,
 } from "../src/client/main-view/tail"
 import type { MainPendingMessage, MainTimelineItem } from "../src/shared/main-view"
 
-const itemsSettled = (tail: TailState, items: readonly MainTimelineItem[]) =>
-  settled(tail, tailEntries(items, []))
+const itemsSettled = (
+  tail: TailState,
+  items: readonly MainTimelineItem[],
+  options?: SettleOptions,
+) => settled(tail, tailEntries(items, []), options)
 
 const unseenCount = (tail: TailState, items: readonly MainTimelineItem[]) =>
   unseen(tail, tailEntries(items, []))
@@ -223,5 +228,117 @@ describe("pending messages in the tail", () => {
     const away: TailState = { following: false, seenId: "a", lastId: "a" }
     const entries = tailEntries([reply("a")], [pending("p", { kind: "web" })])
     expect(settled(away, entries).pin).toBe(true)
+  })
+
+  it("starts the unread line at an incoming pending message after the seen item", () => {
+    const away: TailState = { following: false, seenId: "a", lastId: "a" }
+    const entries = tailEntries(
+      [reply("a")],
+      [
+        pending("p", {
+          kind: "channel",
+          channel: "Discord",
+          place: "DM",
+          name: "Alice",
+          handle: "alice",
+          owner: false,
+          bot: false,
+        }),
+      ],
+    )
+    expect(unseen(away, entries)).toBe(1)
+    expect(unreadStart(away, entries)).toBe("p")
+  })
+})
+
+describe("unreadStart", () => {
+  const entries = [
+    { id: "a", own: false },
+    { id: "b", own: false },
+    { id: "c", own: false },
+  ]
+
+  it("is the first item after the one seen while away", () => {
+    expect(unreadStart({ following: false, seenId: "a", lastId: "c" }, entries)).toBe("b")
+  })
+
+  it("is undefined while following, when everything is seen, and without a seen item", () => {
+    expect(unreadStart({ following: true, seenId: "a", lastId: "c" }, entries)).toBeUndefined()
+    expect(unreadStart({ following: false, seenId: "c", lastId: "c" }, entries)).toBeUndefined()
+    expect(unreadStart({ following: false, seenId: "gone", lastId: "c" }, entries)).toBeUndefined()
+  })
+
+  it("treats every item as unread when nothing was seen yet and the reader is away", () => {
+    expect(
+      unseenCount({ following: false, seenId: undefined, lastId: "c" }, [
+        reply("a"),
+        reply("b"),
+        reply("c"),
+      ]),
+    ).toBe(3)
+    expect(unreadStart({ following: false, seenId: undefined, lastId: "c" }, entries)).toBe("a")
+  })
+})
+
+describe("a hidden tab", () => {
+  it("marks the history already there on the first load as read even when hidden", () => {
+    const result = itemsSettled(INITIAL_TAIL, [web("a"), reply("b")], {
+      hidden: true,
+      initial: true,
+    })
+    expect(result).toEqual({
+      tail: { following: true, seenId: "b", lastId: "b" },
+      pin: true,
+    })
+  })
+
+  it("unfollows without pinning when new items arrive while hidden", () => {
+    const at: TailState = { following: true, seenId: "a", lastId: "a" }
+    const result = itemsSettled(at, [web("a"), reply("b")], { hidden: true })
+    expect(result).toEqual({
+      tail: { following: false, seenId: "a", lastId: "b" },
+      pin: false,
+    })
+  })
+
+  it("keeps the unread items after the tab is visible again until the reader returns", () => {
+    const hidden = itemsSettled(
+      { following: true, seenId: "a", lastId: "a" },
+      [reply("a"), reply("b")],
+      { hidden: true },
+    ).tail
+    const entries = tailEntries([reply("a"), reply("b"), reply("c")], [])
+    const visible = settled(hidden, entries, { hidden: false })
+    expect(visible).toEqual({
+      tail: { following: false, seenId: "a", lastId: "c" },
+      pin: false,
+    })
+    expect(unseenCount(hidden, [reply("a"), reply("b"), reply("c")])).toBe(2)
+    expect(unreadStart(hidden, entries)).toBe("b")
+    expect(unseen(followedTail(hidden), entries)).toBe(0)
+    expect(unreadStart(followedTail(hidden), entries)).toBeUndefined()
+  })
+
+  it("marks the owner's own message as read and moves to the end while hidden too", () => {
+    const away: TailState = { following: false, seenId: "a", lastId: "a" }
+    const result = itemsSettled(away, [reply("a"), reply("b"), web("c")], {
+      hidden: true,
+    })
+    expect(result).toEqual({
+      tail: { following: true, seenId: "c", lastId: "c" },
+      pin: true,
+    })
+  })
+
+  it("ignores scroll events while hidden", () => {
+    const view = (scrollTop: number) => ({
+      scrollHeight: 1000,
+      scrollTop,
+      clientHeight: 500,
+    })
+    const away: TailState = { following: false, seenId: "a", lastId: "c" }
+    expect(scrolledTo(away, 100, view(500), true)).toBe(away)
+    const at: TailState = { following: true, seenId: "c", lastId: "c" }
+    expect(scrolledTo(at, 500, view(200), true)).toBe(at)
   })
 })

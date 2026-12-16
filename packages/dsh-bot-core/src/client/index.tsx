@@ -176,6 +176,12 @@ export function apply(ctx: ClientContext): void {
     classify: classification.classify,
     viewer: files.viewer,
   })
+  const mainView = wireMainView(ctx, {
+    remote,
+    bots,
+    binding: classification.binding,
+    connectors,
+  })
   const shell = wireShell(ctx, {
     classification,
     bots,
@@ -192,7 +198,7 @@ export function apply(ctx: ClientContext): void {
     settingsStack: screens.stack,
     connectorPanels: wireConnectorPanels(ctx, { remote, connectors, surfaces }),
     incidents,
-    mainView: wireMainView(ctx, { remote, bots, binding: classification.binding, connectors }),
+    mainView,
   })
 
   const spaces = wireSpaces(ctx, { remote, bots, screens })
@@ -214,6 +220,7 @@ export function apply(ctx: ClientContext): void {
     notices,
     progress,
     waiting,
+    unread: mainView.unread,
     incidents,
     deletion,
     managed,

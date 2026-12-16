@@ -73,6 +73,7 @@ type MainTimelineFrame =
 - `client/main-view/MainTimeline.tsx`: 描画。スクロールは `conversation.content` のスクロール本体（`[data-conversation-scroll]`）。上端近くで古いページを読み、読み足した分だけスクロール位置を保つ。
 - `client/main-view/tail.ts`（純粋）と `use-timeline-scroll.ts`: 末尾への追従。末尾から 96px 以内にいる間は追従し、項目が増えたとき、また内容の高さが変わったとき（`ResizeObserver`。提示された画像は読み込み後に広がる）は末尾に合わせ直す。離れている間は追従せず、見ていない項目の数を数える。
   追従をやめるのは、利用者が末尾から離れる向きに（上へ）スクロールしたときだけ。画像の読み込みなどで内容が伸びて末尾から遠く見えるだけでは、やめない（スクロールの前の位置より上に動いていなければ追従を続ける）。`ResizeObserver` は内容だけでなく、スクロール枠の直下の子（DSH の `[data-composer-seat]`、つまり入力欄や質問のドック）も見張り、高さが変わったら（追従中なら）末尾に合わせ直す。
+  タブが非表示の間（`document.hidden`）に項目が増えたときは、追従をやめ、`seenId` は最後に見たもののまま `lastId` だけを更新して、末尾に合わせ直さない。初回読み込みで既にある履歴は、タブが非表示でも既読にする。未読の先頭（`seenId` の次）には「新しいメッセージ」の区切り行（`UnreadLine.tsx`、`data-dshb-main-view-unread`）を出し、`rows.ts` の `timelineRows` はその位置で同じ話者のグループを分ける（日付の行が変わるときは日付の行の後、pending が未読の先頭なら pending の前）。未読件数は bot ごとの `UnreadStore`（`client/main-view/unread.ts`）に報告し、サイドバーの BOT 行にも件数バッジを出す。タブが非表示の間の新着と離れている間の新着だけが未読で、末尾を見ている間に届いた項目は既読になる。
   Web UI から送った自分のメッセージ（`author.kind === "web"` の `person`）が新しく届いたときは、位置にかかわらず末尾へ移って追従を再開する。
 - 追従していないときは「最下部へ戻る」ボタン（DSH の Chat の `chat.toBottom` と同じ 34px の丸いボタン。作曲欄の上に貼り付く）を出し、離れている間に増えた項目の数を添える。押すと末尾へ移って追従を再開し、焦点は会話のログに戻る。
 - `client/main-view/days.ts`（純粋）と `use-day-clock.ts`: 日付の行の「今日」「昨日」。次のローカル 0 時に `setTimeout` で描き直す。

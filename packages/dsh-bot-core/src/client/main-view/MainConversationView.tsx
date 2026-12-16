@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from "react"
+import { createContext, useCallback, useContext, useMemo } from "react"
 import { createPortal } from "react-dom"
 import type { BotView } from "../../shared/bots"
 import type { ConnectorsHub } from "../connectors-hub"
@@ -41,6 +41,10 @@ export function MainConversationView(props: ConversationViewsProps) {
   if (scope === undefined) throw new Error("bot-core: the Main view is drawn outside its scope")
   const seat = useObservable(scope.face.seats)[scope.sessionId]
   const connectors = useConnectorNames(scope.face.connectors, scope.bot.id)
+  const reportUnread = useCallback(
+    (count: number) => scope.face.unread.report(scope.bot.id, count),
+    [scope.face.unread, scope.bot.id],
+  )
   return (
     <>
       <MainTimeline
@@ -54,6 +58,7 @@ export function MainConversationView(props: ConversationViewsProps) {
         useChat={props.useChat}
         connectors={connectors}
         decide={(actionId, decision) => scope.face.decide(scope.bot.id, actionId, decision)}
+        reportUnread={reportUnread}
       />
       {seat !== undefined &&
         createPortal(props.renderSlot(SLOT.conversationSession, { view: "chat" }), seat)}

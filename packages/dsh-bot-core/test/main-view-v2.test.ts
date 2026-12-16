@@ -1,15 +1,17 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { en } from "../src/client/i18n"
 import { answerAuthorLine, answerLines, questionsByCall } from "../src/client/main-view/answers"
 import { MainTimeline } from "../src/client/main-view/MainTimeline"
 import type { TimelineFeed } from "../src/client/main-view/model"
 import { timelineRows } from "../src/client/main-view/rows"
 import { applyFrame, LOADING_TIMELINE } from "../src/client/main-view/state"
+import { UnreadLine } from "../src/client/main-view/UnreadLine"
 import { MAIN_VIEW_CSS } from "../src/client/styles-main-view"
 import type { ConnectorActionView } from "../src/shared/connectors"
 import type { MainPendingMessage, MainRunningTurn, MainTimelineItem } from "../src/shared/main-view"
-import { t, value } from "./support/client"
+import { t, translateWith, value } from "./support/client"
 import { type FakeTurnChat, fakeChat, timelineProps } from "./support/main-view"
 
 const AT = Date.UTC(2026, 11, 10, 3, 4)
@@ -338,6 +340,16 @@ describe("MainTimeline of the second version", () => {
       },
     })
     expect(openable).toContain('aria-expanded="false"')
+  })
+})
+
+describe("the unread line", () => {
+  it("is a separator marked for the styles with its translation", () => {
+    const html = renderToStaticMarkup(createElement(UnreadLine, { t: translateWith(en) }))
+    expect(html).toContain('class="dshb-mv-unread"')
+    expect(html).toContain('role="separator"')
+    expect(html).toContain('data-dshb-main-view-unread=""')
+    expect(html).toContain("New messages")
   })
 })
 

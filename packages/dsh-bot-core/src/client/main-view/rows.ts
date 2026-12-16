@@ -45,6 +45,7 @@ export type TimelineRow =
   | { readonly kind: "turn"; readonly key: string; readonly item: MainTurnOutcome }
   | { readonly kind: "notice"; readonly key: string; readonly item: MainNotice }
   | { readonly kind: "answer"; readonly key: string; readonly item: MainQuestionAnswer }
+  | { readonly kind: "unread"; readonly key: string }
 
 export const GROUP_GAP_MS = 5 * 60_000
 
@@ -63,6 +64,7 @@ export function timelineRows(
   items: readonly MainTimelineItem[],
   dayOf: (at: number) => string,
   streaming?: StreamingReply,
+  unreadId?: string,
 ): readonly TimelineRow[] {
   const rows: TimelineRow[] = []
   let day: string | undefined
@@ -80,6 +82,7 @@ export function timelineRows(
       day = itemDay
       rows.push({ kind: "day", key: `day:${itemDay}`, day: itemDay })
     }
+    if (item.id === unreadId) rows.push({ kind: "unread", key: "unread:line" })
     const last = rows.at(-1)
     switch (item.kind) {
       case "person":

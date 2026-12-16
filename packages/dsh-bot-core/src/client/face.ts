@@ -26,6 +26,7 @@ export interface BotsFace {
   readonly registrations: Registrations
   readonly status: Observable<Readonly<Record<string, BotStatus>>>
   readonly waiting: Observable<Readonly<Record<string, number>>>
+  readonly unread: Observable<Readonly<Record<string, number>>>
   readonly incidents: Observable<Readonly<Record<string, number>>>
   readonly sessions: Observable<SessionListState>
   readonly workspaces: Observable<WorkspaceSnapshot>

@@ -546,6 +546,7 @@ function sectionProps(spaces: ReturnType<typeof fakeSpacesFace>): ActionProps {
     status: value({}),
     waiting: value({}),
     incidents: value({}),
+    unread: value({}),
     managed: Object.assign(value({ sessions: [] }), {
       entrust: () => {},
       release: () => {},

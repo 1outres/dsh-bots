@@ -1,5 +1,6 @@
 export const APPROVALS_CSS = `
 .dshb-waiting[data-tone='danger'] { background: var(--dsw-alias-state-error-primary); }
+.dshb-waiting[data-tone='unread'] { background: var(--dsw-alias-state-business-primary); }
 .dshb-waiting {
   flex: none;
   min-width: 16px;
