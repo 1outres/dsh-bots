@@ -27,8 +27,11 @@ export function rootKindOf(
   return "other"
 }
 
-export function parentsOf(file: drive_v3.Schema$File, root: DriveRootKind): readonly string[] {
+export function parentsOf(
+  file: drive_v3.Schema$File,
+  root: DriveRootKind,
+): readonly string[] | undefined {
   if (Array.isArray(file.parents)) return [...file.parents]
   if (root !== "other") return []
-  throw new Error("Google Drive gave no parents of the file")
+  return undefined
 }

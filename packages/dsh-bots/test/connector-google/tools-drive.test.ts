@@ -193,16 +193,30 @@ describe("the Google Drive reading tools", () => {
     expect((await run("get_file", { file_id: drive.id })).text).toContain("- Location: Team")
   })
 
-  it("refuses a file whose parents Google Drive did not give", async () => {
+  it("shows a shared file whose parents Google Drive did not give under Shared with me", async () => {
     const { run } = await aliceSetup()
-    const odd = fake.driveFile("alice@example.com", {
+    const odd = fake.driveFile("bob@example.com", {
       name: "Odd",
       content: "x",
       missingParents: true,
     })
-    await expect(run("get_file", { file_id: odd.id })).rejects.toThrow(
-      "Google Drive gave no parents of the file",
+    fake.driveShare(odd.id, { type: "user", role: "reader", emailAddress: "alice@example.com" })
+    expect((await run("get_file", { file_id: odd.id })).text).toContain(
+      "- Location: /Shared with me/Odd",
     )
+  })
+
+  it("reads and saves a shared file whose parents Google Drive did not give", async () => {
+    const { run, saved } = await aliceSetup()
+    const odd = fake.driveFile("bob@example.com", {
+      name: "Attachment",
+      content: "shared words",
+      missingParents: true,
+    })
+    fake.driveShare(odd.id, { type: "user", role: "reader", emailAddress: "alice@example.com" })
+    expect((await run("read_file", { file_id: odd.id })).text).toContain("shared words")
+    await run("save_file", { file_id: odd.id, path: "classroom/attachment.txt" })
+    expect(saved("/home/bot/workspace/classroom/attachment.txt")).toBe("shared words")
   })
 
   it("lists the shared drives and who can see a file", async () => {
@@ -453,6 +467,23 @@ describe("the Google Drive approval tools", () => {
     expect(status?.state).toBe("failed")
     expect(status?.state === "failed" ? status.reason : "").toContain(
       "Google Drive cannot change the content of this format here",
+    )
+  })
+
+  it("refuse to move a file whose parents Google Drive did not give", async () => {
+    const { decide } = await aliceSetup()
+    const odd = fake.driveFile("bob@example.com", {
+      name: "Odd",
+      content: "x",
+      missingParents: true,
+    })
+    fake.driveShare(odd.id, { type: "user", role: "reader", emailAddress: "alice@example.com" })
+    const folder = fake.driveFile("alice@example.com", { name: "Archive", mimeType: FOLDER })
+    const refused = await decide("move_file", { file_id: odd.id, folder_id: folder.id })
+    const status = refused.done?.status
+    expect(status?.state).toBe("failed")
+    expect(status?.state === "failed" ? status.reason : "").toContain(
+      'Google Drive did not give the folder of "Odd", so it cannot be moved',
     )
   })
 

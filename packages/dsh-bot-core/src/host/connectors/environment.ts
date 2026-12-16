@@ -53,6 +53,7 @@ const WRITE_FILE = [
   "set -eu",
   "target=$1 mode=$2",
   'dir=$(dirname -- "$target")',
+  'mkdir -p -- "$dir"',
   'tmp=$(mktemp -- "$dir/.dsh-connector.XXXXXX")',
   "trap 'rm -f -- \"$tmp\"' EXIT",
   'cat > "$tmp"',
@@ -60,6 +61,10 @@ const WRITE_FILE = [
   'mv -f -- "$tmp" "$target"',
   "trap - EXIT",
 ].join("\n")
+
+export function writeFileArgv(path: string, mode: number): string[] {
+  return ["sh", "-c", WRITE_FILE, "sh", path, mode.toString(8)]
+}
 
 const unavailable = () => new Error("the bot's environment is not available now")
 
@@ -200,9 +205,8 @@ export function createConnectorEnvironment(
       return result.stdout
     },
     async writeFile(path, data, options = {}) {
-      const mode = (options.mode ?? 0o644).toString(8)
       const result = await exec({
-        argv: ["sh", "-c", WRITE_FILE, "sh", path, mode],
+        argv: writeFileArgv(path, options.mode ?? 0o644),
         stdin: data,
         timeoutMs: 60_000,
         maxOutputBytes: 4096,

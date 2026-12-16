@@ -38,18 +38,21 @@ export async function pathOf(
   if (root === "my-drive") return MY_DRIVE
   if (root === "shared-drive") return name
   const names = [name]
+  const sharedWithMe = () => `/${[SHARED_WITH_ME, ...names].join("/")}`
   let parents = parentsOf(file, root)
+  if (parents === undefined) return sharedWithMe()
   for (let depth = 0; depth < MAX_DEPTH; depth += 1) {
     const parentId = parents[0]
     if (parentId === undefined) break
     const parent = await parentOf(drive, parentId, signal)
-    if (parent === undefined) return `/${[SHARED_WITH_ME, ...names].join("/")}`
+    if (parent === undefined) return sharedWithMe()
     const parentRoot = rootKindOf(parent, rootId)
     const parentName = oneLine(requiredText(parent.name, "name"))
     if (parentRoot === "my-drive") return `/${[MY_DRIVE, ...names].join("/")}`
     if (parentRoot === "shared-drive") return `/${[parentName, ...names].join("/")}`
     names.unshift(parentName)
     parents = parentsOf(parent, parentRoot)
+    if (parents === undefined) return sharedWithMe()
   }
   return `/…/${names.join("/")}`
 }

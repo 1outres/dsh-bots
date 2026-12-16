@@ -68,7 +68,7 @@ export interface DriveFileFacts extends DriveEntry {
   readonly root: DriveRootKind
   readonly createdTime: string
   readonly lastModifyingUser?: string
-  readonly parents: readonly string[]
+  readonly parents: readonly string[] | undefined
   readonly driveId?: string
   readonly version: string
   readonly webViewLink?: string

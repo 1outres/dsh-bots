@@ -86,7 +86,7 @@ export interface MoveTarget {
   readonly facts: {
     readonly id: string
     readonly name: string
-    readonly parents: readonly string[]
+    readonly parents: readonly string[] | undefined
   }
   readonly path: string
 }
@@ -97,14 +97,20 @@ export async function moveFile(
   folder: MoveTarget,
   signal: AbortSignal,
 ): Promise<drive_v3.Schema$File> {
-  if (file.facts.parents.includes(folder.facts.id)) {
+  const parents = file.facts.parents
+  if (parents === undefined) {
+    throw new Error(
+      `Google Drive did not give the folder of "${file.facts.name}", so it cannot be moved`,
+    )
+  }
+  if (parents.includes(folder.facts.id)) {
     throw new Error(`"${file.facts.name}" is already in ${folder.path}`)
   }
   return updateFile(
     access,
     file.facts.id,
     {},
-    { addParents: [folder.facts.id], removeParents: [...file.facts.parents] },
+    { addParents: [folder.facts.id], removeParents: [...parents] },
     signal,
   )
 }

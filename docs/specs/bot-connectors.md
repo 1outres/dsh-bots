@@ -115,7 +115,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 - **環境の口**（`BotConnectorEnvironment`、`host/connectors/environment.ts`）: bot-core が登録中のリビジョンの files 行から受け取っている bot の `subprocess`（dsh-subprocess-ssh。VM の bot ユーザ）をそのまま使う。新しい SSH の仕組みは作らない。
   - `exec({ argv, cwd?, env?, stdin?, timeoutMs, maxOutputBytes, signal? })` → `{ exitCode, signal, timedOut, stdout: Uint8Array, stdoutTruncated, stderr }`。stdout は生のバイト列（PNG がそのまま取れる）。シェルは通さない。
   - `spawn({ argv, cwd?, env?, signal })` → stdin（write / end）・stdout（AsyncIterable<Uint8Array>）・done・terminate。MCP の stdio やバイトの中継（`socat - UNIX-CONNECT:…`）に使う。SSH が切れればプロセスも終わる（dsh-ssh ヘルパーの後始末）ので、常駐させたいものは VM の systemd に任せる。
-  - `readFile(path, { maxBytes })` / `writeFile(path, bytes, { mode })`（`sh` で一時ファイル → rename）。
+  - `readFile(path, { maxBytes })` / `writeFile(path, bytes, { mode })`（親ディレクトリを作ってから、`sh` で一時ファイル → rename）。
   - 呼ぶたびに環境を引き直す。環境が無ければ reject。sudo は argv に書く（bot は passwordless sudo）。
 - **常駐リソース**（`host/connectors/attachments.ts`）: `attachment.open` はそのコネクターが ready な bot の最初の実行で 1 回だけ開き、以後の実行で共有する（`run.attachment`）。ready を外れたとき（無効化、設定変更、環境の世代変化）、登録解除、bot の削除、unload で dispose。`ended` が解決したら忘れ、次の実行で開き直す。呼び出しを新しいリソースで再送はしない。
 - **画像**（`host/connectors/images.ts`）: `run.caller.images.admit({ mediaType, data })` は呼んだ Agent の現在のモデルが画像入力を宣言しているときだけ DSH の attachments に保存し、**モデルに送られる寸法**（`readImageRequest` の結果）と元の寸法を返す（dsh-cua と同じ手順）。結果の `images` に入れると、行がそれを `{ type: "image", attachment }` としてモデルに返す。画像を返せないモデルでは `{ ok: false, reason }`（コネクターが決める。黙ってテキストに落とさない）。**ledger には画像を保存しない**（承認後の実行には caller が無いので画像は作れない）。
