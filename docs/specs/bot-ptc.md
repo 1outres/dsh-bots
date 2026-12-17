@@ -160,7 +160,7 @@ native は今と同じ。PTC では次のように変わる。
 | 項目               | 既定                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------- |
 | `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js`                  |
-| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.3.0-rc.3 の `lib/process.js` の sha256）                                |
+| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.3.0-rc.4 の `lib/process.js` の sha256）                                |
 | `ptcTimeoutMs`     | `PTC_TIMEOUT_MS`（600000）。`run_code` の既定の時間。プログラムの中のツール呼び出しと承認の待ちを含む |
 | `ptcMaxTimeoutMs`  | `PTC_MAX_TIMEOUT_MS`（3600000）。`run_code` の `timeoutMs` で頼める最大                               |
 
@@ -234,7 +234,7 @@ PTC の target では、今の手順（SSH が答える、helper を温める、
 - `./sandbox`（`src/plugins/sandbox.ts`）は `SandboxProvider` を継ぎ、`confine` は `SandboxUnavailableError(mode, "a bot's VM is its boundary: …")` を投げる。
 - `./ptc-runtime`（`src/plugins/ptc-runtime.ts`）は `NodePtcRuntime` を継ぎ、`sandboxMode` だけを undefined にした。`@deepseek-ai/dsh-ptc-runtime-node` と `@deepseek-ai/dsh-sandbox` は peerDependencies（DSH に入っている。`dsh-sandbox-policy` と同じ扱い）。
 - bootstrap の確かめ方は `sha256sum -- <ptcBootstrap>` の最初の欄と `ptcBootstrapHash` の比較。終了コードが 0 でない、または値が違えば ensure を失敗させる。
-- `PTC_BOOTSTRAP_SHA256` は `0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40`（npm の `@deepseek-ai/dsh-ptc-runtime-node@0.3.0-rc.3` の `lib/process.js`。DSH の Host に入っているものとも同じ）。`test/ptc-runtime.test.ts` が devDependency の `process.js` と `build-base-image.sh` の既定値を確かめる。
+- `PTC_BOOTSTRAP_SHA256` は `0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40`（npm の `@deepseek-ai/dsh-ptc-runtime-node@0.3.0-rc.4` の `lib/process.js`。DSH の Host に入っているものとも同じ）。`test/ptc-runtime.test.ts` が devDependency の `process.js` と `build-base-image.sh` の既定値を確かめる。
 - `test/ptc-runtime.test.ts` は、bot-vm の `ssh`（`bootstrapPath` と `bootstrapHash` つき）、dsh-ssh の本物の helper、`dsh-subprocess-ssh`、`./sandbox`、`./ptc-runtime` を組んでプログラムを動かす（「前提」の spike をテストにしたもの）。
 
 **画面**
