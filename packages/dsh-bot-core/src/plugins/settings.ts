@@ -53,7 +53,7 @@ export default class BotSettingsTool {
     const call = methodOf<CallSettingsTool>(bot, CALL_SETTINGS_TOOL)
     const { botId, token } = config
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      const { tools, dispose } = botAgentTools(ctx, botId, token, ["registry"])
       tools.register(
         defineTool({
           name: SETTINGS_TOOL,

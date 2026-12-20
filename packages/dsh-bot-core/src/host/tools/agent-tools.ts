@@ -15,6 +15,8 @@ export class AgentTools {
   private readonly agents = new Set<Agent>()
   private readonly shown = new WeakMap<Agent, string>()
   private readonly listeners = new Set<() => void>()
+  private batchDepth = 0
+  private batchChanged = false
 
   get entries(): Pick<ToolRegistry, "get" | "getAll"> {
     return this.registry
@@ -26,11 +28,24 @@ export class AgentTools {
     }
     const dispose = this.registry.register(definition)
     this.offers.set(definition.name, { definition, available })
-    for (const agent of this.agents) this.refresh(agent)
+    this.refreshAgents()
     return () => {
       this.offers.delete(definition.name)
       dispose()
-      for (const agent of this.agents) this.refresh(agent)
+      this.refreshAgents()
+    }
+  }
+
+  batch(work: () => void): void {
+    this.batchDepth += 1
+    try {
+      work()
+    } finally {
+      this.batchDepth -= 1
+      if (this.batchDepth === 0 && this.batchChanged) {
+        this.batchChanged = false
+        this.refreshAll()
+      }
     }
   }
 
@@ -40,10 +55,10 @@ export class AgentTools {
     for (const offer of this.offers.values()) {
       if (offer.available(agent)) names.push(offer.definition.name)
     }
-    this.registry.set(agent, names)
     const key = names.join("\u0000")
     if (this.shown.get(agent) === key) return
     this.shown.set(agent, key)
+    this.registry.set(agent, names)
     for (const listener of [...this.listeners]) listener()
   }
 
@@ -64,5 +79,13 @@ export class AgentTools {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  private refreshAgents(): void {
+    if (this.batchDepth > 0) {
+      this.batchChanged = true
+      return
+    }
+    for (const agent of this.agents) this.refresh(agent)
   }
 }

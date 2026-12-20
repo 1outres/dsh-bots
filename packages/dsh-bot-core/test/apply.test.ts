@@ -44,6 +44,8 @@ import {
   type ScheduleToolAvailable,
   SESSION_TOOLS_AVAILABLE,
   type SessionToolsAvailable,
+  WATCH_TOOL_AVAILABILITY,
+  type WatchToolAvailability,
 } from "../src/internal"
 import {
   type BotEnvironmentAllowance,
@@ -2255,6 +2257,30 @@ describe("bot-core apply", () => {
       sessionIds: ["dev"],
     })
     expect(panel.view(owner).workspaces[0]).toMatchObject({ workspaceId: "w1", enabled: false })
+  })
+
+  it("watches only the tool availability sources asked for", async () => {
+    const h = await start(new Map([["a", bot()]]))
+    await flush()
+    const botService = botOf(h.ctx)
+    const watch = Reflect.get(botService, WATCH_TOOL_AVAILABILITY) as WatchToolAvailability
+    const calls: string[] = []
+    const offRegistry = watch.call(botService, "a", "tok", () => calls.push("registry"), [
+      "registry",
+    ])
+    h.ctx.emit("domain/changed" as never, { domain: "workspace" } as never)
+    const panel = feedbackPanels.at(-1) as FeedbackPanel
+    const owner = { kind: "owner" }
+    await panel.setFeatureEnabled(owner, true)
+    expect(calls).toEqual([])
+    offRegistry()
+    const offFeedback = watch.call(botService, "a", "tok", () => calls.push("feedback"), [
+      "feedback",
+      "feedback",
+    ])
+    await panel.setFeatureEnabled(owner, false)
+    expect(calls).toEqual(["feedback"])
+    offFeedback()
   })
 
   it("registers Workspace connector tools as Host tools for the Workspaces that turned them on, hidden from bots (real wiring)", async () => {

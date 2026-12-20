@@ -3,7 +3,13 @@ import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
 import { botAgentTools } from "../src/agent-tools"
-import { ATTACH_AGENT_TOOLS, WATCH_TOOL_AVAILABILITY } from "../src/internal"
+import { AgentTools } from "../src/host/tools/agent-tools"
+import {
+  AGENT_BELONGS_TO_BOT,
+  ATTACH_AGENT_TOOLS,
+  type ToolAvailabilitySource,
+  WATCH_TOOL_AVAILABILITY,
+} from "../src/internal"
 import { agentCreated, TestAgents, TestTools } from "./support/tools"
 
 const probe: ToolDefinition = {
@@ -22,12 +28,35 @@ interface AttachedTools {
 
 const attached = new Set<AttachedTools>()
 
+interface WatchedAvailability {
+  readonly botId: string
+  readonly token: string
+  readonly sources: readonly ToolAvailabilitySource[]
+}
+
+const watched: WatchedAvailability[] = []
+
 class FakeBot extends Service {
+  readonly listeners = new Set<() => void>()
+  owner: (botId: string, agentId: string) => boolean = () => true
+
   constructor(ctx: Context) {
     super(ctx, "bot")
   }
-  [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
-    return () => {}
+  [WATCH_TOOL_AVAILABILITY](
+    botId: string,
+    token: string,
+    listener: () => void,
+    sources: readonly ToolAvailabilitySource[],
+  ) {
+    watched.push({ botId, token, sources })
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  [AGENT_BELONGS_TO_BOT](botId: string, agentId: string) {
+    return this.owner(botId, agentId)
   }
   [ATTACH_AGENT_TOOLS](botId: string, token: string, registry: AttachedTools["registry"]) {
     const entry = { botId, token, registry }
@@ -35,6 +64,9 @@ class FakeBot extends Service {
     return () => {
       attached.delete(entry)
     }
+  }
+  notify() {
+    for (const listener of [...this.listeners]) listener()
   }
 }
 
@@ -45,14 +77,15 @@ async function host() {
   await root.plugin(TestAgents)
   const agents = root.get("agents") as unknown as TestAgents
   const tools = root.get("tools") as unknown as TestTools
-  return { root, agents, tools }
+  const bot = root.get("bot") as unknown as FakeBot
+  return { root, agents, tools, bot }
 }
 
 describe("the tools botAgentTools offers", () => {
   it("reaches an Agent that is already live when the row mounts", async () => {
     const { root, agents, tools } = await host()
     const main = agents.add({ id: "main" } as Agent)
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     mounted.tools.register(probe, (agent) => agent.id === "main")
     expect(tools.get("probe", main as never)?.name).toBe("probe")
     mounted.dispose()
@@ -60,7 +93,7 @@ describe("the tools botAgentTools offers", () => {
 
   it("reaches a fresh Agent when it is created, before its first turn", async () => {
     const { root, agents, tools } = await host()
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     mounted.tools.register(probe, (agent) => agent.id === "main")
     const main = agents.add({ id: "main" } as Agent)
     await agentCreated(root, main)
@@ -70,7 +103,7 @@ describe("the tools botAgentTools offers", () => {
 
   it("reaches an Agent whose preset is selected after the row mounted", async () => {
     const { root, agents, tools } = await host()
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     let offered = false
     mounted.tools.register(probe, () => offered)
     const main = agents.add({ id: "main" } as Agent)
@@ -84,7 +117,7 @@ describe("the tools botAgentTools offers", () => {
 
   it("reaches an Agent at the start of each turn", async () => {
     const { root, agents, tools } = await host()
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     let offered = false
     mounted.tools.register(probe, () => offered)
     const main = agents.add({ id: "main" } as Agent)
@@ -97,7 +130,7 @@ describe("the tools botAgentTools offers", () => {
 
   it("keeps Agent creation working when a tool's availability throws", async () => {
     const { root, agents, tools } = await host()
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     mounted.tools.register(probe, () => {
       throw new Error("availability exploded")
     })
@@ -107,10 +140,58 @@ describe("the tools botAgentTools offers", () => {
     mounted.dispose()
   })
 
+  it("offers its tools only to Agents of its bot", async () => {
+    const { root, agents, tools, bot } = await host()
+    bot.owner = (botId, agentId) => botId === "a" && agentId === "mine"
+    const mine = agents.add({ id: "mine" } as Agent)
+    const other = agents.add({ id: "other" } as Agent)
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
+    mounted.tools.register(probe, () => true)
+    expect(tools.get("probe", mine as never)?.name).toBe("probe")
+    expect(tools.get("probe", other as never)).toBeUndefined()
+    mounted.dispose()
+  })
+
+  it("does not give tools to an Agent of another bot when it is created", async () => {
+    const { root, agents, tools, bot } = await host()
+    bot.owner = (_botId, agentId) => agentId === "mine"
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
+    mounted.tools.register(probe, () => true)
+    const other = agents.add({ id: "other" } as Agent)
+    await agentCreated(root, other)
+    expect(tools.get("probe", other as never)).toBeUndefined()
+    const mine = agents.add({ id: "mine" } as Agent)
+    await agentCreated(root, mine)
+    expect(tools.get("probe", mine as never)?.name).toBe("probe")
+    mounted.dispose()
+  })
+
+  it("adds tools to an Agent that becomes owned after a changes notification", async () => {
+    const { root, agents, tools, bot } = await host()
+    let owned = false
+    bot.owner = (_botId, agentId) => owned && agentId === "main"
+    const main = agents.add({ id: "main" } as Agent)
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
+    mounted.tools.register(probe, () => true)
+    expect(tools.get("probe", main as never)).toBeUndefined()
+    owned = true
+    bot.notify()
+    expect(tools.get("probe", main as never)?.name).toBe("probe")
+    mounted.dispose()
+  })
+
+  it("watches only the tool availability sources it is given", async () => {
+    const { root } = await host()
+    watched.length = 0
+    const mounted = botAgentTools(root, "a", "t", ["registry", "feedback"])
+    expect(watched).toEqual([{ botId: "a", token: "t", sources: ["registry", "feedback"] }])
+    mounted.dispose()
+  })
+
   it("hands its tools to the bot service for the revision, so the Host knows what the bot offers each Agent", async () => {
     const { root, agents } = await host()
     const main = agents.add({ id: "main" } as Agent)
-    const mounted = botAgentTools(root, "a", "t")
+    const mounted = botAgentTools(root, "a", "t", ["registry"])
     mounted.tools.register(probe, () => true)
     mounted.tools.refresh(main)
     const [entry] = [...attached]
@@ -119,5 +200,55 @@ describe("the tools botAgentTools offers", () => {
     expect(entry?.registry.offered(main).map((tool) => tool.name)).toEqual(["probe"])
     mounted.dispose()
     expect(attached.size).toBe(0)
+  })
+})
+
+describe("AgentTools batches", () => {
+  const named = (name: string): ToolDefinition =>
+    ({
+      ...probe,
+      name,
+      description: name,
+    }) as never
+
+  it("evaluates availability once at the end of a batch", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    let calls = 0
+    tools.register(probe, () => {
+      calls += 1
+      return true
+    })
+    tools.refresh(agent)
+    calls = 0
+    tools.batch(() => {
+      tools.register(named("first"), () => true)
+      tools.register(named("second"), () => true)
+      expect(calls).toBe(0)
+    })
+    expect(calls).toBe(1)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["probe", "first", "second"])
+  })
+
+  it("evaluates availability once at the end of nested batches", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    let calls = 0
+    tools.register(probe, () => {
+      calls += 1
+      return true
+    })
+    tools.refresh(agent)
+    calls = 0
+    tools.batch(() => {
+      tools.register(named("first"), () => true)
+      tools.batch(() => {
+        tools.register(named("second"), () => true)
+        expect(calls).toBe(0)
+      })
+      expect(calls).toBe(0)
+    })
+    expect(calls).toBe(1)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["probe", "first", "second"])
   })
 })

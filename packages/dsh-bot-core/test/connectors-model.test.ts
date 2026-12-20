@@ -268,4 +268,181 @@ describe("connector tool surface", () => {
     expect(send?.sessions).toBe("main")
     expect(send?.parameters).toMatchObject({ type: "object", required: ["to", "body"] })
   })
+  it("returns the cached tool list for a bot", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    expect(surface.tools("b1")).toBe(surface.tools("b1"))
+  })
+
+  it("recomputes a bot's tools after a permission change", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    const before = surface.tools("b1")
+    await setup.permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
+    const after = surface.tools("b1")
+    expect(after).not.toBe(before)
+    expect(after.map((tool) => tool.name)).toEqual([
+      "mail_send",
+      "connector_pending_list",
+      "connector_pending_cancel",
+    ])
+  })
+
+  it("recomputes a bot's tools after a settings change", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    const before = surface.tools("b1")
+    await setup.settings.configure(botSubject("b1"), setup.connector, {
+      enabled: false,
+      values: {},
+    })
+    const after = surface.tools("b1")
+    expect(after).not.toBe(before)
+    expect(after).toEqual([])
+  })
+
+  it("recomputes a bot's tools after a ledger change", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    expect(surface.tools("b1")).toEqual([])
+    await setup.ledger.create({
+      ...action("pending"),
+      id: "act-1",
+      botId: "b1",
+      expiresAt: setup.clock.now() + 10_000,
+    })
+    expect(surface.tools("b1").map((tool) => tool.name)).toEqual([
+      "connector_pending_list",
+      "connector_pending_cancel",
+    ])
+  })
+
+  it("recomputes the tools of every bot after the accounts change", async () => {
+    const setup = brokerSetup()
+    let notifyAccounts: (() => void) | undefined
+    const surface = createConnectorToolSurface({
+      ...setup,
+      subscribeAccounts(listener) {
+        notifyAccounts = listener
+        return () => {}
+      },
+    })
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1", "b2"])
+    const before = surface.tools("b1")
+    const beforeOther = surface.tools("b2")
+    setup.records.rows.set("b1:mail:echo", {
+      botId: "b1",
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+      updatedAt: 1,
+    })
+    notifyAccounts?.()
+    const after = surface.tools("b1")
+    expect(after).not.toBe(before)
+    expect(after.map((tool) => tool.name)).toEqual([
+      "mail_send",
+      "connector_pending_list",
+      "connector_pending_cancel",
+    ])
+    expect(surface.tools("b2")).not.toBe(beforeOther)
+  })
+
+  it("keeps a bot's cached tools when another bot's permissions change", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1", "b2"])
+    const before = surface.tools("b1")
+    await setup.permissions.set(botSubject("b2"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
+    expect(surface.tools("b1")).toBe(before)
+  })
+
+  it("finds one tool by name and routes it", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    const send = surface.tool("b1", "mail_send")
+    expect(send).toBe(surface.tools("b1").find((tool) => tool.name === "mail_send"))
+    expect(surface.tool("b1", "mail_missing")).toBeUndefined()
+    expect(surface.route("b1", "mail_send")).toEqual({
+      kind: "connector",
+      connectorId: "mail",
+      tool: "send",
+    })
+    expect(surface.route("b1", "connector_pending_list")).toEqual({ kind: "pending-list" })
+    expect(surface.route("b1", "connector_pending_cancel")).toEqual({ kind: "pending-cancel" })
+    expect(surface.route("b1", "mail_missing")).toBeUndefined()
+  })
+
+  it("notifies every watcher of a bot with the same tools", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    const first: (readonly { readonly name: string }[])[] = []
+    const second: (readonly { readonly name: string }[])[] = []
+    const offFirst = surface.watch("b1", (tools) => first.push(tools))
+    const offSecond = surface.watch("b1", (tools) => second.push(tools))
+    await setup.permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
+    offFirst()
+    offSecond()
+    expect(first).toHaveLength(2)
+    expect(second).toHaveLength(2)
+    expect(first[0]).toBe(second[0])
+    expect(first[1]).toBe(second[1])
+    expect(first[1]?.map((tool) => tool.name)).toEqual([
+      "mail_send",
+      "connector_pending_list",
+      "connector_pending_cancel",
+    ])
+  })
+
+  it("stops notifying watchers after dispose", async () => {
+    const setup = brokerSetup()
+    const surface = createConnectorToolSurface(setup)
+    const seen: string[][] = []
+    surface.watch("b1", (tools) => seen.push(tools.map((tool) => tool.name)))
+    seen.length = 0
+    surface.dispose()
+    setup.catalog.register(setup.connector)
+    await setup.enable(setup.connector, ["b1"])
+    await setup.permissions.set(botSubject("b1"), {
+      connectorId: "mail",
+      tool: "echo",
+      permission: "disallow",
+    })
+    await setup.settings.configure(botSubject("b1"), setup.connector, {
+      enabled: false,
+      values: {},
+    })
+    await setup.ledger.create({
+      ...action("pending"),
+      id: "act-1",
+      botId: "b1",
+      expiresAt: setup.clock.now() + 10_000,
+    })
+    expect(seen).toEqual([])
+  })
 })

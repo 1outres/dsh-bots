@@ -3,13 +3,21 @@ import { defineConnectorTool } from "../src/connector-contract"
 import type { BotConnectionProvider, BotConnectorRun, BotOnlyConnector } from "../src/contract"
 import { createOAuthClients } from "../src/host/connections/clients"
 import { createSignInCompletion } from "../src/host/connections/complete-signin"
-import type { ConnectionRecord } from "../src/host/connections/domain"
+import type {
+  ClientRecord,
+  ConnectionRecord,
+  GrantRecord,
+  RemovalRecord,
+  StoredConnectionRecord,
+  WorkspaceConnectionGrantRecord,
+} from "../src/host/connections/domain"
 import { createManagedSignIns } from "../src/host/connections/managed-signin"
 import type { OAuthFetch } from "../src/host/connections/oauth"
 import { createOAuthSignIn } from "../src/host/connections/oauth-signin"
 import { createConnectionPanel } from "../src/host/connections/panel"
 import { createConnectionProviders } from "../src/host/connections/providers"
 import { createConnectionServices } from "../src/host/connections/services"
+import { createConnectionStore } from "../src/host/connections/store"
 import { createConnectionTokens } from "../src/host/connections/tokens"
 import {
   type ConnectionCredentialRecords,
@@ -18,7 +26,9 @@ import {
 import { createConnectorCatalog } from "../src/host/connectors/catalog"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import { botSubject, type ConnectorSubject, workspaceSubject } from "../src/shared/connectors"
+import { memoryTable } from "./channels-support"
 import { brokerSetup, settle } from "./connectors-support"
+import { writeQueue } from "./support/storage"
 
 const OWNER = { kind: "owner" }
 
@@ -743,5 +753,158 @@ describe("connector catalog with connections", () => {
         },
       }),
     ).toThrow("events but no connections")
+  })
+})
+
+function connectionRecord(
+  id: string,
+  createdAt: number,
+  override: Partial<ConnectionRecord> = {},
+): ConnectionRecord {
+  return {
+    id,
+    provider: "acme",
+    services: ["inbox"],
+    label: id,
+    account: { subject: id, email: `${id}@acme.test` },
+    status: "active",
+    createdAt,
+    authorizedAt: createdAt,
+    authority: { kind: "oauth", issuer: "https://oauth.acme.test", grantedScopes: ["mail.read"] },
+    ...override,
+  }
+}
+
+function connectionStoreSetup() {
+  return createConnectionStore({
+    queue: writeQueue(),
+    connections: memoryTable<StoredConnectionRecord>(),
+    grants: memoryTable<GrantRecord>(),
+    workspaceConnectionGrants: memoryTable<WorkspaceConnectionGrantRecord>(),
+    clients: memoryTable<ClientRecord>(),
+    pendingRemovals: memoryTable<RemovalRecord>(),
+    now: () => 100,
+  })
+}
+
+describe("connection store cache", () => {
+  it("lists connections by createdAt and id and reuses the cached array", async () => {
+    const store = connectionStoreSetup()
+    await store.put(connectionRecord("conn-b", 2))
+    await store.put(connectionRecord("conn-c", 1))
+    await store.put(connectionRecord("conn-a", 1))
+    const listed = store.list()
+    expect(listed.map((record) => record.id)).toEqual(["conn-a", "conn-c", "conn-b"])
+    expect(store.list()).toBe(listed)
+  })
+
+  it("clears cached lists after put, rename, setStatus and remove", async () => {
+    const store = connectionStoreSetup()
+    const empty = store.list()
+    expect(empty).toEqual([])
+    await store.put(connectionRecord("conn-a", 2))
+    expect(store.list()).not.toBe(empty)
+    expect(store.list().map((record) => record.id)).toEqual(["conn-a"])
+    await store.put(connectionRecord("conn-b", 1))
+    expect(store.list().map((record) => record.id)).toEqual(["conn-b", "conn-a"])
+    const beforeRename = store.list()
+    await store.rename("conn-a", "Renamed")
+    expect(store.list()).not.toBe(beforeRename)
+    expect(store.list().find((record) => record.id === "conn-a")?.label).toBe("Renamed")
+    const beforeStatus = store.list()
+    await store.setStatus("conn-a", "needs-reauth", { en: "again" })
+    expect(store.list()).not.toBe(beforeStatus)
+    expect(store.list().find((record) => record.id === "conn-a")).toMatchObject({
+      status: "needs-reauth",
+      statusReason: { en: "again" },
+    })
+    await store.assign(botSubject("b1"), "conn-a", true)
+    const assignedBeforeRemove = store.assigned(botSubject("b1"))
+    expect(assignedBeforeRemove.map((record) => record.id)).toEqual(["conn-a"])
+    const beforeRemove = store.list()
+    await store.remove("conn-a")
+    expect(store.list()).not.toBe(beforeRemove)
+    expect(store.list().map((record) => record.id)).toEqual(["conn-b"])
+    expect(store.assigned(botSubject("b1"))).not.toBe(assignedBeforeRemove)
+    expect(store.assigned(botSubject("b1"))).toEqual([])
+  })
+
+  it("clears cached lists and assignments after assign and unassign", async () => {
+    const store = connectionStoreSetup()
+    await store.put(connectionRecord("conn-a", 1))
+    await store.put(connectionRecord("conn-b", 2))
+    const listed = store.list()
+    const assignedEmpty = store.assigned(botSubject("b1"))
+    expect(assignedEmpty).toEqual([])
+    await store.assign(botSubject("b1"), "conn-b", true)
+    const assigned = store.assigned(botSubject("b1"))
+    expect(assigned).not.toBe(assignedEmpty)
+    expect(assigned.map((record) => record.id)).toEqual(["conn-b"])
+    expect(store.assigned(botSubject("b1"))).toBe(assigned)
+    const listedAfterAssign = store.list()
+    expect(listedAfterAssign).not.toBe(listed)
+    expect(listedAfterAssign.map((record) => record.id)).toEqual(["conn-a", "conn-b"])
+    await store.assign(botSubject("b1"), "conn-b", false)
+    expect(store.assigned(botSubject("b1"))).not.toBe(assigned)
+    expect(store.assigned(botSubject("b1"))).toEqual([])
+    expect(store.list()).not.toBe(listedAfterAssign)
+  })
+
+  it("returns a subject's assignments in list order and keeps kinds apart", async () => {
+    const store = connectionStoreSetup()
+    await store.put(connectionRecord("conn-c", 1))
+    await store.put(connectionRecord("conn-a", 2))
+    await store.put(connectionRecord("conn-b", 1))
+    await store.assign(botSubject("b1"), "conn-c", true)
+    await store.assign(botSubject("b1"), "conn-a", true)
+    await store.assign(workspaceSubject("w1"), "conn-b", true)
+    await store.assign(workspaceSubject("w1"), "conn-c", true)
+    await store.assign(botSubject("w1"), "conn-a", true)
+    const assignedBot = store.assigned(botSubject("b1"))
+    expect(assignedBot.map((record) => record.id)).toEqual(["conn-c", "conn-a"])
+    expect(store.assigned(botSubject("b1"))).toBe(assignedBot)
+    const assignedWorkspace = store.assigned(workspaceSubject("w1"))
+    expect(assignedWorkspace.map((record) => record.id)).toEqual(["conn-b", "conn-c"])
+    expect(store.assigned(workspaceSubject("w1"))).toBe(assignedWorkspace)
+    expect(store.assigned(botSubject("w1")).map((record) => record.id)).toEqual(["conn-a"])
+    expect(store.list().map((record) => record.id)).toEqual(["conn-b", "conn-c", "conn-a"])
+  })
+
+  it("keeps byAccount and isAssigned right after writes", async () => {
+    const store = connectionStoreSetup()
+    await store.put(connectionRecord("conn-a", 1))
+    const identity = { at: "provider" as const, provider: "acme", subject: "conn-a" }
+    expect(store.byAccount(identity)?.id).toBe("conn-a")
+    await store.rename("conn-a", "Renamed")
+    expect(store.byAccount(identity)).toMatchObject({ id: "conn-a", label: "Renamed" })
+    await store.put(connectionRecord("conn-a", 1, { account: { subject: "other" } }))
+    expect(store.byAccount(identity)).toBeUndefined()
+    expect(store.byAccount({ ...identity, subject: "other" })?.id).toBe("conn-a")
+    expect(store.isAssigned(botSubject("b1"), "conn-a")).toBe(false)
+    await store.assign(botSubject("b1"), "conn-a", true)
+    expect(store.isAssigned(botSubject("b1"), "conn-a")).toBe(true)
+    expect(store.isAssigned(workspaceSubject("b1"), "conn-a")).toBe(false)
+    await store.assign(workspaceSubject("w1"), "conn-a", true)
+    expect(store.isAssigned(workspaceSubject("w1"), "conn-a")).toBe(true)
+    await store.assign(botSubject("b1"), "conn-a", false)
+    expect(store.isAssigned(botSubject("b1"), "conn-a")).toBe(false)
+  })
+
+  it("clears the cache before notifying listeners", async () => {
+    const store = connectionStoreSetup()
+    await store.put(connectionRecord("conn-a", 1))
+    await store.put(connectionRecord("conn-b", 2))
+    store.list()
+    store.assigned(botSubject("b1"))
+    const seen: { list: string[]; assigned: string[] }[] = []
+    const off = store.subscribe(() => {
+      seen.push({
+        list: store.list().map((record) => record.id),
+        assigned: store.assigned(botSubject("b1")).map((record) => record.id),
+      })
+    })
+    await store.assign(botSubject("b1"), "conn-b", true)
+    off()
+    expect(seen).toEqual([{ list: ["conn-a", "conn-b"], assigned: ["conn-b"] }])
   })
 })

@@ -4,6 +4,7 @@ import { createConnectorsBackend } from "../src/host/connectors/backend"
 import { createConnectorPanel } from "../src/host/connectors/panel"
 import { createConnectorToolSurface } from "../src/host/connectors/tools"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_CONNECTOR_TOOL,
   CONNECTOR_TOOL_AVAILABLE,
@@ -110,6 +111,9 @@ describe("connectors row", () => {
       }
       [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
         return () => {}
+      }
+      [AGENT_BELONGS_TO_BOT]() {
+        return true
       }
       [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
         return () => {}

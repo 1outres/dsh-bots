@@ -79,7 +79,7 @@ export default class BotPeerTools {
     const available = methodOf<PeerToolAvailable>(bot, PEER_TOOL_AVAILABLE)
     const call = methodOf<CallPeerTool>(bot, CALL_PEER_TOOL)
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
       tools.register(
         defineTool({
           name: "peer_send",

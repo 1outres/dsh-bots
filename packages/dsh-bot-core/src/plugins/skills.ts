@@ -104,7 +104,7 @@ export default class BotSkills {
     )
 
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      const { tools, dispose } = botAgentTools(ctx, botId, token, ["registry"])
       tools.register(
         defineTool({
           name: SKILL_MANAGE_TOOL,

@@ -22,6 +22,7 @@ import type {
 import type { FetchRequest } from "../src/host/operator/fetch"
 import type { TranscriptMessage } from "../src/host/spoken-messages"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_SESSION_TOOL,
   SESSION_TOOL_NAMES,
@@ -57,6 +58,9 @@ const sessionBot = (tools: ManagedTools) =>
     }
     [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
       return () => {}
+    }
+    [AGENT_BELONGS_TO_BOT]() {
+      return true
     }
     [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
       return () => {}

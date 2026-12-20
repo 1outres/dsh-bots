@@ -4,8 +4,11 @@ import type { SessionId } from "@deepseek-ai/dsh-session"
 import { BOT_SERVICE, botOf } from "./contract"
 import { AgentTools } from "./host/tools/agent-tools"
 import {
+  AGENT_BELONGS_TO_BOT,
+  type AgentBelongsToBot,
   ATTACH_AGENT_TOOLS,
   type AttachAgentTools,
+  type ToolAvailabilitySource,
   WATCH_TOOL_AVAILABILITY,
   type WatchToolAvailability,
 } from "./internal"
@@ -23,9 +26,14 @@ const presetEventsOf = (ctx: Context): PresetEvents => ctx.events as PresetEvent
 
 export type AgentToolsChanges = (listener: () => void) => () => void
 
-export function agentTools(ctx: Context, changes?: AgentToolsChanges): MountedAgentTools {
+export function agentTools(
+  ctx: Context,
+  changes: AgentToolsChanges | undefined,
+  owns: (agent: Agent) => boolean,
+): MountedAgentTools {
   const tools = new AgentTools()
   const refresh = (agent: Agent) => {
+    if (!owns(agent)) return
     try {
       tools.refresh(agent)
     } catch (error) {
@@ -62,7 +70,12 @@ export function agentTools(ctx: Context, changes?: AgentToolsChanges): MountedAg
   }
 }
 
-export function botAgentTools(ctx: Context, botId: string, token: string): MountedAgentTools {
+export function botAgentTools(
+  ctx: Context,
+  botId: string,
+  token: string,
+  sources: readonly ToolAvailabilitySource[],
+): MountedAgentTools {
   const bot = botOf(ctx)
   const watch: unknown = Reflect.get(bot, WATCH_TOOL_AVAILABILITY)
   if (typeof watch !== "function") {
@@ -72,8 +85,14 @@ export function botAgentTools(ctx: Context, botId: string, token: string): Mount
   if (typeof attach !== "function") {
     throw new Error(`the "${BOT_SERVICE}" service cannot take a bot's Agent tools`)
   }
-  const mounted = agentTools(ctx, (listener) =>
-    (watch as WatchToolAvailability).call(bot, botId, token, listener),
+  const belongs: unknown = Reflect.get(bot, AGENT_BELONGS_TO_BOT)
+  if (typeof belongs !== "function") {
+    throw new Error(`the "${BOT_SERVICE}" service cannot tell whether an Agent belongs to a bot`)
+  }
+  const mounted = agentTools(
+    ctx,
+    (listener) => (watch as WatchToolAvailability).call(bot, botId, token, listener, sources),
+    (agent) => (belongs as AgentBelongsToBot).call(bot, botId, agent.id),
   )
   const detach = (attach as AttachAgentTools).call(bot, botId, token, mounted.tools)
   return {

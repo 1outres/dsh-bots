@@ -107,30 +107,31 @@ export default class BotConnectorTools {
       }
     }
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
       const register = (description: ConnectorToolDescription) =>
         tools.register(definitionOf(description), (agent) =>
           available(config.botId, config.token, agent.id, description.name),
         )
       const registered = new Map<string, Registered>()
       const off = watch(config.botId, config.token, (descriptions) => {
-        const wanted = new Map(descriptions.map((description) => [description.name, description]))
-        for (const [name, entry] of [...registered]) {
-          const next = wanted.get(name)
-          if (
-            next?.description === entry.description.description &&
-            next.parameters === entry.description.parameters
-          ) {
-            continue
+        tools.batch(() => {
+          const wanted = new Map(descriptions.map((description) => [description.name, description]))
+          for (const [name, entry] of [...registered]) {
+            const next = wanted.get(name)
+            if (
+              next?.description === entry.description.description &&
+              next.parameters === entry.description.parameters
+            ) {
+              continue
+            }
+            entry.dispose()
+            registered.delete(name)
           }
-          entry.dispose()
-          registered.delete(name)
-        }
-        for (const [name, description] of wanted) {
-          if (registered.has(name)) continue
-          registered.set(name, { description, dispose: register(description) })
-        }
-        tools.refreshAll()
+          for (const [name, description] of wanted) {
+            if (registered.has(name)) continue
+            registered.set(name, { description, dispose: register(description) })
+          }
+        })
       })
       return () => {
         off()

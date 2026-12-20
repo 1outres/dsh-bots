@@ -18,6 +18,7 @@ import { createSettingChangeStore } from "../src/host/settings/store"
 import { createSettingsTool, parseSettingsArgs } from "../src/host/settings/tool"
 import { createTurnParties, inputPartyOf } from "../src/host/turns/parties"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_SETTINGS_TOOL,
   SETTINGS_TOOL_AVAILABLE,
@@ -867,6 +868,9 @@ describe("@loutres/dsh-bot-core/settings", () => {
     }
     [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
       return () => {}
+    }
+    [AGENT_BELONGS_TO_BOT]() {
+      return true
     }
     [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
       return () => {}

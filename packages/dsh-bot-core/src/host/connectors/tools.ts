@@ -5,7 +5,6 @@ import {
   CONNECTOR_SESSION_KINDS,
   type ConnectorActionChange,
   type ConnectorSessions,
-  sameSubject,
 } from "../../shared/connectors"
 import { isOpen } from "./action"
 import {
@@ -147,8 +146,22 @@ export const connectorToolOffers = (specs: readonly ConnectorToolSpec[]): readon
 
 export interface ConnectorToolSurface {
   tools(botId: string): readonly ConnectorToolSpec[]
+  tool(botId: string, name: string): ConnectorToolSpec | undefined
   route(botId: string, name: string): ConnectorRoute | undefined
   watch(botId: string, listener: (tools: readonly ConnectorToolSpec[]) => void): () => void
+  dispose(): void
+}
+
+interface ToolSnapshot {
+  readonly tools: readonly ConnectorToolSpec[]
+  readonly byName: ReadonlyMap<string, ConnectorToolSpec>
+  readonly routes: ReadonlyMap<string, ConnectorRoute>
+}
+
+interface ToolWatch {
+  readonly listeners: Set<(tools: readonly ConnectorToolSpec[]) => void>
+  current: readonly ConnectorToolSpec[]
+  last: string
 }
 
 function connectorSpec(entry: CatalogTool, asks: "all" | "some" | "none"): ConnectorToolSpec {
@@ -169,6 +182,8 @@ const signature = (tools: readonly ConnectorToolSpec[]) =>
   tools.map((tool) => `${tool.name}\u0000${tool.sessions}\u0000${tool.description}`).join("\u0001")
 
 export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): ConnectorToolSurface {
+  const snapshots = new Map<string, ToolSnapshot>()
+  const watches = new Map<string, ToolWatch>()
   const generated = new WeakMap<CatalogConnector, OwnTools>()
   const ownOf = (connector: CatalogConnector) => {
     let own = generated.get(connector)
@@ -228,61 +243,111 @@ export function createConnectorToolSurface(deps: ConnectorToolSurfaceDeps): Conn
           : []),
       ]
     })
-  const tools = (botId: string): readonly ConnectorToolSpec[] => {
-    const own = visible(botId).map(({ entry, asks }) => connectorSpec(entry, asks))
-    const extra = generatedOf(botId).map((item) => item.spec)
-    const open = deps.ledger.list(botId).some(isOpen)
-    return own.length > 0 || open
-      ? [...own, ...extra, PENDING_LIST, PENDING_CANCEL]
-      : [...own, ...extra]
+  const routeOf = (
+    kind: "accounts" | "events-list" | "events-ack",
+    connectorId: string,
+  ): ConnectorRoute => {
+    switch (kind) {
+      case "accounts":
+        return { kind: "accounts", connectorId }
+      case "events-list":
+        return { kind: "events-list", connectorId }
+      case "events-ack":
+        return { kind: "events-ack", connectorId }
+    }
   }
+  const buildSnapshot = (botId: string): ToolSnapshot => {
+    const visibleTools = visible(botId)
+    const generatedTools = generatedOf(botId)
+    const own = visibleTools.map(({ entry, asks }) => connectorSpec(entry, asks))
+    const extra = generatedTools.map((item) => item.spec)
+    const open = deps.ledger.list(botId).some(isOpen)
+    const pending = own.length > 0 || open
+    const tools = pending ? [...own, ...extra, PENDING_LIST, PENDING_CANCEL] : [...own, ...extra]
+    const routes = new Map<string, ConnectorRoute>()
+    for (const { entry } of visibleTools) {
+      routes.set(entry.name, {
+        kind: "connector",
+        connectorId: entry.connector.id,
+        tool: entry.tool.name,
+      })
+    }
+    for (const item of generatedTools) {
+      routes.set(item.spec.name, routeOf(item.kind, item.connector.id))
+    }
+    if (pending) {
+      routes.set(PENDING_LIST_TOOL, { kind: "pending-list" })
+      routes.set(PENDING_CANCEL_TOOL, { kind: "pending-cancel" })
+    }
+    return {
+      tools,
+      byName: new Map(tools.map((tool) => [tool.name, tool])),
+      routes,
+    }
+  }
+  const snapshotOf = (botId: string): ToolSnapshot => {
+    const cached = snapshots.get(botId)
+    if (cached !== undefined) return cached
+    const snapshot = buildSnapshot(botId)
+    snapshots.set(botId, snapshot)
+    return snapshot
+  }
+  const notify = (botId: string) => {
+    const watch = watches.get(botId)
+    if (watch === undefined) return
+    const next = snapshotOf(botId).tools
+    const text = signature(next)
+    const same =
+      text === watch.last &&
+      next.every((tool, index) => tool.parameters === watch.current[index]?.parameters)
+    watch.current = next
+    watch.last = text
+    if (same) return
+    for (const listener of [...watch.listeners]) listener(next)
+  }
+  const invalidate = (botId: string) => {
+    snapshots.delete(botId)
+    notify(botId)
+  }
+  const invalidateAll = () => {
+    snapshots.clear()
+    for (const botId of [...watches.keys()]) notify(botId)
+  }
+  const offs = [
+    deps.catalog.subscribe(invalidateAll),
+    deps.permissions.subscribe((subject) => {
+      if (subject.kind === "bot") invalidate(subject.botId)
+    }),
+    deps.settings.subscribe((subject) => {
+      if (subject.kind === "bot") invalidate(subject.botId)
+    }),
+    deps.ledger.subscribe((change: ConnectorActionChange) => invalidate(change.botId)),
+    deps.subscribeAccounts(invalidateAll),
+  ]
   return {
-    tools,
-    route(botId, name) {
-      if (!tools(botId).some((tool) => tool.name === name)) return undefined
-      if (name === PENDING_LIST_TOOL) return { kind: "pending-list" }
-      if (name === PENDING_CANCEL_TOOL) return { kind: "pending-cancel" }
-      const own = generatedOf(botId).find((item) => item.spec.name === name)
-      if (own !== undefined) return { kind: own.kind, connectorId: own.connector.id }
-      const found = visible(botId).find(({ entry }) => entry.name === name)
-      return found === undefined
-        ? undefined
-        : { kind: "connector", connectorId: found.entry.connector.id, tool: found.entry.tool.name }
-    },
+    tools: (botId) => snapshotOf(botId).tools,
+    tool: (botId, name) => snapshotOf(botId).byName.get(name),
+    route: (botId, name) => snapshotOf(botId).routes.get(name),
     watch(botId, listener) {
-      const subject = botSubject(botId)
-      let current = tools(botId)
-      let last = signature(current)
-      listener(current)
-      const refresh = () => {
-        const next = tools(botId)
-        const text = signature(next)
-        if (
-          text === last &&
-          next.every((tool, index) => tool.parameters === current[index]?.parameters)
-        ) {
-          return
-        }
-        current = next
-        last = text
-        listener(next)
+      let watch = watches.get(botId)
+      if (watch === undefined) {
+        const current = snapshotOf(botId).tools
+        watch = { listeners: new Set(), current, last: signature(current) }
+        watches.set(botId, watch)
       }
-      const offs = [
-        deps.catalog.subscribe(refresh),
-        deps.permissions.subscribe((changed) => {
-          if (sameSubject(changed, subject)) refresh()
-        }),
-        deps.settings.subscribe((changed) => {
-          if (sameSubject(changed, subject)) refresh()
-        }),
-        deps.ledger.subscribe((change: ConnectorActionChange) => {
-          if (change.botId === botId) refresh()
-        }),
-        deps.subscribeAccounts(refresh),
-      ]
+      watch.listeners.add(listener)
+      listener(watch.current)
       return () => {
-        for (const off of offs) off()
+        const state = watches.get(botId)
+        if (state === undefined) return
+        state.listeners.delete(listener)
+        if (state.listeners.size === 0) watches.delete(botId)
       }
+    },
+    dispose() {
+      for (const off of offs.splice(0)) off()
+      snapshots.clear()
+      watches.clear()
     },
   }
 }

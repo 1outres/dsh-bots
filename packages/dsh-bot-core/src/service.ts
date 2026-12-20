@@ -26,6 +26,8 @@ import type { EnvironmentKeeper } from "./host/environment"
 import type { TemplateCatalog } from "./host/preset/types"
 import type { BotRegistry } from "./host/registry"
 import {
+  AGENT_BELONGS_TO_BOT,
+  type AgentBelongsToBot,
   ATTACH_AGENT_TOOLS,
   ATTACH_COMPACTION,
   ATTACH_ENVIRONMENT_SERVICES,
@@ -119,6 +121,7 @@ import {
   type SpaceToolsAvailable,
   STAY_CHANNEL_SILENT,
   type StayChannelSilent,
+  type ToolAvailabilitySource,
   WATCH_CONNECTOR_TOOLS,
   WATCH_SKILLS,
   WATCH_TOOL_AVAILABILITY,
@@ -212,6 +215,7 @@ export interface BotBackend {
   readonly spaces: BotSpacesBackend
   readonly feedback: BotFeedbackBackend
   readonly watchToolAvailability: WatchToolAvailability
+  readonly agentBelongsToBot: AgentBelongsToBot
 }
 
 export interface BotFeedbackBackend {
@@ -754,8 +758,17 @@ export class BotService extends Service implements Bot {
     return this[BACKEND].feedback.available(botId, token, agentId)
   }
 
-  [WATCH_TOOL_AVAILABILITY](botId: string, token: string, listener: () => void) {
-    return this[BACKEND].watchToolAvailability(botId, token, listener)
+  [WATCH_TOOL_AVAILABILITY](
+    botId: string,
+    token: string,
+    listener: () => void,
+    sources: readonly ToolAvailabilitySource[],
+  ) {
+    return this[BACKEND].watchToolAvailability(botId, token, listener, sources)
+  }
+
+  [AGENT_BELONGS_TO_BOT](botId: string, agentId: string): boolean {
+    return this[BACKEND].agentBelongsToBot(botId, agentId)
   }
 
   [CALL_FEEDBACK_TOOL](botId: string, token: string, request: FeedbackToolCall) {

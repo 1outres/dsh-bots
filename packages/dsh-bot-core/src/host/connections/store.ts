@@ -87,7 +87,11 @@ export async function openConnectionStore(deps: ConnectionStoreDeps): Promise<Co
 
 export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStore {
   const listeners = new Set<() => void>()
+  let cachedAll: readonly ConnectionRecord[] | undefined
+  const assignedCache = new Map<string, readonly ConnectionRecord[]>()
   const changed = () => {
+    cachedAll = undefined
+    assignedCache.clear()
     for (const listener of [...listeners]) listener()
   }
   const write = async (work: () => Promise<unknown>) => {
@@ -98,10 +102,14 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
     const stored = deps.connections.get(connectionId)
     return stored === undefined ? undefined : currentConnectionRecord(stored)
   }
-  const all = () =>
-    [...deps.connections.entries()]
-      .map(([, record]) => currentConnectionRecord(record))
-      .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const all = (): readonly ConnectionRecord[] => {
+    if (cachedAll === undefined) {
+      cachedAll = [...deps.connections.entries()]
+        .map(([, record]) => currentConnectionRecord(record))
+        .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    }
+    return cachedAll
+  }
   const grants = () => [...deps.grants.entries()].map(([, record]) => record)
   const workspaceGrants = () =>
     [...deps.workspaceConnectionGrants.entries()].map(([, record]) => record)
@@ -118,6 +126,15 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
   const grantOf = (subject: ConnectorSubject, connectionId: string) => {
     const key = grantRecordKey(subjectId(subject), connectionId)
     return subject.kind === "bot" ? deps.grants.get(key) : deps.workspaceConnectionGrants.get(key)
+  }
+  const subjectKey = (subject: ConnectorSubject) => `${subject.kind}:${subjectId(subject)}`
+  const assigned = (subject: ConnectorSubject): readonly ConnectionRecord[] => {
+    const key = subjectKey(subject)
+    const cached = assignedCache.get(key)
+    if (cached !== undefined) return cached
+    const records = all().filter((record) => grantOf(subject, record.id) !== undefined)
+    assignedCache.set(key, records)
+    return records
   }
   const dropGrant = (subject: ConnectorSubject, connectionId: string) => {
     const key = grantRecordKey(subjectId(subject), connectionId)
@@ -166,7 +183,7 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
         await deps.connections.delete(connectionId)
       })
     },
-    assigned: (subject) => all().filter((record) => grantOf(subject, record.id) !== undefined),
+    assigned,
     isAssigned: (subject, connectionId) => grantOf(subject, connectionId) !== undefined,
     botsOf: (connectionId) =>
       grants()

@@ -44,8 +44,7 @@ export function createConnectorsBackend(deps: ConnectorsBackendDeps): BotConnect
   const requireBot = (botId: string) => {
     if (!deps.exists(botId)) throw new Error(`bot "${botId}" does not exist`)
   }
-  const specOf = (botId: string, name: string) =>
-    deps.surface.tools(botId).find((tool) => tool.name === name)
+  const specOf = (botId: string, name: string) => deps.surface.tool(botId, name)
   const visibleTo = (botId: string, name: string, kind: BotSessionKind) => {
     const spec = specOf(botId, name)
     return spec !== undefined && connectorServes(spec.sessions, kind)

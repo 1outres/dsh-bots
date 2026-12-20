@@ -84,7 +84,7 @@ export default class BotScheduleTools {
       return { text: response.text, data: response.data as never }
     }
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
       tools.register(
         defineTool({
           name: "schedule",

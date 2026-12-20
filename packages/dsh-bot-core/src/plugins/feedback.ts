@@ -62,7 +62,7 @@ export default class BotFeedbackTool {
     const call = methodOf<CallFeedbackTool>(bot, CALL_FEEDBACK_TOOL)
     const { botId, token } = config
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      const { tools, dispose } = botAgentTools(ctx, botId, token, ["registry", "feedback"])
       tools.register(
         defineTool({
           name: FEEDBACK_TOOL,

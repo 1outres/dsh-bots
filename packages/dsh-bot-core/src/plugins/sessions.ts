@@ -295,7 +295,7 @@ export default class BotSessionTools {
     const offered = (agent: { readonly id: string }) =>
       available(config.botId, config.token, agent.id)
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
       for (const [name, tool] of Object.entries(SESSION_TOOLS) as [
         SessionToolName,
         (typeof SESSION_TOOLS)[SessionToolName],

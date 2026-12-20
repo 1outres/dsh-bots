@@ -5,6 +5,7 @@ import { jobRecordSchema } from "../src/host/schedule/domain"
 import { changedJob, newJob } from "../src/host/schedule/jobs"
 import { createScheduleTools, type ScheduleCaller } from "../src/host/schedule/tools"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_SCHEDULE_TOOL,
   SCHEDULE_TOOL_AVAILABLE,
@@ -328,6 +329,9 @@ describe("schedule row", () => {
     }
     [WATCH_TOOL_AVAILABILITY](_b: string, _t: string, _listener: () => void) {
       return () => {}
+    }
+    [AGENT_BELONGS_TO_BOT]() {
+      return true
     }
     [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
       return () => {}

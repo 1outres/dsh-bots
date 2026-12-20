@@ -13,6 +13,7 @@ import { createFeedbackStore, type FeedbackStore } from "../src/host/feedback/st
 import { createFeedbackTool, type FeedbackTool } from "../src/host/feedback/tool"
 import { createVaultRows } from "../src/host/vaults/rows"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_FEEDBACK_TOOL,
   FEEDBACK_TOOL_AVAILABLE,
@@ -122,6 +123,9 @@ class FakeBot extends Service {
   }
   [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
+  }
+  [AGENT_BELONGS_TO_BOT]() {
+    return true
   }
   [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
     return () => {}

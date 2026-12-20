@@ -3,6 +3,7 @@ import { agentEvents } from "@deepseek-ai/dsh-agent"
 import type { SkillCandidate, SkillProvider, SkillProviderControl } from "@deepseek-ai/dsh-skill"
 import { describe, expect, it, vi } from "vitest"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_SKILL_TOOL,
   LIST_SKILLS,
@@ -52,6 +53,9 @@ class FakeBot extends Service {
   }
   [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
+  }
+  [AGENT_BELONGS_TO_BOT]() {
+    return true
   }
   [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
     return () => {}

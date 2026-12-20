@@ -11,6 +11,8 @@ import { createChannelCatalog } from "../src/host/channels/catalog"
 import { createEnvironmentKeeper } from "../src/host/environment"
 import { createTemplateCatalog } from "../src/host/preset/catalog"
 import {
+  AGENT_BELONGS_TO_BOT,
+  type AgentBelongsToBot,
   ATTACH_ENVIRONMENT_SERVICES,
   type BotEnvironmentServices,
   CALL_CONNECTOR_TOOL,
@@ -59,12 +61,16 @@ function fakeBackend(): FakeBackend {
       available: () => false,
       call: async () => ({ text: "" }),
     },
-    watchToolAvailability: (botId, token, listener) => {
-      calls.push(`availability ${botId} ${token}`)
+    watchToolAvailability: (botId, token, listener, sources) => {
+      calls.push(`availability ${botId} ${token} ${sources.join(",")}`)
       listener()
       return () => {
         calls.push(`unwatch ${botId} ${token}`)
       }
+    },
+    agentBelongsToBot: (botId, agentId) => {
+      calls.push(`owns ${botId} ${agentId}`)
+      return agentId === "mine"
     },
     settings: {
       register: () => () => {},
@@ -401,9 +407,28 @@ describe("BotService", () => {
     const backend = fakeBackend()
     const bot = new BotService(new Context(), backend)
     const watch = Reflect.get(bot, WATCH_TOOL_AVAILABILITY) as WatchToolAvailability
-    const off = watch.call(bot, "a", "tok", () => backend.calls.push("changed"))
+    const off = watch.call(bot, "a", "tok", () => backend.calls.push("changed"), ["registry"])
     off()
-    expect(backend.calls).toEqual(["availability a tok", "changed", "unwatch a tok"])
+    expect(backend.calls).toEqual(["availability a tok registry", "changed", "unwatch a tok"])
+  })
+
+  it("passes the tool availability sources it is given to the backend", () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    const watch = Reflect.get(bot, WATCH_TOOL_AVAILABILITY) as WatchToolAvailability
+    const off = watch.call(bot, "a", "tok", () => {}, ["registry", "feedback"])
+    off()
+    expect(backend.calls).toEqual(["availability a tok registry,feedback", "unwatch a tok"])
+  })
+
+  it("delegates whether an Agent belongs to a bot under a symbol", () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    const belongs = Reflect.get(bot, AGENT_BELONGS_TO_BOT) as AgentBelongsToBot
+    expect(belongs.call(bot, "a", "mine")).toBe(true)
+    expect(belongs.call(bot, "a", "other")).toBe(false)
+    expect(backend.calls).toEqual(["owns a mine", "owns a other"])
+    expect(Object.keys(bot)).not.toContain("agentBelongsToBot")
   })
 
   it("passes its channel row's stay_silent calls to the backend under a symbol", () => {

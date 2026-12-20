@@ -2,6 +2,7 @@ import { Context, Service } from "@deepseek-ai/cordis"
 import { describe, expect, it } from "vitest"
 import { SPACE_TOOL_NAMES } from "../src/host/spaces/texts"
 import {
+  AGENT_BELONGS_TO_BOT,
   ATTACH_AGENT_TOOLS,
   CALL_SPACE_TOOL,
   SPACE_TOOLS_AVAILABLE,
@@ -27,6 +28,9 @@ class FakeBot extends Service {
   }
   [WATCH_TOOL_AVAILABILITY](_botId: string, _token: string, _listener: () => void) {
     return () => {}
+  }
+  [AGENT_BELONGS_TO_BOT]() {
+    return true
   }
   [ATTACH_AGENT_TOOLS](_botId: string, _token: string, _registry: unknown) {
     return () => {}

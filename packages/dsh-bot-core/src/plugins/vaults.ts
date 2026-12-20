@@ -36,7 +36,10 @@ export default class BotVaultTools {
     const available = methodOf<CredentialsAvailable>(bot, CREDENTIALS_AVAILABLE)
     const list = methodOf<ListCredentials>(bot, LIST_CREDENTIALS)
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, [
+        "registry",
+        "vaults",
+      ])
       tools.register(
         defineTool({
           name: CREDENTIALS_LIST_TOOL,

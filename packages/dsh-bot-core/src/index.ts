@@ -511,7 +511,12 @@ import { createWorkspaceConnectorSurface } from "./host/workspace-connectors/sur
 import { registerWorkspaceConnectorTools } from "./host/workspace-connectors/tools"
 import { createWorkspaceWriting, type WorkspaceShell } from "./host/workspace-connectors/write"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
-import type { BotEnvironmentServices, BotSessionKind, BotStatusChannel } from "./internal"
+import type {
+  BotEnvironmentServices,
+  BotSessionKind,
+  BotStatusChannel,
+  ToolAvailabilitySource,
+} from "./internal"
 import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
 import type { BotView } from "./shared/bots"
@@ -4438,8 +4443,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     ledger,
     usableAccounts: (botId, connector) =>
       connectorAccounts.usable(botSubject(botId), connector).map((record) => record.id),
-    subscribeAccounts: (listener) => connectionStore.subscribe(listener),
+    subscribeAccounts(listener) {
+      const offs = [connectionStore.subscribe(listener), managedStatus.subscribeReadiness(listener)]
+      return () => {
+        for (const off of offs) off()
+      }
+    },
   })
+  ctx.effect(() => () => connectorSurface.dispose(), "bot-core: connector tool surface")
   const connectors = createConnectorsBackend({
     catalog: connectorCatalog,
     permissions: connectorPermissions,
@@ -4762,7 +4773,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         offStore()
       }
     }
-    const mounted = agentTools(ctx, changes)
+    const mounted = agentTools(ctx, changes, () => true)
     const off = registerFeedbackDesk(mounted.tools, feedbackDesk)
     return () => {
       off()
@@ -4876,7 +4887,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     ask: workspaceConnectorAsk,
   })
   ctx.effect(() => {
-    const mounted = agentTools(ctx)
+    const mounted = agentTools(ctx, undefined, () => true)
     const off = registerWorkspaceConnectorTools(
       mounted.tools,
       workspaceConnectorSurface,
@@ -5246,18 +5257,32 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       available: (botId, token, agentId) => feedbackTool.available(botId, token, agentId),
       call: (botId, token, request) => feedbackTool.call(botId, token, request),
     },
-    watchToolAvailability(botId, _token, listener) {
-      const offs = [
-        registry.subscribe(listener),
-        feedbackStore.subscribe(listener),
-        onWorkspaces(listener),
-        vaultStore.subscribe((changed) => {
-          if (changed === undefined || changed === botId) listener()
-        }),
-      ]
+    watchToolAvailability(botId, _token, listener, sources: readonly ToolAvailabilitySource[]) {
+      const offs: (() => void)[] = []
+      for (const source of new Set(sources)) {
+        switch (source) {
+          case "registry":
+            offs.push(registry.subscribe(listener))
+            break
+          case "feedback":
+            offs.push(feedbackStore.subscribe(listener))
+            break
+          case "vaults":
+            offs.push(
+              vaultStore.subscribe((changed) => {
+                if (changed === undefined || changed === botId) listener()
+              }),
+            )
+            break
+        }
+      }
       return () => {
         for (const off of offs) off()
       }
+    },
+    agentBelongsToBot(botId, agentId) {
+      const agent = host.agents.get(agentId)
+      return agent !== undefined && sessionBotOf(agent) === botId
     },
     spaces: {
       list: (botId) => botSpaces?.spaces(botId) ?? [],

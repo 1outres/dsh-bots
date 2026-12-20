@@ -90,7 +90,7 @@ export default class BotConversationTools {
     const offered = (agent: { readonly id: string }) =>
       available(config.botId, config.token, agent.id)
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token)
+      const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
       for (const [name, tool] of Object.entries(CONVERSATION_TOOLS) as [
         ConversationToolName,
         (typeof CONVERSATION_TOOLS)[ConversationToolName],

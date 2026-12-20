@@ -125,7 +125,7 @@ export default class BotSpacesTools {
     const call = methodOf<CallSpaceTool>(bot, CALL_SPACE_TOOL)
     const { botId, token } = config
     ctx.effect(() => {
-      const { tools, dispose } = botAgentTools(ctx, botId, token)
+      const { tools, dispose } = botAgentTools(ctx, botId, token, ["registry"])
       for (const name of SPACE_TOOL_NAMES) {
         tools.register(
           defineTool({
