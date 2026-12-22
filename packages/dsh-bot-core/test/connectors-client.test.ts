@@ -14,6 +14,7 @@ import type { BotConnectorsRemote, RemoteMount } from "../src/client/remote"
 import { ConnectorsSection } from "../src/client/settings/ConnectorsSection"
 import { connectorsBadge } from "../src/client/settings/connectors-badge"
 import { accountsDetail, connectorDetail } from "../src/client/settings/connectors-pages"
+import type { StreamHandle } from "../src/client/types"
 import type {
   BotConnectionsSnapshot,
   ConnectionProviderView,
@@ -90,6 +91,18 @@ function streamOf(...snapshots: BotConnectorsSnapshot[]) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+const strictWatch = (
+  watch: (botId: string, cursor: string | undefined) => StreamHandle<BotConnectorsSnapshot>,
+) =>
+  vi.fn((...values: unknown[]) => {
+    if (values.length !== 2) {
+      throw new Error(
+        `client api: botConnectors/watch expected 2 business argument(s), got ${values.length}`,
+      )
+    }
+    return watch(values[0] as string, values[1] as string | undefined)
+  })
+
 const failure = async (promise: Promise<unknown>) => {
   const error = await promise.then(
     () => undefined,
@@ -104,11 +117,11 @@ const generation = createStore<object | undefined>(undefined)
 describe("createConnectorsModel", () => {
   it("follows the bot's snapshots and stops on dispose", async () => {
     const stream = streamOf(snapshot)
-    const watch = vi.fn(() => stream.handle)
+    const watch = strictWatch(() => stream.handle)
     const model = createConnectorsModel({ mount: mounted({ watch }), generation }, "a")
     expect(model.getSnapshot()).toEqual({ status: "loading" })
     await settle()
-    expect(watch).toHaveBeenCalledWith("a")
+    expect(watch).toHaveBeenCalledWith("a", undefined)
     expect(model.getSnapshot()).toEqual({ status: "ready", snapshot })
     model.dispose()
     expect(stream.dispose).toHaveBeenCalled()
@@ -128,7 +141,7 @@ describe("createConnectorsModel", () => {
       },
     }
     const second = streamOf({ ...snapshot, version: "v2" })
-    const watch = vi.fn((botId: string, cursor?: string) => {
+    const watch = strictWatch((botId, cursor) => {
       watches.push([botId, cursor])
       return watches.length === 1 ? first.handle : second.handle
     })

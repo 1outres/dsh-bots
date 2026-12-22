@@ -1208,7 +1208,7 @@ describe("client apply(): bot-core's Remote", () => {
     const connectorsBadge = sectionOf(SETTINGS_SECTION.connectors)?.badge?.("x")
     const offConnectors = connectorsBadge?.subscribe(() => {})
     await settle()
-    expect(fake.botConnectors.watch).toHaveBeenCalledWith("x")
+    expect(fake.botConnectors.watch).toHaveBeenCalledWith("x", undefined)
     expect(connectorsBadge?.getSnapshot()).toBeNull()
     offConnectors?.()
 

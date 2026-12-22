@@ -68,7 +68,7 @@ export function createConnectorsModel(deps: ConnectorsModelDeps, botId: string):
         open: () => {
           const current = state.getSnapshot()
           const version = current.status === "ready" ? current.snapshot.version : undefined
-          return version === undefined ? connectors.watch(botId) : connectors.watch(botId, version)
+          return connectors.watch(botId, version)
         },
         item: (snapshot) => state.set({ status: "ready", snapshot }),
         lost(message) {

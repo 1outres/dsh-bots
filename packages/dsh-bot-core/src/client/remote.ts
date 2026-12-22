@@ -89,7 +89,7 @@ export interface BotInteractionsRemote extends Remoted<Omit<BotInteractionsApi, 
 }
 
 export interface BotConnectorsRemote extends Remoted<Omit<BotConnectorsApi, "watch">> {
-  watch(botId: string, cursor?: string): StreamHandle<BotConnectorsSnapshot>
+  watch(botId: string, cursor: string | undefined): StreamHandle<BotConnectorsSnapshot>
 }
 
 export interface BotConnectorActionsRemote
@@ -138,7 +138,7 @@ export interface BotHeartbeatRemote extends Remoted<Omit<BotHeartbeatApi, "watch
 }
 
 export interface BotMainViewRemote extends Remoted<Omit<BotMainViewApi, "watch">> {
-  watch(botId: string, cursor?: MainTimelineCursor): StreamHandle<MainTimelineFrame>
+  watch(botId: string, cursor: MainTimelineCursor | undefined): StreamHandle<MainTimelineFrame>
 }
 
 export interface BotMainInputRemote extends Remoted<Omit<BotMainInputApi, "watch">> {
