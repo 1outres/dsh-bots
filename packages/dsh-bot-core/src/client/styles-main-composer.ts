@@ -24,6 +24,18 @@ export const MAIN_COMPOSER_CSS = `
   flex: 1;
   min-width: 0;
 }
+.dshb-mc-status {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width, 760px);
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
 .dshb-mc-icon {
   display: grid;
   place-items: center;
@@ -209,7 +221,7 @@ export const MAIN_COMPOSER_CSS = `
   }
 }
 .dshb-mc-scroll {
-  max-height: var(--dsh-composer-text-max-height, 336px);
+  max-height: min(var(--dsh-composer-text-max-height, 336px), var(--dshb-mc-max-height, 336px));
   overflow-y: auto;
   margin-right: 4px;
 }
@@ -282,6 +294,12 @@ export const MAIN_COMPOSER_CSS = `
   gap: 8px;
   margin-left: auto;
 }
+.dshb-mc-waiting {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
 .dshb-mc-primary,
 .dshb-mc-stop {
   display: grid;
@@ -312,5 +330,32 @@ export const MAIN_COMPOSER_CSS = `
 .dshb-mc-primary[data-sending]:disabled {
   opacity: 1;
   cursor: progress;
+}
+@media (pointer: coarse) {
+  .dshb-mc-actions {
+    gap: 12px;
+  }
+  .dshb-mc-add,
+  .dshb-mc-primary,
+  .dshb-mc-stop {
+    position: relative;
+  }
+  .dshb-mc-add::after,
+  .dshb-mc-primary::after,
+  .dshb-mc-stop::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 999px;
+  }
+  .dshb-mc-chip-remove {
+    top: -18px;
+    right: -18px;
+    width: 44px;
+    height: 44px;
+  }
+  .dshb-mc-chip-remove::before {
+    inset: 14px;
+  }
 }
 `

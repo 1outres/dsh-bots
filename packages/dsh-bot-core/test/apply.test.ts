@@ -1809,7 +1809,12 @@ describe("bot-core apply", () => {
       actions: ["allow-once", "allow-turn", "reject"],
     })
     expect(
-      await panel.answer("m", card?.id ?? "", { kind: "approval", action: "allow-once" }),
+      await panel.answer(
+        "m",
+        card?.id ?? "",
+        { kind: "approval", action: "allow-once" },
+        "answer-1",
+      ),
     ).toEqual({ accepted: true })
     const started = await starting
     const { session } = started.data as { session: { sessionId: string } }
@@ -1836,7 +1841,12 @@ describe("bot-core apply", () => {
     )
     await flush()
     const second = panel.snapshot("m").open[0]?.interaction
-    await panel.answer("m", second?.id ?? "", { kind: "approval", action: "allow-turn" })
+    await panel.answer(
+      "m",
+      second?.id ?? "",
+      { kind: "approval", action: "allow-turn" },
+      "answer-2",
+    )
     await reading
     expect(peerReach()).toContain(session.sessionId)
     emit("turn/start", { turn: 2 })

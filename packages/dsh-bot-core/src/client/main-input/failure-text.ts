@@ -1,5 +1,6 @@
 import { formatBytes } from "../../shared/bytes"
 import type { MainInputFailure } from "../../shared/main-input"
+import type { FailureKind } from "../failure-kind"
 import type { MessageKey } from "../i18n"
 import type { Translate } from "../types"
 import type { UploadProblem } from "./draft"
@@ -14,6 +15,8 @@ type PlainCode =
   | "environment-unavailable"
   | "save-failed"
   | "rejected"
+  | "unknown-pending"
+  | "stop-failed"
 
 const PLAIN_TEXT: { readonly [Code in PlainCode]: MessageKey } = {
   "not-owner": "mainComposer.failure.not-owner",
@@ -25,6 +28,14 @@ const PLAIN_TEXT: { readonly [Code in PlainCode]: MessageKey } = {
   "environment-unavailable": "mainComposer.failure.environment-unavailable",
   "save-failed": "mainComposer.failure.save-failed",
   rejected: "mainComposer.failure.rejected",
+  "unknown-pending": "mainComposer.failure.unknown-pending",
+  "stop-failed": "mainComposer.failure.stop-failed",
+}
+
+const KIND_TEXT: { readonly [Kind in FailureKind]: MessageKey } = {
+  connection: "mainComposer.failure.connection",
+  refused: "mainComposer.failure.refused",
+  internal: "mainComposer.failure.internal",
 }
 
 export function failureText(t: Translate, failure: MainInputFailure): string {
@@ -57,11 +68,15 @@ export function failureText(t: Translate, failure: MainInputFailure): string {
     case "environment-unavailable":
     case "save-failed":
     case "rejected":
+    case "unknown-pending":
+    case "stop-failed":
       return t(PLAIN_TEXT[failure.code])
   }
 }
 
-export const connectionFailureText = (t: Translate): string => t("mainComposer.failure.connection")
+export const failureKindText = (t: Translate, kind: FailureKind): string => t(KIND_TEXT[kind])
+
+export const connectionFailureText = (t: Translate): string => failureKindText(t, "connection")
 
 export const problemText = (t: Translate, problem: UploadProblem): string =>
-  problem.kind === "connection" ? connectionFailureText(t) : failureText(t, problem.failure)
+  problem.kind === "host" ? failureText(t, problem.failure) : failureKindText(t, problem.kind)

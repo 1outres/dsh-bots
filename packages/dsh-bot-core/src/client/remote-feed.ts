@@ -10,6 +10,16 @@ export type FeedState<T> =
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
+export class RemoteCallError extends Error {
+  readonly code: string | undefined
+
+  constructor(code: string | undefined, message: string) {
+    super(message)
+    this.name = "RemoteCallError"
+    this.code = code
+  }
+}
+
 export async function mountedRemote(mount: Promise<RemoteMount>) {
   const mounted = await mount
   if (mounted.status === "failed") throw new Error(mounted.error)
@@ -17,7 +27,9 @@ export async function mountedRemote(mount: Promise<RemoteMount>) {
 }
 
 export function unwrap<T>(result: RemoteResult<T>): T {
-  if (!result.ok) throw new Error(result.error.message ?? "request refused")
+  if (!result.ok) {
+    throw new RemoteCallError(result.error.code, result.error.message ?? "request refused")
+  }
   return result.value
 }
 

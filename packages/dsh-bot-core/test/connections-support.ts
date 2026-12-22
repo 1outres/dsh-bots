@@ -268,6 +268,10 @@ export function connectionsSetup(options: {
 }
 
 export function actionViews(setup: ReturnType<typeof brokerSetup>, botId: string) {
-  const approvals = createConnectorApprovals({ ...setup, exists: (id) => id === botId })
+  const approvals = createConnectorApprovals({
+    ...setup,
+    exists: (id) => id === botId,
+    now: () => 0,
+  })
   return setup.ledger.list(botId).map((action) => approvals.view(action))
 }

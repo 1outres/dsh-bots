@@ -3,10 +3,11 @@ import {
   type MainInputFailure,
   type MainInputSubmission,
 } from "../../shared/main-input"
+import type { FailureKind } from "../failure-kind"
 
 export type UploadProblem =
   | { readonly kind: "host"; readonly failure: MainInputFailure }
-  | { readonly kind: "connection" }
+  | { readonly kind: FailureKind }
 
 export type DraftAttachmentStatus =
   | { readonly kind: "uploading"; readonly sent: number }
@@ -30,7 +31,10 @@ export interface MainDraft {
 export const EMPTY_DRAFT: MainDraft = { text: "", attachments: [] }
 
 export type Sendable =
-  | { readonly ok: true; readonly submission: MainInputSubmission }
+  | {
+      readonly ok: true
+      readonly submission: Omit<MainInputSubmission, "requestId">
+    }
   | { readonly ok: false; readonly reason: "empty" | "uploading" | "failed" }
 
 export const withText = (draft: MainDraft, text: string): MainDraft => ({ ...draft, text })
@@ -54,7 +58,7 @@ export const uploadStaged = (draft: MainDraft, key: string, attachmentId: string
   updated(draft, key, { kind: "ready", attachmentId })
 
 export const retryableOf = (problem: UploadProblem): boolean =>
-  problem.kind === "connection" ? true : isRetryableFailure(problem.failure.code)
+  problem.kind === "host" ? isRetryableFailure(problem.failure.code) : problem.kind !== "refused"
 
 export const hostProblem = (failure: MainInputFailure): UploadProblem => ({
   kind: "host",

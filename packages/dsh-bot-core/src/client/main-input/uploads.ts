@@ -14,6 +14,12 @@ export type UploadOutcome =
 
 const BASE64_SLICE = 0x8000
 
+const TARGET_CHUNKS = 32
+const MIN_CHUNK_BYTES = 16 * 1024
+
+export const uploadChunkBytes = (bytes: number, maxChunkBytes: number): number =>
+  Math.min(maxChunkBytes, Math.max(MIN_CHUNK_BYTES, Math.ceil(bytes / TARGET_CHUNKS)))
+
 export function base64Of(bytes: Uint8Array): string {
   let binary = ""
   for (let at = 0; at < bytes.byteLength; at += BASE64_SLICE) {
@@ -33,7 +39,8 @@ export async function uploadAttachment(
     progress(sent: number): void
   },
 ): Promise<UploadOutcome> {
-  const { botId, file, chunkBytes, signal } = request
+  const { botId, file, signal } = request
+  const chunkBytes = uploadChunkBytes(file.size, request.chunkBytes)
   const staged = await client.stage(botId, {
     draft: request.draft,
     name: file.name,

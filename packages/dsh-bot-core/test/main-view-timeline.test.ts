@@ -142,6 +142,43 @@ const kinds = (items: readonly (FoldedItem | MainTimelineItem)[]) =>
   )
 
 describe("timelineOf", () => {
+  it("keeps the request id of a person's message and of a pending message", () => {
+    const log = logBuilder()
+    log.events.push({
+      type: "user/message",
+      seq: 1,
+      time: 1001,
+      surfaceOp: "append",
+      data: {
+        id: "u1",
+        role: "user",
+        content: [{ type: "text", text: "hi" }],
+        source: { kind: "user", rpcId: "r1" },
+      },
+    } as LoggedEvent)
+    log.events.push({
+      type: "agent/inbox/spliced",
+      seq: 2,
+      time: 1002,
+      data: {
+        target: "next-step",
+        start: 0,
+        removedCount: 0,
+        inserted: [
+          {
+            id: "u2",
+            role: "user",
+            content: [{ type: "text", text: "later" }],
+            source: { kind: "user", rpcId: "r2" },
+          },
+        ],
+      },
+    } as LoggedEvent)
+    const timeline = timelineOf("s", log.log())
+    expect(timeline.items[0]).toMatchObject({ kind: "person", requestId: "r1" })
+    expect(timeline.fold.inbox.steer[0]).toMatchObject({ id: "u2", requestId: "r2" })
+  })
+
   it("keeps people's messages and replies, and leaves out reasoning, tools and context", () => {
     const log = logBuilder()
     log.turnStart(1)

@@ -618,6 +618,8 @@ button.dshb-mv-progress-head:focus-visible, button.dshb-mv-activity-head:focus-v
 .dshb-mv-undelivered-head:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
 .dshb-mv-undelivered-detail { display: flex; flex-direction: column; margin: 0 0 0 20px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
 .dshb-mv-pending-note { color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
+.dshb-mv-pending-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 4px; }
+.dshb-mv-pending-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }
 [data-dshb-main-view-pending] .dshb-mv-bubble, [data-dshb-main-view-pending] .dshb-mv-images, [data-dshb-main-view-pending] .dshb-mv-files { opacity: 0.6; }
 [data-dshb-main-view-pending] .dshb-mv-bubble { border: 1px dashed var(--dsw-alias-border-l3); }
 @media (max-width: 640px) {

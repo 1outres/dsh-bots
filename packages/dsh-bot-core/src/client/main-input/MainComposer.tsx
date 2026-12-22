@@ -1,6 +1,7 @@
 import {
   type ChangeEvent,
   type ClipboardEvent,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   useEffect,
@@ -16,6 +17,7 @@ import { problemText } from "./failure-text"
 import { keyIntent } from "./keys"
 import type { MainComposerModel } from "./model"
 import { actionsOf, availabilityOf, type ComposerState, sendDisabled } from "./state"
+import { composerTextMaxHeight } from "./viewport"
 
 export interface MainComposerFace {
   composerOf(sessionId: string | undefined): MainComposerModel | undefined
@@ -36,12 +38,9 @@ export function MainComposer(props: MainComposerProps) {
   return <ComposerCard {...props} model={model} />
 }
 
-function placeholderOf(props: MainComposerProps, composer: ComposerState): string {
+function placeholderOf(props: MainComposerProps): string {
   if (props.blocked !== undefined) return props.blocked.reason
   if (props.placeholder !== undefined) return props.placeholder
-  const availability = availabilityOf(composer)
-  if (availability.kind === "unavailable")
-    return props.t(`mainComposer.unavailable.${availability.reason}`)
   return props.t("mainComposer.placeholder")
 }
 
@@ -53,20 +52,38 @@ function coarsePointer(): boolean {
   return window.matchMedia("(pointer: coarse)").matches
 }
 
+function useComposerMaxHeight(): number | undefined {
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const update = () => setMaxHeight(composerTextMaxHeight(viewport?.height ?? window.innerHeight))
+    update()
+    viewport?.addEventListener("resize", update)
+    viewport?.addEventListener("scroll", update)
+    window.addEventListener("resize", update)
+    return () => {
+      viewport?.removeEventListener("resize", update)
+      viewport?.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+    }
+  }, [])
+  return maxHeight
+}
+
 function ComposerCard(props: MainComposerProps & { readonly model: MainComposerModel }) {
   const { t, model } = props
   const composer = useObservable(model)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  const ready = availabilityOf(composer).kind === "ready"
-  const locked = props.disabled === true || props.blocked !== undefined || !ready
+  const maxHeight = useComposerMaxHeight()
+  const locked = props.disabled === true || props.blocked !== undefined
   const editable = !locked && !composer.sending
   const { primary } = actionsOf(composer, locked)
   const failed = composer.draft.attachments.filter(
     (attachment) => attachment.status.kind === "failed",
   )
-  const placeholder = placeholderOf(props, composer)
+  const placeholder = placeholderOf(props)
   const { text } = composer.draft
 
   useEffect(() => {
@@ -144,6 +161,20 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
           </button>
         </div>
       )}
+      {composer.sendCheck !== undefined && (
+        <p className="dshb-mc-status" role="status">
+          {t(
+            composer.sendCheck.kind === "confirming"
+              ? "mainComposer.checkingSend"
+              : "mainComposer.unconfirmedSend",
+          )}
+        </p>
+      )}
+      {composer.stopCheck === "confirming" && (
+        <p className="dshb-mc-status" role="status">
+          {t("mainComposer.checkingStop")}
+        </p>
+      )}
       <section
         className="dshb-mc-card"
         aria-label={t("mainComposer.label")}
@@ -182,7 +213,14 @@ function ComposerCard(props: MainComposerProps & { readonly model: MainComposerM
             ))}
           </ul>
         )}
-        <div className="dshb-mc-scroll">
+        <div
+          className="dshb-mc-scroll"
+          style={
+            maxHeight === undefined
+              ? undefined
+              : ({ "--dshb-mc-max-height": `${maxHeight}px` } as CSSProperties)
+          }
+        >
           <textarea
             ref={textRef}
             className="dshb-mc-input"
@@ -237,8 +275,20 @@ function ComposerActionButtons(props: {
 }) {
   const { t, model } = props
   const { primary, stop } = actionsOf(props.composer, props.locked)
+  const availability = availabilityOf(props.composer)
+  const sendLabel =
+    primary.kind !== "send"
+      ? t("mainComposer.send")
+      : primary.readiness === "connecting"
+        ? t("mainComposer.waitingConnection")
+        : availability.kind === "unavailable"
+          ? t(`mainComposer.unavailable.${availability.reason}`)
+          : t("mainComposer.send")
   return (
     <div className="dshb-mc-actions">
+      {primary.kind === "send" && primary.readiness === "connecting" && (
+        <span className="dshb-mc-waiting">{t("mainComposer.waitingConnection")}</span>
+      )}
       {stop !== undefined && (
         <button
           type="button"
@@ -281,8 +331,8 @@ function ComposerActionButtons(props: {
         <button
           type="button"
           className="dshb-mc-primary"
-          aria-label={t("mainComposer.send")}
-          title={t("mainComposer.send")}
+          aria-label={sendLabel}
+          title={sendLabel}
           data-action="send"
           data-readiness={primary.readiness}
           disabled={sendDisabled(primary.readiness)}

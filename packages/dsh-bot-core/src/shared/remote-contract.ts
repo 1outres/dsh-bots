@@ -164,7 +164,12 @@ export const REMOTE_METHODS: {
   botInteractions: {
     watch: { parameters: [{ name: "sessionId" }], stream: true, cancellable: true },
     answer: {
-      parameters: [{ name: "sessionId" }, { name: "interactionId" }, { name: "answer" }],
+      parameters: [
+        { name: "sessionId" },
+        { name: "interactionId" },
+        { name: "answer" },
+        { name: "requestId" },
+      ],
     },
     hold: { parameters: [{ name: "sessionId" }, { name: "interactionId" }] },
   },
@@ -177,7 +182,14 @@ export const REMOTE_METHODS: {
   botConnectorActions: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     watchWaiting: { parameters: [], stream: true, cancellable: true },
-    decide: { parameters: [{ name: "botId" }, { name: "actionId" }, { name: "decision" }] },
+    decide: {
+      parameters: [
+        { name: "botId" },
+        { name: "actionId" },
+        { name: "decision" },
+        { name: "requestId" },
+      ],
+    },
   },
   botMcpServers: {
     watch: { parameters: [], stream: true, cancellable: true },
@@ -271,7 +283,9 @@ export const REMOTE_METHODS: {
     },
     discard: { parameters: [{ name: "botId" }, { name: "attachmentId" }] },
     send: { parameters: [{ name: "botId" }, { name: "submission" }] },
-    stop: { parameters: [{ name: "botId" }] },
+    stop: { parameters: [{ name: "botId" }, { name: "requestId" }] },
+    readPending: { parameters: [{ name: "botId" }, { name: "itemId" }] },
+    discardPending: { parameters: [{ name: "botId" }, { name: "itemId" }] },
   },
   botSkills: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },

@@ -210,7 +210,12 @@ export function apply(ctx: ClientContext): void {
     registrations: {
       shell,
       rightbar,
-      mainComposer: wireMainComposer(ctx, { remote, bots, binding: classification.binding }),
+      mainComposer: wireMainComposer(ctx, {
+        remote,
+        bots,
+        binding: classification.binding,
+        seenRequestIds: mainView.seenRequestIds,
+      }),
       queueDock: wireQueueDock(ctx, { bots, binding: classification.binding }),
       ...wireComposerSeats(ctx, classification.occupies),
     },

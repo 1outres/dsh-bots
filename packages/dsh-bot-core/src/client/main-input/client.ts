@@ -2,6 +2,7 @@ import type {
   MainAppendResult,
   MainInputState,
   MainInputSubmission,
+  MainPendingResult,
   MainSendResult,
   MainStageRequest,
   MainStageResult,
@@ -24,7 +25,9 @@ export interface MainInputClient {
   ): Promise<MainAppendResult>
   discard(botId: string, attachmentId: string): Promise<boolean>
   send(botId: string, submission: MainInputSubmission): Promise<MainSendResult>
-  stop(botId: string): Promise<MainStopResult>
+  stop(botId: string, requestId: string): Promise<MainStopResult>
+  readPending(botId: string, itemId: string): Promise<MainPendingResult>
+  discardPending(botId: string, itemId: string): Promise<MainPendingResult>
 }
 
 export function createMainInputClient(
@@ -44,6 +47,9 @@ export function createMainInputClient(
     discard: async (botId, attachmentId) =>
       unwrap(await (await face()).discard(botId, attachmentId)).discarded,
     send: async (botId, submission) => unwrap(await (await face()).send(botId, submission)),
-    stop: async (botId) => unwrap(await (await face()).stop(botId)),
+    stop: async (botId, requestId) => unwrap(await (await face()).stop(botId, requestId)),
+    readPending: async (botId, itemId) => unwrap(await (await face()).readPending(botId, itemId)),
+    discardPending: async (botId, itemId) =>
+      unwrap(await (await face()).discardPending(botId, itemId)),
   }
 }

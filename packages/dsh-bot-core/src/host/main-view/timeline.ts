@@ -227,12 +227,14 @@ function personItem(
 ): FoldedItem | undefined {
   const id = stringOf(message.id)
   if (id === undefined) return undefined
+  const requestId = isRecord(message.source) ? stringOf(message.source.rpcId) : undefined
   return {
     kind: "person",
     id,
     sessionId,
     seq: event.seq,
     at: event.time,
+    ...(requestId === undefined ? {} : { requestId }),
     ...spokenOfMessage(message),
   }
 }
@@ -247,7 +249,17 @@ function pendingItem(
   if (!isRecord(value.source) || value.source.kind !== "user") return []
   const id = stringOf(value.id)
   if (id === undefined) return []
-  return [{ id, sessionId, at: event.time, mode, ...spokenOfMessage(value) }]
+  const requestId = stringOf(value.source.rpcId)
+  return [
+    {
+      id,
+      sessionId,
+      at: event.time,
+      mode,
+      ...(requestId === undefined ? {} : { requestId }),
+      ...spokenOfMessage(value),
+    },
+  ]
 }
 
 function noticeItem(

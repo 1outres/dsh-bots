@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type { ConnectorDecision } from "../../shared/connectors"
-import type { MainSendResult } from "../../shared/main-input"
+import type { MainPendingResult, MainSendResult } from "../../shared/main-input"
 import type {
   MainBotQuestion,
   MainMessageAuthor,
@@ -67,6 +67,8 @@ export interface MainTimelineProps {
   readonly useChat: UseTurnChat
   readonly connectors: readonly ConnectorName[]
   decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
+  readPending(itemId: string): Promise<MainPendingResult>
+  discardPending(itemId: string): Promise<MainPendingResult>
   reportUnread(count: number): void
   openFile(path: string): void
   sendText(text: string, requestId: string): Promise<MainSendResult>
@@ -199,14 +201,12 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
               format={format}
               message={message}
               retryKey={state.reconnects}
+              parked={state.running === undefined}
+              readNow={() => props.readPending(message.id)}
+              discard={() => props.discardPending(message.id)}
             />
           </Fragment>
         ))}
-        {state.reconnecting && (
-          <p className="dshb-mv-status" role="status">
-            {t("mainView.reconnecting")}
-          </p>
-        )}
       </div>
       {!scroll.following && (
         <ToBottom

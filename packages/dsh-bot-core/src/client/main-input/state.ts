@@ -7,11 +7,17 @@ export type ComposerConnection =
   | { readonly status: "reconnecting"; readonly state: MainInputState }
   | { readonly status: "failed"; readonly message: string }
 
+export type SendCheck =
+  | { readonly kind: "confirming"; readonly requestId: string }
+  | { readonly kind: "unconfirmed"; readonly requestId: string }
+
 export interface ComposerState {
   readonly connection: ComposerConnection
   readonly draft: MainDraft
   readonly sending: boolean
   readonly stopping: boolean
+  readonly sendCheck?: SendCheck
+  readonly stopCheck?: "confirming"
   readonly notice?: string
 }
 
@@ -51,6 +57,43 @@ export const noticed = (composer: ComposerState, notice: string): ComposerState 
   notice,
 })
 
+export const sendStarted = (composer: ComposerState): ComposerState => {
+  const { sendCheck: _check, ...rest } = composer
+  return withoutNotice({ ...rest, sending: true })
+}
+
+export const sendChecking = (composer: ComposerState, requestId: string): ComposerState => ({
+  ...composer,
+  sending: false,
+  sendCheck: { kind: "confirming", requestId },
+})
+
+export const sendUnconfirmed = (composer: ComposerState, requestId: string): ComposerState =>
+  composer.sendCheck?.requestId === requestId
+    ? { ...composer, sendCheck: { kind: "unconfirmed", requestId } }
+    : composer
+
+export const sendChecked = (composer: ComposerState): ComposerState => {
+  const { sendCheck: _check, ...rest } = composer
+  return { ...rest, sending: false }
+}
+
+export const stopStarted = (composer: ComposerState): ComposerState => {
+  const { stopCheck: _check, ...rest } = composer
+  return withoutNotice({ ...rest, stopping: true })
+}
+
+export const stopChecking = (composer: ComposerState): ComposerState => ({
+  ...composer,
+  stopping: false,
+  stopCheck: "confirming",
+})
+
+export const stopSettled = (composer: ComposerState): ComposerState => {
+  const { stopCheck: _check, ...rest } = composer
+  return { ...rest, stopping: false }
+}
+
 export function withoutNotice(composer: ComposerState): ComposerState {
   if (composer.notice === undefined) return composer
   const { notice: _, ...rest } = composer
@@ -76,7 +119,14 @@ export function availabilityOf(composer: ComposerState): ComposerAvailability {
   }
 }
 
-export type SendReadiness = "ready" | "empty" | "locked" | "uploading" | "failed"
+export type SendReadiness =
+  | "ready"
+  | "empty"
+  | "locked"
+  | "uploading"
+  | "failed"
+  | "connecting"
+  | "unavailable"
 
 export type PrimaryAction =
   | { readonly kind: "send"; readonly readiness: SendReadiness }
@@ -84,7 +134,10 @@ export type PrimaryAction =
   | { readonly kind: "sending" }
 
 export const sendDisabled = (readiness: SendReadiness): boolean =>
-  readiness === "empty" || readiness === "locked"
+  readiness === "empty" ||
+  readiness === "locked" ||
+  readiness === "connecting" ||
+  readiness === "unavailable"
 
 export interface StopAction {
   readonly enabled: boolean
@@ -111,9 +164,12 @@ export function actionsOf(composer: ComposerState, locked: boolean): ComposerAct
   if (running && sendable.ok === false && sendable.reason === "empty") {
     return { primary: { kind: "stop", enabled: stop.enabled } }
   }
-  const primary: PrimaryAction = {
-    kind: "send",
-    readiness: readinessOf(locked, sendable),
-  }
+  const readiness =
+    locked || availability.kind === "ready"
+      ? readinessOf(locked, sendable)
+      : availability.reason === "connecting"
+        ? "connecting"
+        : "unavailable"
+  const primary: PrimaryAction = { kind: "send", readiness }
   return running ? { primary, stop } : { primary }
 }

@@ -1,12 +1,14 @@
 import { SLOT } from "../dsh/slots"
 import { createMainInputClient } from "../main-input/client"
+import { createDraftRecordStore } from "../main-input/draft-records"
 import { createDraftTextStore } from "../main-input/draft-texts"
-import { connectionFailureText, failureText } from "../main-input/failure-text"
+import { failureKindText, failureText } from "../main-input/failure-text"
 import { MainComposer, type MainComposerFace } from "../main-input/MainComposer"
 import { createMainComposers, type MainComposerDeps } from "../main-input/model"
 import type { MainBinding } from "../main-session"
 import { createStore, derive, type Observable } from "../observable"
 import type { RemoteMount } from "../remote"
+import { newRequestId } from "../request-id"
 import { type BotsState, type RegistrationStatus, snapshotOf } from "../session-classification"
 import { createSlotRegistration } from "../slot-registration"
 import type { ClientContext } from "../types"
@@ -16,14 +18,11 @@ export interface MainComposerSources {
   readonly remote: Promise<RemoteMount>
   readonly bots: Observable<BotsState>
   readonly binding: Observable<MainBinding>
+  readonly seenRequestIds: (botId: string) => Observable<ReadonlySet<string>>
 }
 
 const DRAFT_TEXTS_KEY = "dsh-bots:main-drafts"
-
-function draftId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-}
+const DRAFT_RECORDS_KEY = "dsh-bots:main-draft-records"
 
 export function showsCurrentMain(binding: MainBinding, bots: BotsState): boolean {
   if (binding.kind !== "session") return false
@@ -36,15 +35,19 @@ export function wireMainComposer(
 ): Observable<RegistrationStatus> {
   const t = ctx.locale.bind(NAMESPACE)
   const deps: MainComposerDeps = {
-    newDraftId: draftId,
+    newDraftId: newRequestId,
     drafts: createDraftTextStore(DRAFT_TEXTS_KEY),
+    records: createDraftRecordStore(DRAFT_RECORDS_KEY),
+    seenRequestIds: sources.seenRequestIds,
     client: createMainInputClient(sources.remote, ctx.connection.generation),
     texts: {
       notReady: () => t("mainComposer.notReady"),
       uploading: () => t("mainComposer.stillUploading"),
       failedAttachment: () => t("mainComposer.failedAttachment"),
+      restoredDropped: () => t("mainComposer.restoredDropped"),
+      waitingConnection: () => t("mainComposer.waitingConnection"),
       failure: (failure) => failureText(t, failure),
-      connectionFailure: () => connectionFailureText(t),
+      failureKind: (kind) => failureKindText(t, kind),
     },
     previews: {
       create: (file) =>

@@ -106,6 +106,6 @@ export const idleApprovals: ActionsHub = {
   feed: () => ({
     getSnapshot: () => ({ status: "loading" }),
     subscribe: () => () => {},
-    decide: async () => ({ kind: "unreachable", message: "idle" }),
+    decide: async () => ({ kind: "unreachable", failure: "connection" }),
   }),
 }

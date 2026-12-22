@@ -81,18 +81,18 @@ function draw(
     pending?: MainPendingMessage[]
     chat?: FakeTurnChat
     sessionId?: string
+    reconnecting?: boolean
   } = {},
 ) {
+  const state = applyFrame(LOADING_TIMELINE, {
+    kind: "start",
+    mainSessionId: "m",
+    items,
+    ...(extra.running === undefined ? {} : { running: extra.running }),
+    pending: extra.pending ?? [],
+  })
   const feed: TimelineFeed = {
-    ...value(
-      applyFrame(LOADING_TIMELINE, {
-        kind: "start",
-        mainSessionId: "m",
-        items,
-        ...(extra.running === undefined ? {} : { running: extra.running }),
-        pending: extra.pending ?? [],
-      }),
-    ),
+    ...value(extra.reconnecting === true ? { ...state, reconnecting: true } : state),
     loadEarlier() {},
   }
   return renderToStaticMarkup(
@@ -283,11 +283,25 @@ describe("MainTimeline of the second version", () => {
   })
 
   it("draws a pending message faded, saying when it will be read", () => {
-    const steer = draw([], { pending: [pendingMessage("steer")] })
+    const steer = draw([], { pending: [pendingMessage("steer")], running: RUNNING })
     expect(steer).toContain('data-dshb-main-view-pending="steer"')
     expect(steer).toContain("mainView.pending.steer")
     expect(steer).toContain("wait for me")
-    expect(draw([], { pending: [pendingMessage("queue")] })).toContain("mainView.pending.queue")
+    expect(draw([], { pending: [pendingMessage("queue")], running: RUNNING })).toContain(
+      "mainView.pending.queue",
+    )
+  })
+
+  it("says a pending message is not read yet while the Main is idle, with a way to read or drop it", () => {
+    const parked = draw([], { pending: [pendingMessage("steer")] })
+    expect(parked).toContain("mainView.pending.parked")
+    expect(parked).toContain("mainView.pending.readNow")
+    expect(parked).toContain("mainView.pending.discard")
+    expect(parked).not.toContain("mainView.pending.steer")
+  })
+
+  it("leaves the connection notice to the shell", () => {
+    expect(draw([], { reconnecting: true })).not.toContain("mainView.reconnecting")
   })
 
   it("draws the progress row with the step and the elapsed time instead of dots", () => {

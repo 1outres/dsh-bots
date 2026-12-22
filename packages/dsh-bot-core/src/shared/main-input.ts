@@ -45,6 +45,8 @@ export type MainInputFailureCode =
   | "unknown-bot"
   | "unknown-attachment"
   | "incomplete-attachment"
+  | "unknown-pending"
+  | "stop-failed"
 
 export interface BotInputFailureValues {
   readonly closed: Record<never, never>
@@ -65,6 +67,8 @@ export type MainInputFailureValues = BotInputFailureValues & {
   readonly "unknown-bot": Record<never, never>
   readonly "unknown-attachment": Record<never, never>
   readonly "incomplete-attachment": { readonly name: string }
+  readonly "unknown-pending": Record<never, never>
+  readonly "stop-failed": Record<never, never>
 }
 
 export type BotInputFailure = {
@@ -95,6 +99,8 @@ const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
   "too-large-total": false,
   "unknown-attachment": true,
   "incomplete-attachment": true,
+  "unknown-pending": false,
+  "stop-failed": true,
   unreadable: false,
   "environment-unavailable": true,
   "save-failed": true,
@@ -119,6 +125,7 @@ export type MainAppendResult =
   | { readonly appended: false; readonly failure: MainInputFailure }
 
 export interface MainInputSubmission {
+  readonly requestId: string
   readonly text: string
   readonly attachments: readonly string[]
 }
@@ -129,7 +136,11 @@ export type MainSendResult =
 
 export type MainStopResult =
   | { readonly ok: true; readonly outcome: "stopped" | "idle" }
-  | { readonly ok: false; readonly message: string }
+  | { readonly ok: false; readonly failure: MainInputFailure }
+
+export type MainPendingResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly failure: MainInputFailure }
 
 export interface BotMainInputApi {
   watch(botId: string, signal?: AbortSignal): AsyncIterable<MainInputState>
@@ -142,5 +153,7 @@ export interface BotMainInputApi {
   ): Promise<MainAppendResult>
   discard(botId: string, attachmentId: string): Promise<{ readonly discarded: boolean }>
   send(botId: string, submission: MainInputSubmission): Promise<MainSendResult>
-  stop(botId: string): Promise<MainStopResult>
+  stop(botId: string, requestId: string): Promise<MainStopResult>
+  readPending(botId: string, itemId: string): Promise<MainPendingResult>
+  discardPending(botId: string, itemId: string): Promise<MainPendingResult>
 }

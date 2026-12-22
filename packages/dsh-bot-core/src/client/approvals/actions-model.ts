@@ -4,8 +4,10 @@ import type {
   ConnectorDecision,
   ConnectorDecisionResult,
 } from "../../shared/connectors"
+import { type FailureKind, failureKindOf, failureKindOfCode } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import type { BotConnectorActionsRemote, RemoteMount } from "../remote"
+import { newRequestId } from "../request-id"
 import { followStream } from "./follow"
 
 export type ActionsState =
@@ -19,7 +21,7 @@ export type ActionsState =
 
 export type DecisionOutcome =
   | { readonly kind: "result"; readonly result: ConnectorDecisionResult }
-  | { readonly kind: "unreachable"; readonly message: string }
+  | { readonly kind: "unreachable"; readonly failure: FailureKind }
 
 export interface ActionsModel extends Observable<ActionsState> {
   decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
@@ -31,21 +33,20 @@ export interface ActionsModelDeps {
   readonly generation: Observable<object | undefined>
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export async function decideThrough(
   face: BotConnectorActionsRemote,
   botId: string,
   actionId: string,
   decision: ConnectorDecision,
+  requestId: string,
 ): Promise<DecisionOutcome> {
   try {
-    const result = await face.decide(botId, actionId, decision)
+    const result = await face.decide(botId, actionId, decision, requestId)
     return result.ok
       ? { kind: "result", result: result.value }
-      : { kind: "unreachable", message: result.error.message ?? "the decision was refused" }
+      : { kind: "unreachable", failure: failureKindOfCode(result.error.code) }
   } catch (error) {
-    return { kind: "unreachable", message: messageOf(error) }
+    return { kind: "unreachable", failure: failureKindOf(error) }
   }
 }
 
@@ -54,6 +55,7 @@ export function createActionsModel(deps: ActionsModelDeps, botId: string): Actio
   let disposed = false
   let stop: (() => void) | undefined
   let face: BotConnectorActionsRemote | undefined
+  const requests = new Map<string, string>()
 
   const ready = (snapshot: BotConnectorActionsSnapshot) =>
     state.set({ status: "ready", actions: snapshot.actions, reconnecting: false })
@@ -82,8 +84,16 @@ export function createActionsModel(deps: ActionsModelDeps, botId: string): Actio
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
     async decide(actionId, decision) {
-      if (face === undefined) return { kind: "unreachable", message: "not connected yet" }
-      return decideThrough(face, botId, actionId, decision)
+      if (face === undefined) return { kind: "unreachable", failure: "connection" }
+      const key = `${actionId}:${decision}`
+      let requestId = requests.get(key)
+      if (requestId === undefined) {
+        requestId = newRequestId()
+        requests.set(key, requestId)
+      }
+      const outcome = await decideThrough(face, botId, actionId, decision, requestId)
+      if (outcome.kind === "result" || outcome.failure === "refused") requests.delete(key)
+      return outcome
     },
     dispose() {
       disposed = true

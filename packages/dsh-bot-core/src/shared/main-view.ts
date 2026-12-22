@@ -49,6 +49,7 @@ export interface MainPersonMessage extends MainTimelineEntry {
   readonly text: string
   readonly images: readonly MainTimelineImage[]
   readonly files: readonly MainTimelineFile[]
+  readonly requestId?: string
 }
 
 export interface MainUndelivered {
@@ -250,6 +251,7 @@ export interface MainPendingMessage {
   readonly text: string
   readonly images: readonly MainTimelineImage[]
   readonly files: readonly MainTimelineFile[]
+  readonly requestId?: string
 }
 
 export type MainTimelineFrame =

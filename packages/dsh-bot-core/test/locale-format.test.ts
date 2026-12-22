@@ -167,7 +167,10 @@ describe("approval card times", () => {
           t: translateWith(dictionary),
           action: shown,
           now,
-          decide: async (): Promise<DecisionOutcome> => ({ kind: "unreachable", message: "x" }),
+          decide: async (): Promise<DecisionOutcome> => ({
+            kind: "unreachable",
+            failure: "connection",
+          }),
         }),
       ),
     )

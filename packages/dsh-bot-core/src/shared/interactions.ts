@@ -118,6 +118,7 @@ export interface BotInteractionsApi {
     sessionId: string,
     interactionId: string,
     answer: BotInteractionAnswer,
+    requestId: string,
   ): Promise<BotAnswerResult>
   hold(sessionId: string, interactionId: string): Promise<BotAnswerResult>
 }

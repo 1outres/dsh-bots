@@ -10,7 +10,12 @@ import {
 } from "../src/client/main-input/draft"
 import { MainComposer } from "../src/client/main-input/MainComposer"
 import type { MainComposerModel } from "../src/client/main-input/model"
-import { type ComposerState, INITIAL_COMPOSER, stateReceived } from "../src/client/main-input/state"
+import {
+  type ComposerState,
+  connectionLost,
+  INITIAL_COMPOSER,
+  stateReceived,
+} from "../src/client/main-input/state"
 import { createStore } from "../src/client/observable"
 import type { MainInputState } from "../src/shared/main-input"
 import { translateWith } from "./support/client"
@@ -142,5 +147,32 @@ describe("Main composer failed attachments", () => {
     const html = render(failing(TOO_LARGE, false))
     expect(html).toContain("big.zip is 2.9 KiB, over the 1000 B limit.")
     expect(html).not.toContain("dshb-mc-retry")
+  })
+})
+
+describe("Main composer while the connection is lost", () => {
+  it("keeps the draft editable and only waits before sending", () => {
+    const html = render(connectionLost(idle, "gone"))
+    const textarea = /<textarea[^>]*>/.exec(html)?.[0] ?? ""
+    const add = /<button[^>]*class="dshb-mc-add"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(textarea).not.toContain("disabled")
+    expect(add).not.toContain("disabled")
+    expect(html).not.toContain('data-locked=""')
+    expect(sendButton(html)).toContain("disabled")
+    expect(sendButton(html)).toContain('data-readiness="connecting"')
+    expect(sendButton(html)).toContain('aria-label="Waiting for the connection"')
+  })
+
+  it("says that it is checking a send or a stop, and that it could not confirm a send", () => {
+    const checking = render({
+      ...idle,
+      sendCheck: { kind: "confirming", requestId: "r" },
+      stopCheck: "confirming",
+    })
+    expect(checking).toContain("Checking whether the message arrived…")
+    expect(checking).toContain("Checking whether the turn stopped…")
+    expect(render({ ...idle, sendCheck: { kind: "unconfirmed", requestId: "r" } })).toContain(
+      "Could not confirm that it arrived. You can send it again without making a duplicate.",
+    )
   })
 })

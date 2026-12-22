@@ -5,6 +5,7 @@ import type {
   MainInputLimits,
   MainInputState,
   MainInputSubmission,
+  MainPendingResult,
   MainSendResult,
   MainStageRequest,
   MainStageResult,
@@ -12,6 +13,7 @@ import type {
 } from "../../shared/main-input"
 import { deliverToMain, type MainDeliveryDeps, type MainInputSource } from "../channels/delivery"
 import type { RemoteCaller } from "../connectors/approvals"
+import { BOT_REQUEST_RULES, createIdempotency } from "../idempotency"
 import type { InputStaging } from "./staging"
 
 export const WEB_INPUT_SOURCE_ID = "web"
@@ -24,6 +26,8 @@ export interface MainInputDeps {
   activityOf(sessionId: string): MainInputState["activity"]
   limits(): MainInputLimits
   stop(botId: string): Promise<BotCommandOutcome>
+  readPending(botId: string, itemId: string): Promise<boolean>
+  discardPending(botId: string, itemId: string): Promise<boolean>
   decodeBase64(data: string): Uint8Array
   now(): number
   readonly signal: AbortSignal
@@ -45,7 +49,17 @@ export interface MainInputPanel {
     botId: string,
     submission: MainInputSubmission,
   ): Promise<MainSendResult>
-  stop(caller: RemoteCaller | undefined, botId: string): Promise<MainStopResult>
+  stop(caller: RemoteCaller | undefined, botId: string, requestId: string): Promise<MainStopResult>
+  readPending(
+    caller: RemoteCaller | undefined,
+    botId: string,
+    itemId: string,
+  ): Promise<MainPendingResult>
+  discardPending(
+    caller: RemoteCaller | undefined,
+    botId: string,
+    itemId: string,
+  ): Promise<MainPendingResult>
 }
 
 export function webAttachmentCapability(limits: MainInputLimits): BotAttachmentCapability {
@@ -64,6 +78,12 @@ const UNKNOWN_BOT: MainInputFailure = {
   values: {},
 }
 
+const UNKNOWN_PENDING: MainInputFailure = {
+  code: "unknown-pending",
+  message: "The message is no longer waiting.",
+  values: {},
+}
+
 class MainInputRefusal extends Error {
   constructor(readonly failure: MainInputFailure) {
     super(failure.message)
@@ -71,6 +91,14 @@ class MainInputRefusal extends Error {
 }
 
 export function createMainInputPanel(deps: MainInputDeps): MainInputPanel {
+  const sendRequests = createIdempotency({
+    now: deps.now,
+    rules: BOT_REQUEST_RULES,
+  })
+  const stopRequests = createIdempotency({
+    now: deps.now,
+    rules: BOT_REQUEST_RULES,
+  })
   const admitted = (
     caller: RemoteCaller | undefined,
     botId: string,
@@ -112,36 +140,74 @@ export function createMainInputPanel(deps: MainInputDeps): MainInputPanel {
     async send(caller, botId, submission) {
       const refused = admitted(caller, botId)
       if (refused !== undefined) return { sent: false, failure: refused }
-      const resolved = deps.staging.resolve(botId, submission.attachments)
-      if (!resolved.ok) return { sent: false, failure: resolved.failure }
-      const result = await deliverToMain(
-        deps.delivery,
-        {
-          botId,
-          source: source(),
-          header: undefined,
-          content: {
-            text: submission.text,
-            sentAt: deps.now(),
-            attachments: resolved.attachments,
-          },
-          origin: { kind: "web" },
+      return sendRequests.run(
+        botId,
+        submission.requestId,
+        async () => {
+          const resolved = deps.staging.resolve(botId, submission.attachments)
+          if (!resolved.ok) return { sent: false, failure: resolved.failure }
+          const result = await deliverToMain(
+            deps.delivery,
+            {
+              botId,
+              source: source(),
+              header: undefined,
+              content: {
+                text: submission.text,
+                sentAt: deps.now(),
+                attachments: resolved.attachments,
+              },
+              origin: { kind: "web" },
+              requestId: submission.requestId,
+            },
+            deps.signal,
+          )
+          if (!result.delivered) return { sent: false, failure: result.failure }
+          deps.staging.release(botId, submission.attachments)
+          return { sent: true, sessionId: result.receipt.sessionId, mode: result.receipt.mode }
         },
-        deps.signal,
+        (result) => result.sent,
       )
-      if (!result.delivered) return { sent: false, failure: result.failure }
-      deps.staging.release(botId, submission.attachments)
-      return { sent: true, sessionId: result.receipt.sessionId, mode: result.receipt.mode }
     },
-    async stop(caller, botId) {
+    async stop(caller, botId, requestId) {
       const refused = admitted(caller, botId)
-      if (refused !== undefined) return { ok: false, message: refused.message }
-      const outcome = await deps.stop(botId)
-      if (!outcome.ok) return outcome
-      if (outcome.result.command !== "stop") {
-        throw new Error(`stopping answered "${outcome.result.command}"`)
-      }
-      return { ok: true, outcome: outcome.result.outcome }
+      if (refused !== undefined) return { ok: false, failure: refused }
+      return stopRequests.run(
+        botId,
+        requestId,
+        async () => {
+          const outcome = await deps.stop(botId)
+          if (!outcome.ok) {
+            return {
+              ok: false,
+              failure: {
+                code: "stop-failed",
+                message: outcome.message,
+                values: {},
+              },
+            } as const
+          }
+          if (outcome.result.command !== "stop") {
+            throw new Error(`stopping answered "${outcome.result.command}"`)
+          }
+          return { ok: true, outcome: outcome.result.outcome } as const
+        },
+        (result) => result.ok,
+      )
+    },
+    async readPending(caller, botId, itemId) {
+      const refused = admitted(caller, botId)
+      if (refused !== undefined) return { ok: false, failure: refused }
+      return (await deps.readPending(botId, itemId))
+        ? { ok: true }
+        : { ok: false, failure: UNKNOWN_PENDING }
+    },
+    async discardPending(caller, botId, itemId) {
+      const refused = admitted(caller, botId)
+      if (refused !== undefined) return { ok: false, failure: refused }
+      return (await deps.discardPending(botId, itemId))
+        ? { ok: true }
+        : { ok: false, failure: UNKNOWN_PENDING }
     },
   }
 }

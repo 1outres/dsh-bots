@@ -28,7 +28,7 @@ export function useDecision(
       const outcome = await decide(actionId, decision)
       setBusy(undefined)
       if (outcome.kind === "unreachable") {
-        setError(t("approvals.refused.unreachable", { message: outcome.message }))
+        setError(t(`approvals.unreachable.${outcome.failure}`))
       } else if (!outcome.result.accepted && outcome.result.reason !== "settled") {
         setError(t(refusalKey(outcome.result)))
       }

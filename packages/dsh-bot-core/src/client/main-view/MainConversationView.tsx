@@ -58,6 +58,8 @@ export function MainConversationView(props: ConversationViewsProps) {
         useChat={props.useChat}
         connectors={connectors}
         decide={(actionId, decision) => scope.face.decide(scope.bot.id, actionId, decision)}
+        readPending={(itemId) => scope.face.pending.read(scope.bot.id, itemId)}
+        discardPending={(itemId) => scope.face.pending.discard(scope.bot.id, itemId)}
         reportUnread={reportUnread}
         sendText={(text, requestId) => scope.face.sendText(scope.bot.id, text, requestId)}
       />

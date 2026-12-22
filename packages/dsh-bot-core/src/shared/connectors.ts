@@ -217,6 +217,7 @@ export interface BotConnectorActionsApi {
     botId: string,
     actionId: string,
     decision: ConnectorDecision,
+    requestId: string,
   ): Promise<ConnectorDecisionResult>
 }
 

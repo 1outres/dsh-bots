@@ -46,6 +46,7 @@ export interface MainDeliveryRequest {
   readonly header: string | undefined
   readonly content: InboundContent
   readonly origin: MainMessageOrigin
+  readonly requestId?: string
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -86,7 +87,7 @@ export function deliverToMain(
     if (!composed.ok) return { delivered: false, failure: composed.failure }
     const mode: BotDeliveryMode =
       deps.activityOf(sessionId) === "running" ? deps.busyMode(botId) : "queue"
-    const requestId = deps.newRequestId()
+    const requestId = request.requestId ?? deps.newRequestId()
     deps.origins.remember(botId, requestId, request.origin)
     try {
       await deps.prompt({ botId, sessionId, content: composed.content, mode, requestId }, signal)

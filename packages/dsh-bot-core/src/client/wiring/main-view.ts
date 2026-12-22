@@ -9,6 +9,7 @@ import { createTimelineImages } from "../main-view/images"
 import { createTimelinesHub } from "../main-view/model"
 import { createPresentedImages } from "../main-view/presented-images"
 import { createSessionLogSeats } from "../main-view/seats"
+import { createSeenRequestIds } from "../main-view/seen-requests"
 import { createUnreadStore } from "../main-view/unread"
 import type { Observable } from "../observable"
 import type { RemoteMount } from "../remote"
@@ -25,6 +26,7 @@ export interface MainViewSources {
 export function wireMainView(ctx: ClientContext, sources: MainViewSources): MainViewFace {
   const client = createMainViewClient(sources.remote, ctx.connection.generation)
   const input = createMainInputClient(sources.remote, ctx.connection.generation)
+  const timelines = createTimelinesHub(client)
   const images = createTimelineImages(client)
   ctx.effect(() => () => images.dispose(), "bot-core: Main view images")
   const presentedImages = createPresentedImages(createBotFilesClient(sources.remote))
@@ -53,13 +55,18 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     return sources.bots.subscribe(record)
   }, "bot-core: follow a bot to its new Main")
   return {
-    timelines: createTimelinesHub(client),
+    timelines,
     images,
     presentedImages,
     seats: createSessionLogSeats(),
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
     connectors: sources.connectors,
     unread: createUnreadStore(),
+    seenRequestIds: createSeenRequestIds(timelines),
+    pending: {
+      read: (botId, itemId) => input.readPending(botId, itemId),
+      discard: (botId, itemId) => input.discardPending(botId, itemId),
+    },
     decide: client.decide,
     sendText: (botId, text, requestId) => {
       const submission: {

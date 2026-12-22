@@ -124,6 +124,7 @@ function setup() {
     broker: connectors.broker,
     catalog: connectors.catalog,
     exists: (botId) => stored.has(botId),
+    now: () => 0,
   })
   const drawn: string[] = []
   const profiles = createProfileSync({

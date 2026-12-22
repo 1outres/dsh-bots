@@ -1266,14 +1266,8 @@ interface LiveAgent {
     select(selection: BotModelSelection): void
   }
   readonly inbox: {
-    readonly nextTurn: readonly {
-      readonly id: string
-      readonly source: { readonly kind: string }
-    }[]
-    readonly nextStep: readonly {
-      readonly id: string
-      readonly source: { readonly kind: string }
-    }[]
+    readonly nextTurn: readonly UserMessage[]
+    readonly nextStep: readonly UserMessage[]
     remove(messageId: string): boolean
   }
   readonly session: {
@@ -1295,6 +1289,7 @@ interface LiveAgent {
   }
   inject(message: UserMessage): void
   followup(message: UserMessage): void
+  steer(message: UserMessage): void
 }
 
 function asUserMessage(message: NoticeMessage): UserMessage {
@@ -4520,6 +4515,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     broker,
     catalog: connectorCatalog,
     exists: (botId) => table.get(botId) !== undefined,
+    now: Date.now,
   })
   new BotConnectorActionsRemoteService(ctx, connectorApprovals)
   const senderAnswers = createSenderAnswers({
@@ -5602,6 +5598,25 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       activityOf,
       limits: mainInputLimits,
       stop: (botId) => commands.run(botId, "stop"),
+      async readPending(botId, itemId) {
+        const sessionId = mainSessionOf(botId)
+        if (sessionId === undefined) return false
+        const agent = host.agents.get(sessionId)
+        if (agent === undefined) return false
+        const message = [...agent.inbox.nextStep, ...agent.inbox.nextTurn].find(
+          (entry) => entry.id === itemId,
+        )
+        if (message === undefined) return false
+        if (!agent.inbox.remove(itemId)) return false
+        agent.steer(message)
+        return true
+      },
+      async discardPending(botId, itemId) {
+        const sessionId = mainSessionOf(botId)
+        if (sessionId === undefined) return false
+        const agent = host.agents.get(sessionId)
+        return agent === undefined ? false : agent.inbox.remove(itemId)
+      },
       decodeBase64: (data) => new Uint8Array(Buffer.from(data, "base64")),
       now: Date.now,
       signal: unload.signal,

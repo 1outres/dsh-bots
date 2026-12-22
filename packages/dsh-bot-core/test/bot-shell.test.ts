@@ -52,7 +52,15 @@ function mainViewFace(): MainViewFace {
     width: { ...value(640), resize: () => {} },
     connectors: idleConnectorPanels.connectors,
     unread: createUnreadStore(),
-    decide: async () => ({ kind: "unreachable", message: "idle" }),
+    seenRequestIds: () => ({
+      getSnapshot: () => new Set<string>(),
+      subscribe: () => () => {},
+    }),
+    pending: {
+      read: async () => ({ ok: true }),
+      discard: async () => ({ ok: true }),
+    },
+    decide: async () => ({ kind: "unreachable", failure: "connection" }),
     sendText: async () => ({ sent: true, sessionId: "m1", mode: "steer" }),
   }
 }

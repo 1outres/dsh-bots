@@ -3,11 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { ActionCard, ActionDetails } from "../src/client/approvals/ActionCard"
 import { ActionsPanel } from "../src/client/approvals/ActionsPanel"
-import type { DecisionOutcome } from "../src/client/approvals/actions-model"
+import { type DecisionOutcome, decideThrough } from "../src/client/approvals/actions-model"
 import type { ActionsFeed } from "../src/client/approvals/hub"
 import { actionsViewOf, deciderOf, foldBody } from "../src/client/approvals/view"
 import type { ConnectorsFeed } from "../src/client/connectors-hub"
 import { en } from "../src/client/i18n"
+import type { BotConnectorActionsRemote } from "../src/client/remote"
 import type { InquiriesFeed } from "../src/client/senders/inquiries"
 import type { Translate } from "../src/client/types"
 import { checkChannelCapabilities } from "../src/host/channels/capabilities"
@@ -45,6 +46,7 @@ function setup(actions: ConnectorAction[] = [base("act-1"), base("act-2"), base(
     broker: connectors.broker,
     catalog: connectors.catalog,
     exists: (botId) => connectors.bots.has(botId),
+    now: () => 0,
   })
   return { ...connectors, approvals }
 }
@@ -55,19 +57,28 @@ const channel = (approvers: string[], aborted = false) => {
   return { id: "chat", name: "Chat", approvers: new Set(approvers), signal: controller.signal }
 }
 
+let nextWebDecision = 0
+const web = (
+  approvals: ReturnType<typeof setup>["approvals"],
+  caller: { readonly kind: string } | undefined,
+  botId: string,
+  actionId: string,
+  decision: unknown,
+) => approvals.fromWeb(caller, botId, actionId, decision, `web-${++nextWebDecision}`)
+
 describe("connector approvals: who may decide", () => {
   it("takes a Web UI decision only from the DSH owner, and records it", async () => {
     const { approvals, ledger } = setup()
-    expect(await approvals.fromWeb(undefined, "b1", "act-1", "approve")).toEqual({
+    expect(await web(approvals, undefined, "b1", "act-1", "approve")).toEqual({
       accepted: false,
       reason: "not-approver",
     })
-    expect(await approvals.fromWeb({ kind: "liveshare" }, "b1", "act-1", "approve")).toEqual({
+    expect(await web(approvals, { kind: "liveshare" }, "b1", "act-1", "approve")).toEqual({
       accepted: false,
       reason: "not-approver",
     })
     expect(ledger.get("act-1")?.status.state).toBe("pending")
-    const accepted = await approvals.fromWeb({ kind: "owner" }, "b1", "act-1", "reject")
+    const accepted = await web(approvals, { kind: "owner" }, "b1", "act-1", "reject")
     expect(accepted).toMatchObject({
       accepted: true,
       action: { id: "act-1", connector: { id: "mail", name: "Mail" }, toolName: "mail_send" },
@@ -76,7 +87,7 @@ describe("connector approvals: who may decide", () => {
       state: "rejected",
       decision: { decision: "reject", origin: { kind: "web" } },
     })
-    await expect(approvals.fromWeb({ kind: "owner" }, "b1", "act-2", "maybe")).rejects.toThrow(
+    await expect(web(approvals, { kind: "owner" }, "b1", "act-2", "maybe")).rejects.toThrow(
       "approve or reject",
     )
   })
@@ -108,7 +119,7 @@ describe("connector approvals: who may decide", () => {
 
   it("lets the first decision win and shows the later one the action's state", async () => {
     const { approvals } = setup()
-    await approvals.fromWeb({ kind: "owner" }, "b1", "act-1", "reject")
+    await web(approvals, { kind: "owner" }, "b1", "act-1", "reject")
     expect(
       await approvals.fromChannel("b1", channel(["1"]), "1", "act-1", "approve"),
     ).toMatchObject({
@@ -116,10 +127,61 @@ describe("connector approvals: who may decide", () => {
       reason: "settled",
       action: { status: { state: "rejected" } },
     })
-    expect(await approvals.fromWeb({ kind: "owner" }, "b2", "act-1", "approve")).toEqual({
+    expect(await web(approvals, { kind: "owner" }, "b2", "act-1", "approve")).toEqual({
       accepted: false,
       reason: "not-found",
     })
+  })
+
+  it("records one decision once when the same request id comes again", async () => {
+    const { approvals, ledger } = setup()
+    const first = await approvals.fromWeb(
+      { kind: "owner" },
+      "b1",
+      "act-1",
+      "approve",
+      "same-decision",
+    )
+    const second = await approvals.fromWeb(
+      { kind: "owner" },
+      "b1",
+      "act-1",
+      "reject",
+      "same-decision",
+    )
+    expect(second).toEqual(first)
+    expect(ledger.get("act-1")?.status).toMatchObject({ state: "approved" })
+  })
+
+  it("does not remember a refused decision, so the same request id can decide after the action appears", async () => {
+    const action = base("act-1")
+    let calls = 0
+    const approvals = createConnectorApprovals({
+      ledger: {
+        get: () => undefined,
+        list: () => [],
+        all: () => [],
+        subscribe: () => () => {},
+      },
+      broker: {
+        recordDecision: async () => {
+          calls += 1
+          return calls === 1
+            ? ({ ok: false, code: "not-found" } as const)
+            : ({ ok: true, action } as const)
+        },
+      },
+      catalog: { get: () => undefined },
+      exists: () => true,
+      now: () => 0,
+    } as unknown as Parameters<typeof createConnectorApprovals>[0])
+    expect(
+      await approvals.fromWeb({ kind: "owner" }, "b1", "act-1", "approve", "retry-decision"),
+    ).toEqual({ accepted: false, reason: "not-found" })
+    expect(
+      await approvals.fromWeb({ kind: "owner" }, "b1", "act-1", "approve", "retry-decision"),
+    ).toMatchObject({ accepted: true })
+    expect(calls).toBe(2)
   })
 
   it("finds only the bot's own actions, and lists its pending ones oldest first", async () => {
@@ -138,14 +200,14 @@ describe("connector approvals: who may decide", () => {
   it("lists a bot's actions, its open ones, and pending ones per bot", async () => {
     const { approvals } = setup()
     expect(approvals.waiting()).toEqual({ b1: 2, b2: 1 })
-    await approvals.fromWeb({ kind: "owner" }, "b1", "act-1", "reject")
+    await web(approvals, { kind: "owner" }, "b1", "act-1", "reject")
     expect(approvals.waiting()).toEqual({ b1: 1, b2: 1 })
     expect(approvals.views("b1").map((view) => view.id)).toEqual(["act-1", "act-2"])
     expect(approvals.open("b1").map((view) => view.id)).toEqual(["act-2"])
     expect(() => approvals.views("zz")).toThrow("does not exist")
     const seen: string[] = []
     const off = approvals.subscribe((view) => seen.push(`${view.id} ${view.status.state}`))
-    await approvals.fromWeb({ kind: "owner" }, "b1", "act-2", "reject")
+    await web(approvals, { kind: "owner" }, "b1", "act-2", "reject")
     off()
     expect(seen).toEqual(["act-2 rejected"])
   })
@@ -189,8 +251,37 @@ const view = (id: string, status: ConnectorActionView["status"]): ConnectorActio
   expiresAt: 3_600_000,
   status,
 })
-const unreachable = async (): Promise<DecisionOutcome> => ({ kind: "unreachable", message: "x" })
+const unreachable = async (): Promise<DecisionOutcome> => ({
+  kind: "unreachable",
+  failure: "connection",
+})
 const decided = { decision: "approve", origin: { kind: "web" }, at: 5 } as const
+
+describe("the Web decision client", () => {
+  it("sends its request id and tells a refusal from a connection failure", async () => {
+    const seen: string[] = []
+    const refused = {
+      decide: async (_botId: string, _actionId: string, _decision: string, requestId: string) => {
+        seen.push(requestId)
+        return { ok: false, error: { code: "gateway/bad-request", message: "bad input" } }
+      },
+    } as unknown as BotConnectorActionsRemote
+    expect(await decideThrough(refused, "b1", "act-1", "approve", "r1")).toEqual({
+      kind: "unreachable",
+      failure: "refused",
+    })
+    expect(seen).toEqual(["r1"])
+    const offline = {
+      decide: async () => {
+        throw new Error("client api: botConnectorActions/decide failed: Failed to fetch")
+      },
+    } as unknown as BotConnectorActionsRemote
+    expect(await decideThrough(offline, "b1", "act-1", "approve", "r2")).toEqual({
+      kind: "unreachable",
+      failure: "connection",
+    })
+  })
+})
 
 describe("actions panel", () => {
   it("puts open actions first, oldest first, then every ended one, newest first", () => {

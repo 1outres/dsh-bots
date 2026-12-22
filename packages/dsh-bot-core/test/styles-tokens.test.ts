@@ -62,6 +62,32 @@ describe("the Main composer's input growth", () => {
     const scroll = /\.dshb-mc-scroll\s*\{([^}]*)\}/.exec(MAIN_COMPOSER_CSS)?.[1] ?? ""
     expect(scroll).toContain("max-height")
     expect(scroll).toContain("overflow-y: auto")
+    expect(scroll).toContain(
+      "min(var(--dsh-composer-text-max-height, 336px), var(--dshb-mc-max-height, 336px))",
+    )
+  })
+})
+
+describe("the Main composer's touch targets", () => {
+  it("makes the send, stop and attach targets 44px or more for a coarse pointer", () => {
+    expect(MAIN_COMPOSER_CSS).toContain(".dshb-mc-add::after")
+    expect(MAIN_COMPOSER_CSS).toMatch(
+      /\.dshb-mc-add::after,\s*\.dshb-mc-primary::after,\s*\.dshb-mc-stop::after\s*\{[^}]*inset: -6px;/,
+    )
+  })
+
+  it("makes the attachment remove target 44px or more without changing its look", () => {
+    expect(MAIN_COMPOSER_CSS).toMatch(
+      /@media \(pointer: coarse\) \{[\s\S]*\.dshb-mc-chip-remove\s*\{[^}]*width: 44px;[^}]*height: 44px;/,
+    )
+  })
+})
+
+describe("the Main composer's send check", () => {
+  it("has a neutral status line for checking a send or a stop", () => {
+    expect(MAIN_COMPOSER_CSS).toMatch(
+      /\.dshb-mc-status\s*\{[^}]*color: var\(--dsw-alias-label-secondary\)/,
+    )
   })
 })
 

@@ -6,6 +6,7 @@ import {
   type ConnectorDecisionResult,
   connectorToolName,
 } from "../../shared/connectors"
+import { BOT_REQUEST_RULES, createIdempotency } from "../idempotency"
 import { isOpen } from "./action"
 import type { ConnectorBroker } from "./broker"
 import type { ConnectorCatalog } from "./catalog"
@@ -28,6 +29,7 @@ export interface ConnectorApprovalsDeps {
   broker: Pick<ConnectorBroker, "recordDecision">
   catalog: Pick<ConnectorCatalog, "get">
   exists(botId: string): boolean
+  now(): number
 }
 
 export interface ConnectorApprovals {
@@ -43,6 +45,7 @@ export interface ConnectorApprovals {
     botId: string,
     actionId: string,
     decision: unknown,
+    requestId: string,
   ): Promise<ConnectorDecisionResult>
   fromChannel(
     botId: string,
@@ -55,6 +58,10 @@ export interface ConnectorApprovals {
 }
 
 export function createConnectorApprovals(deps: ConnectorApprovalsDeps): ConnectorApprovals {
+  const requests = createIdempotency({
+    now: deps.now,
+    rules: BOT_REQUEST_RULES,
+  })
   const view = (action: ConnectorAction): ConnectorActionView => {
     const name = deps.catalog.get(action.connectorId)?.name
     return {
@@ -122,9 +129,14 @@ export function createConnectorApprovals(deps: ConnectorApprovalsDeps): Connecto
       }
       return counts
     },
-    async fromWeb(caller, botId, actionId, decision) {
+    async fromWeb(caller, botId, actionId, decision, requestId) {
       if (caller?.kind !== "owner") return { accepted: false, reason: "not-approver" }
-      return decide(botId, actionId, decision, { kind: "web" })
+      return requests.run(
+        botId,
+        requestId,
+        () => decide(botId, actionId, decision, { kind: "web" }),
+        (result) => result.accepted,
+      )
     },
     async fromChannel(botId, channel, person, actionId, decision) {
       if (channel.signal.aborted) return { accepted: false, reason: "closed" }

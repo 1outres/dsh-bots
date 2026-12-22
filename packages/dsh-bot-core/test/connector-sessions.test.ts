@@ -250,12 +250,16 @@ describe("an Ask from a session the Main started", () => {
 
   it("offers the owner the same approval as for a call from the Main", async () => {
     const setup = await sessionsSetup()
-    const approvals = createConnectorApprovals({ ...setup, exists: (botId) => botId === "b1" })
+    const approvals = createConnectorApprovals({
+      ...setup,
+      exists: (botId) => botId === "b1",
+      now: () => 0,
+    })
     await waited(setup, "task-1", "cal_send", { to: "ann@example.com", body: "hi" })
     const [pending] = approvals.pending("b1")
     expect(pending).toMatchObject({ toolName: "cal_send", status: { state: "pending" } })
     expect(
-      await approvals.fromWeb({ kind: "owner" }, "b1", pending?.id ?? "", "approve"),
+      await approvals.fromWeb({ kind: "owner" }, "b1", pending?.id ?? "", "approve", "request-1"),
     ).toMatchObject({ accepted: true })
     await setup.clock.advance(10)
     expect(setup.log).toEqual(["send ann@example.com approval"])

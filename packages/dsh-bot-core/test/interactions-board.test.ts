@@ -195,6 +195,41 @@ describe("interaction board", () => {
       channelNames: { discord: "Discord" },
     })
   })
+
+  it("does not remember a refused answer, so the same request id can answer after the draft is fixed", async () => {
+    const { board } = setup()
+    const entry = board.open(
+      MAIN,
+      (id) => ({
+        id,
+        kind: "question",
+        questions: [{ id: "q", question: "Pick", options: [{ label: "A" }], multiSelect: false }],
+      }),
+      { answer: async () => ({ accepted: true }) },
+    )
+    const panel = createInteractionPanel({
+      board,
+      isBotSession: (sessionId) => sessionId === "main-a",
+      channelName: () => undefined,
+      now: () => 0,
+    })
+    expect(
+      await panel.answer(
+        "main-a",
+        entry.id,
+        { kind: "question", answers: [{ id: "q", selected: ["not a choice"] }] },
+        "same-answer",
+      ),
+    ).toMatchObject({ accepted: false, reason: "invalid" })
+    expect(
+      await panel.answer(
+        "main-a",
+        entry.id,
+        { kind: "question", answers: [{ id: "q", selected: ["A"] }] },
+        "same-answer",
+      ),
+    ).toEqual({ accepted: true })
+  })
 })
 
 describe("interaction history", () => {

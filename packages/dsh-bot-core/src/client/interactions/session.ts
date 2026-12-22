@@ -1,10 +1,13 @@
 import type {
+  BotAnswerRefusal,
   BotAnswerResult,
   BotInteractionAnswer,
   BotInteractionsSnapshot,
 } from "../../shared/interactions"
+import { type FailureKind, failureKindOf, failureKindOfCode } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import type { BotInteractionsRemote, RemoteMount } from "../remote"
+import { newRequestId } from "../request-id"
 import { cardsOf, type InteractionCard } from "./view"
 
 export type SessionInteractionsState =
@@ -24,6 +27,10 @@ export interface SessionInteractionsDeps {
   readonly mount: Promise<RemoteMount>
   readonly generation: Observable<object | undefined>
   readonly now: () => number
+  readonly texts: {
+    failure(kind: FailureKind): string
+    refusal(reason: BotAnswerRefusal): string
+  }
 }
 
 const BASE_DELAY_MS = 1000
@@ -62,6 +69,15 @@ export function followSessionInteractions(
   let disposed = false
   let stop: (() => void) | undefined
   let face: BotInteractionsRemote | undefined
+  const requests = new Map<string, { readonly signature: string; readonly requestId: string }>()
+
+  const requestFor = (interactionId: string, signature: string): string => {
+    const pending = requests.get(interactionId)
+    if (pending?.signature === signature) return pending.requestId
+    const requestId = newRequestId()
+    requests.set(interactionId, { signature, requestId })
+    return requestId
+  }
 
   const publish = () => {
     if (last === undefined) return
@@ -114,16 +130,23 @@ export function followSessionInteractions(
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
     async answer(interactionId, answer) {
-      if (face === undefined) return refusal("The interactions are not connected yet.")
+      if (face === undefined) return refusal(deps.texts.failure("connection"))
       dismissed.add(interactionId)
+      const requestId = requestFor(interactionId, JSON.stringify(answer))
       try {
-        const result = await face.answer(sessionId, interactionId, answer)
-        if (result.ok && result.value.accepted) return result.value
+        const result = await face.answer(sessionId, interactionId, answer, requestId)
+        if (!result.ok) return refusal(deps.texts.failure(failureKindOfCode(result.error.code)))
+        requests.delete(interactionId)
+        if (result.value.accepted) return result.value
         dismissed.delete(interactionId)
-        return result.ok ? result.value : refusal(result.error.message ?? "The answer was refused.")
+        return {
+          accepted: false,
+          reason: result.value.reason,
+          message: deps.texts.refusal(result.value.reason),
+        }
       } catch (error) {
         dismissed.delete(interactionId)
-        return refusal(messageOf(error))
+        return refusal(deps.texts.failure(failureKindOf(error)))
       } finally {
         publish()
       }

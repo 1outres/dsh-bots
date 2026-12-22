@@ -96,6 +96,7 @@ import type {
   MainAppendResult,
   MainInputState,
   MainInputSubmission,
+  MainPendingResult,
   MainSendResult,
   MainStageRequest,
   MainStageResult,
@@ -562,8 +563,9 @@ export class BotInteractionsRemoteService
     sessionId: string,
     interactionId: string,
     answer: BotInteractionAnswer,
+    requestId: string,
   ): Promise<BotAnswerResult> {
-    return this[INTERACTIONS].answer(sessionId, interactionId, answer)
+    return this[INTERACTIONS].answer(sessionId, interactionId, answer, requestId)
   }
 
   @Remote
@@ -656,8 +658,15 @@ export class BotConnectorActionsRemoteService
     botId: string,
     actionId: string,
     decision: ConnectorDecision,
+    requestId: string,
   ): Promise<ConnectorDecisionResult> {
-    return this[APPROVALS].fromWeb(this.ctx.invocation?.peer.principal, botId, actionId, decision)
+    return this[APPROVALS].fromWeb(
+      this.ctx.invocation?.peer.principal,
+      botId,
+      actionId,
+      decision,
+      requestId,
+    )
   }
 }
 
@@ -1195,8 +1204,18 @@ export class BotMainInputRemoteService extends TypertRemoteService implements Bo
   }
 
   @Remote
-  stop(botId: string): Promise<MainStopResult> {
-    return this[MAIN_INPUT].stop(this.ctx.invocation?.peer.principal, botId)
+  stop(botId: string, requestId: string): Promise<MainStopResult> {
+    return this[MAIN_INPUT].stop(this.ctx.invocation?.peer.principal, botId, requestId)
+  }
+
+  @Remote
+  readPending(botId: string, itemId: string): Promise<MainPendingResult> {
+    return this[MAIN_INPUT].readPending(this.ctx.invocation?.peer.principal, botId, itemId)
+  }
+
+  @Remote
+  discardPending(botId: string, itemId: string): Promise<MainPendingResult> {
+    return this[MAIN_INPUT].discardPending(this.ctx.invocation?.peer.principal, botId, itemId)
   }
 }
 

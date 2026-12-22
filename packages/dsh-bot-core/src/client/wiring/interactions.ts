@@ -1,7 +1,10 @@
 import type { BotChannelText } from "../../shared/channels"
+import type { BotAnswerRefusal } from "../../shared/interactions"
 import { type BotManagedSessionsSnapshot, managedSessionOf } from "../../shared/managed-sessions"
 import type { ComposerChainOwner } from "../dsh/conversation"
 import { SLOT } from "../dsh/slots"
+import type { FailureKind } from "../failure-kind"
+import type { MessageKey } from "../i18n"
 import {
   INTERACTION_PRECEDENCE,
   type InteractionCarrier,
@@ -14,6 +17,7 @@ import {
 } from "../interactions/InteractionComposer"
 import { createMinimizedCards } from "../interactions/minimized"
 import { followSessionInteractions, type SessionInteractions } from "../interactions/session"
+import { failureKindText } from "../main-input/failure-text"
 import { mainSession } from "../main-session"
 import { derive, type Observable } from "../observable"
 import type { RemoteMount } from "../remote"
@@ -29,6 +33,13 @@ export interface InteractionSources {
 }
 
 export function wireInteractions(ctx: ClientContext, sources: InteractionSources): void {
+  const t = ctx.locale.bind(NAMESPACE)
+  const refusalKeys: { readonly [Reason in BotAnswerRefusal]: MessageKey } = {
+    "not-open": "ask.refused.not-open",
+    invalid: "ask.refused.invalid",
+    closed: "ask.refused.closed",
+    failed: "ask.refused.failed",
+  }
   const shown = derive(
     [mainSession(ctx.uiSession), sources.classification.main, sources.managed],
     (sessionId, session, managed) =>
@@ -39,7 +50,15 @@ export function wireInteractions(ctx: ClientContext, sources: InteractionSources
   )
   const followed = followShown(shown, (sessionId) =>
     followSessionInteractions(
-      { mount: sources.remote, generation: ctx.connection.generation, now: Date.now },
+      {
+        mount: sources.remote,
+        generation: ctx.connection.generation,
+        now: Date.now,
+        texts: {
+          failure: (kind: FailureKind) => failureKindText(t, kind),
+          refusal: (reason) => t(refusalKeys[reason]),
+        },
+      },
       sessionId,
     ),
   )

@@ -275,7 +275,7 @@ function client(pages: MainTimelinePage[]): MainViewClient & {
     watch: async () => () => handle,
     page: vi.fn(async () => pages.shift() as MainTimelinePage),
     image: async () => ({ mediaType: "image/png", data: "" }),
-    decide: async () => ({ kind: "unreachable", message: "idle" }),
+    decide: async () => ({ kind: "unreachable", failure: "connection" }),
     frames: {
       push(frame) {
         queue.push(frame)

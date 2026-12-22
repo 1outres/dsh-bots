@@ -6,9 +6,11 @@ import type {
   MainTimelinePage,
 } from "../../shared/main-view"
 import { type DecisionOutcome, decideThrough } from "../approvals/actions-model"
+import { failureKindOf } from "../failure-kind"
 import type { Observable } from "../observable"
 import type { BotMainViewRemote, RemoteMount } from "../remote"
-import { messageOf, mountedRemote, unwrap } from "../remote-feed"
+import { mountedRemote, unwrap } from "../remote-feed"
+import { newRequestId } from "../request-id"
 import type { StreamHandle } from "../types"
 
 export interface MainViewClient {
@@ -24,6 +26,7 @@ export function createMainViewClient(
   generation: Observable<object | undefined>,
 ): MainViewClient {
   const face = async (): Promise<BotMainViewRemote> => (await mountedRemote(mount)).botMainView
+  const decisions = new Map<string, string>()
   return {
     generation,
     async watch(botId) {
@@ -34,11 +37,19 @@ export function createMainViewClient(
     image: async (botId, sessionId, attachmentId) =>
       unwrap(await (await face()).image(botId, sessionId, attachmentId)),
     async decide(botId, actionId, decision) {
+      const key = `${botId}:${actionId}:${decision}`
+      let requestId = decisions.get(key)
+      if (requestId === undefined) {
+        requestId = newRequestId()
+        decisions.set(key, requestId)
+      }
       try {
         const remote = (await mountedRemote(mount)).botConnectorActions
-        return await decideThrough(remote, botId, actionId, decision)
+        const outcome = await decideThrough(remote, botId, actionId, decision, requestId)
+        if (outcome.kind === "result" || outcome.failure === "refused") decisions.delete(key)
+        return outcome
       } catch (error) {
-        return { kind: "unreachable", message: messageOf(error) }
+        return { kind: "unreachable", failure: failureKindOf(error) }
       }
     },
   }
