@@ -128,27 +128,14 @@ On the next start each DSH installs the new version under its data directory and
 - Optional: enable _Release immutability_ (Settings → General → Releases) so released
   assets and tags cannot change.
 
-### First publish: a token
+### Trusted publishing (OIDC), no token
 
-The packages do not exist on npm yet, and a trusted publisher can only be configured on an
-existing package, so the first release uses a token.
+The workflow publishes only with npm trusted publishing and has no npm token: the publish job
+runs in the environment `npm` with `id-token: write`, and pnpm exchanges the job's OIDC token
+for a short-lived npm token for each package. Provenance comes with it.
 
-1. npmjs.com → profile picture → **Access Tokens** → **Generate New Token** (a granular access token):
-   - name, e.g. `dsh-bots first release`; **Expiration**: a few days;
-   - **Bypass two-factor authentication**: on (Actions cannot answer an OTP);
-   - **Packages and scopes**: _Read and write (publish and stage)_, _Only select packages and
-     scopes_, the scope `@loutres` (the packages do not exist yet);
-   - no organization access.
-2. GitHub → Settings → Environments → `npm` → **Environment secrets** → `NPM_TOKEN` = the token.
-3. Release as in the flow above.
-
-npm will end direct publishing with granular tokens in January 2027, so switch to trusted
-publishing right after the first release.
-
-### Then: trusted publishing (OIDC), no token
-
-For **each** of the eight packages (npmjs.com → the package → **Settings** → **Trusted
-publishing** → GitHub Actions):
+For **each** package the workflow publishes (`packages/*`; npmjs.com → the package →
+**Settings** → **Trusted publishing** → GitHub Actions):
 
 - Organization or user: `1outres`; Repository: `dsh-bots`;
 - Workflow filename: `release.yml`; Environment name: `npm`;
@@ -157,16 +144,19 @@ publishing** → GitHub Actions):
 
 A new configuration expires unless a publish uses it within 2 days, so configure it shortly
 before the next release. That release is the test: its versions on npmjs.com show
-"Published via GitHub Actions" with provenance. Then:
+"Published via GitHub Actions" with provenance. A package without a trusted publisher fails to
+publish, because there is no token to use instead.
+
+A trusted publisher can only be configured on a package that exists on npm. Publish the first
+version of a new package once by hand (`pnpm publish --access public` in its directory, logged
+in to npm), then configure its trusted publisher before the release.
+
+The first releases used a token. Once trusted publishing works, remove it:
 
 1. Delete the `NPM_TOKEN` secret of the environment `npm`.
 2. Revoke the token on npmjs.com (Access Tokens → the token → Delete).
 3. For each package: Settings → **Publishing access** → _Require two-factor authentication
    and disallow tokens_ → Update Package Settings.
-
-The workflow needs no change: it always grants `id-token: write` and passes
-`NODE_AUTH_TOKEN`; pnpm tries the OIDC exchange first for each package and uses the token only
-where no trusted publisher accepts it, and with trusted publishing provenance comes with it.
 
 ## Trying it before anything is public
 
