@@ -1,3 +1,4 @@
+import type { MainSendResult } from "../../shared/main-input"
 import type { ConnectorsHub } from "../connectors-hub"
 import type { PanelWidth } from "../files/panel-width"
 import type { MainViewClient } from "./client"
@@ -16,4 +17,5 @@ export interface MainViewFace {
   readonly connectors: ConnectorsHub
   readonly unread: UnreadStore
   decide: MainViewClient["decide"]
+  sendText(botId: string, text: string, requestId: string): Promise<MainSendResult>
 }

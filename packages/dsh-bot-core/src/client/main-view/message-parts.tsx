@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type { MainMessageAuthor, MainTimelineFile, MainTimelineImage } from "../../shared/main-view"
 import { IconImage } from "../icons"
@@ -8,12 +8,14 @@ import { MessageActions } from "./CopyAction"
 import { ImageViewer } from "./ImageViewer"
 import type { TimelineImages } from "./images"
 import { LinkedText } from "./LinkedText"
+import { useInView } from "./use-in-view"
 
 export interface MediaProps {
   readonly t: Translate
   readonly bot: BotView
   readonly images: TimelineImages
   openFile(path: string): void
+  readonly retryKey: number
 }
 
 export interface MessageContent {
@@ -65,52 +67,86 @@ function Thumbnail(
     readonly single: boolean
   },
 ) {
-  const { t, image, images, bot, sessionId } = props
-  const [url, setUrl] = useState<string | "failed" | undefined>(undefined)
+  const { t, image, images, bot, sessionId, retryKey } = props
+  const [state, setState] = useState<
+    | { readonly kind: "idle" }
+    | { readonly kind: "loading" }
+    | { readonly kind: "failed" }
+    | { readonly kind: "ready"; readonly url: string }
+  >({ kind: "idle" })
+  const [attempt, setAttempt] = useState(0)
+  const loaded = useRef(false)
+  const [host, visible] = useInView<HTMLSpanElement>()
   const [open, setOpen] = useState(false)
   useEffect(() => {
+    if (!visible || loaded.current) return
     let live = true
+    setState({ kind: "loading" })
     images.load(bot.id, sessionId, image.attachmentId).then(
-      (loaded) => {
-        if (live) setUrl(loaded)
+      (url) => {
+        if (!live) return
+        loaded.current = true
+        setState({ kind: "ready", url })
       },
       () => {
-        if (live) setUrl("failed")
+        if (live) setState({ kind: "failed" })
       },
     )
     return () => {
       live = false
     }
-  }, [images, bot.id, sessionId, image.attachmentId])
+  }, [images, bot.id, sessionId, image.attachmentId, visible, retryKey, attempt])
   const size = thumbnailSize(image, props.single)
   const label = image.name ?? t("mainView.image")
-  if (url === undefined || url === "failed") {
+  if (state.kind === "ready") {
     return (
-      <span
-        className="dshb-mv-thumb"
-        data-state={url ?? "loading"}
-        style={size}
-        title={label}
-        role="img"
-        aria-label={label}
-      >
-        <IconImage size={20} />
+      <span className="dshb-mv-thumb-host" ref={host} style={size}>
+        <button type="button" className="dshb-mv-thumb" title={label} onClick={() => setOpen(true)}>
+          <img
+            src={state.url}
+            alt={label}
+            width={size.width}
+            height={size.height}
+            draggable={false}
+          />
+        </button>
+        {open && <ImageViewer t={t} src={state.url} alt={label} onClose={() => setOpen(false)} />}
+      </span>
+    )
+  }
+  if (state.kind === "failed") {
+    return (
+      <span className="dshb-mv-thumb-host" ref={host} style={size}>
+        <button
+          type="button"
+          className="dshb-mv-thumb"
+          data-state="failed"
+          title={t("mainView.imageRetry")}
+          aria-label={t("mainView.imageRetry")}
+          onClick={() => {
+            loaded.current = false
+            setAttempt((value) => value + 1)
+          }}
+        >
+          <IconImage size={20} />
+        </button>
       </span>
     )
   }
   return (
-    <>
-      <button
-        type="button"
+    <span className="dshb-mv-thumb-host" ref={host} style={size}>
+      <span
         className="dshb-mv-thumb"
+        data-state={state.kind}
         style={size}
         title={label}
-        onClick={() => setOpen(true)}
+        role="img"
+        aria-label={label}
+        aria-busy={state.kind === "loading" || undefined}
       >
-        <img src={url} alt={label} width={size.width} height={size.height} draggable={false} />
-      </button>
-      {open && <ImageViewer t={t} src={url} alt={label} onClose={() => setOpen(false)} />}
-    </>
+        <IconImage size={20} />
+      </span>
+    </span>
   )
 }
 

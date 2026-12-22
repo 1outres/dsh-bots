@@ -2,6 +2,8 @@ import type { ConnectorActionView } from "../../shared/connectors"
 import {
   MAIN_TIMELINE_PAGE,
   type MainAnswerAuthor,
+  type MainPendingMessage,
+  type MainRunningTurn,
   type MainTimelineCursor,
   type MainTimelineFrame,
   type MainTimelineImageData,
@@ -61,7 +63,11 @@ export interface MainViewDeps {
 
 export interface MainView {
   sessionEvent(sessionId: string, event: LoggedEvent): void
-  watch(botId: string, signal: AbortSignal): AsyncIterable<MainTimelineFrame>
+  watch(
+    botId: string,
+    cursor: MainTimelineCursor | undefined,
+    signal: AbortSignal,
+  ): AsyncIterable<MainTimelineFrame>
   page(botId: string, before: MainTimelineCursor, signal: AbortSignal): Promise<MainTimelinePage>
   image(
     botId: string,
@@ -113,6 +119,7 @@ const sameUndelivered = (
 export function createMainView(deps: MainViewDeps): MainView {
   const lives = new Map<string, LiveTimeline>()
   const former = new Map<string, FormerTimeline>()
+  const changedReplies = new Set<string>()
 
   const mainsOf = (botId: string): readonly BotMainRecord[] => {
     const mains = deps.mainsOf(botId)
@@ -262,6 +269,61 @@ export function createMainView(deps: MainViewDeps): MainView {
       : { items: collected, earlier: { sessionId: previous.sessionId, seq: END } }
   }
 
+  const locateCursor = (
+    mains: readonly BotMainRecord[],
+    cursor: MainTimelineCursor,
+  ): number | undefined => {
+    if (!Number.isInteger(cursor.seq) || cursor.seq < 0) return undefined
+    const index = mains.findIndex((main) => main.sessionId === cursor.sessionId)
+    return index === -1 ? undefined : index
+  }
+
+  const itemsAfterCursor = async (
+    botId: string,
+    mains: readonly BotMainRecord[],
+    index: number,
+    cursor: MainTimelineCursor,
+    current: { readonly mainId: string; readonly items: readonly MainTimelineItem[] },
+    signal: AbortSignal,
+  ): Promise<readonly MainTimelineItem[]> => {
+    const items: MainTimelineItem[] = []
+    for (let position = index; position < mains.length; position += 1) {
+      const main = mains[position] as BotMainRecord
+      const known =
+        main.sessionId === current.mainId ? current.items : await itemsOf(botId, main, signal)
+      items.push(...(position === index ? known.filter((item) => item.seq > cursor.seq) : known))
+    }
+    return items
+  }
+
+  const updatedAtCursor = async (
+    botId: string,
+    mains: readonly BotMainRecord[],
+    index: number,
+    cursor: MainTimelineCursor,
+    current: { readonly mainId: string; readonly items: readonly MainTimelineItem[] },
+    signal: AbortSignal,
+  ): Promise<readonly MainTimelineItem[]> => {
+    const updated: MainTimelineItem[] = []
+    for (let position = 0; position <= index; position += 1) {
+      const main = mains[position] as BotMainRecord
+      const known =
+        main.sessionId === current.mainId ? current.items : await itemsOf(botId, main, signal)
+      for (const item of known) {
+        if (position === index && item.seq > cursor.seq) continue
+        if (item.kind === "approval" || item.kind === "answer") {
+          updated.push(item)
+        } else if (
+          item.kind === "reply" &&
+          (item.undelivered.length > 0 || changedReplies.has(item.id))
+        ) {
+          updated.push(item)
+        }
+      }
+    }
+    return updated
+  }
+
   const applyAction = (action: ConnectorActionView) => {
     for (const live of lives.values()) {
       for (const [index, item] of live.items.entries()) {
@@ -316,6 +378,7 @@ export function createMainView(deps: MainViewDeps): MainView {
         const next = update(item)
         if (next === undefined) continue
         live.items[index] = next
+        changedReplies.add(next.id)
         announced(live, { kind: "update", item: next })
       }
     }
@@ -323,7 +386,10 @@ export function createMainView(deps: MainViewDeps): MainView {
       if (cached.botId !== botId) continue
       for (const [index, item] of cached.items.entries()) {
         const next = update(item)
-        if (next !== undefined) cached.items[index] = next
+        if (next !== undefined) {
+          cached.items[index] = next
+          changedReplies.add(next.id)
+        }
       }
     }
   }
@@ -390,33 +456,58 @@ export function createMainView(deps: MainViewDeps): MainView {
       else apply(live, event)
     },
 
-    async *watch(botId, signal) {
+    async *watch(botId, cursor, signal) {
       let mainId = currentOf(botId)
       let live = acquire(botId, mainId)
       const wake = wakeups(signal)
       wake.follow(live)
       try {
         await live.ready
-        const tail = live.items.slice(-MAIN_TIMELINE_PAGE)
-        const first = tail[0]
-        const page = await pageOf(
-          botId,
-          mainsOf(botId),
-          { sessionId: mainId, seq: first === undefined ? END : first.seq },
-          MAIN_TIMELINE_PAGE - tail.length,
-          signal,
-        )
-        let sent = live.items.length
-        let running = runningOf(live.fold)
-        let sentPending = pendingOf(live.fold)
-        wake.drain()
-        yield {
-          kind: "start",
-          mainSessionId: mainId,
-          items: [...page.items, ...tail],
-          ...(page.earlier === undefined ? {} : { earlier: page.earlier }),
-          ...(running === undefined ? {} : { running }),
-          pending: sentPending,
+        const mains = mainsOf(botId)
+        const current = { mainId, items: live.items.slice() }
+        let sent = current.items.length
+        const resumeIndex = cursor === undefined ? undefined : locateCursor(mains, cursor)
+        const resumed =
+          cursor === undefined || resumeIndex === undefined
+            ? undefined
+            : {
+                items: await itemsAfterCursor(botId, mains, resumeIndex, cursor, current, signal),
+                updated: await updatedAtCursor(botId, mains, resumeIndex, cursor, current, signal),
+              }
+        let running: MainRunningTurn | undefined
+        let sentPending: readonly MainPendingMessage[]
+        if (resumed === undefined) {
+          const tail = current.items.slice(-MAIN_TIMELINE_PAGE)
+          const first = tail[0]
+          const page = await pageOf(
+            botId,
+            mains,
+            { sessionId: mainId, seq: first === undefined ? END : first.seq },
+            MAIN_TIMELINE_PAGE - tail.length,
+            signal,
+          )
+          running = runningOf(live.fold)
+          sentPending = pendingOf(live.fold)
+          wake.drain()
+          yield {
+            kind: "start",
+            mainSessionId: mainId,
+            items: [...page.items, ...tail],
+            ...(page.earlier === undefined ? {} : { earlier: page.earlier }),
+            ...(running === undefined ? {} : { running }),
+            pending: sentPending,
+          }
+        } else {
+          running = runningOf(live.fold)
+          sentPending = pendingOf(live.fold)
+          yield {
+            kind: "resume",
+            mainSessionId: mainId,
+            items: resumed.items,
+            updated: resumed.updated,
+            ...(running === undefined ? {} : { running }),
+            pending: sentPending,
+          }
         }
         while (!signal.aborted) {
           await wake.next()

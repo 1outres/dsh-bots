@@ -26,7 +26,7 @@ export function ProgressRow(props: ProgressRowProps) {
   const { t, bot, running, live } = props
   const now = useNow(!props.paused)
   const [open, setOpen] = useState(false)
-  const text = stepText(t, live.step)
+  const text = props.paused ? t("mainView.progress.waiting") : stepText(t, live.step)
   const elapsed = durationText(t, Math.max(MIN_RUN_MS, now - running.startedAt))
   const label = open ? "mainView.progress.hide" : "mainView.progress.show"
   const head = (
@@ -41,6 +41,7 @@ export function ProgressRow(props: ProgressRowProps) {
       className="dshb-mv-progress"
       role="status"
       data-open={open ? "" : undefined}
+      data-paused={props.paused ? "" : undefined}
       data-dshb-main-view-progress=""
     >
       <span className="dshb-mv-avatar">

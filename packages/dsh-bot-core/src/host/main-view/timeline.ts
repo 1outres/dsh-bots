@@ -1,4 +1,3 @@
-import type { BotTurnState } from "../../channel-contract"
 import { formatBytes } from "../../shared/bytes"
 import type {
   MainAnswerOutcome,
@@ -20,7 +19,7 @@ import type {
   MainTurnActivity,
   MainTurnOutcome,
 } from "../../shared/main-view"
-import { type AssistantBlock, endedTurnOf, replyOf, type TurnEndReason } from "../channels/feed"
+import { type AssistantBlock, replyOf, type TurnEndReason } from "../channels/feed"
 import { type HeldQueue, offered, settled, spokenOf } from "../channels/held-queue"
 import { PRESENTED_EVENT } from "../channels/presented"
 import { silencerCallsOf } from "../channels/stay-silent"
@@ -80,6 +79,13 @@ interface RunningTurn {
   readonly silencers: readonly string[]
   readonly held: HeldQueue<FoldedItem>
   readonly toolCalls: number
+  readonly waits: readonly QuestionWait[]
+}
+
+interface QuestionWait {
+  readonly callId: string
+  readonly askedAt: number
+  readonly answeredAt?: number
 }
 
 export interface TimelineFold {
@@ -543,10 +549,33 @@ function onToolCall(fold: TimelineFold, event: LoggedEvent): Folded {
       : withRunning(fold, { ...fold.running, toolCalls: fold.running.toolCalls + 1 })
   const item = questionItem(fold.sessionId, event, data)
   if (item === undefined) return unchanged(counted)
+  const waiting =
+    counted.running === undefined
+      ? counted
+      : withRunning(counted, {
+          ...counted.running,
+          waits: [...counted.running.waits, { callId: item.callId, askedAt: event.time }],
+        })
   return {
-    fold: { ...counted, asked: new Set([...counted.asked, item.callId]) },
+    fold: { ...waiting, asked: new Set([...waiting.asked, item.callId]) },
     items: seen(fold.running) ? [item] : [],
   }
+}
+
+function closeQuestionWait(
+  fold: TimelineFold,
+  callId: string | undefined,
+  at: number,
+): TimelineFold {
+  const running = fold.running
+  if (running === undefined || callId === undefined) return fold
+  let changed = false
+  const waits = running.waits.map((wait) => {
+    if (wait.callId !== callId || wait.answeredAt !== undefined) return wait
+    changed = true
+    return { ...wait, answeredAt: at }
+  })
+  return changed ? withRunning(fold, { ...running, waits }) : fold
 }
 
 function settleSilence(
@@ -577,14 +606,15 @@ function onToolResult(fold: TimelineFold, event: LoggedEvent): Folded {
   const callId = message === undefined ? undefined : stringOf(message.toolCallId)
   const settledFold = settleSilence(fold, callId, message)
   if (callId === undefined || message === undefined) return settledFold
+  const closedFold = closeQuestionWait(settledFold.fold, callId, event.time)
   const items: FoldedItem[] = [...settledFold.items]
-  if (settledFold.fold.asked.has(callId)) {
+  if (closedFold.asked.has(callId)) {
     const answer = answerItem(fold.sessionId, event, message, callId)
     if (answer !== undefined) items.push(answer)
   }
   const approval = approvalItem(fold.sessionId, event, callId, data)
-  if (approval !== undefined && seen(fold.running)) items.push(approval)
-  return { fold: settledFold.fold, items }
+  if (approval !== undefined && seen(closedFold.running)) items.push(approval)
+  return { fold: closedFold, items }
 }
 
 function reasonOf(value: Record<string, unknown>): TurnEndReason | undefined {
@@ -603,22 +633,87 @@ function reasonOf(value: Record<string, unknown>): TurnEndReason | undefined {
     case "error":
       return {
         kind: "error",
-        error: { message: isRecord(value.error) ? value.error.message : undefined },
+        error: {
+          message: isRecord(value.error) ? value.error.message : undefined,
+          code: isRecord(value.error) ? value.error.code : undefined,
+        },
       }
     default:
       return undefined
   }
 }
 
-function outcomeOf(state: BotTurnState): MainTurnOutcome["outcome"] | undefined {
-  switch (state.phase) {
-    case "failed":
-      return { kind: "failed", message: state.message }
-    case "cancelled":
-      return { kind: "stopped", by: state.by }
-    default:
+const TOOL_REGISTRY_UNAVAILABLE = "TOOL_REGISTRY_UNAVAILABLE"
+
+const toolRegistryUnavailable =
+  /the selected tool registry is unavailable|tool registry is unavailable/i
+
+function failureCodeOf(value: unknown, message: string): string {
+  const code = typeof value === "string" ? value.trim() : ""
+  if (toolRegistryUnavailable.test(message)) return TOOL_REGISTRY_UNAVAILABLE
+  return code === "" ? "UNKNOWN" : code
+}
+
+function outcomeOf(reason: TurnEndReason): MainTurnOutcome["outcome"] | undefined {
+  switch (reason.kind) {
+    case "aborted":
+      return {
+        kind: "stopped",
+        by: reason.reason.kind === "user" ? "user" : "system",
+      }
+    case "blocked":
+      return {
+        kind: "failed",
+        code: "BLOCKED",
+        message: "A hook blocked the turn.",
+      }
+    case "error": {
+      const message =
+        typeof reason.error.message === "string" && reason.error.message.trim().length > 0
+          ? reason.error.message.trim()
+          : "The turn failed."
+      return {
+        kind: "failed",
+        code: failureCodeOf(reason.error.code, message),
+        message,
+      }
+    }
+    case "max-tokens":
+      return {
+        kind: "failed",
+        code: "MAX_TOKENS",
+        message: "The reply stopped at the model's output limit.",
+      }
+    case "completed":
+    case "interrupted":
+    case "forked":
       return undefined
   }
+}
+
+function waitingMsOf(running: RunningTurn, endedAt: number): number {
+  const intervals = running.waits
+    .map((wait) => ({
+      start: Math.max(running.startedAt, wait.askedAt),
+      end: Math.min(endedAt, wait.answeredAt ?? endedAt),
+    }))
+    .filter((interval) => interval.end > interval.start)
+    .sort((left, right) => left.start - right.start)
+  let total = 0
+  let current: { start: number; end: number } | undefined
+  for (const interval of intervals) {
+    if (current === undefined) {
+      current = interval
+      continue
+    }
+    if (interval.start <= current.end) {
+      current = { ...current, end: Math.max(current.end, interval.end) }
+      continue
+    }
+    total += current.end - current.start
+    current = interval
+  }
+  return current === undefined ? 0 : total + current.end - current.start
 }
 
 function activityOf(
@@ -636,6 +731,7 @@ function activityOf(
     turn: running.turn,
     startedAt: running.startedAt,
     endedAt: event.time,
+    waitingMs: waitingMsOf(running, event.time),
     toolCalls: running.toolCalls,
   }
 }
@@ -651,20 +747,16 @@ function onTurnEnd(fold: TimelineFold, event: LoggedEvent): Folded {
     running.kind === "shown" && isRecord(data) && isRecord(data.reason)
       ? reasonOf(data.reason)
       : undefined
-  const ended = reason === undefined ? undefined : endedTurnOf(reason)
-  if (ended === undefined) return { fold: next, items: activity === undefined ? [] : [activity] }
-  const outcome = outcomeOf(ended)
-  const turnItem: MainTurnOutcome | undefined =
-    outcome === undefined
-      ? undefined
-      : {
-          kind: "turn",
-          id: `${fold.sessionId}#turn-${turn}`,
-          sessionId: fold.sessionId,
-          seq: event.seq,
-          at: event.time,
-          outcome,
-        }
+  const outcome = reason === undefined ? undefined : outcomeOf(reason)
+  if (outcome === undefined) return { fold: next, items: activity === undefined ? [] : [activity] }
+  const turnItem: MainTurnOutcome | undefined = {
+    kind: "turn",
+    id: `${fold.sessionId}#turn-${turn}`,
+    sessionId: fold.sessionId,
+    seq: event.seq,
+    at: event.time,
+    outcome,
+  }
   return {
     fold: next,
     items: [
@@ -690,6 +782,7 @@ export function foldEvent(fold: TimelineFold, event: LoggedEvent): Folded {
               silencers: [],
               held: [],
               toolCalls: 0,
+              waits: [],
             }),
             items: [],
           }

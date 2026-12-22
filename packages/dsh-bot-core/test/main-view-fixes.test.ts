@@ -26,6 +26,7 @@ const activity = (id: string): MainTurnActivity => ({
   turn: 1,
   startedAt: 0,
   endedAt: 0,
+  waitingMs: 0,
   toolCalls: 5,
 })
 
@@ -127,5 +128,60 @@ describe("the layout of the Main view", () => {
 
   it("puts the copy action on the line of the activity it shares a reply with", () => {
     expect(MAIN_VIEW_CSS).toContain(".dshb-mv-activity-row { display: flex;")
+  })
+})
+
+describe("the opened process of a turn", () => {
+  const tool = (callId: string, isError = false) => ({
+    root: {
+      kind: "tool-result" as const,
+      callId,
+      name: "bash",
+      isError,
+      call: { name: "bash", argsRaw: '{"description":"command"}' },
+      content: [],
+      subCalls: [],
+    },
+  })
+
+  it("keeps one tab stop among all the rows of the opened process", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProcessView, {
+        t,
+        turn: 1,
+        useChat: fakeChat({
+          steps: {
+            1: [
+              {
+                status: "settled",
+                turn: 1,
+                step: 1,
+                blocks: [
+                  { kind: "reasoning", text: "hmm" },
+                  { kind: "tool-call", callId: "c1", name: "bash", argsRaw: "{}" },
+                  { kind: "tool-call", callId: "c2", name: "bash", argsRaw: "{}" },
+                ],
+              },
+            ],
+          },
+          tools: { 1: [tool("c1"), tool("c2")] },
+        }),
+      }),
+    )
+    expect(html.match(/tabindex="0"/gu)).toHaveLength(1)
+    expect(html).toContain('tabindex="-1"')
+  })
+
+  it("shows repeated failures of one tool as their count", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProcessView, {
+        t,
+        turn: 1,
+        useChat: fakeChat({
+          tools: { 1: [tool("c1", true), tool("c2", true), tool("c3", true)] },
+        }),
+      }),
+    )
+    expect(html).toContain("mainView.process.failedCount(3)")
   })
 })

@@ -247,7 +247,11 @@ export const REMOTE_METHODS: {
     configure: { parameters: [{ name: "botId" }, { name: "settings" }] },
   },
   botMainView: {
-    watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
+    watch: {
+      parameters: [{ name: "botId" }, { name: "cursor", optional: true }],
+      stream: true,
+      cancellable: true,
+    },
     page: { parameters: [{ name: "botId" }, { name: "before" }], cancellable: true },
     image: {
       parameters: [{ name: "botId" }, { name: "sessionId" }, { name: "attachmentId" }],

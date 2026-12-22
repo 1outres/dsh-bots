@@ -82,34 +82,58 @@ const start = (
 const RUNNING = { sessionId: "m", turn: 1, startedAt: 1, silent: false }
 
 describe("timeline state", () => {
-  it("starts over on a start frame and appends new items on next", () => {
+  it("keeps older held items on a start frame and drops duplicates", () => {
     const first = applyFrame(
       LOADING_TIMELINE,
-      start([person("a", 1)], { sessionId: "old", seq: 9 }),
+      start([person("a", 1), person("b", 2)], { sessionId: "old", seq: 9 }),
     )
     expect(first).toMatchObject({ status: "ready", earlier: { kind: "more" } })
     const next = applyFrame(first, {
       kind: "next",
       mainSessionId: "new",
-      items: [person("a", 1), reply("b", 2)],
+      items: [reply("c", 3)],
       updated: [],
       running: RUNNING,
       pending: [],
     })
     expect(next).toMatchObject({ mainSessionId: "new", running: RUNNING })
     if (next.status !== "ready") throw new Error("not ready")
-    expect(next.items.map((item) => item.id)).toEqual(["a", "b"])
-    expect(applyFrame(next, start([reply("c", 3)]))).toMatchObject({
-      items: [{ id: "c" }],
-      earlier: { kind: "none" },
+    expect(next.items.map((item) => item.id)).toEqual(["a", "b", "c"])
+    expect(applyFrame(next, start([person("b", 2), reply("d", 4)]))).toMatchObject({
+      items: [{ id: "a" }, { id: "b" }, { id: "d" }],
+      earlier: { kind: "more", cursor: { sessionId: "old", seq: 9 } },
     })
   })
 
-  it("keeps the items while reconnecting, and fails only without any", () => {
+  it("applies a resume frame without dropping older pages and refreshes mutable items", () => {
+    const first = applyFrame(
+      LOADING_TIMELINE,
+      start([person("a", 1), person("b", 2)], { sessionId: "old", seq: 9 }),
+    )
+    const lost = streamLost(first, "gone")
+    const resumed = applyFrame(lost, {
+      kind: "resume",
+      mainSessionId: "m",
+      items: [person("c", 3)],
+      updated: [{ ...person("a", 1), text: "changed" }],
+      running: RUNNING,
+      pending: [],
+    })
+    expect(resumed).toMatchObject({
+      status: "ready",
+      reconnecting: false,
+      reconnects: 1,
+      running: RUNNING,
+      earlier: { kind: "more", cursor: { sessionId: "old", seq: 9 } },
+      items: [{ id: "a", text: "changed" }, { id: "b" }, { id: "c" }],
+    })
+  })
+
+  it("keeps the items and running turn while reconnecting, and fails only without any", () => {
     const ready = applyFrame(LOADING_TIMELINE, { ...start([person("a", 1)]), running: RUNNING })
     const lost = streamLost(ready, "gone")
     expect(lost).toMatchObject({ status: "ready", reconnecting: true })
-    expect(lost).not.toHaveProperty("running")
+    expect(lost).toMatchObject({ running: RUNNING })
     expect(streamLost(LOADING_TIMELINE, undefined)).toBe(LOADING_TIMELINE)
     expect(streamLost(LOADING_TIMELINE, "gone")).toEqual({ status: "failed", message: "gone" })
   })
@@ -130,13 +154,12 @@ describe("timeline state", () => {
       earlier: { kind: "more", cursor: { sessionId: "old" } },
     })
     expect(
-      pageFailed(
-        pageLoading(loaded, { sessionId: "old", seq: 3 }),
-        { sessionId: "old", seq: 3 },
-        "x",
-      ),
+      pageFailed(pageLoading(loaded, { sessionId: "old", seq: 3 }), {
+        sessionId: "old",
+        seq: 3,
+      }),
     ).toMatchObject({
-      earlier: { kind: "failed", message: "x" },
+      earlier: { kind: "failed", cursor: { sessionId: "old", seq: 3 } },
     })
   })
 })
@@ -225,17 +248,19 @@ describe("timelineRows", () => {
   })
 })
 
-function client(
-  pages: MainTimelinePage[],
-): MainViewClient & { frames: { push(frame: MainTimelineFrame): void } } {
-  const queue: MainTimelineFrame[] = []
+function client(pages: MainTimelinePage[]): MainViewClient & {
+  frames: { push(frame: MainTimelineFrame): void; fail(error: Error): void; retry(): void }
+} {
+  const queue: (MainTimelineFrame | Error)[] = []
   let wake: (() => void) | undefined
+  const generation = value<object | undefined>({})
   const handle: StreamHandle<MainTimelineFrame> = {
     async *[Symbol.asyncIterator]() {
       while (true) {
-        const frame = queue.shift()
-        if (frame !== undefined) {
-          yield frame
+        const next = queue.shift()
+        if (next instanceof Error) throw next
+        if (next !== undefined) {
+          yield next
           continue
         }
         await new Promise<void>((resolve) => {
@@ -246,7 +271,7 @@ function client(
     dispose() {},
   } as StreamHandle<MainTimelineFrame>
   return {
-    generation: value<object | undefined>({}),
+    generation,
     watch: async () => () => handle,
     page: vi.fn(async () => pages.shift() as MainTimelinePage),
     image: async () => ({ mediaType: "image/png", data: "" }),
@@ -255,6 +280,13 @@ function client(
       push(frame) {
         queue.push(frame)
         wake?.()
+      },
+      fail(error) {
+        queue.push(error)
+        wake?.()
+      },
+      retry() {
+        generation.set({})
       },
     },
   }
@@ -280,6 +312,42 @@ describe("createTimelineModel", () => {
     })
     model.loadEarlier()
     expect(remote.page).toHaveBeenCalledTimes(1)
+    model.dispose()
+  })
+
+  it("reads an earlier page again when the stream resumes after its failure", async () => {
+    const remote = client([])
+    remote.page = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({ items: [person("old", 1)] })
+    const model = createTimelineModel(remote, "x")
+    remote.frames.push(start([person("new", 9)], { sessionId: "m", seq: 9 }))
+    await settle()
+    await settle()
+    model.loadEarlier()
+    await settle()
+    expect(model.getSnapshot()).toMatchObject({ earlier: { kind: "failed" } })
+    remote.frames.fail(new Error("Failed to fetch"))
+    await settle()
+    expect(model.getSnapshot()).toMatchObject({ reconnecting: true })
+    remote.frames.retry()
+    await settle()
+    await settle()
+    remote.frames.push({
+      kind: "resume",
+      mainSessionId: "m",
+      items: [],
+      updated: [],
+      pending: [],
+    })
+    await settle()
+    await settle()
+    expect(remote.page).toHaveBeenCalledTimes(2)
+    expect(model.getSnapshot()).toMatchObject({
+      items: [{ id: "old" }, { id: "new" }],
+      earlier: { kind: "none" },
+    })
     model.dispose()
   })
 })
@@ -321,7 +389,7 @@ describe("MainTimeline", () => {
             sessionId: "m",
             seq: 9,
             at: 4 + GROUP_GAP_MS * 2,
-            outcome: { kind: "failed", message: "boom" },
+            outcome: { kind: "failed", code: "UNKNOWN", message: "boom" },
           },
         ]),
         running: RUNNING,
@@ -337,7 +405,9 @@ describe("MainTimeline", () => {
     expect(html).toContain('style="width:240px;height:120px"')
     expect(html).toContain("notes.txt")
     expect(html).toContain("<strong>reply</strong>")
-    expect(html).toContain("mainView.failedTurn(boom)")
+    expect(html).toContain("mainView.turnFailure.unknown")
+    expect(html).toContain("mainView.details")
+    expect(html).toContain("boom")
     expect(html).toContain("data-dshb-main-view-progress")
   })
 
@@ -372,15 +442,15 @@ describe("MainTimeline", () => {
 
   it("says it is loading older messages while there are more, and why they failed", () => {
     const more = applyFrame(LOADING_TIMELINE, start([person("a", 1)], { sessionId: "m", seq: 1 }))
-    expect(draw(more)).toContain("mainView.earlier")
+    expect(draw(more)).toContain("mainView.earlierMore")
     expect(draw(more)).not.toContain("data-dshb-main-view-beginning")
-    const failed = pageFailed(
-      pageLoading(more, { sessionId: "m", seq: 1 }),
-      { sessionId: "m", seq: 1 },
-      "gone",
-    )
-    expect(draw(failed)).toContain("mainView.earlierFailed(gone)")
-    expect(draw({ status: "failed", message: "no" })).toContain("mainView.failed(no)")
+    const loading = pageLoading(more, { sessionId: "m", seq: 1 })
+    expect(draw(loading)).toContain("mainView.earlierLoading")
+    const failed = pageFailed(loading, { sessionId: "m", seq: 1 })
+    expect(draw(failed)).toContain("mainView.earlierFailed")
+    expect(draw(failed)).not.toContain("Failed to fetch")
+    expect(draw({ status: "failed", message: "no" })).toContain("mainView.failed")
+    expect(draw({ status: "failed", message: "no" })).not.toContain("mainView.failed(no)")
   })
 })
 

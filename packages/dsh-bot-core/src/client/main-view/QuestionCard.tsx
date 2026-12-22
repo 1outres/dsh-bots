@@ -6,8 +6,20 @@ export function QuestionCard(props: {
   readonly t: Translate
   readonly bot: BotView
   readonly item: MainBotQuestion
+  readonly answered: boolean
 }) {
-  const { t, bot, item } = props
+  const { t, bot, item, answered } = props
+  if (!answered) {
+    return (
+      <p
+        className="dshb-mv-question-pending"
+        data-dshb-main-view-item={item.id}
+        data-dshb-main-view-question-pending=""
+      >
+        {t("mainView.question.answerBelow")}
+      </p>
+    )
+  }
   return (
     <section
       className="dshb-mv-question"

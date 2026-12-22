@@ -39,8 +39,11 @@ export function createPresentedImages(
       const key = `${sessionId}\n${path}`
       const known = loaded.get(key)
       if (known !== undefined) return known
-      const loading = read(sessionId, path, mime).catch(() => undefined)
+      const loading = read(sessionId, path, mime)
       loaded.set(key, loading)
+      loading.catch(() => {
+        if (loaded.get(key) === loading) loaded.delete(key)
+      })
       return loading
     },
     dispose() {

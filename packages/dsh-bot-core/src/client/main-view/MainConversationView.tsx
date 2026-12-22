@@ -59,6 +59,7 @@ export function MainConversationView(props: ConversationViewsProps) {
         connectors={connectors}
         decide={(actionId, decision) => scope.face.decide(scope.bot.id, actionId, decision)}
         reportUnread={reportUnread}
+        sendText={(text, requestId) => scope.face.sendText(scope.bot.id, text, requestId)}
       />
       {seat !== undefined &&
         createPortal(props.renderSlot(SLOT.conversationSession, { view: "chat" }), seat)}

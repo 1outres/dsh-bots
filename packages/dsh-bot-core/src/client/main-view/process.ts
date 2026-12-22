@@ -1,4 +1,5 @@
 import type { ChatAssistantStep, ChatCall, ChatToolData } from "../dsh/chat"
+import { toolRowModel } from "./tool-row"
 
 export type ProcessEntry =
   | {
@@ -9,6 +10,12 @@ export type ProcessEntry =
     }
   | { readonly kind: "text"; readonly key: string; readonly text: string }
   | { readonly kind: "tool"; readonly key: string; readonly call: ChatCall }
+  | {
+      readonly kind: "tool-failures"
+      readonly key: string
+      readonly name: string
+      readonly calls: readonly ChatCall[]
+    }
 
 function stepEntries(
   step: ChatAssistantStep,
@@ -58,5 +65,36 @@ export function processEntries(
   const rest = tools
     .filter((tool) => !used.has(tool.root.callId))
     .map((tool): ProcessEntry => ({ kind: "tool", key: tool.root.callId, call: tool.root }))
-  return [...staged, ...rest]
+  return groupToolFailures([...staged, ...rest])
+}
+
+function groupToolFailures(entries: readonly ProcessEntry[]): readonly ProcessEntry[] {
+  const grouped: ProcessEntry[] = []
+  for (const entry of entries) {
+    if (entry.kind !== "tool") {
+      grouped.push(entry)
+      continue
+    }
+    const model = toolRowModel(entry.call)
+    if (model.state !== "error") {
+      grouped.push(entry)
+      continue
+    }
+    const last = grouped.at(-1)
+    if (last?.kind === "tool-failures" && last.name === model.name) {
+      grouped[grouped.length - 1] = { ...last, calls: [...last.calls, entry.call] }
+      continue
+    }
+    grouped.push({
+      kind: "tool-failures",
+      key: entry.key,
+      name: model.name,
+      calls: [entry.call],
+    })
+  }
+  return grouped.map((entry) =>
+    entry.kind === "tool-failures" && entry.calls.length === 1
+      ? { kind: "tool", key: entry.key, call: entry.calls[0] as ChatCall }
+      : entry,
+  )
 }

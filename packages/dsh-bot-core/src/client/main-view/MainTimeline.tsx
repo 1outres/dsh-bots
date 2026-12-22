@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import type { ConnectorDecision } from "../../shared/connectors"
+import type { MainSendResult } from "../../shared/main-input"
 import type {
   MainBotQuestion,
   MainMessageAuthor,
@@ -16,7 +17,7 @@ import { MarkdownView } from "../files/MarkdownView"
 import { imageMimeType } from "../files/preview"
 import { useObservable } from "../hooks"
 import type { MessageKey } from "../i18n"
-import { IconChevronDown, IconImage } from "../icons"
+import { IconChevronDown, IconImage, Spinner } from "../icons"
 import { type LocaleFormat, localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, ErrorText, Tag } from "../ui"
@@ -40,6 +41,7 @@ import {
   type BotBlock,
   type BotEntry,
   botBlocks,
+  continuableTurnId,
   STREAMING_ID,
   type TimelineRow,
   timelineRows,
@@ -47,9 +49,11 @@ import {
 import type { EarlierState, ReadyTimeline } from "./state"
 import { tailEntries } from "./tail"
 import type { ConnectorName } from "./tool-kind"
+import { turnFailureKey } from "./turn-failure"
 import { UndeliveredLines } from "./UndeliveredLines"
 import { UnreadLine } from "./UnreadLine"
 import { useDayClock } from "./use-day-clock"
+import { useInView } from "./use-in-view"
 import { useLiveTurn } from "./use-live-turn"
 import { useTimelineScroll } from "./use-timeline-scroll"
 
@@ -65,6 +69,7 @@ export interface MainTimelineProps {
   decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
   reportUnread(count: number): void
   openFile(path: string): void
+  sendText(text: string, requestId: string): Promise<MainSendResult>
 }
 
 type StopReason = Extract<MainTurnOutcome["outcome"], { readonly kind: "stopped" }>["by"]
@@ -80,16 +85,24 @@ export function MainTimeline(props: MainTimelineProps) {
   if (state.status === "loading") {
     return (
       <div className="dshb-mv" data-dshb-main-view="" data-state="loading">
-        <p className="dshb-mv-status" role="status">
-          {t("mainView.loading")}
-        </p>
+        <div
+          className="dshb-mv-skeleton"
+          role="status"
+          aria-label={t("mainView.loading")}
+          data-dshb-main-view-skeleton=""
+        >
+          <span className="dshb-mv-skeleton-bubble" data-side="bot" data-size="long" />
+          <span className="dshb-mv-skeleton-bubble" data-side="person" />
+          <span className="dshb-mv-skeleton-bubble" data-side="bot" />
+          <span className="dshb-mv-skeleton-bubble" data-side="person" data-size="short" />
+        </div>
       </div>
     )
   }
   if (state.status === "failed") {
     return (
       <div className="dshb-mv" data-dshb-main-view="" data-state="failed">
-        <ErrorText>{t("mainView.failed", { message: state.message })}</ErrorText>
+        <ErrorText>{t("mainView.failed")}</ErrorText>
       </div>
     )
   }
@@ -113,6 +126,14 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
     [live?.streaming, state.running],
   )
   const questions = useMemo(() => questionsByCall(state.items), [state.items])
+  const answered = useMemo(
+    () => new Set(state.items.flatMap((item) => (item.kind === "answer" ? [item.callId] : []))),
+    [state.items],
+  )
+  const continuable = useMemo(
+    () => continuableTurnId(state.items, state.running),
+    [state.items, state.running],
+  )
   const entries = useMemo(
     () => tailEntries(state.items, state.pending),
     [state.items, state.pending],
@@ -148,7 +169,16 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
         <EarlierRow t={t} bot={props.bot} earlier={state.earlier} retry={feed.loadEarlier} />
         {rows.map((row) => (
           <Fragment key={row.key}>
-            <Row {...props} row={row} format={format} days={days} questions={questions} />
+            <Row
+              {...props}
+              row={row}
+              format={format}
+              days={days}
+              questions={questions}
+              answered={answered}
+              continuable={continuable}
+              retryKey={state.reconnects}
+            />
           </Fragment>
         ))}
         {state.running !== undefined && live !== undefined && (
@@ -164,7 +194,12 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
         {state.pending.map((message) => (
           <Fragment key={message.id}>
             {unreadId === message.id && <UnreadLine t={t} />}
-            <PendingMessage {...props} format={format} message={message} />
+            <PendingMessage
+              {...props}
+              format={format}
+              message={message}
+              retryKey={state.reconnects}
+            />
           </Fragment>
         ))}
         {state.reconnecting && (
@@ -233,16 +268,32 @@ function EarlierRow(props: {
         </div>
       )
     case "more":
+      return (
+        <p
+          className="dshb-mv-status"
+          role="status"
+          data-state="more"
+          data-dshb-main-view-earlier=""
+        >
+          {t("mainView.earlierMore")}
+        </p>
+      )
     case "loading":
       return (
-        <p className="dshb-mv-status" role="status" data-dshb-main-view-earlier="">
-          {t("mainView.earlier")}
+        <p
+          className="dshb-mv-status"
+          role="status"
+          data-state="loading"
+          data-dshb-main-view-earlier=""
+        >
+          <Spinner size={12} />
+          <span>{t("mainView.earlierLoading")}</span>
         </p>
       )
     case "failed":
       return (
         <div className="dshb-mv-earlier-failed">
-          <ErrorText>{t("mainView.earlierFailed", { message: earlier.message })}</ErrorText>
+          <ErrorText>{t("mainView.earlierFailed")}</ErrorText>
           <Button variant="row" onClick={props.retry}>
             {t("mainView.retry")}
           </Button>
@@ -256,6 +307,9 @@ interface RowProps extends MainTimelineProps {
   readonly format: LocaleFormat
   readonly days: CalendarDays
   readonly questions: ReadonlyMap<string, MainBotQuestion>
+  readonly answered: ReadonlySet<string>
+  readonly continuable: string | undefined
+  readonly retryKey: number
 }
 
 function Row(props: RowProps) {
@@ -272,7 +326,14 @@ function Row(props: RowProps) {
     case "bot":
       return <BotGroup {...props} at={row.at} entries={row.entries} />
     case "turn":
-      return <TurnLine t={t} item={row.item} />
+      return (
+        <TurnLine
+          t={t}
+          item={row.item}
+          canContinue={row.item.id === props.continuable}
+          sendText={props.sendText}
+        />
+      )
     case "notice":
       return <NoticeLine t={t} format={format} item={row.item} />
     case "answer":
@@ -413,7 +474,9 @@ function BotEntryView(props: RowProps & { readonly entry: BotEntry }) {
         </div>
       )
     case "question":
-      return <QuestionCard t={t} bot={bot} item={entry} />
+      return (
+        <QuestionCard t={t} bot={bot} item={entry} answered={props.answered.has(entry.callId)} />
+      )
     case "approval":
       return <ApprovalCard t={t} action={entry.action} itemId={entry.id} decide={props.decide} />
     case "activity":
@@ -449,73 +512,161 @@ function PresentedChip(props: RowProps & { readonly file: MainPresentedFile }) {
 }
 
 type PresentedImageState =
+  | { readonly kind: "idle" }
   | { readonly kind: "loading" }
   | { readonly kind: "failed" }
+  | { readonly kind: "unavailable" }
   | { readonly kind: "ready"; readonly url: string }
 
 function PresentedImage(
   props: RowProps & { readonly sessionId: string; readonly file: MainPresentedFile },
 ) {
-  const { t, file, presentedImages, sessionId } = props
-  const [state, setState] = useState<PresentedImageState>({ kind: "loading" })
+  const { t, file, presentedImages, sessionId, retryKey } = props
+  const [state, setState] = useState<PresentedImageState>({ kind: "idle" })
+  const [attempt, setAttempt] = useState(0)
+  const settled = useRef(false)
+  const [host, visible] = useInView<HTMLSpanElement>()
   const [open, setOpen] = useState(false)
   useEffect(() => {
+    if (!visible || settled.current) return
     let live = true
-    const show = (loaded: string | undefined) => {
-      if (!live) return
-      setState(loaded === undefined ? { kind: "failed" } : { kind: "ready", url: loaded })
-    }
-    presentedImages.load(sessionId, file.path).then(show, () => show(undefined))
+    setState({ kind: "loading" })
+    presentedImages.load(sessionId, file.path).then(
+      (loaded) => {
+        if (!live) return
+        settled.current = true
+        setState(loaded === undefined ? { kind: "unavailable" } : { kind: "ready", url: loaded })
+      },
+      () => {
+        if (live) setState({ kind: "failed" })
+      },
+    )
     return () => {
       live = false
     }
-  }, [presentedImages, sessionId, file.path])
+  }, [presentedImages, sessionId, file.path, visible, retryKey, attempt])
   const label = file.description ?? file.name
-  if (state.kind === "loading") {
+  if (state.kind === "unavailable") return <PresentedChip {...props} file={file} />
+  if (state.kind === "failed") {
     return (
-      <span
-        className="dshb-mv-thumb dshb-mv-presented-image"
-        data-state="loading"
-        data-dshb-presented-image=""
-        title={file.name}
-        role="img"
-        aria-label={t("mainView.image")}
-      >
-        <IconImage size={20} />
-      </span>
-    )
-  }
-  if (state.kind === "failed") return <PresentedChip {...props} file={file} />
-  return (
-    <figure className="dshb-mv-picture" data-dshb-presented-image="">
       <button
         type="button"
-        className="dshb-mv-picture-button"
-        title={label}
-        onClick={() => setOpen(true)}
+        className="dshb-mv-thumb dshb-mv-presented-image"
+        data-state="failed"
+        title={t("mainView.imageRetry")}
+        aria-label={t("mainView.imageRetry")}
+        onClick={() => {
+          settled.current = false
+          setAttempt((value) => value + 1)
+        }}
       >
-        <img className="dshb-mv-picture-image" src={state.url} alt={label} draggable={false} />
+        <IconImage size={20} />
       </button>
-      {file.description !== undefined && (
-        <figcaption className="dshb-mv-caption">{file.description}</figcaption>
-      )}
-      {open && <ImageViewer t={t} src={state.url} alt={label} onClose={() => setOpen(false)} />}
-    </figure>
+    )
+  }
+  if (state.kind === "ready") {
+    return (
+      <figure className="dshb-mv-picture" data-dshb-presented-image="">
+        <button
+          type="button"
+          className="dshb-mv-picture-button"
+          title={label}
+          onClick={() => setOpen(true)}
+        >
+          <img className="dshb-mv-picture-image" src={state.url} alt={label} draggable={false} />
+        </button>
+        {file.description !== undefined && (
+          <figcaption className="dshb-mv-caption">{file.description}</figcaption>
+        )}
+        {open && <ImageViewer t={t} src={state.url} alt={label} onClose={() => setOpen(false)} />}
+      </figure>
+    )
+  }
+  return (
+    <span
+      className="dshb-mv-thumb dshb-mv-presented-image"
+      data-state={state.kind}
+      data-dshb-presented-image=""
+      title={file.name}
+      role="img"
+      aria-label={t("mainView.image")}
+      aria-busy={state.kind === "loading" || undefined}
+      ref={host}
+    >
+      <IconImage size={20} />
+    </span>
   )
 }
 
-function TurnLine({ t, item }: { readonly t: Translate; readonly item: MainTurnOutcome }) {
+function TurnLine(props: {
+  readonly t: Translate
+  readonly item: MainTurnOutcome
+  readonly canContinue: boolean
+  readonly sendText: (text: string, requestId: string) => Promise<MainSendResult>
+}) {
+  const { t, item } = props
   const { outcome } = item
   return (
-    <p
-      className="dshb-mv-turn"
-      data-outcome={outcome.kind}
-      data-by={outcome.kind === "stopped" ? outcome.by : undefined}
-    >
-      <span className="dshb-mv-turn-dot" aria-hidden="true" />
-      {outcome.kind === "failed"
-        ? t("mainView.failedTurn", { message: outcome.message })
-        : t(STOPPED_KEYS[outcome.by])}
-    </p>
+    <>
+      <div
+        className="dshb-mv-turn"
+        data-outcome={outcome.kind}
+        data-by={outcome.kind === "stopped" ? outcome.by : undefined}
+      >
+        <span className="dshb-mv-turn-dot" aria-hidden="true" />
+        <span className="dshb-mv-turn-text">
+          {outcome.kind === "failed"
+            ? t(turnFailureKey(outcome.code))
+            : t(STOPPED_KEYS[outcome.by])}
+        </span>
+        {outcome.kind === "failed" && outcome.message !== "" && (
+          <details className="dshb-mv-turn-detail">
+            <summary>{t("mainView.details")}</summary>
+            <span className="dshb-mv-turn-detail-text">{outcome.message}</span>
+          </details>
+        )}
+      </div>
+      {props.canContinue && <ContinueTurn t={t} sendText={props.sendText} />}
+    </>
+  )
+}
+
+function ContinueTurn(props: {
+  readonly t: Translate
+  readonly sendText: (text: string, requestId: string) => Promise<MainSendResult>
+}) {
+  const { t } = props
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const id = useRef<string | undefined>(undefined)
+  const onContinue = () => {
+    if (sending || sent) return
+    if (id.current === undefined) id.current = crypto.randomUUID()
+    setSending(true)
+    setFailed(false)
+    props.sendText(t("mainView.continueText"), id.current).then(
+      (result) => {
+        setSending(false)
+        if (result.sent) setSent(true)
+        else setFailed(true)
+      },
+      () => {
+        setSending(false)
+        setFailed(true)
+      },
+    )
+  }
+  return (
+    <div className="dshb-mv-continue">
+      <Button variant="row" onClick={onContinue} disabled={sending || sent}>
+        {t(sending ? "mainView.continueSending" : "mainView.continue")}
+      </Button>
+      {failed && (
+        <span className="dshb-mv-continue-error" role="alert">
+          {t("mainView.continueFailed")}
+        </span>
+      )}
+    </div>
   )
 }

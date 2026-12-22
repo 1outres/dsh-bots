@@ -1,5 +1,14 @@
-import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react"
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { inlineNodes, type MarkdownAlign, type MarkdownNode, markdownNodes } from "../markdown"
+import { hasMoreRight } from "./table-overflow"
 
 export type NoteLinkRenderer = (link: Extract<MarkdownNode, { kind: "note" }>) => ReactNode
 
@@ -71,32 +80,7 @@ function renderNode(node: MarkdownNode, env: RenderEnv): ReactNode {
     case "quote":
       return <blockquote>{renderNodes(node.blocks, env)}</blockquote>
     case "table":
-      return (
-        <div className="dshb-md-table">
-          <table>
-            <thead>
-              <tr>
-                {node.head.map((cell, index) => (
-                  <th key={index} style={alignStyle(node.align[index])}>
-                    {renderNodes(cell, env)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {node.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} style={alignStyle(node.align[cellIndex])}>
-                      {renderNodes(cell, env)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )
+      return <TableBlock node={node} env={env} />
     case "rule":
       return <hr />
     case "text":
@@ -130,6 +114,57 @@ function renderNode(node: MarkdownNode, env: RenderEnv): ReactNode {
     case "break":
       return <br />
   }
+}
+
+function TableBlock({
+  node,
+  env,
+}: {
+  readonly node: Extract<MarkdownNode, { readonly kind: "table" }>
+  readonly env: RenderEnv
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [moreRight, setMoreRight] = useState(false)
+  useEffect(() => {
+    const element = ref.current
+    if (element === null) return
+    const update = () =>
+      setMoreRight(hasMoreRight(element.scrollLeft, element.clientWidth, element.scrollWidth))
+    update()
+    element.addEventListener("scroll", update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => {
+      element.removeEventListener("scroll", update)
+      observer.disconnect()
+    }
+  }, [node])
+  return (
+    <div className="dshb-md-table" data-overflow-right={moreRight ? "" : undefined} ref={ref}>
+      <table>
+        <thead>
+          <tr>
+            {node.head.map((cell, index) => (
+              <th key={index} style={alignStyle(node.align[index])}>
+                {renderNodes(cell, env)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {node.rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {row.map((cell, cellIndex) => (
+                <td key={cellIndex} style={alignStyle(node.align[cellIndex])}>
+                  {renderNodes(cell, env)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 function alignStyle(align: MarkdownAlign | undefined): CSSProperties | undefined {

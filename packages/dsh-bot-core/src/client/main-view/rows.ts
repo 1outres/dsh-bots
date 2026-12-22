@@ -7,6 +7,7 @@ import type {
   MainPersonMessage,
   MainPresentedFiles,
   MainQuestionAnswer,
+  MainRunningTurn,
   MainTimelineItem,
   MainTurnActivity,
   MainTurnOutcome,
@@ -141,4 +142,17 @@ export function botBlocks(entries: readonly BotEntry[]): readonly BotBlock[] {
     }
   }
   return blocks
+}
+
+export function continuableTurnId(
+  items: readonly MainTimelineItem[],
+  running: MainRunningTurn | undefined,
+): string | undefined {
+  if (running !== undefined) return undefined
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index] as MainTimelineItem
+    if (item.kind === "notice") continue
+    return item.kind === "turn" ? item.id : undefined
+  }
+  return undefined
 }

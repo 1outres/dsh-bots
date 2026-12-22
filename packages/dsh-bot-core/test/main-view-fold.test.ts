@@ -288,7 +288,30 @@ describe("activity items", () => {
       turn: 1,
       startedAt: 1001,
       endedAt: 1008,
+      waitingMs: 0,
       toolCalls: 2,
+    })
+  })
+
+  it("leaves the time spent waiting for a question answer out of the work time", () => {
+    const log = logBuilder()
+    log.turnStart(1)
+    log.user("u", [{ type: "text", text: "go" }])
+    log.call("q1", "ask_user_question", {
+      questions: [{ id: "when", question: "When?" }],
+    })
+    const answered = log.result("q1", {
+      content: ANSWER([{ id: "when", selected: ["Now"] }]),
+    })
+    const ended = log.turnEnd(1)
+    ;(answered as { time: number }).time = 61_004
+    ;(ended as { time: number }).time = 61_005
+    const items = read(log).items
+    expect(items.at(-1)).toMatchObject({
+      kind: "activity",
+      startedAt: 1001,
+      endedAt: 61_005,
+      waitingMs: 60_001,
     })
   })
 

@@ -11,7 +11,8 @@ export function createTimelineImages(client: Pick<MainViewClient, "image">): Tim
   const made = new Set<string>()
   return {
     load(botId, sessionId, attachmentId) {
-      const known = urls.get(attachmentId)
+      const key = `${botId}\n${sessionId}\n${attachmentId}`
+      const known = urls.get(key)
       if (known !== undefined) return known
       const loading = client.image(botId, sessionId, attachmentId).then((image) => {
         const url = URL.createObjectURL(
@@ -20,9 +21,9 @@ export function createTimelineImages(client: Pick<MainViewClient, "image">): Tim
         made.add(url)
         return url
       })
-      urls.set(attachmentId, loading)
+      urls.set(key, loading)
       loading.catch(() => {
-        if (urls.get(attachmentId) === loading) urls.delete(attachmentId)
+        if (urls.get(key) === loading) urls.delete(key)
       })
       return loading
     },

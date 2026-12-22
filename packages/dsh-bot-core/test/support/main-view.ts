@@ -59,6 +59,7 @@ export function timelineProps(
     decide: async () => ({ kind: "unreachable", message: "idle" }),
     reportUnread() {},
     openFile() {},
+    sendText: async () => ({ sent: true, sessionId: "m", mode: "steer" }),
     ...overrides,
   }
 }

@@ -167,6 +167,37 @@ describe("processEntries", () => {
       { kind: "tool", key: "z" },
     ])
   })
+
+  it("groups consecutive failures of the same tool", () => {
+    const entries = processEntries(
+      [],
+      [
+        { root: settled("a", "note_write", "bad", true) },
+        { root: settled("b", "note_write", "bad", true) },
+        { root: settled("c", "note_write", "bad", true) },
+      ],
+    )
+    expect(entries).toMatchObject([
+      {
+        kind: "tool-failures",
+        name: "note_write",
+        calls: [{ callId: "a" }, { callId: "b" }, { callId: "c" }],
+      },
+    ])
+  })
+
+  it("keeps a single failure and different tools apart", () => {
+    const single = processEntries([], [{ root: settled("a", "note_write", "bad", true) }])
+    expect(single.map((entry) => entry.kind)).toEqual(["tool"])
+    const different = processEntries(
+      [],
+      [
+        { root: settled("a", "note_write", "bad", true) },
+        { root: settled("b", "bash", "bad", true) },
+      ],
+    )
+    expect(different.map((entry) => entry.kind)).toEqual(["tool", "tool"])
+  })
 })
 
 describe("toolRowModel", () => {

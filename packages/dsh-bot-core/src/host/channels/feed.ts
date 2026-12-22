@@ -33,7 +33,10 @@ export type TurnEndReason =
   | { readonly kind: "completed" }
   | { readonly kind: "aborted"; readonly reason: { readonly kind: string } }
   | { readonly kind: "blocked" }
-  | { readonly kind: "error"; readonly error: { readonly message?: unknown } }
+  | {
+      readonly kind: "error"
+      readonly error: { readonly message?: unknown; readonly code?: unknown }
+    }
   | { readonly kind: "max-tokens" }
   | { readonly kind: "interrupted" }
   | { readonly kind: "forked" }

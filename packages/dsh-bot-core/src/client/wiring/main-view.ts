@@ -1,6 +1,7 @@
 import type { ConnectorsHub } from "../connectors-hub"
 import { createBotFilesClient } from "../files"
 import { createPanelWidth, SESSION_LOG_PANEL_WIDTH } from "../files/panel-width"
+import { createMainInputClient } from "../main-input/client"
 import type { MainBinding } from "../main-session"
 import { createMainViewClient } from "../main-view/client"
 import type { MainViewFace } from "../main-view/face"
@@ -23,6 +24,7 @@ export interface MainViewSources {
 
 export function wireMainView(ctx: ClientContext, sources: MainViewSources): MainViewFace {
   const client = createMainViewClient(sources.remote, ctx.connection.generation)
+  const input = createMainInputClient(sources.remote, ctx.connection.generation)
   const images = createTimelineImages(client)
   ctx.effect(() => () => images.dispose(), "bot-core: Main view images")
   const presentedImages = createPresentedImages(createBotFilesClient(sources.remote))
@@ -59,5 +61,13 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     connectors: sources.connectors,
     unread: createUnreadStore(),
     decide: client.decide,
+    sendText: (botId, text, requestId) => {
+      const submission: {
+        readonly requestId: string
+        readonly text: string
+        readonly attachments: readonly string[]
+      } = { requestId, text, attachments: [] }
+      return input.send(botId, submission)
+    },
   }
 }

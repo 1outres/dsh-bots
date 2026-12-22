@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type AnchorBox, anchorShift, pickAnchor, type ScrollAnchor } from "./scroll-anchor"
 import type { EarlierState } from "./state"
 import {
   followedTail,
@@ -40,12 +41,30 @@ function documentHidden(): boolean {
   return typeof document !== "undefined" && document.hidden === true
 }
 
+function itemBoxes(scroller: HTMLElement): readonly AnchorBox[] {
+  const origin = scroller.getBoundingClientRect().top
+  return [...scroller.querySelectorAll<HTMLElement>("[data-dshb-main-view-item]")].flatMap(
+    (item) => {
+      const id = item.getAttribute("data-dshb-main-view-item")
+      if (id === null) return []
+      const rect = item.getBoundingClientRect()
+      return [{ id, top: rect.top - origin, bottom: rect.bottom - origin }]
+    },
+  )
+}
+
+function captureAnchor(scroller: HTMLElement, anchor: { current: ScrollAnchor | undefined }): void {
+  const boxes = itemBoxes(scroller)
+  anchor.current = pickAnchor(boxes, 0)
+}
+
 export function useTimelineScroll(options: TimelineScrollOptions): TimelineScroll {
   const { entries, earlier, loadEarlier } = options
   const root = useRef<HTMLDivElement>(null)
   const tailRef = useRef<TailState>(INITIAL_TAIL)
   const top = useRef(0)
   const measured = useRef<{ first?: string; height: number }>({ height: 0 })
+  const anchor = useRef<ScrollAnchor | undefined>(undefined)
   const initial = useRef(true)
   const [tail, setTail] = useState<TailState>(INITIAL_TAIL)
 
@@ -61,6 +80,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     const onScroll = () => {
       commit(scrolledTo(tailRef.current, top.current, scroller, documentHidden()))
       top.current = scroller.scrollTop
+      captureAnchor(scroller, anchor)
       if (scroller.scrollTop < EARLIER_SLACK_PX) loadEarlier()
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -73,6 +93,7 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     if (content === null || scroller === null) return
     const observer = new ResizeObserver(() => {
       if (tailRef.current.following && !documentHidden()) pinned(scroller, top)
+      captureAnchor(scroller, anchor)
       measured.current = { ...measured.current, height: scroller.scrollHeight }
     })
     const observeSiblings = () => {
@@ -102,12 +123,21 @@ export function useTimelineScroll(options: TimelineScrollOptions): TimelineScrol
     if (settled.pin) {
       pinned(scroller, top)
     } else if (previous.first !== undefined && previous.first !== first) {
-      scroller.scrollTop += scroller.scrollHeight - previous.height
+      const known = anchor.current
+      const boxes = itemBoxes(scroller)
+      const target = known === undefined ? undefined : boxes.find((box) => box.id === known.id)
+      if (known !== undefined && target !== undefined) {
+        scroller.scrollTop += anchorShift(known, target, 0)
+      } else {
+        scroller.scrollTop += scroller.scrollHeight - previous.height
+      }
     }
     top.current = scroller.scrollTop
+    captureAnchor(scroller, anchor)
     measured.current = { ...(first === undefined ? {} : { first }), height: scroller.scrollHeight }
     commit(settled.tail)
-    if (scroller.scrollTop < EARLIER_SLACK_PX && earlier.kind === "more") loadEarlier()
+    const shrank = scroller.scrollHeight < previous.height
+    if (!shrank && scroller.scrollTop < EARLIER_SLACK_PX && earlier.kind === "more") loadEarlier()
   }, [entries, first, earlier.kind, loadEarlier, commit])
 
   const returnToTail = useCallback(() => {

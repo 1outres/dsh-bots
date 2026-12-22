@@ -72,7 +72,7 @@ export interface MainPresentedFiles extends MainTimelineEntry {
 export interface MainTurnOutcome extends MainTimelineEntry {
   readonly kind: "turn"
   readonly outcome:
-    | { readonly kind: "failed"; readonly message: string }
+    | { readonly kind: "failed"; readonly code: string; readonly message: string }
     | { readonly kind: "stopped"; readonly by: "user" | "system" }
 }
 
@@ -215,6 +215,7 @@ export interface MainTurnActivity extends MainTimelineEntry {
   readonly turn: number
   readonly startedAt: number
   readonly endedAt: number
+  readonly waitingMs: number
   readonly toolCalls: number
 }
 
@@ -261,6 +262,14 @@ export type MainTimelineFrame =
       readonly pending: readonly MainPendingMessage[]
     }
   | {
+      readonly kind: "resume"
+      readonly mainSessionId: string
+      readonly items: readonly MainTimelineItem[]
+      readonly updated: readonly MainTimelineItem[]
+      readonly running?: MainRunningTurn
+      readonly pending: readonly MainPendingMessage[]
+    }
+  | {
       readonly kind: "next"
       readonly mainSessionId: string
       readonly items: readonly MainTimelineItem[]
@@ -282,7 +291,11 @@ export interface MainTimelineImageData {
 export const MAIN_TIMELINE_PAGE = 40
 
 export interface BotMainViewApi {
-  watch(botId: string, signal?: AbortSignal): AsyncIterable<MainTimelineFrame>
+  watch(
+    botId: string,
+    cursor?: MainTimelineCursor,
+    signal?: AbortSignal,
+  ): AsyncIterable<MainTimelineFrame>
   page(botId: string, before: MainTimelineCursor, signal?: AbortSignal): Promise<MainTimelinePage>
   image(
     botId: string,

@@ -24,7 +24,7 @@ import type { BotFilesApi } from "../shared/files-api"
 import type { BotHeartbeatApi, BotHeartbeatView } from "../shared/heartbeat"
 import type { BotInteractionsApi, BotInteractionsSnapshot } from "../shared/interactions"
 import type { BotMainInputApi, MainInputState } from "../shared/main-input"
-import type { BotMainViewApi, MainTimelineFrame } from "../shared/main-view"
+import type { BotMainViewApi, MainTimelineCursor, MainTimelineFrame } from "../shared/main-view"
 import type { BotMainsApi, BotMainsView, MainRotationSettings } from "../shared/mains"
 import type { BotManagedSessionsApi, BotManagedSessionsSnapshot } from "../shared/managed-sessions"
 import type { BotMcpServersApi, McpServersSnapshot } from "../shared/mcp-servers"
@@ -138,7 +138,7 @@ export interface BotHeartbeatRemote extends Remoted<Omit<BotHeartbeatApi, "watch
 }
 
 export interface BotMainViewRemote extends Remoted<Omit<BotMainViewApi, "watch">> {
-  watch(botId: string): StreamHandle<MainTimelineFrame>
+  watch(botId: string, cursor?: MainTimelineCursor): StreamHandle<MainTimelineFrame>
 }
 
 export interface BotMainInputRemote extends Remoted<Omit<BotMainInputApi, "watch">> {

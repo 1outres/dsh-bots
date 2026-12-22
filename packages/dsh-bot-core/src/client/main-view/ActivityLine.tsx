@@ -34,7 +34,7 @@ function ActivityText({ t, format, item }: Pick<ActivityLineProps, "t" | "format
     <>
       <span>{format.count("mainView.activity", item.toolCalls)}</span>
       <span className="dshb-mv-flow-sep" aria-hidden="true" />
-      <span>{durationText(t, item.endedAt - item.startedAt)}</span>
+      <span>{durationText(t, Math.max(0, item.endedAt - item.startedAt - item.waitingMs))}</span>
     </>
   )
 }

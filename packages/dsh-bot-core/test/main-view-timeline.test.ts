@@ -314,6 +314,33 @@ describe("timelineOf", () => {
     })
   })
 
+  it("keeps the failure code and names a tool registry failure after a DSH restart", () => {
+    const log = logBuilder()
+    log.turnStart(1)
+    log.user("u", [{ type: "text", text: "go" }])
+    log.turnEnd(1, {
+      kind: "error",
+      error: {
+        message:
+          "The selected tool registry is unavailable. Load a native or PTC tool registry in this composition before running the agent.",
+        code: "UNKNOWN",
+      },
+    })
+    log.turnStart(2)
+    log.user("v", [{ type: "text", text: "again" }])
+    log.turnEnd(2, {
+      kind: "error",
+      error: { message: "Too many requests", code: "RATE_LIMIT" },
+    })
+    const { items } = timelineOf("s", log.log())
+    expect(items[1]).toMatchObject({
+      outcome: { kind: "failed", code: "TOOL_REGISTRY_UNAVAILABLE" },
+    })
+    expect(items[3]).toMatchObject({
+      outcome: { kind: "failed", code: "RATE_LIMIT", message: "Too many requests" },
+    })
+  })
+
   it("stops at a former Main's end and skips inherited events", () => {
     const log = logBuilder()
     log.user("old", [{ type: "text", text: "inherited" }])
@@ -382,7 +409,7 @@ describe("createMainView", () => {
       ]),
     )
     const abort = new AbortController()
-    const stream = view.watch("bot", abort.signal)[Symbol.asyncIterator]()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
     const start = (await stream.next()).value as MainTimelineFrame
     expect(start.kind).toBe("start")
     expect(texts(start.items)).toEqual(Array.from({ length: 40 }, (_, index) => String(index + 10)))
@@ -413,7 +440,7 @@ describe("createMainView", () => {
       new Map([[undeliveredKey("bot", "r1"), record]]),
     )
     const abort = new AbortController()
-    const start = (await view.watch("bot", abort.signal)[Symbol.asyncIterator]().next())
+    const start = (await view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]().next())
       .value as MainTimelineFrame
     expect(start.items.find((item) => item.kind === "reply")).toMatchObject({
       kind: "reply",
@@ -429,7 +456,7 @@ describe("createMainView", () => {
     const mains: BotMainRecord[] = [{ sessionId: "a" }]
     const { view, changed } = viewOf(mains, new Map([["a", current.log()]]))
     const abort = new AbortController()
-    const stream = view.watch("bot", abort.signal)[Symbol.asyncIterator]()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
     expect(texts(((await stream.next()).value as MainTimelineFrame).items)).toEqual(["first"])
 
     const next = stream.next()

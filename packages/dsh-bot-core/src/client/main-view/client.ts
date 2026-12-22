@@ -13,7 +13,7 @@ import type { StreamHandle } from "../types"
 
 export interface MainViewClient {
   readonly generation: Observable<object | undefined>
-  watch(botId: string): Promise<() => StreamHandle<MainTimelineFrame>>
+  watch(botId: string): Promise<(cursor?: MainTimelineCursor) => StreamHandle<MainTimelineFrame>>
   page(botId: string, before: MainTimelineCursor): Promise<MainTimelinePage>
   image(botId: string, sessionId: string, attachmentId: string): Promise<MainTimelineImageData>
   decide(botId: string, actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
@@ -28,7 +28,7 @@ export function createMainViewClient(
     generation,
     async watch(botId) {
       const remote = await face()
-      return () => remote.watch(botId)
+      return (cursor) => remote.watch(botId, cursor)
     },
     page: async (botId, before) => unwrap(await (await face()).page(botId, before)),
     image: async (botId, sessionId, attachmentId) =>

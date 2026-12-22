@@ -190,6 +190,10 @@ describe("unseenCount", () => {
       ]),
     ).toBe(0)
   })
+
+  it("counts every shown entry when the last seen item is no longer held", () => {
+    expect(unseenCount({ following: false, seenId: "gone", lastId: "d" }, items)).toBe(4)
+  })
 })
 
 describe("pending messages in the tail", () => {
@@ -262,10 +266,10 @@ describe("unreadStart", () => {
     expect(unreadStart({ following: false, seenId: "a", lastId: "c" }, entries)).toBe("b")
   })
 
-  it("is undefined while following, when everything is seen, and without a seen item", () => {
+  it("is undefined while following and when everything is seen, and keeps unread items without the seen one", () => {
     expect(unreadStart({ following: true, seenId: "a", lastId: "c" }, entries)).toBeUndefined()
     expect(unreadStart({ following: false, seenId: "c", lastId: "c" }, entries)).toBeUndefined()
-    expect(unreadStart({ following: false, seenId: "gone", lastId: "c" }, entries)).toBeUndefined()
+    expect(unreadStart({ following: false, seenId: "gone", lastId: "c" }, entries)).toBe("a")
   })
 
   it("treats every item as unread when nothing was seen yet and the reader is away", () => {

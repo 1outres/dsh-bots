@@ -53,6 +53,7 @@ function mainViewFace(): MainViewFace {
     connectors: idleConnectorPanels.connectors,
     unread: createUnreadStore(),
     decide: async () => ({ kind: "unreachable", message: "idle" }),
+    sendText: async () => ({ sent: true, sessionId: "m1", mode: "steer" }),
   }
 }
 

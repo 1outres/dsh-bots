@@ -1110,8 +1110,12 @@ export class BotMainViewRemoteService extends TypertRemoteService implements Bot
   }
 
   @Remote({ mode: "stream" })
-  async *watch(botId: string, signal?: AbortSignal): AsyncIterable<MainTimelineFrame> {
-    yield* this[MAIN_VIEW].watch(botId, unaborted(signal))
+  async *watch(
+    botId: string,
+    cursor?: MainTimelineCursor,
+    signal?: AbortSignal,
+  ): AsyncIterable<MainTimelineFrame> {
+    yield* this[MAIN_VIEW].watch(botId, cursor, unaborted(signal))
   }
 
   @Remote

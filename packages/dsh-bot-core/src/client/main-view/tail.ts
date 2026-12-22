@@ -99,7 +99,7 @@ function unreadEntries(tail: TailState, entries: readonly TailEntry[]): readonly
   if (tail.following) return []
   if (tail.seenId === undefined) return entries
   const index = entries.findIndex((entry) => entry.id === tail.seenId)
-  return index === -1 ? [] : entries.slice(index + 1)
+  return index === -1 ? entries : entries.slice(index + 1)
 }
 
 export function unreadStart(tail: TailState, entries: readonly TailEntry[]): string | undefined {

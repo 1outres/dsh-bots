@@ -116,7 +116,16 @@ describe("timelineRows of the second version", () => {
         question,
         approval({ state: "pending" }),
         { ...base, kind: "notice", id: "n", notice: "heartbeat" },
-        { ...base, kind: "activity", id: "t", turn: 1, startedAt: AT, endedAt: AT, toolCalls: 2 },
+        {
+          ...base,
+          kind: "activity",
+          id: "t",
+          turn: 1,
+          startedAt: AT,
+          endedAt: AT,
+          waitingMs: 0,
+          toolCalls: 2,
+        },
       ],
       day,
     )
@@ -186,8 +195,14 @@ describe("MainTimeline of the second version", () => {
     expect(html).not.toContain("dshb-mv-notice-summary")
   })
 
-  it("draws a question as a card whose options cannot be chosen", () => {
-    const html = draw([question])
+  it("shows a waiting question as one line, then its card once answered", () => {
+    const waiting = draw([question])
+    expect(waiting).toContain("mainView.question.answerBelow")
+    expect(waiting).not.toContain("What do you eat?")
+    const html = draw([
+      question,
+      answer({ kind: "answered", answers: [{ id: "q1", selected: ["Rice"] }] }),
+    ])
     expect(html).toContain("What do you eat?")
     expect(html).toContain('aria-disabled="true"')
     expect(html).toContain("mainView.question.multiple")
@@ -313,6 +328,7 @@ describe("MainTimeline of the second version", () => {
     turn: 4,
     startedAt: AT,
     endedAt: AT + 72_000,
+    waitingMs: 0,
     toolCalls: 5,
   }
 

@@ -112,9 +112,19 @@ function setup(
 
 async function started(view: ReturnType<typeof setup>["view"]) {
   const abort = new AbortController()
-  const stream = view.watch("bot", abort.signal)[Symbol.asyncIterator]()
+  const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
   const first = (await stream.next()).value as MainTimelineFrame
   if (first.kind !== "start") throw new Error("the first frame is not a start")
+  return { stream, first, abort }
+}
+
+async function continued(
+  view: ReturnType<typeof setup>["view"],
+  cursor: { readonly sessionId: string; readonly seq: number },
+) {
+  const abort = new AbortController()
+  const stream = view.watch("bot", cursor, abort.signal)[Symbol.asyncIterator]()
+  const first = (await stream.next()).value as MainTimelineFrame
   return { stream, first, abort }
 }
 
@@ -411,6 +421,114 @@ describe("the live Main timeline", () => {
     expect(await view.image("bot", "s", "i1", abort.signal)).toEqual({
       mediaType: "image/png",
       data: "AQID",
+    })
+    abort.abort()
+    await stream.next()
+  })
+
+  it("sends only the items after the cursor when a stream continues", async () => {
+    const log = logBuilder()
+    log.turnStart(1)
+    log.user("u1", [{ type: "text", text: "first" }])
+    log.assistant("r1", [{ type: "text", text: "one" }])
+    log.user("u2", [{ type: "text", text: "second" }])
+    log.assistant("r2", [{ type: "text", text: "two" }])
+    log.turnEnd(1)
+    const { view } = setup({ logs: new Map([["s", log.log()]]) })
+    const initial = await started(view)
+    const cursorItem = initial.first.items[1] as MainTimelineItem
+    initial.abort.abort()
+    await initial.stream.next()
+
+    const { stream, first, abort } = await continued(view, {
+      sessionId: cursorItem.sessionId,
+      seq: cursorItem.seq,
+    })
+    expect(first).toMatchObject({
+      kind: "resume",
+      mainSessionId: "s",
+      items: [{ id: "u2" }, { id: "r2" }],
+      updated: [],
+      pending: [],
+    })
+    expect(first).not.toHaveProperty("earlier")
+    abort.abort()
+    await stream.next()
+  })
+
+  it("sends an approval and an undelivered reply again with the continuation", async () => {
+    const log = logBuilder()
+    log.turnStart(1)
+    log.user("u", [{ type: "text", text: "send it" }])
+    log.result("c1", { meta: { actionId: "action-1" } })
+    log.assistant("r1", [{ type: "text", text: "done" }])
+    log.turnEnd(1)
+    const { view, changeAction, recordUndelivered } = setup({
+      logs: new Map([["s", log.log()]]),
+      actions: [ACTION],
+    })
+    const initial = await started(view)
+    const cursorItem = initial.first.items.at(-1) as MainTimelineItem
+    initial.abort.abort()
+    await initial.stream.next()
+
+    changeAction(APPROVED)
+    recordUndelivered("bot", "r1", [{ channel: "Discord", message: "Timed out", at: 100 }])
+    const { stream, first, abort } = await continued(view, {
+      sessionId: cursorItem.sessionId,
+      seq: cursorItem.seq,
+    })
+    expect(first).toMatchObject({
+      kind: "resume",
+      items: [],
+      updated: [
+        { kind: "approval", action: { id: "action-1", status: { state: "approved" } } },
+        { kind: "reply", id: "r1", undelivered: [{ channel: "Discord" }] },
+      ],
+    })
+    abort.abort()
+    await stream.next()
+  })
+
+  it("starts from the latest items when the cursor is not in the bot's Mains", async () => {
+    const { view } = setup({ logs: new Map([["s", replyLog()]]) })
+    const { stream, first, abort } = await continued(view, { sessionId: "elsewhere", seq: 1 })
+    expect(first.kind).toBe("start")
+    abort.abort()
+    await stream.next()
+  })
+
+  it("continues across a rotated Main", async () => {
+    const old = logBuilder()
+    old.turnStart(1)
+    old.user("a", [{ type: "text", text: "old" }])
+    old.assistant("b", [{ type: "text", text: "old reply" }])
+    old.turnEnd(1)
+    const current = logBuilder()
+    current.turnStart(1)
+    current.user("c", [{ type: "text", text: "new" }])
+    current.assistant("d", [{ type: "text", text: "new reply" }])
+    current.turnEnd(1)
+    const { view } = setup({
+      logs: new Map([
+        ["old", old.log()],
+        ["new", current.log()],
+      ]),
+      mains: [{ sessionId: "old", endedAt: 2000 }, { sessionId: "new" }],
+    })
+    const initial = await started(view)
+    const cursorItem = initial.first.items[1] as MainTimelineItem
+    initial.abort.abort()
+    await initial.stream.next()
+
+    const { stream, first, abort } = await continued(view, {
+      sessionId: cursorItem.sessionId,
+      seq: cursorItem.seq,
+    })
+    expect(first).toMatchObject({
+      kind: "resume",
+      mainSessionId: "new",
+      items: [{ id: "c" }, { id: "d" }],
     })
     abort.abort()
     await stream.next()

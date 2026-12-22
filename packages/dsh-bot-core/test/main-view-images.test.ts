@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { BotFilesClient } from "../src/client/files"
 import { MAX_IMAGE_BYTES } from "../src/client/files/preview"
+import { createTimelineImages } from "../src/client/main-view/images"
 import { createPresentedImages } from "../src/client/main-view/presented-images"
 import type { BotFileBytes, BotFileStat } from "../src/shared/files"
 
@@ -109,7 +110,7 @@ describe("createPresentedImages", () => {
     expect(client.readBytes).not.toHaveBeenCalled()
   })
 
-  it("answers undefined and stops asking when the read fails", async () => {
+  it("rejects when the read fails and asks again next time", async () => {
     objectUrls()
     const client = files({
       stat: async () => {
@@ -117,9 +118,9 @@ describe("createPresentedImages", () => {
       },
     })
     const images = createPresentedImages(client)
-    await expect(images.load("m", IMAGE)).resolves.toBeUndefined()
-    await expect(images.load("m", IMAGE)).resolves.toBeUndefined()
-    expect(client.stat).toHaveBeenCalledTimes(1)
+    await expect(images.load("m", IMAGE)).rejects.toThrow("gone")
+    await expect(images.load("m", IMAGE)).rejects.toThrow("gone")
+    expect(client.stat).toHaveBeenCalledTimes(2)
   })
 
   it("releases the URLs it made when disposed", async () => {
@@ -138,5 +139,29 @@ describe("createPresentedImages", () => {
     images.dispose()
     await expect(images.load("m", IMAGE)).resolves.toBeUndefined()
     expect(client.stat).not.toHaveBeenCalled()
+  })
+})
+
+describe("createTimelineImages", () => {
+  it("keeps the same attachment apart for each bot and session", async () => {
+    objectUrls()
+    const image = vi.fn(async () => ({ mediaType: "image/png", data: "YWJj" }))
+    const images = createTimelineImages({ image })
+    await expect(images.load("bot1", "s1", "i1")).resolves.toBe("blob:1")
+    await expect(images.load("bot1", "s2", "i1")).resolves.toBe("blob:2")
+    await expect(images.load("bot2", "s1", "i1")).resolves.toBe("blob:3")
+    expect(image).toHaveBeenCalledTimes(3)
+  })
+
+  it("reads an image again after a failure", async () => {
+    objectUrls()
+    const image = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({ mediaType: "image/png", data: "YWJj" })
+    const images = createTimelineImages({ image })
+    await expect(images.load("bot1", "s1", "i1")).rejects.toThrow("Failed to fetch")
+    await expect(images.load("bot1", "s1", "i1")).resolves.toBe("blob:1")
+    expect(image).toHaveBeenCalledTimes(2)
   })
 })
