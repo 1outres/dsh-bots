@@ -82,6 +82,7 @@ export function BotsSection(props: ActionProps) {
   const state = useObservable(props.bots)
   const creating = useObservable(props.createDialog)
   const attention = useObservable(props.globalSettingsAttention)
+  const shell = useObservable(props.registrations.shell)
   const snapshot = snapshotOf(state)
   const settingsLabel =
     attention === null
@@ -119,7 +120,7 @@ export function BotsSection(props: ActionProps) {
       </div>
       <div className="dshb-list">
         <RegistrationNotices t={t} registrations={props.registrations} />
-        <BotsStatus t={t} state={state} />
+        <BotsStatus t={t} state={state} shellShowsConnection={shell.state === "active"} />
         {snapshot !== undefined && snapshot.bots.length + snapshot.pending.length > 0 && (
           <BotsTree {...props} snapshot={snapshot} />
         )}
@@ -128,7 +129,12 @@ export function BotsSection(props: ActionProps) {
   )
 }
 
-function BotsStatus({ t, state }: { t: Translate; state: BotsState }) {
+function BotsStatus(props: {
+  readonly t: Translate
+  readonly state: BotsState
+  readonly shellShowsConnection: boolean
+}) {
+  const { t, state } = props
   switch (state.status) {
     case "loading":
       return <div className="dshb-note">{t("section.loading")}</div>
@@ -137,6 +143,7 @@ function BotsStatus({ t, state }: { t: Translate; state: BotsState }) {
         <div className="dshb-note">{t("section.empty")}</div>
       ) : null
     case "reconnecting":
+      if (props.shellShowsConnection) return null
       return (
         <div className="dshb-note" role="status" data-dshb-reconnecting="">
           {t("bots.reconnecting")}

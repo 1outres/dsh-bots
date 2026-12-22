@@ -26,6 +26,16 @@ export interface AnswerLine {
   readonly parts: readonly string[]
 }
 
+export function answerText(t: Translate, line: AnswerLine): string {
+  const answer =
+    line.parts.length === 0
+      ? t("mainView.answer.skipped")
+      : line.parts.join(t("mainView.answer.join"))
+  return line.header === undefined
+    ? answer
+    : t("mainView.answer.line", { header: line.header, answer })
+}
+
 export function questionsByCall(
   items: readonly MainTimelineItem[],
 ): ReadonlyMap<string, MainBotQuestion> {

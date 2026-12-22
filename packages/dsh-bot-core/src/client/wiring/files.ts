@@ -4,6 +4,7 @@ import { createPanelWidth, FILES_PANEL_WIDTH } from "../files/panel-width"
 import { BROWSER_TIMERS } from "../files/search-model"
 import type { Observable } from "../observable"
 import type { RemoteMount } from "../remote"
+import { retryNow } from "../retry-now"
 import type { BotsState, SessionClassifier } from "../session-classification"
 import type { ClientContext } from "../types"
 import { createViewer } from "../viewer"
@@ -31,6 +32,7 @@ export function wireFiles(ctx: ClientContext, sources: FilesSources): FilesFace 
       known = next
     })
   }, "bot-core: reload the files that failed while disconnected")
+  ctx.effect(() => retryNow.subscribe(models.recover), "bot-core: reload the files on a retry now")
 
   const isBotSession = (sessionId: string) => sources.classify(sessionId).kind === "bot"
   ctx.effect(

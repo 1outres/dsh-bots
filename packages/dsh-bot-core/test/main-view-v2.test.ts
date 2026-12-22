@@ -2,7 +2,12 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { en } from "../src/client/i18n"
-import { answerAuthorLine, answerLines, questionsByCall } from "../src/client/main-view/answers"
+import {
+  answerAuthorLine,
+  answerLines,
+  answerText,
+  questionsByCall,
+} from "../src/client/main-view/answers"
 import { MainTimeline } from "../src/client/main-view/MainTimeline"
 import type { TimelineFeed } from "../src/client/main-view/model"
 import { timelineRows } from "../src/client/main-view/rows"
@@ -157,6 +162,20 @@ describe("answerLines", () => {
       { id: "q1", header: "Food", parts: ["Rice", "and tea"] },
     ])
     expect(answerLines([{ id: "q1", selected: ["Rice"] }], undefined)[0]?.header).toBeUndefined()
+  })
+})
+
+describe("answerText", () => {
+  it("says skipped for an answer with no choice and no text, with or without a header", () => {
+    expect(answerText(t, { id: "q1", header: "Food", parts: [] })).toBe(
+      "mainView.answer.line(Food,mainView.answer.skipped)",
+    )
+    expect(answerText(t, { id: "q1", header: undefined, parts: [] })).toBe(
+      "mainView.answer.skipped",
+    )
+    expect(answerText(t, { id: "q1", header: "Food", parts: ["Rice", "tea"] })).toBe(
+      "mainView.answer.line(Food,Rice" + "mainView.answer.join" + "tea)",
+    )
   })
 })
 

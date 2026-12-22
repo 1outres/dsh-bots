@@ -102,6 +102,12 @@ describe("BotsSection", () => {
     expect(html).toContain("bots.reconnecting")
   })
 
+  it("leaves the reconnecting note to the session's banner while a bot session is open", () => {
+    const html = render({ status: "reconnecting", snapshot: listed }, { state: "active" })
+    expect(html).toContain("Bot x")
+    expect(html).not.toContain("data-dshb-reconnecting")
+  })
+
   it("shows loading, unavailable and failed without a tree", () => {
     expect(render({ status: "loading" })).toContain("section.loading")
     const unavailable = render({ status: "unavailable", error: "watch: closed" })

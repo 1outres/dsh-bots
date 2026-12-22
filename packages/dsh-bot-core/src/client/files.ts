@@ -1,6 +1,7 @@
 import { BOT_FILE_WIRE_CODES, type BotFileWireCode } from "../shared/files"
 import type { BotFilesApi } from "../shared/files-api"
 import { REMOTE_CONTRACT_CODES, type RemoteContractCode } from "../shared/remote-contract"
+import { isGatewayFailureCode } from "./failure-kind"
 import {
   BotFileError,
   type BotFileFailure,
@@ -38,6 +39,9 @@ function refusalOf(result: Readonly<Record<string, unknown>>): BotFileFailure {
     return protocolFailure({ kind: "malformed-refusal" }, "a refusal without a message", result)
   }
   if (isContractCode(code)) return protocolFailure({ kind: "contract", code }, message, result)
+  if (!isWireCode(code) && typeof code === "string" && isGatewayFailureCode(code)) {
+    return { kind: "connection", message: `${code}: ${message}` }
+  }
   if (!isWireCode(code)) {
     return protocolFailure(
       { kind: "unknown-code" },

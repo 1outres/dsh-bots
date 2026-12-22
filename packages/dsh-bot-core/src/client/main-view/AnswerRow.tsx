@@ -1,7 +1,7 @@
 import type { MainBotQuestion, MainQuestionAnswer } from "../../shared/main-view"
 import type { LocaleFormat } from "../locale-format"
 import type { Translate } from "../types"
-import { type AnswerLine, answerAuthorLine, answerLines } from "./answers"
+import { type AnswerLine, answerAuthorLine, answerLines, answerText } from "./answers"
 import { MessageTime } from "./message-parts"
 
 export function AnswerRow(props: {
@@ -50,12 +50,5 @@ export function AnswerRow(props: {
 }
 
 function AnswerText({ t, line }: { readonly t: Translate; readonly line: AnswerLine }) {
-  const answer = line.parts.join(t("mainView.answer.join"))
-  return (
-    <p className="dshb-mv-answer-line">
-      {line.header === undefined
-        ? answer
-        : t("mainView.answer.line", { header: line.header, answer })}
-    </p>
-  )
+  return <p className="dshb-mv-answer-line">{answerText(t, line)}</p>
 }

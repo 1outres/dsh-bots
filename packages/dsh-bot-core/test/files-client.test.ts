@@ -127,6 +127,31 @@ describe("createBotFilesClient", () => {
     })
   })
 
+  it("reads a refusal by the Gateway as a lost connection, but keeps the Host's and the contract's", async () => {
+    const refuse = (code: string) => async () => ({
+      ok: false as const,
+      error: { code, message: "m" },
+    })
+    const files = createBotFilesClient(
+      mounted({
+        list: refuse("gateway/peer-disposed"),
+        stat: refuse("gateway/carrier-lost"),
+        read: refuse("gateway/bad-request"),
+        search: refuse("gateway/input-invalid"),
+      }),
+    )
+    expect(await failureOf(files.list("b1", ""))).toMatchObject({ kind: "connection" })
+    expect(await failureOf(files.stat("b1", "a"))).toMatchObject({ kind: "connection" })
+    expect(await failureOf(files.read("b1", "a"))).toMatchObject({
+      kind: "host",
+      code: "gateway/bad-request",
+    })
+    expect(await failureOf(files.search("b1", { query: "x" }))).toMatchObject({
+      kind: "protocol",
+      violation: { kind: "contract" },
+    })
+  })
+
   it("reports a failed mount without calling the Host", async () => {
     const files = createBotFilesClient(Promise.resolve({ status: "failed", error: "no remote" }))
     expect(await failureOf(files.list("b1", ""))).toEqual({ kind: "mount", message: "no remote" })
