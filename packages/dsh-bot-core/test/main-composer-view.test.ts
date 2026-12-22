@@ -143,6 +143,13 @@ describe("Main composer failed attachments", () => {
     expect(html).toContain("dshb-mc-retry")
   })
 
+  it("says an unconfirmed upload in its own words, apart from a connection problem", () => {
+    const html = render(failing({ kind: "unknown" }, true))
+    expect(html).toContain("Could not confirm whether it was done. Try again.")
+    expect(html).not.toContain("The connection failed. Try again.")
+    expect(html).toContain("dshb-mc-retry")
+  })
+
   it("offers no retry when it cannot help", () => {
     const html = render(failing(TOO_LARGE, false))
     expect(html).toContain("big.zip is 2.9 KiB, over the 1000 B limit.")

@@ -1,20 +1,40 @@
-import { RemoteCallError } from "./remote-feed"
+export const DSH_GATEWAY_FAILURE_CODES = [
+  "gateway/ambiguous-endpoint",
+  "gateway/arguments-invalid",
+  "gateway/bad-request",
+  "gateway/binding-invalid",
+  "gateway/cancelled",
+  "gateway/carrier-lost",
+  "gateway/context-failed",
+  "gateway/context-not-found",
+  "gateway/context-unavailable",
+  "gateway/definition-unavailable",
+  "gateway/input-invalid",
+  "gateway/interactions-forbidden",
+  "gateway/internal",
+  "gateway/invocation-unavailable",
+  "gateway/lookup-failed",
+  "gateway/lookup-not-found",
+  "gateway/lookup-unavailable",
+  "gateway/method-unavailable",
+  "gateway/peer-disposed",
+  "gateway/protocol",
+  "gateway/provider-mismatch",
+  "gateway/result-invalid",
+  "gateway/service-unavailable",
+  "gateway/signature-invalid",
+  "gateway/uplink-overflow",
+] as const
 
-export type FailureKind = "connection" | "refused" | "internal"
+export type DshGatewayFailureCode = (typeof DSH_GATEWAY_FAILURE_CODES)[number]
 
-const CONNECTION_TEXT =
-  /(failed to fetch|fetch failed|load failed|networkerror|network error|offline|the network connection was lost|the internet connection appears to be offline|err_[a-z_]+)/i
+const GATEWAY_FAILURE_CODES: ReadonlySet<string> = new Set(DSH_GATEWAY_FAILURE_CODES)
 
-const REFUSAL_CODE =
-  /(not-owner|refused|invalid|not-found|forbidden|denied|permission|conflict|bad-request)/i
+export const isGatewayFailureCode = (code: string | undefined): code is DshGatewayFailureCode =>
+  code !== undefined && GATEWAY_FAILURE_CODES.has(code)
 
-export function failureKindOfCode(code: string | undefined): FailureKind {
-  if (code === undefined) return "internal"
-  return REFUSAL_CODE.test(code) ? "refused" : "internal"
-}
+export type FailureKind = "connection" | "unknown"
 
-export function failureKindOf(error: unknown): FailureKind {
-  if (error instanceof RemoteCallError) return failureKindOfCode(error.code)
-  const message = error instanceof Error ? error.message : String(error)
-  return CONNECTION_TEXT.test(message) ? "connection" : "internal"
+export function failureKindOf(_error: unknown, connectionLost = false): FailureKind {
+  return connectionLost ? "connection" : "unknown"
 }

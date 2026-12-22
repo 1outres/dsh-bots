@@ -34,8 +34,7 @@ const PLAIN_TEXT: { readonly [Code in PlainCode]: MessageKey } = {
 
 const KIND_TEXT: { readonly [Kind in FailureKind]: MessageKey } = {
   connection: "mainComposer.failure.connection",
-  refused: "mainComposer.failure.refused",
-  internal: "mainComposer.failure.internal",
+  unknown: "mainComposer.failure.unknown",
 }
 
 export function failureText(t: Translate, failure: MainInputFailure): string {

@@ -58,7 +58,7 @@ export const uploadStaged = (draft: MainDraft, key: string, attachmentId: string
   updated(draft, key, { kind: "ready", attachmentId })
 
 export const retryableOf = (problem: UploadProblem): boolean =>
-  problem.kind === "host" ? isRetryableFailure(problem.failure.code) : problem.kind !== "refused"
+  problem.kind === "host" ? isRetryableFailure(problem.failure.code) : true
 
 export const hostProblem = (failure: MainInputFailure): UploadProblem => ({
   kind: "host",

@@ -202,6 +202,7 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
               message={message}
               retryKey={state.reconnects}
               parked={state.running === undefined}
+              connectionLost={state.reconnecting}
               readNow={() => props.readPending(message.id)}
               discard={() => props.discardPending(message.id)}
             />

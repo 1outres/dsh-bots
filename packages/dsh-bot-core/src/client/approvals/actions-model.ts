@@ -4,7 +4,7 @@ import type {
   ConnectorDecision,
   ConnectorDecisionResult,
 } from "../../shared/connectors"
-import { type FailureKind, failureKindOf, failureKindOfCode } from "../failure-kind"
+import type { FailureKind } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import type { BotConnectorActionsRemote, RemoteMount } from "../remote"
 import { newRequestId } from "../request-id"
@@ -39,14 +39,14 @@ export async function decideThrough(
   actionId: string,
   decision: ConnectorDecision,
   requestId: string,
+  connectionLost = false,
 ): Promise<DecisionOutcome> {
+  const failure: FailureKind = connectionLost ? "connection" : "unknown"
   try {
     const result = await face.decide(botId, actionId, decision, requestId)
-    return result.ok
-      ? { kind: "result", result: result.value }
-      : { kind: "unreachable", failure: failureKindOfCode(result.error.code) }
-  } catch (error) {
-    return { kind: "unreachable", failure: failureKindOf(error) }
+    return result.ok ? { kind: "result", result: result.value } : { kind: "unreachable", failure }
+  } catch {
+    return { kind: "unreachable", failure }
   }
 }
 
@@ -91,8 +91,17 @@ export function createActionsModel(deps: ActionsModelDeps, botId: string): Actio
         requestId = newRequestId()
         requests.set(key, requestId)
       }
-      const outcome = await decideThrough(face, botId, actionId, decision, requestId)
-      if (outcome.kind === "result" || outcome.failure === "refused") requests.delete(key)
+      const current = state.getSnapshot()
+      const connectionLost = current.status === "ready" && current.reconnecting
+      const outcome = await decideThrough(
+        face,
+        botId,
+        actionId,
+        decision,
+        requestId,
+        connectionLost,
+      )
+      if (outcome.kind === "result") requests.delete(key)
       return outcome
     },
     dispose() {

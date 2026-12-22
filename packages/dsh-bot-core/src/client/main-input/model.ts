@@ -1,6 +1,6 @@
 import type { MainInputFailure } from "../../shared/main-input"
 import { followStream } from "../approvals/follow"
-import { type FailureKind, failureKindOf } from "../failure-kind"
+import { failureKindOf } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import { messageOf } from "../remote-feed"
 import type { MainInputClient } from "./client"
@@ -56,8 +56,8 @@ export interface MainComposerTexts {
   failedAttachment(): string
   restoredDropped(): string
   waitingConnection(): string
+  unconfirmedStop(): string
   failure(failure: MainInputFailure): string
-  failureKind(kind: FailureKind): string
 }
 
 export interface AttachmentPreviews {
@@ -212,9 +212,6 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     update((state) => noticed(stopSettled(state), notice))
   }
 
-  const stopFailedText = () =>
-    texts.failure({ code: "stop-failed", message: "The turn could not be stopped.", values: {} })
-
   const beginStopCheck = (token: number) => {
     if (token !== stopSequence) return
     if (store.getSnapshot().stopCheck === "confirming") return
@@ -229,7 +226,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         stopCheckExpired = true
         return
       }
-      if (composer.connection.state.activity === "running") failStop(stopFailedText())
+      if (composer.connection.state.activity === "running") failStop(texts.unconfirmedStop())
       else settleStopSuccess()
     }, timeouts.stopConfirmMs)
   }
@@ -256,7 +253,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
       composer.connection.status === "ready" &&
       composer.connection.state.activity === "running"
     ) {
-      failStop(stopFailedText())
+      failStop(texts.unconfirmedStop())
     }
   }
 
@@ -386,13 +383,13 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         uploads.delete(key)
         commit((composer) => ({
           ...composer,
-          draft: uploadFailed(composer.draft, key, { kind: failureKindOf(error) }),
+          draft: uploadFailed(composer.draft, key, {
+            kind: failureKindOf(error, composer.connection.status !== "ready"),
+          }),
         }))
       },
     )
   }
-
-  const textOfKind = (kind: FailureKind) => texts.failureKind(kind)
 
   return {
     botId,
@@ -517,14 +514,9 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         }
         failSend(attempt, texts.failure(result.failure))
         return false
-      } catch (error) {
+      } catch {
         if (activeSend !== attempt) return false
-        const kind = failureKindOf(error)
-        if (kind === "connection") {
-          beginSendCheck(attempt)
-          return false
-        }
-        failSend(attempt, texts.failureKind(kind))
+        beginSendCheck(attempt)
         return false
       }
     },
@@ -548,14 +540,9 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
           }
           failStop(texts.failure(result.failure))
         },
-        (error: unknown) => {
+        () => {
           if (token !== stopSequence) return
-          const kind = failureKindOf(error)
-          if (kind === "connection") {
-            beginStopCheck(token)
-            return
-          }
-          failStop(textOfKind(kind))
+          beginStopCheck(token)
         },
       )
     },

@@ -4,7 +4,7 @@ import type {
   BotInteractionAnswer,
   BotInteractionsSnapshot,
 } from "../../shared/interactions"
-import { type FailureKind, failureKindOf, failureKindOfCode } from "../failure-kind"
+import type { FailureKind } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import type { BotInteractionsRemote, RemoteMount } from "../remote"
 import { newRequestId } from "../request-id"
@@ -30,6 +30,7 @@ export interface SessionInteractionsDeps {
   readonly texts: {
     failure(kind: FailureKind): string
     refusal(reason: BotAnswerRefusal): string
+    unconfirmed(): string
   }
 }
 
@@ -135,7 +136,10 @@ export function followSessionInteractions(
       const requestId = requestFor(interactionId, JSON.stringify(answer))
       try {
         const result = await face.answer(sessionId, interactionId, answer, requestId)
-        if (!result.ok) return refusal(deps.texts.failure(failureKindOfCode(result.error.code)))
+        if (!result.ok) {
+          dismissed.delete(interactionId)
+          return refusal(deps.texts.unconfirmed())
+        }
         requests.delete(interactionId)
         if (result.value.accepted) return result.value
         dismissed.delete(interactionId)
@@ -144,9 +148,9 @@ export function followSessionInteractions(
           reason: result.value.reason,
           message: deps.texts.refusal(result.value.reason),
         }
-      } catch (error) {
+      } catch {
         dismissed.delete(interactionId)
-        return refusal(deps.texts.failure(failureKindOf(error)))
+        return refusal(deps.texts.unconfirmed())
       } finally {
         publish()
       }

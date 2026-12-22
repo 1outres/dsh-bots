@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { followSessionInteractions } from "../src/client/interactions/session"
 import type { RemoteMount } from "../src/client/remote"
+import { RemoteCallError } from "../src/client/remote-feed"
 import type { BotInteractionAnswer } from "../src/shared/interactions"
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -52,6 +53,7 @@ function setup() {
       texts: {
         failure: (kind) => `failure:${kind}`,
         refusal: (reason) => `refusal:${reason}`,
+        unconfirmed: () => "answer:unconfirmed",
       },
     },
     "s1",
@@ -71,16 +73,19 @@ const ANSWER: BotInteractionAnswer = {
 }
 
 describe("the Web answer client", () => {
-  it("keeps one request id while the connection fails and tries the same answer again", async () => {
+  it("keeps one request id while the result is unknown and tries the same answer again", async () => {
     const { model, requestIds, answerWith } = setup()
     await settle()
     answerWith(async () => {
-      throw new Error("Failed to fetch")
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botInteractions/answer failed: Failed to fetch",
+      )
     })
     expect(await model.answer("i1", ANSWER)).toEqual({
       accepted: false,
       reason: "failed",
-      message: "failure:connection",
+      message: "answer:unconfirmed",
     })
     answerWith(async () => ({ ok: true, value: { accepted: true } }))
     expect(await model.answer("i1", ANSWER)).toEqual({ accepted: true })

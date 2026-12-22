@@ -14,7 +14,6 @@ import type { DraftRecord, DraftRecordStore } from "../src/client/main-input/dra
 import type { DraftTextStore } from "../src/client/main-input/draft-texts"
 import {
   connectionFailureText,
-  failureKindText,
   failureText,
   problemText,
 } from "../src/client/main-input/failure-text"
@@ -516,8 +515,8 @@ const TEXTS = {
   failedAttachment: () => "failed",
   restoredDropped: () => "attachments dropped",
   waitingConnection: () => "waiting for connection",
+  unconfirmedStop: () => "Could not confirm that the turn stopped. Stop it again.",
   failure: (failure: MainInputFailure) => failureText(enTexts, failure),
-  failureKind: (kind: Parameters<typeof failureKindText>[1]) => failureKindText(enTexts, kind),
 }
 const PREVIEWS = { create: () => undefined, revoke: () => {} }
 const NO_DRAFTS: DraftTextStore = { textOf: () => "", save: () => {} }
@@ -724,7 +723,7 @@ describe("Main composer failed attachments", () => {
     ])
   })
 
-  it("treats a lost connection as something to retry, and tries it again while reconnecting", async () => {
+  it("treats an unconfirmed upload as something to try again", async () => {
     const { fake, model } = await open()
     fake.failStage("network")
     model.addFiles([file("n.txt", "abc")])
@@ -732,7 +731,7 @@ describe("Main composer failed attachments", () => {
     await settle()
     expect(only(model).status).toEqual({
       kind: "failed",
-      problem: { kind: "connection" },
+      problem: { kind: "unknown" },
       retryable: true,
     })
     fake.lose()
@@ -743,6 +742,21 @@ describe("Main composer failed attachments", () => {
     await settle()
     await settle()
     expect(only(model).status).toEqual({ kind: "ready", attachmentId: "s1" })
+  })
+
+  it("calls an upload failure a connection problem while the connection is known to be lost", async () => {
+    const { fake, model } = await open()
+    fake.lose()
+    await settle()
+    fake.failStage("network")
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    expect(only(model).status).toEqual({
+      kind: "failed",
+      problem: { kind: "connection" },
+      retryable: true,
+    })
   })
 
   it("does not retry a file over the limits", async () => {
@@ -836,13 +850,17 @@ describe("Main composer sends by request id", () => {
     const attempts: MainInputSubmission[] = []
     fake.client.send = async (_botId, submission) => {
       attempts.push(submission)
-      throw new Error("Failed to fetch")
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botMainInput/send failed: Failed to fetch",
+      )
     }
     model.setText("x")
     expect(await model.send()).toBe(false)
     expect(await model.send()).toBe(false)
     expect(attempts.map((submission) => submission.requestId)).toEqual(["d1", "d1"])
     expect(model.getSnapshot().sendCheck).toEqual({ kind: "confirming", requestId: "d1" })
+    expect(model.getSnapshot().notice).toBeUndefined()
     expect(model.getSnapshot().draft.text).toBe("x")
     seen.set(new Set(["d1"]))
     await settle()
@@ -855,11 +873,17 @@ describe("Main composer sends by request id", () => {
     const { fake, model } = await open(NO_DRAFTS, {
       timeouts: { sendMs: 5, sendConfirmMs: 10, stopMs: 1000, stopConfirmMs: 1000 },
     })
-    fake.client.send = () => new Promise(() => {})
+    fake.client.send = async () => {
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botMainInput/send failed: Failed to fetch",
+      )
+    }
     model.setText("x")
-    void model.send()
+    expect(await model.send()).toBe(false)
     await new Promise((resolve) => setTimeout(resolve, 40))
     expect(model.getSnapshot().sendCheck).toEqual({ kind: "unconfirmed", requestId: "d1" })
+    expect(model.getSnapshot().notice).toBeUndefined()
     expect(model.getSnapshot().draft.text).toBe("x")
   })
 
@@ -888,22 +912,6 @@ describe("Main composer sends by request id", () => {
     expect(attempts.map((submission) => submission.requestId)).toEqual(["d1", "d1"])
     expect(model.getSnapshot().draft).toEqual(EMPTY_DRAFT)
   })
-
-  it("says a refusal and an internal failure in simple words, without the Host's text", async () => {
-    const { fake, model } = await open()
-    fake.client.send = async () => {
-      throw new RemoteCallError("bot-main-input/not-owner", "Only the owner of this DSH writes.")
-    }
-    model.setText("x")
-    expect(await model.send()).toBe(false)
-    expect(model.getSnapshot().notice).toBe("The bot refused the message. Check what you sent.")
-    expect(model.getSnapshot().notice).not.toContain("Only the owner")
-    fake.client.send = async () => {
-      throw new Error("TypeError: x is not a function")
-    }
-    expect(await model.send()).toBe(false)
-    expect(model.getSnapshot().notice).toBe("Something went wrong inside the bot. Try again.")
-  })
 })
 
 describe("Main composer stops by watching the turn", () => {
@@ -912,7 +920,10 @@ describe("Main composer stops by watching the turn", () => {
     fake.push({ ...STATE, activity: "running" })
     await settle()
     fake.client.stop = async () => {
-      throw new Error("Failed to fetch")
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botMainInput/stop failed: Failed to fetch",
+      )
     }
     model.stop()
     await settle()
@@ -923,6 +934,26 @@ describe("Main composer stops by watching the turn", () => {
     await settle()
     expect(model.getSnapshot().stopCheck).toBeUndefined()
     expect(model.getSnapshot().notice).toBeUndefined()
+  })
+
+  it("says it cannot confirm a stop after the check time while the turn still runs", async () => {
+    const { fake, model } = await open(NO_DRAFTS, {
+      timeouts: { sendMs: 1000, sendConfirmMs: 1000, stopMs: 1000, stopConfirmMs: 10 },
+    })
+    fake.push({ ...STATE, activity: "running" })
+    await settle()
+    fake.client.stop = async () => {
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botMainInput/stop failed: Failed to fetch",
+      )
+    }
+    model.stop()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(model.getSnapshot().stopCheck).toBeUndefined()
+    expect(model.getSnapshot().notice).toBe(
+      "Could not confirm that the turn stopped. Stop it again.",
+    )
   })
 
   it("clears a stop failure when the turn stops after all", async () => {

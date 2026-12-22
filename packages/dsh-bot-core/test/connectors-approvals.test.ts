@@ -258,7 +258,7 @@ const unreachable = async (): Promise<DecisionOutcome> => ({
 const decided = { decision: "approve", origin: { kind: "web" }, at: 5 } as const
 
 describe("the Web decision client", () => {
-  it("sends its request id and tells a refusal from a connection failure", async () => {
+  it("sends its request id and treats a failed remote decision as an unknown result", async () => {
     const seen: string[] = []
     const refused = {
       decide: async (_botId: string, _actionId: string, _decision: string, requestId: string) => {
@@ -268,7 +268,7 @@ describe("the Web decision client", () => {
     } as unknown as BotConnectorActionsRemote
     expect(await decideThrough(refused, "b1", "act-1", "approve", "r1")).toEqual({
       kind: "unreachable",
-      failure: "refused",
+      failure: "unknown",
     })
     expect(seen).toEqual(["r1"])
     const offline = {
@@ -277,6 +277,10 @@ describe("the Web decision client", () => {
       },
     } as unknown as BotConnectorActionsRemote
     expect(await decideThrough(offline, "b1", "act-1", "approve", "r2")).toEqual({
+      kind: "unreachable",
+      failure: "unknown",
+    })
+    expect(await decideThrough(offline, "b1", "act-1", "approve", "r3", true)).toEqual({
       kind: "unreachable",
       failure: "connection",
     })

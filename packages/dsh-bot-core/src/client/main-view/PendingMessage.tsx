@@ -19,6 +19,7 @@ export function PendingMessage(
     readonly format: LocaleFormat
     readonly message: MainPendingMessage
     readonly parked: boolean
+    readonly connectionLost: boolean
     readNow(): Promise<MainPendingResult>
     discard(): Promise<MainPendingResult>
   },
@@ -34,7 +35,7 @@ export function PendingMessage(
       const result = await work()
       if (!result.ok) setError(failureText(t, result.failure))
     } catch (error) {
-      setError(failureKindText(t, failureKindOf(error)))
+      setError(failureKindText(t, failureKindOf(error, props.connectionLost)))
     } finally {
       setBusy(false)
     }

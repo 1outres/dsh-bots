@@ -804,7 +804,9 @@ const EN = {
   "ask.other": "Other answer",
   "ask.custom.placeholder": "Type your answer",
   "ask.incomplete": "Answer question {n} first (or skip it).",
-  "ask.failed": "Not sent: {message}",
+  "ask.failed": "{message}",
+  "ask.unconfirmed":
+    "Could not confirm that the answer arrived. Send it again without making a duplicate.",
   "ask.refused.not-open": "This question has already ended.",
   "ask.refused.invalid": "This answer does not fit the question.",
   "ask.refused.closed": "The connection closed. Try again.",
@@ -872,8 +874,8 @@ const EN = {
   "approvals.refused.unreachable": "The decision did not reach DSH: {message}",
   "approvals.unreachable.connection":
     "The decision did not reach DSH because of the connection. Try again.",
-  "approvals.unreachable.refused": "This decision was not accepted.",
-  "approvals.unreachable.internal": "DSH could not take the decision because of an internal error.",
+  "approvals.unreachable.unknown":
+    "The decision may not have reached DSH. Decide again without making a duplicate.",
   "settings.models": "Models",
   "settings.tools": "Tools",
   "tools.execution": "Tool execution",
@@ -952,9 +954,9 @@ const EN = {
   "mainComposer.unconfirmedSend":
     "Could not confirm that it arrived. You can send it again without making a duplicate.",
   "mainComposer.checkingStop": "Checking whether the turn stopped…",
+  "mainComposer.unconfirmedStop": "Could not confirm that the turn stopped. Stop it again.",
   "mainComposer.failure.connection": "The connection failed. Try again.",
-  "mainComposer.failure.refused": "The bot refused the message. Check what you sent.",
-  "mainComposer.failure.internal": "Something went wrong inside the bot. Try again.",
+  "mainComposer.failure.unknown": "Could not confirm whether it was done. Try again.",
   "mainComposer.failure.not-owner": "Only the bot's owner can write to its Main session.",
   "mainComposer.failure.unknown-bot": "The bot is not in the list.",
   "mainComposer.failure.no-main-session": "The bot has no Main session yet.",
@@ -1790,7 +1792,8 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "ask.other": "その他の回答",
   "ask.custom.placeholder": "回答を入力",
   "ask.incomplete": "先に質問 {n} に回答してください（スキップもできます）。",
-  "ask.failed": "送信できませんでした: {message}",
+  "ask.failed": "{message}",
+  "ask.unconfirmed": "回答が届いたか確認できませんでした。もう一度送っても重複しません。",
   "ask.refused.not-open": "この質問はもう終わっています。",
   "ask.refused.invalid": "答えの形が正しくありません。",
   "ask.refused.closed": "接続が閉じています。もう一度試してください。",
@@ -1858,8 +1861,8 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "approvals.refused.unreachable": "判断を DSH に届けられませんでした: {message}",
   "approvals.unreachable.connection":
     "接続の問題で判断を DSH に届けられませんでした。もう一度試してください。",
-  "approvals.unreachable.refused": "この判断は受け付けられませんでした。",
-  "approvals.unreachable.internal": "内部の失敗で判断を DSH に届けられませんでした。",
+  "approvals.unreachable.unknown":
+    "判断が DSH に届いたか確認できませんでした。もう一度押しても重複しません。",
   "settings.models": "モデル",
   "settings.tools": "ツール",
   "tools.execution": "ツールの実行方式",
@@ -1939,10 +1942,9 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "mainComposer.checkingSend": "送信を確認しています…",
   "mainComposer.unconfirmedSend": "届いたか確認できませんでした。もう一度送っても重複しません。",
   "mainComposer.checkingStop": "停止を確認しています…",
+  "mainComposer.unconfirmedStop": "停止したか確認できませんでした。もう一度停止してください。",
   "mainComposer.failure.connection": "通信に失敗しました。もう一度試してください。",
-  "mainComposer.failure.refused":
-    "ボットがメッセージを受け付けませんでした。内容を確かめてください。",
-  "mainComposer.failure.internal": "内部の失敗が起きました。もう一度試してください。",
+  "mainComposer.failure.unknown": "完了したか確認できませんでした。もう一度試してください。",
   "mainComposer.failure.not-owner": "ボットの Main にはオーナーだけが書けます。",
   "mainComposer.failure.unknown-bot": "ボットが見つかりません。",
   "mainComposer.failure.no-main-session": "ボットにはまだ Main セッションがありません。",

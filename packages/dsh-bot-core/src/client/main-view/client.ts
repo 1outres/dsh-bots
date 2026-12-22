@@ -6,7 +6,6 @@ import type {
   MainTimelinePage,
 } from "../../shared/main-view"
 import { type DecisionOutcome, decideThrough } from "../approvals/actions-model"
-import { failureKindOf } from "../failure-kind"
 import type { Observable } from "../observable"
 import type { BotMainViewRemote, RemoteMount } from "../remote"
 import { mountedRemote, unwrap } from "../remote-feed"
@@ -46,10 +45,10 @@ export function createMainViewClient(
       try {
         const remote = (await mountedRemote(mount)).botConnectorActions
         const outcome = await decideThrough(remote, botId, actionId, decision, requestId)
-        if (outcome.kind === "result" || outcome.failure === "refused") decisions.delete(key)
+        if (outcome.kind === "result") decisions.delete(key)
         return outcome
-      } catch (error) {
-        return { kind: "unreachable", failure: failureKindOf(error) }
+      } catch {
+        return { kind: "unreachable", failure: "unknown" }
       }
     },
   }

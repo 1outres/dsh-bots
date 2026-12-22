@@ -57,6 +57,7 @@ export function wireInteractions(ctx: ClientContext, sources: InteractionSources
         texts: {
           failure: (kind: FailureKind) => failureKindText(t, kind),
           refusal: (reason) => t(refusalKeys[reason]),
+          unconfirmed: () => t("ask.unconfirmed"),
         },
       },
       sessionId,
