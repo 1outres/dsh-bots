@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import vm from "node:vm"
 import { build } from "esbuild"
 import { describe, expect, it } from "vitest"
 import {
@@ -8,6 +9,7 @@ import {
   clientChunkName,
   clientFactoryCode,
   clientRegistration,
+  clientStaticChunks,
   // @ts-expect-error
 } from "../scripts/client-build.mjs"
 
@@ -50,6 +52,53 @@ describe("the client bundle outputs", () => {
       },
     }
     expect(clientChunkDeps(metafile, "/out/client.js")).toEqual(["./client.shared-A1.js"])
+  })
+
+  it("lists every static chunk under an output, with dependencies before their dependents", () => {
+    const metafile = {
+      outputs: {
+        "/out/client.js": {
+          imports: [
+            { path: "/out/client.a-A1.js", kind: "import-statement", external: false },
+            { path: "/out/client.lazy-B2.js", kind: "dynamic-import", external: false },
+            { path: "react", kind: "import-statement", external: true },
+          ],
+        },
+        "/out/client.a-A1.js": {
+          imports: [{ path: "/out/client.base-C3.js", kind: "import-statement", external: false }],
+        },
+        "/out/client.base-C3.js": { imports: [] },
+        "/out/client.lazy-B2.js": {
+          imports: [
+            { path: "/out/client.only-dynamic-D4.js", kind: "import-statement", external: false },
+          ],
+        },
+        "/out/client.only-dynamic-D4.js": { imports: [] },
+      },
+    }
+    expect(clientStaticChunks(metafile, "/out/client.js")).toEqual([
+      "client.base-C3.js",
+      "client.a-A1.js",
+    ])
+  })
+
+  it("can register chunks and the entry in one script", () => {
+    const script =
+      clientRegistration("@scope/pkg", "module.exports = { name: 'chunk' };", {
+        chunk: "client.a-A1.js",
+      }) + clientRegistration("@scope/pkg", "module.exports = { name: 'entry' };")
+    const loaded: Array<{ chunk?: string; id: string }> = []
+    vm.runInNewContext(script, {
+      window: {
+        __ModuleLoader__: {
+          load: (registration: { chunk?: string; id: string }) => loaded.push(registration),
+        },
+      },
+    })
+    expect(loaded.map((registration) => registration.chunk ?? registration.id)).toEqual([
+      "client.a-A1.js",
+      "@scope/pkg",
+    ])
   })
 
   it("asks the module loader for a dynamic chunk instead of a native import", async () => {

@@ -1,12 +1,15 @@
 import { type SignInHostFace, SignInSlotHost } from "../accounts/sign-in-slot"
 import type { GlobalSettingsScreenFace } from "../global-settings/GlobalSettingsScreen"
-import { lazyComponent } from "../lazy"
+import { lazyOn } from "../lazy"
 import type { ClientContext } from "../types"
 import { overlay, SIGN_IN_CHILDREN } from "./dialogs"
 import type { SettingsScreens } from "./screens"
 
-const LazyGlobalSettingsScreen = lazyComponent(() =>
-  import("../global-settings/GlobalSettingsScreen").then((module) => module.GlobalSettingsScreen),
+const LazyGlobalSettingsScreen = lazyOn(
+  () =>
+    import("../global-settings/GlobalSettingsScreen").then((module) => module.GlobalSettingsScreen),
+  (props) => props.flow.target,
+  (target) => target !== null,
 )
 
 export function wireGlobalSettings(ctx: ClientContext, screens: SettingsScreens): void {

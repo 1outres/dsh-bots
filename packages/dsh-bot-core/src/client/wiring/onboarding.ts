@@ -5,7 +5,7 @@ import type { SharedChannelsFeed } from "../channels-shared/model"
 import type { ConnectionsFeed } from "../connections-model"
 import type { CreationSources } from "../creation/use-creation-form"
 import type { PendingActions } from "../face"
-import { lazyComponent } from "../lazy"
+import { lazyOn } from "../lazy"
 import { FORMAT_LOCALE_KEY } from "../locale-format"
 import { derive, type Observable, type Store } from "../observable"
 import { type OnboardingClient, watchOnboarding } from "../onboarding/client"
@@ -19,8 +19,10 @@ import type { WebLookupFeed } from "../web/feed"
 import { overlay } from "./dialogs"
 import { NAMESPACE } from "./plugin"
 
-const LazyOnboardingLayer = lazyComponent(() =>
-  import("../onboarding/OnboardingLayer").then((module) => module.OnboardingLayer),
+const LazyOnboardingLayer = lazyOn(
+  () => import("../onboarding/OnboardingLayer").then((module) => module.OnboardingLayer),
+  (props) => props.onboarding,
+  (view) => onboardingOverlay(view) !== null,
 )
 
 export interface OnboardingSources {

@@ -19,6 +19,7 @@ import {
   clientChunkName,
   clientFactoryCode,
   clientRegistration,
+  clientStaticChunks,
 } from "./client-build.mjs"
 import { HOST_SETUP_BUNDLE_DIR, writeHostSetupBundle } from "./host-setup-bundle.mjs"
 import { CORE_DIRECTORY, ROWS_DIRECTORY, rowDirectoryNames } from "./package-kinds.mjs"
@@ -91,12 +92,29 @@ async function writeClientOutputs(label, id, outDir, result) {
   if (result.outputFiles === undefined || result.metafile === undefined) {
     throw new Error(`${label}: the client build gave no outputs or metafile`)
   }
-  const written = new Set()
-  const ordered = [...result.outputFiles].sort(
-    (a, b) => Number(a.path.endsWith("/client.js")) - Number(b.path.endsWith("/client.js")),
+  const entry = result.outputFiles.find((file) => basename(file.path) === "client.js")
+  if (entry === undefined) throw new Error(`${label}: the client build wrote no client.js`)
+  const outputs = new Map(result.outputFiles.map((file) => [basename(file.path), file]))
+  const staticChunks = new Set(clientStaticChunks(result.metafile, entry.path))
+  const entryParts = []
+  for (const name of staticChunks) {
+    const file = outputs.get(name)
+    if (file === undefined) throw new Error(`${label}: no output for static chunk ${name}`)
+    const deps = clientChunkDeps(result.metafile, file.path)
+    const code = await clientFactoryCode(file.text)
+    entryParts.push(clientRegistration(id, code, { chunk: name, deps }))
+  }
+  const entryCode = await clientFactoryCode(entry.text)
+  entryParts.push(
+    clientRegistration(id, entryCode, {
+      deps: clientChunkDeps(result.metafile, entry.path),
+    }),
   )
-  for (const file of ordered) {
+  await writeFile(join(outDir, "client.js"), entryParts.join(""))
+  const written = new Set(["client.js"])
+  for (const file of result.outputFiles) {
     const name = basename(file.path)
+    if (name === "client.js" || staticChunks.has(name)) continue
     const chunk = clientChunkName(name)
     const deps = clientChunkDeps(result.metafile, file.path)
     const code = await clientFactoryCode(file.text)

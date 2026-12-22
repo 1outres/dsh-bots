@@ -8,7 +8,7 @@ import type { DeleteBotFace } from "../DeleteBotDialog"
 import type { GroupsFeed } from "../groups/model"
 import { GROUPS_SECTION } from "../groups/sections"
 import { IconConnectors, IconKey } from "../icons"
-import { lazyComponent } from "../lazy"
+import { lazyComponent, lazyOn } from "../lazy"
 import { localeFormat } from "../locale-format"
 import type { ModelsHub } from "../models/feed"
 import { derive, type Observable } from "../observable"
@@ -56,11 +56,15 @@ const LazyVaultsSettings = lazyComponent(() =>
 const LazyLoginsSection = lazyComponent(() =>
   import("../vaults/LoginsSection").then((module) => module.LoginsSection),
 )
-const LazySettingsScreen = lazyComponent(() =>
-  import("../settings/SettingsScreen").then((module) => module.SettingsScreen),
+const LazySettingsScreen = lazyOn(
+  () => import("../settings/SettingsScreen").then((module) => module.SettingsScreen),
+  (props) => props.flow.target,
+  (target) => target !== null,
 )
-const LazyDeleteBotDialog = lazyComponent(() =>
-  import("../DeleteBotDialog").then((module) => module.DeleteBotDialog),
+const LazyDeleteBotDialog = lazyOn(
+  () => import("../DeleteBotDialog").then((module) => module.DeleteBotDialog),
+  (props) => props.deletion.asking,
+  (asking) => asking !== null,
 )
 
 export function wireSettings(ctx: ClientContext, sources: SettingsSources): void {

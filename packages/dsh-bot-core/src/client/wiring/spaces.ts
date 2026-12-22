@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { createBotFlagStore } from "../bot-flags"
 import { SLOT } from "../dsh/slots"
 import { IconSpace } from "../icons"
-import { lazyComponent } from "../lazy"
+import { lazyComponent, lazyOn } from "../lazy"
 import { createStore, derive, type Observable } from "../observable"
 import type { RemoteMount } from "../remote"
 import { type BotsState, snapshotOf } from "../session-classification"
@@ -25,8 +25,10 @@ import type { SettingsScreens } from "./screens"
 
 export const SPACES_EXPANDED_KEY = "dsh-bots:spaces-expanded"
 
-const LazySpaceConfirmView = lazyComponent(() =>
-  import("../spaces/SpaceConfirmView").then((module) => module.SpaceConfirmView),
+const LazySpaceConfirmView = lazyOn(
+  () => import("../spaces/SpaceConfirmView").then((module) => module.SpaceConfirmView),
+  (props) => props.confirmations.asking,
+  (request) => request !== null,
 )
 const LazySpacePanel = lazyComponent(() =>
   import("../spaces/SpacePanel").then((module) => module.SpacePanel),

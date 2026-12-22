@@ -5,7 +5,7 @@ import type { CreateBotFace } from "../CreateBotDialog"
 import type { CreationSources } from "../creation/use-creation-form"
 import { SLOT } from "../dsh/slots"
 import type { GlobalSettingsTarget } from "../global-settings/flow"
-import { lazyComponent } from "../lazy"
+import { lazyOn } from "../lazy"
 import { createStore, type Store } from "../observable"
 import type { RemoteMount } from "../remote"
 import type { SettingsTarget } from "../settings/flow"
@@ -13,8 +13,10 @@ import type { ClientContext } from "../types"
 import type { BotActions } from "./bots-face"
 import { NAMESPACE } from "./plugin"
 
-const LazyCreateBotDialog = lazyComponent(() =>
-  import("../CreateBotDialog").then((module) => module.CreateBotDialog),
+const LazyCreateBotDialog = lazyOn(
+  () => import("../CreateBotDialog").then((module) => module.CreateBotDialog),
+  (props) => props.createDialog,
+  (open) => open,
 )
 
 export interface DialogStores {

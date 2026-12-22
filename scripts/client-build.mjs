@@ -11,11 +11,16 @@ export function clientChunkName(name) {
   return name
 }
 
-export function clientChunkDeps(metafile, outputPath) {
+function clientOutputOf(metafile, outputPath) {
   const output =
     metafile.outputs[outputPath] ??
     Object.entries(metafile.outputs).find(([path]) => basename(path) === basename(outputPath))?.[1]
   if (output === undefined) throw new Error(`the client build has no output ${outputPath}`)
+  return output
+}
+
+export function clientChunkDeps(metafile, outputPath) {
+  const output = clientOutputOf(metafile, outputPath)
   return [
     ...new Set(
       output.imports
@@ -31,6 +36,27 @@ export function clientChunkDeps(metafile, outputPath) {
         }),
     ),
   ]
+}
+
+export function clientStaticChunks(metafile, outputPath) {
+  const ordered = []
+  const seen = new Set()
+  const visit = (path) => {
+    const output = clientOutputOf(metafile, path)
+    for (const item of output.imports) {
+      if (item.external || item.kind !== "import-statement") continue
+      const fileName = basename(item.path)
+      if (!CLIENT_CHUNK_FILE.test(fileName)) {
+        throw new Error(`client output ${path} imports a file that is not a chunk: ${item.path}`)
+      }
+      if (seen.has(fileName)) continue
+      seen.add(fileName)
+      visit(item.path)
+      ordered.push(fileName)
+    }
+  }
+  visit(outputPath)
+  return ordered
 }
 
 export function rewriteClientDynamicImports(code) {
