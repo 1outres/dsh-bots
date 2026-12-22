@@ -7,6 +7,7 @@ import {
   parseEnvironmentSpec,
   sameEnvironmentSpec,
 } from "../../shared/environment"
+import { EnvironmentHostProblemError } from "../../shared/environment-host"
 import type { EnvironmentKeeper } from "../environment"
 import type { EnvironmentSpecStore } from "./store"
 
@@ -53,7 +54,11 @@ export function createEnvironmentPanel(deps: EnvironmentPanelDeps): EnvironmentP
     try {
       allowance = await env.capacity(botId)
     } catch (error) {
-      setCapacity(botId, { status: "unavailable", reason: messageOf(error) })
+      setCapacity(botId, {
+        status: "unavailable",
+        reason: messageOf(error),
+        ...(error instanceof EnvironmentHostProblemError ? { problem: error.problem } : {}),
+      })
       throw error
     }
     setCapacity(botId, allowance)

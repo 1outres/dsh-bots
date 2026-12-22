@@ -5,6 +5,7 @@ import {
   environmentCapacityShortfallText,
   initialEnvironmentSpec,
 } from "../../shared/environment"
+import { EnvironmentHostProblemError } from "../../shared/environment-host"
 import type { EnvironmentKeeper } from "../environment"
 
 export interface InitialSpecsDeps {
@@ -29,7 +30,11 @@ export function createInitialSpecs(deps: InitialSpecsDeps): InitialSpecs {
       try {
         return await read(botId)
       } catch (error) {
-        return { status: "unavailable", reason: messageOf(error) }
+        return {
+          status: "unavailable",
+          reason: messageOf(error),
+          ...(error instanceof EnvironmentHostProblemError ? { problem: error.problem } : {}),
+        }
       }
     },
     async spec(botId, needs) {

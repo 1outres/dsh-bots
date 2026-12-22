@@ -45,6 +45,37 @@ export const CONNECTIONS_EN = {
   "connections.readiness.preparing": "Getting ready",
   "connections.readiness.ready": "Ready",
   "connections.readiness.failed": "Not ready",
+  "connections.readiness.failure.unsupported-host":
+    "Proton Mail Bridge runs only on a Linux x86_64 Host.",
+  "connections.readiness.failure.missing-loader":
+    "The Host has no /lib64/ld-linux-x86-64.so.2, which Proton Mail Bridge needs. On NixOS, turn on nix-ld.",
+  "connections.readiness.failure.missing-pass":
+    "The Host has no pass command, which Proton Mail Bridge needs. Install pass (for example, apt install pass).",
+  "connections.readiness.failure.missing-gpg":
+    "The Host has no gpg command, which Proton Mail Bridge needs. Install GnuPG.",
+  "connections.readiness.failure.missing-gpgconf":
+    "The Host has no gpgconf command, which Proton Mail Bridge needs. Install GnuPG.",
+  "connections.readiness.failure.bridge-start":
+    "Proton Mail Bridge could not start. Check that libsecret, glib, and libfido2 are on the Host.",
+  "connections.readiness.failure.bridge-version":
+    "Proton Mail Bridge is not the version dsh-bots expects. Update dsh-bots.",
+  "connections.readiness.failure.bridge-install":
+    "Proton Mail Bridge could not be installed or checked.",
+  "connections.readiness.failure.bridge-setup": "Proton Mail Bridge could not be set up safely.",
+  "connections.readiness.failure.bridge-busy":
+    "Another Proton Mail Bridge is using the Host. Stop it, then restart dsh-bots.",
+  "connections.readiness.failure.bridge-ports":
+    "Proton Mail Bridge could not open its mail ports because another program uses them. Stop that program, then restart dsh-bots.",
+  "connections.readiness.failure.bridge-keychain":
+    "Proton Mail Bridge found no keychain it can use safely.",
+  "connections.readiness.failure.bridge-update":
+    "Proton needs a newer Proton Mail Bridge. Update dsh-bots.",
+  "connections.readiness.failure.bridge-stopped":
+    "Proton Mail Bridge stopped and did not come back. Restart dsh-bots.",
+  "connections.readiness.failure.bridge-missing":
+    "Proton Mail Bridge is not installed on the Host. Restart dsh-bots.",
+  "connections.readiness.failure.bridge-prepare":
+    "Proton Mail Bridge could not be prepared on the Host.",
   "connections.connect.blocked": "The browser blocked the sign-in tab",
   "connections.connect.link": "Sign in with {provider}",
   "connections.attempt.waiting": "Finish signing in in the other tab",
@@ -167,6 +198,37 @@ export const CONNECTIONS_JA: { readonly [Key in keyof typeof CONNECTIONS_EN]: st
   "connections.readiness.preparing": "準備中",
   "connections.readiness.ready": "使用できます",
   "connections.readiness.failed": "準備できていません",
+  "connections.readiness.failure.unsupported-host":
+    "Proton Mail Bridge は Linux x86_64 の Host でだけ動きます。",
+  "connections.readiness.failure.missing-loader":
+    "Host に /lib64/ld-linux-x86-64.so.2 がありません。Proton Mail Bridge が必要とします。NixOS では nix-ld を有効にしてください。",
+  "connections.readiness.failure.missing-pass":
+    "Host に pass コマンドがありません。Proton Mail Bridge が必要とします。pass を入れてください（例: apt install pass）。",
+  "connections.readiness.failure.missing-gpg":
+    "Host に gpg コマンドがありません。Proton Mail Bridge が必要とします。GnuPG を入れてください。",
+  "connections.readiness.failure.missing-gpgconf":
+    "Host に gpgconf コマンドがありません。Proton Mail Bridge が必要とします。GnuPG を入れてください。",
+  "connections.readiness.failure.bridge-start":
+    "Proton Mail Bridge を起動できませんでした。Host に libsecret、glib、libfido2 があるか確かめてください。",
+  "connections.readiness.failure.bridge-version":
+    "Proton Mail Bridge が dsh-bots の期待したバージョンではありません。dsh-bots を更新してください。",
+  "connections.readiness.failure.bridge-install":
+    "Proton Mail Bridge を入れるか確かめることができませんでした。",
+  "connections.readiness.failure.bridge-setup": "Proton Mail Bridge を安全に設定できませんでした。",
+  "connections.readiness.failure.bridge-busy":
+    "別の Proton Mail Bridge が Host を使っています。止めてから dsh-bots を再起動してください。",
+  "connections.readiness.failure.bridge-ports":
+    "Proton Mail Bridge のメールのポートが別のプログラムに使われています。そのプログラムを止めてから dsh-bots を再起動してください。",
+  "connections.readiness.failure.bridge-keychain":
+    "Proton Mail Bridge が安全に使えるキーチェーンを見つけられませんでした。",
+  "connections.readiness.failure.bridge-update":
+    "Proton は新しい Proton Mail Bridge を求めています。dsh-bots を更新してください。",
+  "connections.readiness.failure.bridge-stopped":
+    "Proton Mail Bridge が止まり、戻りませんでした。dsh-bots を再起動してください。",
+  "connections.readiness.failure.bridge-missing":
+    "Host に Proton Mail Bridge が入っていません。dsh-bots を再起動してください。",
+  "connections.readiness.failure.bridge-prepare":
+    "Proton Mail Bridge を Host で準備できませんでした。",
   "connections.connect.blocked": "ブラウザがサインインのタブを開けませんでした",
   "connections.connect.link": "{provider} でサインイン",
   "connections.attempt.waiting": "別のタブでサインインを終えてください",

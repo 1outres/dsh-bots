@@ -2,9 +2,9 @@ import { createElement } from "react"
 import type { BotChannelSharedSnapshot } from "../../shared/channels"
 import { sharedChannelBadge } from "../channels-shared/badge"
 import { type SharedChannelsFeed, sharedViewOf } from "../channels-shared/model"
-import { SharedChannelSection } from "../channels-shared/SharedChannelSection"
 import type { GlobalSettingsSectionProps } from "../global-settings/sections"
 import { IconChannels } from "../icons"
+import { lazyComponent } from "../lazy"
 import { derive } from "../observable"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
@@ -12,6 +12,10 @@ import type { SettingsScreens } from "./screens"
 export const SHARED_CHANNEL_ORDER = 150
 
 export const sharedChannelSection = (channelId: string) => `channel-${channelId}`
+
+const LazySharedChannelSection = lazyComponent(() =>
+  import("../channels-shared/SharedChannelSection").then((module) => module.SharedChannelSection),
+)
 
 export function wireSharedChannels(
   ctx: ClientContext,
@@ -41,7 +45,7 @@ export function wireSharedChannels(
           label: () => name,
           icon: IconChannels,
           component: (props: GlobalSettingsSectionProps) =>
-            createElement(SharedChannelSection, { ...props, feed, channelId: id, text }),
+            createElement(LazySharedChannelSection, { ...props, feed, channelId: id, text }),
           badge: () => derive([feed], (current) => sharedChannelBadge(sharedViewOf(current, id))),
         })
         registered.set(id, { name, off })

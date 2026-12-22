@@ -317,7 +317,11 @@ describe("managed connection access", () => {
     const setup = managedSetup()
     await setup.connect()
     await setup.enable(setup.connector as BotConnector<unknown, unknown>, ["b1"])
-    setup.bridge.setReadiness({ state: "failed", reason: "pass is not installed" })
+    setup.bridge.setReadiness({
+      state: "failed",
+      code: "missing-pass",
+      reason: "pass is not installed",
+    })
     await settle()
     expect(setup.readiness.state("b1", "pmail")).toMatchObject({
       state: "unavailable",

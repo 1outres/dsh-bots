@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import { BotCreationFields } from "../creation/BotCreationFields"
 import { useBotCreationForm } from "../creation/use-creation-form"
+import { environmentProblemText } from "../environment/labels"
 import { Spinner } from "../icons"
 import { Button, ErrorText, Group, Row, StatusPill } from "../ui"
 import { Actions, BackButton, Heading, type StepProps } from "./parts"
@@ -22,7 +23,11 @@ export function BotPage(props: StepProps) {
     }
   }
   const unavailable =
-    form.environment?.status === "unavailable" ? form.environment.reason : undefined
+    form.environment?.status === "unavailable"
+      ? form.environment.problem !== undefined
+        ? environmentProblemText(t, form.environment.problem)
+        : t("welcome.noEnvironment.unavailable")
+      : undefined
   const laterButton = (variant: "primary" | "secondary") => (
     <Button
       variant={variant}

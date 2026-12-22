@@ -1,6 +1,8 @@
-import type { ManagedReadinessSource } from "@loutres/dsh-bot-core"
+import type { ConnectionProviderFailureCode, ManagedReadinessSource } from "@loutres/dsh-bot-core"
 import type { BridgeConnection, BridgeEvent, BridgeServerConfig } from "./api"
 import { BridgeSetupError } from "./configure"
+import { HostCheckError } from "./host-check"
+import { BridgeInstallError } from "./install"
 import type { LaunchedProcess, LaunchSpec, ProcessExit } from "./process"
 import { createReadinessCell } from "./readiness"
 import { parseServerConfig } from "./server-config"
@@ -145,13 +147,21 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     })
   }
 
-  const fail = (reason: string) => {
+  const fail = (code: ConnectionProviderFailureCode, reason: string) => {
     if (!active()) return
     failed = true
     cancelAll()
     stopWatching?.()
-    readiness.set({ state: "failed", reason })
+    readiness.set({ state: "failed", code, reason })
     void shutdown()
+  }
+
+  const failureOf = (error: unknown): { code: ConnectionProviderFailureCode; reason: string } => {
+    if (error instanceof HostCheckError) return { code: error.code, reason: error.message }
+    if (error instanceof BridgeSetupError) return { code: error.code, reason: error.message }
+    if (error instanceof BridgeInstallError)
+      return { code: "bridge-install", reason: error.message }
+    return { code: "bridge-prepare", reason: messageOf(error) }
   }
 
   const restart = (reason: string) => {
@@ -162,6 +172,7 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     restarts += 1
     if (restarts > timing.maxRestarts) {
       fail(
+        "bridge-stopped",
         `Proton Mail Bridge stopped and did not come back after ${timing.maxRestarts} restarts (${reason})`,
       )
       return
@@ -190,6 +201,7 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     const port =
       settings === undefined ? "" : ` ${server === "imap" ? settings.imapPort : settings.smtpPort}`
     fail(
+      "bridge-ports",
       `Proton Mail Bridge could not open its ${server.toUpperCase()} port${port}, because another program uses it. Stop that program, then restart dsh-bots.`,
     )
   }
@@ -198,10 +210,10 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     if (!active()) return
     switch (event.kind) {
       case "no-keychain":
-        fail(NO_KEYCHAIN)
+        fail("bridge-keychain", NO_KEYCHAIN)
         return
       case "update-forced":
-        fail(updateText(event.version))
+        fail("bridge-update", updateText(event.version))
         return
       case "port-error":
         void portTrouble(connection(), event.server)
@@ -246,7 +258,7 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     } catch (error) {
       if (error instanceof BridgeSetupError) {
         current = { connection, token: config.token }
-        fail(error.message)
+        fail(error.code, error.message)
         return
       }
       deps.warn(`bot-connector-proton: ${messageOf(error)}`)
@@ -283,13 +295,14 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
     try {
       const holder = await deps.holder(prepared.lock)
       if (holder !== undefined && !holder.ours) {
-        fail(`another Proton Mail Bridge uses ${prepared.lock} (pid ${holder.pid})`)
+        fail("bridge-busy", `another Proton Mail Bridge uses ${prepared.lock} (pid ${holder.pid})`)
         return
       }
       if (holder !== undefined) await deps.terminate(holder.pid)
       await deps.beforeLaunch()
     } catch (error) {
-      fail(messageOf(error))
+      const failure = failureOf(error)
+      fail(failure.code === "bridge-prepare" ? "bridge-start" : failure.code, failure.reason)
       return
     }
     if (!active()) return
@@ -316,7 +329,8 @@ export function createBridgeSupervisor(deps: BridgeSupervisorDeps): BridgeSuperv
         try {
           prepared = await deps.prepare(preparing, lifetime.signal)
         } catch (error) {
-          fail(messageOf(error))
+          const failure = failureOf(error)
+          fail(failure.code, failure.reason)
           return
         }
         if (!active()) return

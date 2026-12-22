@@ -1,11 +1,15 @@
 import { createElement } from "react"
 import type { HeartbeatClient } from "../heartbeat/client"
-import { HeartbeatSection } from "../heartbeat/HeartbeatSection"
 import { IconHeartbeat } from "../icons"
+import { lazyComponent } from "../lazy"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
 
 export const HEARTBEAT_SECTION = "bot-core.heartbeat"
+
+const LazyHeartbeatSection = lazyComponent(() =>
+  import("../heartbeat/HeartbeatSection").then((module) => module.HeartbeatSection),
+)
 
 export function wireHeartbeat(
   ctx: ClientContext,
@@ -19,7 +23,7 @@ export function wireHeartbeat(
         order: 160,
         label: (t) => t("heartbeat.title"),
         icon: IconHeartbeat,
-        component: (props) => createElement(HeartbeatSection, { ...props, heartbeat }),
+        component: (props) => createElement(LazyHeartbeatSection, { ...props, heartbeat }),
       }),
     "bot-core: heartbeat of a bot",
   )

@@ -132,7 +132,6 @@ describe("SettingsScreen", () => {
     expect(html).toMatch(/aria-selected="true"[^>]*data-dshb-settings-tab="bot-core.general"/)
     expect(html).toMatch(/role="tabpanel" id="[^"]+" aria-labelledby="[^"]+-tab-bot-core.general"/)
     expect(html).toContain(`data-dshb-settings-section="${SETTINGS_SECTION.general}"`)
-    expect(html).toContain('value="Bot x"')
     expect(html).not.toContain("data-dshb-settings-discard")
   })
 

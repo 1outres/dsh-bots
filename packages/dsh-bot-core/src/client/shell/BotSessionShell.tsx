@@ -8,13 +8,14 @@ import type { ConversationContentInput, ConversationViewsProps } from "../dsh/co
 import { FACTORY, SLOT } from "../dsh/slots"
 import { FilesPanel } from "../files/FilesPanel"
 import { useObservable } from "../hooks"
+import { lazyComponent } from "../lazy"
 import {
   MainConversationView,
   MainViewContext,
   type MainViewScope,
 } from "../main-view/MainConversationView"
 import { SessionLogPanel } from "../main-view/SessionLogPanel"
-import { NotesPanel } from "../notes/NotesPanel"
+import type { NotesPanelProps } from "../notes/NotesPanel"
 import { derive, type Observable } from "../observable"
 import { ShellWidthControls } from "../ShellWidthControls"
 import { snapshotOf } from "../session-classification"
@@ -50,6 +51,10 @@ import {
 import { BotErrorStatus, ConnectionStatus, IncidentStatus, ShellNotice } from "./ShellNotice"
 import type { ShellBot } from "./shell-view"
 import { useEscapeClose } from "./use-escape-close"
+
+const LazyNotesPanel = lazyComponent<NotesPanelProps>(() =>
+  import("../notes/NotesPanel").then((module) => module.NotesPanel),
+)
 
 function ChatOnlyView(props: ConversationViewsProps) {
   return <>{props.renderSlot(SLOT.conversationSession, { view: "chat" })}</>
@@ -369,7 +374,7 @@ function OpenSidePanel(
   switch (panel.kind) {
     case "notes":
       return (
-        <NotesPanel
+        <LazyNotesPanel
           t={t}
           sessionId={sessionId}
           face={props.notes}

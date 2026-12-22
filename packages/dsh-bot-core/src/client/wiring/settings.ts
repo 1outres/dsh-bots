@@ -4,11 +4,11 @@ import type { BotDeletion } from "../bot-deletion"
 import type { ChannelsHub } from "../channels-hub"
 import type { ConnectionsFeed } from "../connections-model"
 import type { ConnectorsHub } from "../connectors-hub"
-import { DeleteBotDialog, type DeleteBotFace } from "../DeleteBotDialog"
-import { ConnectionsSettings } from "../global-settings/ConnectionsSettings"
+import type { DeleteBotFace } from "../DeleteBotDialog"
 import type { GroupsFeed } from "../groups/model"
 import { GROUPS_SECTION } from "../groups/sections"
 import { IconConnectors, IconKey } from "../icons"
+import { lazyComponent } from "../lazy"
 import { localeFormat } from "../locale-format"
 import type { ModelsHub } from "../models/feed"
 import { derive, type Observable } from "../observable"
@@ -17,13 +17,11 @@ import type { BotsState } from "../session-classification"
 import { snapshotOf } from "../session-classification"
 import { builtinSettingsSections } from "../settings/builtin"
 import { dismissWhenGone } from "../settings/flow"
-import { SettingsScreen, type SettingsScreenFace } from "../settings/SettingsScreen"
+import type { SettingsScreenFace } from "../settings/SettingsScreen"
 import type { ClientContext } from "../types"
-import { LoginsSection } from "../vaults/LoginsSection"
 import type { BotVaultsHub, VaultsFeed } from "../vaults/model"
 import { openIncidentsOf } from "../vaults/model"
 import { LOGINS_SECTION, VAULTS_SECTION } from "../vaults/sections"
-import { VaultsSettings } from "../vaults/VaultsSettings"
 import type { WorkspacesClient } from "../workspaces"
 import type { BotActions } from "./bots-face"
 import { sharedChannelSection } from "./channels-shared"
@@ -48,6 +46,22 @@ export interface SettingsSources {
 }
 
 export const CONNECTIONS_SECTION = "bot-core.connections"
+
+const LazyConnectionsSettings = lazyComponent(() =>
+  import("../global-settings/ConnectionsSettings").then((module) => module.ConnectionsSettings),
+)
+const LazyVaultsSettings = lazyComponent(() =>
+  import("../vaults/VaultsSettings").then((module) => module.VaultsSettings),
+)
+const LazyLoginsSection = lazyComponent(() =>
+  import("../vaults/LoginsSection").then((module) => module.LoginsSection),
+)
+const LazySettingsScreen = lazyComponent(() =>
+  import("../settings/SettingsScreen").then((module) => module.SettingsScreen),
+)
+const LazyDeleteBotDialog = lazyComponent(() =>
+  import("../DeleteBotDialog").then((module) => module.DeleteBotDialog),
+)
 
 export function wireSettings(ctx: ClientContext, sources: SettingsSources): void {
   const { bots, screens, channels, connectors, connections, actions, deletion } = sources
@@ -83,7 +97,7 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         label: (t) => t("global.connections"),
         icon: IconConnectors,
         component: (props) =>
-          createElement(ConnectionsSettings, {
+          createElement(LazyConnectionsSettings, {
             ...props,
             connections,
             text: (value) => ctx.locale.resolveText({ ...value }),
@@ -101,7 +115,7 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         label: (t) => t("global.vaults"),
         icon: IconKey,
         component: (props) =>
-          createElement(VaultsSettings, { ...props, vaults: sources.vaults, text }),
+          createElement(LazyVaultsSettings, { ...props, vaults: sources.vaults, text }),
       }),
     "bot-core: password manager settings",
   )
@@ -113,7 +127,7 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         label: (t) => t("settings.logins"),
         icon: IconKey,
         component: (props) =>
-          createElement(LoginsSection, {
+          createElement(LazyLoginsSection, {
             ...props,
             logins: sources.logins,
             vaults: sources.vaults,
@@ -148,12 +162,12 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         stack: screens.stack,
         signInSeats: screens.signInSeats,
       }) satisfies SettingsScreenFace,
-    SettingsScreen,
+    LazySettingsScreen,
   )
   overlay(
     ctx,
     "bot-core.delete-bot",
     () => ({ bots, deletion }) satisfies DeleteBotFace,
-    DeleteBotDialog,
+    LazyDeleteBotDialog,
   )
 }

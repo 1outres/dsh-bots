@@ -16,7 +16,7 @@ import { BotPage } from "./BotPage"
 import { createChannelDrafts } from "./channel-drafts"
 import { IntroPage } from "./IntroPage"
 import { Actions, type StepProps, type WelcomeSources } from "./parts"
-import { AccountsPage, ChannelsPage, WebPage } from "./SetupPages"
+import { AccountsPage, ChannelsPage, VmHostPage, WebPage } from "./SetupPages"
 import {
   positionOf,
   type SetupAvailability,
@@ -81,12 +81,14 @@ export function WelcomeGuide(props: GuideProps) {
 function useAvailability(props: GuideProps): SetupAvailability {
   const web = useObservable(props.web)
   const connections = useObservable(props.connections)
+  const vmHost = useObservable(props.vmHost)
   return {
     web: !(web.status === "ready" && web.view.backend === null),
     accounts: !(
       connections.status === "ready" && !accountsSetupNeeded(connections.snapshot.providers)
     ),
     channels: props.channels.length > 0,
+    vmHost: !(vmHost.status === "ready" && vmHost.value.status === "none"),
   }
 }
 
@@ -95,6 +97,7 @@ const PAGES: { readonly [Step in WizardStep]: (props: StepProps) => ReactNode } 
   web: WebPage,
   accounts: AccountsPage,
   channels: ChannelsPage,
+  vmHost: VmHostPage,
   bot: BotPage,
 }
 

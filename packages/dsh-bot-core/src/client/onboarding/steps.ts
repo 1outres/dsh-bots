@@ -21,7 +21,7 @@ export function onboardingOverlay(view: BotOnboardingView | undefined): Onboardi
   return view.releaseNotes.length > 0 ? { kind: "release-notes", notes: view.releaseNotes } : null
 }
 
-export const WIZARD_STEPS = ["welcome", "web", "accounts", "channels", "bot"] as const
+export const WIZARD_STEPS = ["welcome", "web", "accounts", "channels", "vmHost", "bot"] as const
 
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
@@ -29,12 +29,14 @@ export interface SetupAvailability {
   readonly web: boolean
   readonly accounts: boolean
   readonly channels: boolean
+  readonly vmHost: boolean
 }
 
 const SETUP: { readonly [Step in WizardStep]?: keyof SetupAvailability } = {
   web: "web",
   accounts: "accounts",
   channels: "channels",
+  vmHost: "vmHost",
 }
 
 export function wizardSteps(available: SetupAvailability): WizardStep[] {

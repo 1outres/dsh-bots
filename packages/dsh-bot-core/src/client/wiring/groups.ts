@@ -1,14 +1,18 @@
 import { createElement } from "react"
 import type { GlobalSettingsSectionProps } from "../global-settings/sections"
-import { GroupsSection } from "../groups/GroupsSection"
 import type { GroupsFeed } from "../groups/model"
 import { GROUPS_SECTION } from "../groups/sections"
 import { groupsBadge } from "../groups/view"
 import { IconGroups } from "../icons"
+import { lazyComponent } from "../lazy"
 import { derive, type Observable } from "../observable"
 import type { BotsState } from "../session-classification"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
+
+const LazyGroupsSection = lazyComponent(() =>
+  import("../groups/GroupsSection").then((module) => module.GroupsSection),
+)
 
 export interface GroupsSources {
   readonly groups: GroupsFeed
@@ -29,7 +33,11 @@ export function wireGroups(
         label: (t) => t("global.groups"),
         icon: IconGroups,
         component: (props: GlobalSettingsSectionProps) =>
-          createElement(GroupsSection, { ...props, groups: sources.groups, bots: sources.bots }),
+          createElement(LazyGroupsSection, {
+            ...props,
+            groups: sources.groups,
+            bots: sources.bots,
+          }),
         badge: () => badge,
       }),
     "bot-core: bot groups section",

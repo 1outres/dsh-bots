@@ -13,6 +13,7 @@ import {
 import { SIGN_IN_UI } from "../src/client/accounts/sign-in-ui"
 import { assignedToBot, providerReady, providerStanding } from "../src/client/connections-view"
 import { ConnectionsSettings } from "../src/client/global-settings/ConnectionsSettings"
+import { CONNECTIONS_EN, CONNECTIONS_JA } from "../src/client/i18n-connections"
 import { SETTINGS_CSS } from "../src/client/styles-settings"
 import type {
   BotConnectionsSnapshot,
@@ -22,7 +23,7 @@ import type {
   ConnectionView,
 } from "../src/shared/connections"
 import { botSubject, workspaceSubject } from "../src/shared/connectors"
-import { t } from "./support/client"
+import { t, translateWith } from "./support/client"
 import { idleConnections } from "./support/connectors-client"
 
 const proton = (readiness: ConnectionProviderReadiness): ConnectionProviderView => ({
@@ -59,12 +60,12 @@ function feed(snapshot: BotConnectionsSnapshot) {
   return { ...idleConnections(), getSnapshot: () => ({ status: "ready" as const, snapshot }) }
 }
 
-function settings(snapshot: BotConnectionsSnapshot) {
+function settings(snapshot: BotConnectionsSnapshot, translate = t) {
   return renderToStaticMarkup(
     createElement(SignInSeatsProvider, {
       seats: createSignInSeats(),
       children: createElement(ConnectionsSettings, {
-        t,
+        t: translate,
         page: { detail: null, open() {}, replace() {}, back() {} },
         close: () => {},
         confirm: async () => false,
@@ -171,6 +172,21 @@ describe("managed providers in the accounts settings", () => {
     expect(group(proton({ state: "ready" }), snapshot)).toContain("data-dshb-connections-add")
   })
 
+  it("shows a provider failure from its code in the language of the screen", () => {
+    const failed = proton({
+      state: "failed",
+      code: "missing-pass",
+      reason: "pass is not installed on the Host (install pass)",
+    })
+    const snapshot = { providers: [failed], connections: [], attempts: [], removals: [] }
+    const english = settings(snapshot, translateWith(CONNECTIONS_EN))
+    expect(english).toContain(CONNECTIONS_EN["connections.readiness.failure.missing-pass"])
+    expect(english).not.toContain("pass is not installed on the Host")
+    const japanese = settings(snapshot, translateWith(CONNECTIONS_JA))
+    expect(japanese).toContain(CONNECTIONS_JA["connections.readiness.failure.missing-pass"])
+    expect(japanese).not.toContain("pass is not installed on the Host")
+  })
+
   it("count as set up only when ready", () => {
     const snapshot = { providers: [], connections: [ann], attempts: [], removals: [] }
     expect(providerStanding(snapshot, proton({ state: "preparing" }), assignedToBot("b1"))).toEqual(
@@ -181,16 +197,18 @@ describe("managed providers in the accounts settings", () => {
     expect(
       providerStanding(
         snapshot,
-        proton({ state: "failed", reason: "no pass" }),
+        proton({ state: "failed", code: "missing-pass", reason: "no pass" }),
         assignedToBot("b1"),
       ),
-    ).toEqual({ kind: "failed", reason: "no pass" })
+    ).toEqual({ kind: "failed", code: "missing-pass" })
     expect(providerStanding(snapshot, proton({ state: "ready" }), assignedToBot("b1"))).toEqual({
       kind: "connected",
       count: 1,
     })
     expect(providerReady(proton({ state: "ready" }))).toBe(true)
-    expect(providerReady(proton({ state: "failed", reason: "no pass" }))).toBe(false)
+    expect(
+      providerReady(proton({ state: "failed", code: "missing-pass", reason: "no pass" })),
+    ).toBe(false)
   })
 
   it("draws the missing note with Cancel in the seat until a host claims it", () => {

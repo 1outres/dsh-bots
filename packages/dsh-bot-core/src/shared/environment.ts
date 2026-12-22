@@ -1,4 +1,5 @@
 import type { EnvironmentPhase } from "./bots"
+import type { EnvironmentHostProblem } from "./environment-host"
 
 export const BOT_ENVIRONMENT_SPEC_KEYS = ["cpus", "memoryMiB", "diskGiB"] as const
 
@@ -216,7 +217,11 @@ export type BotEnvironmentAllowance =
 
 export type BotEnvironmentCapacityState =
   | BotEnvironmentAllowance
-  | { readonly status: "unavailable"; readonly reason: string }
+  | {
+      readonly status: "unavailable"
+      readonly reason: string
+      readonly problem?: EnvironmentHostProblem
+    }
 
 export type BotEnvironmentNotice =
   | { readonly kind: "stale-image"; readonly image: string; readonly current: string }

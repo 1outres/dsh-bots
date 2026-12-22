@@ -2,6 +2,7 @@ import { createElement } from "react"
 import { createBotFlagStore } from "../bot-flags"
 import { SLOT } from "../dsh/slots"
 import { IconSpace } from "../icons"
+import { lazyComponent } from "../lazy"
 import { createStore, derive, type Observable } from "../observable"
 import type { RemoteMount } from "../remote"
 import { type BotsState, snapshotOf } from "../session-classification"
@@ -15,17 +16,30 @@ import { createSpaceMenuOpener, registerSpaceMenu } from "../spaces/menu"
 import { findSpace, type SpaceSlotEntry, spacePanelId, spaceSlotEntries } from "../spaces/model"
 import { SPACES_GLOBAL_SECTION, SPACES_SECTION, spaceDetailOf } from "../spaces/pages"
 import { reconcileSpaceSlots } from "../spaces/registrar"
-import { SpaceConfirmView } from "../spaces/SpaceConfirmView"
-import { SpacePanel, type SpacePanelFace } from "../spaces/SpacePanel"
-import { SpacePanelIcon, type SpacePanelIconFace } from "../spaces/SpacePanelIcon"
-import { SpacesSection } from "../spaces/SpacesSection"
-import { SpacesSettings } from "../spaces/SpacesSettings"
+import type { SpacePanelFace } from "../spaces/SpacePanel"
+import type { SpacePanelIconFace } from "../spaces/SpacePanelIcon"
 import type { ClientContext } from "../types"
 import { overlay } from "./dialogs"
 import { NAMESPACE } from "./plugin"
 import type { SettingsScreens } from "./screens"
 
 export const SPACES_EXPANDED_KEY = "dsh-bots:spaces-expanded"
+
+const LazySpaceConfirmView = lazyComponent(() =>
+  import("../spaces/SpaceConfirmView").then((module) => module.SpaceConfirmView),
+)
+const LazySpacePanel = lazyComponent(() =>
+  import("../spaces/SpacePanel").then((module) => module.SpacePanel),
+)
+const LazySpacePanelIcon = lazyComponent(() =>
+  import("../spaces/SpacePanelIcon").then((module) => module.SpacePanelIcon),
+)
+const LazySpacesSection = lazyComponent(() =>
+  import("../spaces/SpacesSection").then((module) => module.SpacesSection),
+)
+const LazySpacesSettings = lazyComponent(() =>
+  import("../spaces/SpacesSettings").then((module) => module.SpacesSettings),
+)
 
 export interface SpacesSources {
   readonly remote: Promise<RemoteMount>
@@ -135,7 +149,7 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
                   locale: NAMESPACE,
                   inject: () => ({ spaces: face, spaceId: entry.spaceId }) satisfies SpacePanelFace,
                 },
-                SpacePanel,
+                LazySpacePanel,
               ),
             panel: (entry) =>
               ctx.slots.register(
@@ -147,7 +161,7 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
                   label: () => entry.label,
                   inject: () => ({ bots, botId: entry.botId }) satisfies SpacePanelIconFace,
                 },
-                SpacePanelIcon,
+                LazySpacePanelIcon,
               ),
           }),
         ),
@@ -156,7 +170,7 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
   )
 
   registerSpaceMenu(ctx, face, t)
-  overlay(ctx, "bot-core.space-confirm", () => ({ confirmations }), SpaceConfirmView)
+  overlay(ctx, "bot-core.space-confirm", () => ({ confirmations }), LazySpaceConfirmView)
   ctx.effect(
     () =>
       screens.bot.sections.register({
@@ -164,7 +178,7 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
         order: 470,
         label: (translate) => translate("spaces.title"),
         icon: IconSpace,
-        component: (props) => createElement(SpacesSection, { ...props, spaces: face }),
+        component: (props) => createElement(LazySpacesSection, { ...props, spaces: face }),
       }),
     "bot-core: Spaces of a bot",
   )
@@ -176,7 +190,7 @@ export function wireSpaces(ctx: ClientContext, sources: SpacesSources): SpacesWi
         label: (translate) => translate("spaces.title"),
         icon: IconSpace,
         component: (props) =>
-          createElement(SpacesSettings, {
+          createElement(LazySpacesSettings, {
             ...props,
             feed,
             setPublicBaseUrl: feed.setPublicBaseUrl,

@@ -65,7 +65,7 @@ interface BotManagedConnectionProvider<H> extends ProviderBase {
 type ManagedReadiness =
   | { state: "preparing"; step?: string }
   | { state: "ready" }
-  | { state: "failed"; reason: string }
+  | { state: "failed"; code: ConnectionProviderFailureCode; reason: string }
 type ManagedAccountState =
   | { kind: "active" }
   | { kind: "signed-out"; reason: string }
@@ -134,7 +134,7 @@ interface OAuthAccess {
 
 ### 2.4 画面
 
-- bot-core はアカウントの一覧・名前の変更・割り当て・切断・状態の表示を今のまま受け持つ。managed 型では OAuth クライアントの欄の代わりに準備の状態（preparing / ready / failed と理由）を出し、ready のときだけ追加の行を出す。
+- bot-core はアカウントの一覧・名前の変更・割り当て・切断・状態の表示を今のまま受け持つ。managed 型では OAuth クライアントの欄の代わりに準備の状態（preparing / ready / failed と理由）を出し、ready のときだけ追加の行を出す。failed の理由はコード（`ConnectionProviderFailureCode`）から i18n の文を作って出し、Host が返す英語の `reason` は画面に出さない。
 - サインインのフォームは keyed Slot `bot-core.connection.sign-in`（キーはプロバイダーの id）に、プロバイダーのパッケージが client から登録する（デスクトップのパネルと同じ方式）。Slot の props は `{ provider, attempt, begin, submit, cancel }`。Slot が登録されていないときは「<プロバイダー> の画面が読み込まれていません」と出す。managed 型の Slot が読み込まれていないときに、その代わりとして汎用のフォームを出すことはしない（credential 型のフォームは代わりではなく、決まった描き方である。bot-connector-outline.md 2.9）。
 - オンボーディングのアカウントの段は、managed 型のプロバイダーでは準備の状態を出す。済みの条件は「OAuth はクライアントが設定済み、managed は ready」。
 

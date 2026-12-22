@@ -1,11 +1,15 @@
 import { createElement } from "react"
 import { IconSkills } from "../icons"
+import { lazyComponent } from "../lazy"
 import type { SkillsClient } from "../skills/client"
-import { SkillsSection } from "../skills/SkillsSection"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
 
 export const SKILLS_SECTION = "bot-core.skills"
+
+const LazySkillsSection = lazyComponent(() =>
+  import("../skills/SkillsSection").then((module) => module.SkillsSection),
+)
 
 export function wireSkills(
   ctx: ClientContext,
@@ -19,7 +23,7 @@ export function wireSkills(
         order: 400,
         label: (t) => t("skills.title"),
         icon: IconSkills,
-        component: (props) => createElement(SkillsSection, { ...props, skills }),
+        component: (props) => createElement(LazySkillsSection, { ...props, skills }),
       }),
     "bot-core: skills of a bot",
   )

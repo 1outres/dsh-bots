@@ -1,12 +1,16 @@
 import { createElement } from "react"
 import type { BotChannelText } from "../../shared/channels"
 import { IconRefresh } from "../icons"
+import { lazyComponent } from "../lazy"
 import type { SettingChangesClient } from "../setting-changes/client"
-import { SettingChangesSection } from "../setting-changes/SettingChangesSection"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
 
 export const SETTING_CHANGES_SECTION = "bot-core.setting-changes"
+
+const LazySettingChangesSection = lazyComponent(() =>
+  import("../setting-changes/SettingChangesSection").then((module) => module.SettingChangesSection),
+)
 
 export function wireSettingChanges(
   ctx: ClientContext,
@@ -24,7 +28,7 @@ export function wireSettingChanges(
         order: 450,
         label: (t) => t("settingChanges.title"),
         icon: IconRefresh,
-        component: (props) => createElement(SettingChangesSection, { ...props, changes, text }),
+        component: (props) => createElement(LazySettingChangesSection, { ...props, changes, text }),
       }),
     "bot-core: setting changes of a bot",
   )

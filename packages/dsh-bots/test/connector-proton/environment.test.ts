@@ -331,7 +331,10 @@ describe("the Host check", () => {
       check(
         deps({ findExecutable: async (name) => (name === "pass" ? undefined : "/usr/bin/gpg") }),
       ),
-    ).rejects.toThrow("pass is not installed on the Host")
+    ).rejects.toMatchObject({
+      code: "missing-pass",
+      message: expect.stringContaining("pass is not installed on the Host"),
+    })
     await expect(
       check(
         deps({ findExecutable: async (name) => (name === "gpg" ? undefined : "/usr/bin/pass") }),

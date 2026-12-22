@@ -137,11 +137,30 @@ function Channels() {
   )
 }
 
+function VmHost() {
+  return (
+    <>
+      <circle cx={160} cy={120} r={92} className="dshb-art-halo" />
+      <Card x={100} y={58} w={120} h={124}>
+        <Lines x={118} y={76} widths={[84]} />
+        <rect x={118} y={98} width={84} height={16} rx={8} className="dshb-art-bubble" />
+        <Lines x={118} y={124} widths={[64]} />
+        <circle cx={202} cy={106} r={4} className="dshb-art-fill" />
+      </Card>
+      <Bot x={78} y={166} r={16} tone="a" />
+      <Bot x={242} y={86} r={14} tone="b" />
+      <Sparkle x={268} y={176} s={7} />
+      <Sparkle x={62} y={72} s={6} />
+    </>
+  )
+}
+
 const ART: { readonly [Kind in ArtKind]: () => ReactNode } = {
   welcome: Welcome,
   web: Web,
   accounts: Accounts,
   channels: Channels,
+  vmHost: VmHost,
   bot: NewBot,
 }
 

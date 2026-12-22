@@ -1,3 +1,4 @@
+import { useState } from "react"
 import type { BotChannelDescriptor } from "../../shared/channels"
 import type { ConnectionProviderView } from "../../shared/connections"
 import { ProviderReadinessGroup } from "../accounts/ProviderReadiness"
@@ -8,7 +9,9 @@ import { OAuthClientGroup } from "../global-settings/ConnectionsSettings"
 import { useObservable } from "../hooks"
 import { IconExternal } from "../icons"
 import { ChannelGroup } from "../settings/ChannelsSection"
+import type { FramePage } from "../settings-frame/sections"
 import { ErrorText, Group, Row } from "../ui"
+import { VmHostSection } from "../vm-host/VmHostSection"
 import { secretsSet } from "../web/model"
 import { WebLookupSection } from "../web/WebLookupSection"
 import { Actions, BackButton, Heading, SkipOrNext, type StepProps } from "./parts"
@@ -79,6 +82,49 @@ export function AccountsPage(props: StepProps) {
             connections={props.connections}
           />
         ))}
+      </div>
+      <Actions>
+        <BackButton t={t} back={props.back} />
+        <SkipOrNext t={t} done={done} next={props.next} />
+      </Actions>
+    </>
+  )
+}
+
+export function VmHostPage(props: StepProps) {
+  const { t } = props
+  const state = useObservable(props.vmHost)
+  const [detail, setDetail] = useState<string | null>(null)
+  const page: FramePage = {
+    detail,
+    open: (next) => setDetail(next),
+    replace: (next) => setDetail(next),
+    back: () => setDetail(null),
+  }
+  const done =
+    state.status === "ready" &&
+    state.value.status === "ready" &&
+    state.value.host.placement.kind === "placed"
+  return (
+    <>
+      <div className="dshb-onboard-body">
+        <Heading
+          t={t}
+          titleId={props.titleId}
+          title="welcome.vmHost.title"
+          lead="welcome.vmHost.lead"
+          eyebrow="welcome.eyebrow.setup"
+        />
+        <VmHostSection
+          t={t}
+          page={page}
+          close={() => {
+            void props.onboarding.finishWelcome()
+          }}
+          confirm={props.confirm}
+          host={props.vmHost}
+          openSession={props.openSession}
+        />
       </div>
       <Actions>
         <BackButton t={t} back={props.back} />

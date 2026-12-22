@@ -5,14 +5,19 @@ import type {
   GlobalSettingsSections,
 } from "../global-settings/sections"
 import { IconWrench } from "../icons"
+import { lazyComponent } from "../lazy"
 import type { McpServersFeed, McpServersState } from "../mcp-servers/feed"
-import { McpServersSection, type McpServersSectionDeps } from "../mcp-servers/McpServersSection"
+import type { McpServersSectionDeps } from "../mcp-servers/McpServersSection"
 import { mcpServersBadge } from "../mcp-servers/view"
 import { derive, type Observable } from "../observable"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
 
 export const MCP_SERVERS_SECTION = "bot-core.mcp-servers"
+
+const LazyMcpServersSection = lazyComponent(() =>
+  import("../mcp-servers/McpServersSection").then((module) => module.McpServersSection),
+)
 
 export function followMcpServersSection(
   feed: Observable<McpServersState>,
@@ -47,7 +52,7 @@ export function mcpServersSection(deps: McpServersSectionDeps): GlobalSettingsSe
     label: (t) => t("global.mcpServers"),
     icon: IconWrench,
     component: (props: GlobalSettingsSectionProps) =>
-      createElement(McpServersSection, { ...props, ...deps }),
+      createElement(LazyMcpServersSection, { ...props, ...deps }),
     badge: () => badge,
   }
 }

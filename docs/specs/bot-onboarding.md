@@ -80,8 +80,9 @@
   3. アカウント: dsh-bots settings の OAuth クライアントのグループ（Redirect URI とコピー、Client ID、Client secret、セットアップガイド）。プロバイダーが無い（Google コネクターが無い）と手順ごと出さない。
   4. Discord（チャネル）: チャネルごとに手順（`setup`）と、ボットの Channels と同じグループ（`ChannelGroup`、オンのスイッチ、トークンの `SecretRow`、許可するユーザー、セットアップガイド）。保存先が下書きなだけで、部品と検査は同じ（§4.1）。オンで始まり、必須がそろうと「待機中」。
      2〜4 は「スキップ」で飛ばせる（4 のスキップは下書きを捨てる）。
-  5. 最初のボット: New bot ダイアログと同じ入力（名前、アバター、モデル、タイムゾーン、作成オプションと VM）と同じ検査。実行環境（bot-vm）が無く容量が読めないときは、作成の代わりに「実行環境がありません」と理由、「もう一度確認」と「あとで作成」を出す。設定するチャネルがあれば「ボットと一緒に設定」に「作成後に接続」として並べる。
-  6. 作成中: New bot と同じ段階の一覧と経過時間（最大 10 分ほど）。失敗したらやり直し・破棄。終わると `done` になり、その画面はボットの Main セッションを開く。
+  5. VM ホスト: dsh-bots settings の VM ホストと同じ部品（`VmHostSection`）。選び終わっていなければ「スキップ」で飛ばせる。VM ホストを選べる実行環境が入っていない（Host の状態が `none`）ときは、手順ごと出さない。
+  6. 最初のボット: New bot ダイアログと同じ入力（名前、アバター、モデル、タイムゾーン、作成オプションと VM）と同じ検査。実行環境（bot-vm）が無く容量が読めないときは、作成の代わりに「実行環境がありません」と理由、「もう一度確認」と「あとで作成」を出す。理由が VM ホストの状態（`EnvironmentHostProblem`）なら、そのコードを i18n の文にして出す。設定するチャネルがあれば「ボットと一緒に設定」に「作成後に接続」として並べる。
+  7. 作成中: New bot と同じ段階の一覧と経過時間（最大 10 分ほど）。失敗したらやり直し・破棄。終わると `done` になり、その画面はボットの Main セッションを開く。
 - `creating` の間は、どの画面も 6. を出す（後から開いた画面も）。
 - 画面が `open` / `creating` のウィザードを出している間に `done` になったら（他の画面で終わった、Host が終わらせた）、ウィザードを閉じる。`botId` があれば、そのボットが一覧に載っていれば Main を開き、まだなら本体に作成の進み具合を出す（できたら Main を開く、New bot と同じ）。
 - **お知らせ**: タイトル「dsh-bots が新しくなりました」、版ごとの見出し（リリースのページへのリンク）と本文の Markdown、OK だけ。
@@ -90,5 +91,5 @@
 
 - `shared/onboarding.ts`（型、Remote）、`shared/release-notes.ts`（ノートの型、版の比較）。
 - `host/onboarding/`: `source.ts`（版とリポジトリ）、`releases.ts`（GitHub API からノートを読む。`fetch` は注入、テストはフェイク）、`notes.ts`（読む時期、backoff、記録）、`channels.ts`（ウィザードが設定できるチャネル、検査と保存）、`domain.ts`、`initial.ts`（最初の記録と版の記録の純粋な関数）、`welcome.ts`（ウィザードの遷移と view の純粋な関数）、`store.ts`、`follow.ts`、`panel.ts`。
-- `client/onboarding/`: `client.ts`（購読と操作）、`steps.ts`（何を出すかと手順の純粋な関数）、`OnboardingLayer.tsx`（ウィザードかお知らせか）、`Welcome.tsx`（枠と手順の移動、作成中）、`parts.tsx`（ページの共通部品）、`IntroPage.tsx`、`SetupPages.tsx`（Web lookup、アカウント、チャネル）、`BotPage.tsx`、`channel-drafts.ts`（チャネルの下書き）、`ReleaseNotes.tsx`、`art.tsx`。チャネルのグループは `settings/ChannelsSection.tsx` の `ChannelGroup`（保存先を `configure` で受け取る）。`client/styles-onboarding.ts`。`client/wiring/onboarding.ts`。
+- `client/onboarding/`: `client.ts`（購読と操作）、`steps.ts`（何を出すかと手順の純粋な関数）、`OnboardingLayer.tsx`（ウィザードかお知らせか）、`Welcome.tsx`（枠と手順の移動、作成中）、`parts.tsx`（ページの共通部品）、`IntroPage.tsx`、`SetupPages.tsx`（Web lookup、アカウント、チャネル、VM ホスト）、`BotPage.tsx`、`channel-drafts.ts`（チャネルの下書き）、`ReleaseNotes.tsx`、`art.tsx`。チャネルのグループは `settings/ChannelsSection.tsx` の `ChannelGroup`（保存先を `configure` で受け取る）。`client/styles-onboarding.ts`。`client/wiring/onboarding.ts`。オンボーディングの画面と各ページは動的に読み込む。
 - 作成フォームは `client/creation/`（`use-creation-form.ts`、`BotCreationFields.tsx`）に切り出し、New bot ダイアログとウィザードが使う。言語の付与と断りの読み替えは `client/creation/request.ts`。

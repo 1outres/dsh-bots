@@ -15,7 +15,9 @@ import {
 import type { OnboardingClient } from "../src/client/onboarding/client"
 import { OnboardingLayer } from "../src/client/onboarding/OnboardingLayer"
 import { onboardingOverlay, positionOf, wizardSteps } from "../src/client/onboarding/steps"
+import type { FeedState } from "../src/client/remote-feed"
 import type { Translate } from "../src/client/types"
+import type { VmHostClient } from "../src/client/vm-host/client"
 import type { WebLookupFeed } from "../src/client/web/feed"
 import { welcomeLanding } from "../src/client/wiring/onboarding"
 import type { BotChannel } from "../src/contract"
@@ -45,6 +47,7 @@ import {
   type BotChannelDescriptor,
   checkChannelDescriptor,
 } from "../src/shared/channels"
+import type { BotEnvironmentHostState } from "../src/shared/environment-host"
 import type { BotModelCatalog } from "../src/shared/models"
 import type { BotOnboardingView } from "../src/shared/onboarding"
 import { compareVersions, NO_VERSION, type ReleaseNote } from "../src/shared/release-notes"
@@ -688,12 +691,13 @@ describe("onboarding in the browser", () => {
   })
 
   it("leaves out setup pages with nothing to set up, and moves past a page that left", () => {
-    const all = wizardSteps({ web: true, accounts: true, channels: true })
-    expect(all).toEqual(["welcome", "web", "accounts", "channels", "bot"])
-    const bare = wizardSteps({ web: false, accounts: false, channels: false })
+    const all = wizardSteps({ web: true, accounts: true, channels: true, vmHost: true })
+    expect(all).toEqual(["welcome", "web", "accounts", "channels", "vmHost", "bot"])
+    const bare = wizardSteps({ web: false, accounts: false, channels: false, vmHost: false })
     expect(bare).toEqual(["welcome", "bot"])
     expect(positionOf(bare, "channels")).toBe(1)
     expect(positionOf(all, "channels")).toBe(3)
+    expect(positionOf(all, "vmHost")).toBe(4)
   })
 
   it("hands the guide the channels the Host offers", () => {
@@ -759,6 +763,25 @@ describe("onboarding in the browser", () => {
       assign: vi.fn(),
       disconnect: vi.fn(),
     } satisfies ConnectionsFeed
+    const vmHost = {
+      ...value<FeedState<BotEnvironmentHostState>>({ status: "loading" as const }),
+      check: vi.fn(),
+      previewCustom: vi.fn(),
+      connectCustom: vi.fn(),
+      setupIdentity: vi.fn(),
+      removeSetupIdentity: vi.fn(),
+      scanHostKey: vi.fn(),
+      inspectSetup: vi.fn(),
+      startSetup: vi.fn(),
+      cancelSetup: vi.fn(),
+      dismissSetup: vi.fn(),
+      investigateSetup: vi.fn(),
+      forget: vi.fn(),
+      adoptLocal: vi.fn(),
+      refreshImage: vi.fn(),
+      startImage: vi.fn(),
+      cancelImage: vi.fn(),
+    } satisfies VmHostClient
     return renderToStaticMarkup(
       createElement(OnboardingLayer, {
         t: translate,
@@ -776,6 +799,8 @@ describe("onboarding in the browser", () => {
           channelDefaults: async () => [],
         },
         web,
+        vmHost,
+        openSession: vi.fn(),
         text: (text: { readonly en: string }) => text.en,
         connections,
         channelQueries: idleQueries,

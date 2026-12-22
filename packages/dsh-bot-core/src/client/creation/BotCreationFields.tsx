@@ -16,7 +16,11 @@ import {
   offeredOptions,
   optionFits,
 } from "../creation-options"
-import { ENVIRONMENT_KEY_LABEL, environmentValueText } from "../environment/labels"
+import {
+  ENVIRONMENT_KEY_LABEL,
+  environmentProblemText,
+  environmentValueText,
+} from "../environment/labels"
 import type { MessageKey } from "../i18n"
 import { ModelRoute } from "../models/ModelRoute"
 import { modelMenu } from "../models/menu"
@@ -203,7 +207,11 @@ function CreationOptions({
         </Group>
       )}
       {environment?.status === "unavailable" && (
-        <ErrorText>{t("form.vmUnavailable", { message: environment.reason })}</ErrorText>
+        <ErrorText>
+          {environment.problem !== undefined
+            ? environmentProblemText(t, environment.problem)
+            : t("form.vmUnavailable", { message: environment.reason })}
+        </ErrorText>
       )}
       {environment?.status === "full" && (
         <ErrorText>{t("form.vmFull", { message: environment.reason })}</ErrorText>

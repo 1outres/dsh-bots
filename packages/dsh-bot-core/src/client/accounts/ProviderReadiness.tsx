@@ -15,14 +15,17 @@ const READINESS: Readonly<
   failed: { tone: "danger", label: "connections.readiness.failed" },
 }
 
-export function readinessDetail(readiness: ConnectionProviderReadiness): string | undefined {
+export function readinessDetail(
+  t: Translate,
+  readiness: ConnectionProviderReadiness,
+): string | undefined {
   switch (readiness.state) {
     case "preparing":
       return readiness.step
     case "ready":
       return undefined
     case "failed":
-      return readiness.reason
+      return t(`connections.readiness.failure.${readiness.code}`)
   }
 }
 
@@ -36,7 +39,7 @@ export function ReadinessRow(props: {
   return (
     <Row
       label={t("connections.readiness", { provider: provider.name })}
-      description={readinessDetail(readiness)}
+      description={readinessDetail(t, readiness)}
       trailing={<StatusPill tone={shown.tone} label={t(shown.label)} />}
       marks={{ "data-dshb-provider-readiness": readiness.state }}
     />

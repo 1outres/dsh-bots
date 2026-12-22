@@ -5,17 +5,23 @@ import type { SharedChannelsFeed } from "../channels-shared/model"
 import type { ConnectionsFeed } from "../connections-model"
 import type { CreationSources } from "../creation/use-creation-form"
 import type { PendingActions } from "../face"
+import { lazyComponent } from "../lazy"
 import { FORMAT_LOCALE_KEY } from "../locale-format"
 import { derive, type Observable, type Store } from "../observable"
 import { type OnboardingClient, watchOnboarding } from "../onboarding/client"
-import { type OnboardingFace, OnboardingLayer } from "../onboarding/OnboardingLayer"
+import type { OnboardingFace } from "../onboarding/OnboardingLayer"
 import { onboardingOverlay } from "../onboarding/steps"
 import type { RemoteMount } from "../remote"
 import { type BotsState, snapshotOf } from "../session-classification"
 import type { ClientContext } from "../types"
+import type { VmHostClient } from "../vm-host/client"
 import type { WebLookupFeed } from "../web/feed"
 import { overlay } from "./dialogs"
 import { NAMESPACE } from "./plugin"
+
+const LazyOnboardingLayer = lazyComponent(() =>
+  import("../onboarding/OnboardingLayer").then((module) => module.OnboardingLayer),
+)
 
 export interface OnboardingSources {
   readonly remote: Promise<RemoteMount>
@@ -27,6 +33,8 @@ export interface OnboardingSources {
   readonly connections: ConnectionsFeed
   readonly channelQueries: ChannelQueries
   readonly sharedChannels: SharedChannelsFeed
+  readonly vmHost: VmHostClient
+  openSession(sessionId: string): void
 }
 
 export type WelcomeLanding =
@@ -71,8 +79,10 @@ export function wireOnboarding(
         connections: sources.connections,
         channelQueries: sources.channelQueries,
         sharedChannels: sources.sharedChannels,
+        vmHost: sources.vmHost,
+        openSession: sources.openSession,
       }) satisfies OnboardingFace,
-    OnboardingLayer,
+    LazyOnboardingLayer,
   )
   ctx.effect(() => {
     let shown = onboardingOverlay(onboarding.getSnapshot())?.kind === "welcome"

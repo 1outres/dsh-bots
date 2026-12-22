@@ -11,6 +11,7 @@ import type { BotsState } from "../session-classification"
 import type { FrameConfirmation } from "../settings-frame/flow"
 import type { Translate } from "../types"
 import { Button } from "../ui"
+import type { VmHostClient } from "../vm-host/client"
 import type { WebLookupFeed } from "../web/feed"
 import type { ChannelDrafts } from "./channel-drafts"
 import type { OnboardingClient } from "./client"
@@ -24,6 +25,8 @@ export interface WelcomeSources {
   readonly connections: ConnectionsFeed
   readonly channelQueries: ChannelQueries
   readonly sharedChannels: SharedChannelsFeed
+  readonly vmHost: VmHostClient
+  openSession(sessionId: string): void
   text(text: { readonly en: string; readonly ja?: string }): string
 }
 

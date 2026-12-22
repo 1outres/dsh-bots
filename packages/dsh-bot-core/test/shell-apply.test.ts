@@ -8,15 +8,11 @@ import type {
 import type { BotsFace } from "../src/client/face"
 import type { FilesFace } from "../src/client/files/files-face"
 import type { DshSettingsPageFace } from "../src/client/global-settings/DshSettingsPage"
-import { DshSettingsPage } from "../src/client/global-settings/DshSettingsPage"
-import {
-  GlobalSettingsScreen,
-  type GlobalSettingsScreenFace,
-} from "../src/client/global-settings/GlobalSettingsScreen"
+import type { GlobalSettingsScreenFace } from "../src/client/global-settings/GlobalSettingsScreen"
 import { apply } from "../src/client/index"
 import type { RegistrationStatus } from "../src/client/session-classification"
 import { SETTINGS_SECTION } from "../src/client/settings/builtin"
-import { SettingsScreen, type SettingsScreenFace } from "../src/client/settings/SettingsScreen"
+import type { SettingsScreenFace } from "../src/client/settings/SettingsScreen"
 import type { ShellFace } from "../src/client/shell/face"
 import { ShellRoot } from "../src/client/shell/ShellRoot"
 import { BOT_FILE_TAB_ID } from "../src/client/sidebar/file-tab"
@@ -1171,7 +1167,7 @@ describe("client apply(): bot-core's Remote", () => {
     const overlay = fake
       .named("shell.overlay")
       .find((registration) => registration.options.id === "bot-core.settings")
-    expect(overlay?.component).toBe(SettingsScreen)
+    expect(typeof overlay?.component).toBe("function")
     const face = injectedBy<SettingsScreenFace>(overlay)
     expect(face.sections.getSnapshot().map((section) => section.id)).toEqual([
       SETTINGS_SECTION.general,
@@ -1230,7 +1226,7 @@ describe("client apply(): bot-core's Remote", () => {
     const overlay = fake
       .named("shell.overlay")
       .find((registration) => registration.options.id === "bot-core.global-settings")
-    expect(overlay?.component).toBe(GlobalSettingsScreen)
+    expect(typeof overlay?.component).toBe("function")
     const global = injectedBy<GlobalSettingsScreenFace>(overlay)
     expect(global.sections.getSnapshot().map((section) => section.id)).toEqual([
       "bot-core.web",
@@ -1246,7 +1242,7 @@ describe("client apply(): bot-core's Remote", () => {
 
     const [page] = fake.named("settings.section")
     if (page === undefined) throw new Error("no DSH settings page")
-    expect(page.component).toBe(DshSettingsPage)
+    expect(typeof page.component).toBe("function")
     expect(page.options).toMatchObject({ id: "dsh-bots", order: 70, locale: "bot-core" })
     expect((page.options.label as () => string)()).toBe("dshSettings.nav")
     const home = { section: "bot-core.web", detail: null, nav: true }

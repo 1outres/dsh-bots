@@ -1,5 +1,4 @@
 import { createElement } from "react"
-import { FeedbackSection } from "../feedback/FeedbackSection"
 import type { FeedbackFeed, FeedbackState } from "../feedback/model"
 import type {
   GlobalSettingsSection,
@@ -7,11 +6,16 @@ import type {
   GlobalSettingsSections,
 } from "../global-settings/sections"
 import { IconFeedback } from "../icons"
+import { lazyComponent } from "../lazy"
 import type { Observable } from "../observable"
 import type { ClientContext } from "../types"
 import type { SettingsScreens } from "./screens"
 
 export const FEEDBACK_SECTION = "bot-core.feedback"
+
+const LazyFeedbackSection = lazyComponent(() =>
+  import("../feedback/FeedbackSection").then((module) => module.FeedbackSection),
+)
 
 export function followFeedbackSection(
   feed: Observable<FeedbackState>,
@@ -48,7 +52,7 @@ export function wireFeedback(
     label: (t) => t("global.feedback"),
     icon: IconFeedback,
     component: (props: GlobalSettingsSectionProps) =>
-      createElement(FeedbackSection, { ...props, feedback }),
+      createElement(LazyFeedbackSection, { ...props, feedback }),
   }
   ctx.effect(
     () => followFeedbackSection(feedback, screens.global.sections, section),

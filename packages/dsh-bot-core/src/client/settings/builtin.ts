@@ -3,17 +3,37 @@ import type { ChannelsHub } from "../channels-hub"
 import type { ConnectionsFeed } from "../connections-model"
 import type { ConnectorsHub } from "../connectors-hub"
 import { IconChannels, IconCode, IconConnectors, IconFolder, IconModel, IconUser } from "../icons"
+import { lazyComponent } from "../lazy"
 import { derive } from "../observable"
 import type { SendersFeed } from "../senders/model"
-import { ChannelsSection, type ChannelsSectionDeps } from "./ChannelsSection"
-import { ConnectorsSection, type ConnectorsSectionDeps } from "./ConnectorsSection"
+import type { ChannelsSectionDeps } from "./ChannelsSection"
+import type { ConnectorsSectionDeps } from "./ConnectorsSection"
 import { channelsBadge } from "./channels-badge"
 import { connectorsBadge } from "./connectors-badge"
-import { GeneralSection, type GeneralSectionDeps } from "./GeneralSection"
-import { ModelsSection, type ModelsSectionDeps } from "./ModelsSection"
+import type { GeneralSectionDeps } from "./GeneralSection"
+import type { ModelsSectionDeps } from "./ModelsSection"
 import type { SettingsSection, SettingsSectionProps } from "./sections"
-import { ToolsSection, type ToolsSectionDeps } from "./ToolsSection"
-import { WorkspacesSection, type WorkspacesSectionDeps } from "./WorkspacesSection"
+import type { ToolsSectionDeps } from "./ToolsSection"
+import type { WorkspacesSectionDeps } from "./WorkspacesSection"
+
+const LazyGeneralSection = lazyComponent(() =>
+  import("./GeneralSection").then((module) => module.GeneralSection),
+)
+const LazyModelsSection = lazyComponent(() =>
+  import("./ModelsSection").then((module) => module.ModelsSection),
+)
+const LazyToolsSection = lazyComponent(() =>
+  import("./ToolsSection").then((module) => module.ToolsSection),
+)
+const LazyWorkspacesSection = lazyComponent(() =>
+  import("./WorkspacesSection").then((module) => module.WorkspacesSection),
+)
+const LazyChannelsSection = lazyComponent(() =>
+  import("./ChannelsSection").then((module) => module.ChannelsSection),
+)
+const LazyConnectorsSection = lazyComponent(() =>
+  import("./ConnectorsSection").then((module) => module.ConnectorsSection),
+)
 
 export const SETTINGS_SECTION = {
   general: "bot-core.general",
@@ -40,7 +60,7 @@ export interface BuiltinSectionDeps
 
 export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSection[] {
   const general = (props: SettingsSectionProps) =>
-    createElement(GeneralSection, {
+    createElement(LazyGeneralSection, {
       ...props,
       saveBot: deps.saveBot,
       deleteBot: deps.deleteBot,
@@ -49,24 +69,28 @@ export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSecti
       openGroups: deps.openGroups,
     })
   const models = (props: SettingsSectionProps) =>
-    createElement(ModelsSection, { ...props, models: deps.models, readCatalog: deps.readCatalog })
+    createElement(LazyModelsSection, {
+      ...props,
+      models: deps.models,
+      readCatalog: deps.readCatalog,
+    })
   const toolsSection = (props: SettingsSectionProps) =>
-    createElement(ToolsSection, { ...props, setToolExecution: deps.setToolExecution })
+    createElement(LazyToolsSection, { ...props, setToolExecution: deps.setToolExecution })
   const workspaces = (props: SettingsSectionProps) =>
-    createElement(WorkspacesSection, {
+    createElement(LazyWorkspacesSection, {
       ...props,
       workspaces: deps.workspaces,
       readCatalog: deps.readCatalog,
     })
   const channels = (props: SettingsSectionProps) =>
-    createElement(ChannelsSection, {
+    createElement(LazyChannelsSection, {
       ...props,
       channels: deps.channels,
       text: deps.text,
       openShared: deps.openShared,
     })
   const connectors = (props: SettingsSectionProps) =>
-    createElement(ConnectorsSection, {
+    createElement(LazyConnectorsSection, {
       ...props,
       connectors: deps.connectors,
       connections: deps.connections,

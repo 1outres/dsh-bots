@@ -49,17 +49,23 @@ export const deferNovncH264Probe = {
   },
 }
 
-export function clientBuildOptions(entry) {
+export function clientBuildOptions(entry, outDir) {
   return {
     entryPoints: [entry],
+    outdir: outDir,
+    entryNames: "client",
+    chunkNames: "client.[name]-[hash]",
     bundle: true,
+    splitting: true,
     external: CLIENT_EXTERNALS,
-    format: "cjs",
+    format: "esm",
     platform: "browser",
     target: "es2020",
     jsx: "automatic",
+    minify: true,
     logLevel: "warning",
     write: false,
+    metafile: true,
     plugins: [deferNovncH264Probe],
   }
 }

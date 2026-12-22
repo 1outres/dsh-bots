@@ -81,6 +81,14 @@ export type EnvironmentHostProblem =
       readonly fix: ProblemFix
     }
 
+export class EnvironmentHostProblemError extends Error {
+  override readonly name: string = "EnvironmentHostProblemError"
+
+  constructor(readonly problem: EnvironmentHostProblem) {
+    super(problem.message)
+  }
+}
+
 export type HostOriginView =
   | { readonly kind: "custom" }
   | {

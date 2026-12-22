@@ -578,6 +578,7 @@ export {
 } from "./shared/environment"
 export type * from "./shared/environment-host"
 export {
+  EnvironmentHostProblemError,
   INCUS_PROBLEM_CODES,
   PLACEMENT_PROBLEM_CODES,
   PROXMOX_PROBLEM_CODES,

@@ -1,6 +1,7 @@
 import { constants } from "node:fs"
 import { access } from "node:fs/promises"
 import { delimiter, isAbsolute, join } from "node:path"
+import type { ConnectionProviderFailureCode } from "@loutres/dsh-bot-core"
 import type { CommandResult, CommandSpec, ProcessEnvironment } from "./process"
 
 export const LOADER = "/lib64/ld-linux-x86-64.so.2"
@@ -30,6 +31,13 @@ export interface BridgeBinary {
 
 export class HostCheckError extends Error {
   override readonly name = "HostCheckError"
+
+  constructor(
+    message: string,
+    readonly code: ConnectionProviderFailureCode,
+  ) {
+    super(message)
+  }
 }
 
 const NIX_LD_HINT =
@@ -50,23 +58,28 @@ export async function checkHost(deps: Omit<HostCheckDeps, "run">): Promise<HostT
   if (deps.platform !== "linux" || deps.arch !== "x64") {
     throw new HostCheckError(
       `Proton Mail Bridge runs only on Linux x86_64; this Host is ${deps.platform} ${deps.arch}`,
+      "unsupported-host",
     )
   }
   const nixos = await deps.exists(NIXOS_MARKER)
   if (!(await deps.exists(LOADER))) {
     throw new HostCheckError(
       `this Host has no ${LOADER}, which Proton Mail Bridge needs.${nixos ? ` ${NIX_LD_HINT}` : ""}`,
+      "missing-loader",
     )
   }
   const pass = await deps.findExecutable("pass")
   if (pass === undefined)
-    throw new HostCheckError("pass is not installed on the Host (install pass)")
+    throw new HostCheckError("pass is not installed on the Host (install pass)", "missing-pass")
   const gpg = await deps.findExecutable("gpg")
   if (gpg === undefined)
-    throw new HostCheckError("gpg is not installed on the Host (install GnuPG)")
+    throw new HostCheckError("gpg is not installed on the Host (install GnuPG)", "missing-gpg")
   const gpgconf = await deps.findExecutable("gpgconf")
   if (gpgconf === undefined) {
-    throw new HostCheckError("gpgconf is not installed on the Host (install GnuPG)")
+    throw new HostCheckError(
+      "gpgconf is not installed on the Host (install GnuPG)",
+      "missing-gpgconf",
+    )
   }
   return { gpg, pass, gpgconf, nixos }
 }
@@ -94,10 +107,14 @@ export async function checkBridge(
       result.startProblem ?? (result.timedOut ? "it took too long" : loaderLine(result.stderr))
     throw new HostCheckError(
       `Proton Mail Bridge could not start${why === undefined ? "" : ` (${why})`}. ${hint}`,
+      "bridge-start",
     )
   }
   if (!result.stdout.includes(`Proton Mail Bridge ${bridge.version}`)) {
-    throw new HostCheckError(`the bridge said it is not version ${bridge.version}`)
+    throw new HostCheckError(
+      `the bridge said it is not version ${bridge.version}`,
+      "bridge-version",
+    )
   }
 }
 

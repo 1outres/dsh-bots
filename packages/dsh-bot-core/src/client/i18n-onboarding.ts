@@ -21,6 +21,9 @@ export const ONBOARDING_EN = {
   "welcome.channels.title": "Talk from a chat app",
   "welcome.channels.lead":
     "Connect a chat app to talk to your bots from anywhere. A channel's own settings (a Discord bot) are saved with the bot once it is created; a homeserver (Matrix) is saved now and serves every bot.",
+  "welcome.vmHost.title": "VM host",
+  "welcome.vmHost.lead":
+    "Bots run in VMs on a VM host. Choose the VM host for this Host, or choose it later.",
   "welcome.bot.channels": "Set up with the bot",
   "welcome.bot.channelAfter": "After creation",
   "welcome.bot.title": "Create your first bot",
@@ -29,6 +32,7 @@ export const ONBOARDING_EN = {
   "welcome.noEnvironment.title": "No place to run bots yet",
   "welcome.noEnvironment.lead":
     "Bots run only in an environment such as bot-vm (one VM per bot). Set it up, then check again.",
+  "welcome.noEnvironment.unavailable": "The environment for bots is not ready yet.",
   "welcome.noEnvironment.recheck": "Check again",
   "welcome.creating.opening": "Getting the bot ready…",
   "welcome.creating.background": "Continue in the background",
@@ -66,6 +70,9 @@ export const ONBOARDING_JA: { readonly [Key in keyof typeof ONBOARDING_EN]: stri
   "welcome.channels.title": "チャットアプリから話す",
   "welcome.channels.lead":
     "チャットアプリをつなぐと、どこからでもボットに話しかけられます。ボットごとの設定（Discord ボット）はボットの作成と同時に保存され、homeserver（Matrix）の設定はすぐに保存されて全ボットで使います。",
+  "welcome.vmHost.title": "VM ホスト",
+  "welcome.vmHost.lead":
+    "ボットは VM ホストの上の VM で動きます。この Host で使う VM ホストを選んでください。あとで選ぶこともできます。",
   "welcome.bot.channels": "ボットと一緒に設定",
   "welcome.bot.channelAfter": "作成後に接続",
   "welcome.bot.title": "最初のボットを作る",
@@ -74,6 +81,7 @@ export const ONBOARDING_JA: { readonly [Key in keyof typeof ONBOARDING_EN]: stri
   "welcome.noEnvironment.title": "ボットを動かす場所がまだありません",
   "welcome.noEnvironment.lead":
     "ボットは bot-vm（ボットごとの VM）などの実行環境の中でだけ動きます。用意してから、もう一度確認してください。",
+  "welcome.noEnvironment.unavailable": "ボットの実行環境をまだ用意できていません。",
   "welcome.noEnvironment.recheck": "もう一度確認",
   "welcome.creating.opening": "ボットを準備しています…",
   "welcome.creating.background": "バックグラウンドで続ける",

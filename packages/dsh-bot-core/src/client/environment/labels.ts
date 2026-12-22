@@ -1,4 +1,5 @@
 import type { BotEnvironmentSpecKey } from "../../shared/environment"
+import type { EnvironmentHostProblem } from "../../shared/environment-host"
 import type { MessageKey } from "../i18n"
 import type { Translate } from "../types"
 
@@ -17,4 +18,8 @@ export const ENVIRONMENT_KEY_LABEL: { readonly [Key in BotEnvironmentSpecKey]: M
   cpus: "environment.cpus",
   memoryMiB: "environment.memory",
   diskGiB: "environment.disk",
+}
+
+export function environmentProblemText(t: Translate, problem: EnvironmentHostProblem): string {
+  return t(`problem.${problem.scope}.${problem.code}`)
 }

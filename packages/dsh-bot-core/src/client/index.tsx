@@ -280,7 +280,8 @@ export function apply(ctx: ClientContext): void {
   wireEnvironment(ctx, { environment, screens })
   wireWebLookup(ctx, webLookup, screens)
   wireSharedChannels(ctx, sharedChannels, screens)
-  wireVmHost(ctx, createVmHostClient(remote), screens)
+  const vmHost = createVmHostClient(remote)
+  wireVmHost(ctx, vmHost, screens)
   wireGroups(ctx, { groups, bots }, screens)
   wireWorkspaceConnectors(
     ctx,
@@ -320,6 +321,8 @@ export function apply(ctx: ClientContext): void {
     connections,
     channelQueries,
     sharedChannels,
+    vmHost,
+    openSession: (sessionId) => ctx.uiWorkspace.openSession(sessionId),
   })
   wireGlobalSettings(ctx, screens)
   wireDshSettings(ctx, { openGlobalSettings: () => screens.openGlobalSettings(), feedback })

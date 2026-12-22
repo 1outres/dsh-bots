@@ -1,19 +1,17 @@
-import type {
-  EnvironmentHostProblem,
-  PlacementProblemCode,
-  ProblemFix,
-  VmBackendKind,
+import {
+  type EnvironmentHostProblem,
+  EnvironmentHostProblemError,
+  type PlacementProblemCode,
+  type ProblemFix,
+  type VmBackendKind,
 } from "@loutres/dsh-bot-core"
 import type { VmBackend } from "../backend/contract"
 import type { StoredPlacement } from "./placement"
 import type { SecretStore } from "./secrets"
 import type { PlacementReading, PlacementStore } from "./store"
 
-export class PlacementError extends Error {
-  constructor(readonly problem: EnvironmentHostProblem) {
-    super(problem.message)
-    this.name = "PlacementError"
-  }
+export class PlacementError extends EnvironmentHostProblemError {
+  override readonly name = "PlacementError"
 }
 
 const CHOOSE_HOST: ProblemFix = { kind: "choose-host" }

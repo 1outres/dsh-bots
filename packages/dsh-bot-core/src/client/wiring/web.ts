@@ -1,14 +1,18 @@
 import { createElement } from "react"
 import type { GlobalSettingsSection, GlobalSettingsSectionProps } from "../global-settings/sections"
 import { IconGlobe } from "../icons"
+import { lazyComponent } from "../lazy"
 import { derive } from "../observable"
 import type { ClientContext } from "../types"
 import { webLookupBadge } from "../web/badge"
 import type { WebLookupFeed } from "../web/feed"
-import { WebLookupSection } from "../web/WebLookupSection"
 import type { SettingsScreens } from "./screens"
 
 export const WEB_LOOKUP_SECTION = "bot-core.web"
+
+const LazyWebLookupSection = lazyComponent(() =>
+  import("../web/WebLookupSection").then((module) => module.WebLookupSection),
+)
 
 export function wireWebLookup(
   ctx: ClientContext,
@@ -24,7 +28,7 @@ export function wireWebLookup(
     label: (t) => t("web.title"),
     icon: IconGlobe,
     component: (props: GlobalSettingsSectionProps) =>
-      createElement(WebLookupSection, { ...props, feed, text }),
+      createElement(LazyWebLookupSection, { ...props, feed, text }),
     badge: () => badge,
   }
   ctx.effect(() => screens.global.sections.register(section), "bot-core: Web lookup section")

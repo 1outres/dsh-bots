@@ -3,6 +3,7 @@ import {
   type ConnectionAttemptView,
   type ConnectionMethod,
   type ConnectionMethodView,
+  type ConnectionProviderFailureCode,
   type ConnectionProviderReadiness,
   type ConnectionProviderView,
   type ConnectionStatus,
@@ -39,7 +40,7 @@ export function providersOf(
 export type ProviderStanding =
   | { readonly kind: "unconfigured" }
   | { readonly kind: "preparing" }
-  | { readonly kind: "failed"; readonly reason: string }
+  | { readonly kind: "failed"; readonly code: ConnectionProviderFailureCode }
   | {
       readonly kind: "attention"
       readonly count: number
@@ -66,7 +67,7 @@ function readinessStanding(readiness: ConnectionProviderReadiness): ProviderStan
     case "preparing":
       return { kind: "preparing" }
     case "failed":
-      return { kind: "failed", reason: readiness.reason }
+      return { kind: "failed", code: readiness.code }
     case "ready":
       return undefined
   }

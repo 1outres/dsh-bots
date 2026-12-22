@@ -5,6 +5,7 @@ import {
   type InitialEnvironmentSpec,
   initialEnvironmentSpec,
 } from "../shared/environment"
+import type { EnvironmentHostProblem } from "../shared/environment-host"
 
 export type CreationOfferState =
   | { readonly status: "loading" }
@@ -12,7 +13,12 @@ export type CreationOfferState =
   | { readonly status: "failed"; readonly message: string }
 
 export type CreationEnvironment =
-  | { readonly status: "unavailable" | "full"; readonly reason: string }
+  | {
+      readonly status: "unavailable"
+      readonly reason: string
+      readonly problem?: EnvironmentHostProblem
+    }
+  | { readonly status: "full"; readonly reason: string }
   | ({ readonly status: "planned" } & InitialEnvironmentSpec)
 
 const STARTS_ON: { readonly [Option in BotCreationOption]: boolean } = { workstation: true }

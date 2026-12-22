@@ -193,7 +193,11 @@ describe("the Bridge supervisor", () => {
     })
     s.supervisor.start()
     await settle()
-    expect(s.readiness()).toEqual({ state: "failed", reason: "pass is not installed on the Host" })
+    expect(s.readiness()).toEqual({
+      state: "failed",
+      code: "bridge-prepare",
+      reason: "pass is not installed on the Host",
+    })
     expect(s.children).toEqual([])
   })
 
@@ -252,6 +256,7 @@ describe("the Bridge supervisor", () => {
     }
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-stopped",
       reason:
         "Proton Mail Bridge stopped and did not come back after 2 restarts (it exited with code 2)",
     })
@@ -292,6 +297,7 @@ describe("the Bridge supervisor", () => {
     await settle()
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-keychain",
       reason:
         "Proton Mail Bridge found no keychain it can use, so it would keep its vault without encryption",
     })
@@ -311,7 +317,10 @@ describe("the Bridge supervisor", () => {
   it("fails when Bridge cannot be set up safely", async () => {
     const s = setup({
       configure: async () => {
-        throw new BridgeSetupError("Proton Mail Bridge uses the keychain secret-service")
+        throw new BridgeSetupError(
+          "Proton Mail Bridge uses the keychain secret-service",
+          "bridge-setup",
+        )
       },
     })
     s.supervisor.start()
@@ -319,6 +328,7 @@ describe("the Bridge supervisor", () => {
     await s.writeConfig("one")
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-setup",
       reason: "Proton Mail Bridge uses the keychain secret-service",
     })
     expect(s.log).toContain("quit one")
@@ -379,6 +389,7 @@ describe("the Bridge supervisor", () => {
     await settle()
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-busy",
       reason:
         "another Proton Mail Bridge uses /data/cache/protonmail/bridge-v3/bridge-v3.lock (pid 66)",
     })
@@ -395,6 +406,7 @@ describe("the Bridge supervisor", () => {
     await settle()
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-start",
       reason: "the installed bridge no longer matches its pinned SHA-256",
     })
     expect(s.children).toEqual([])
@@ -409,6 +421,7 @@ describe("the Bridge supervisor", () => {
     await settle()
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-ports",
       reason:
         "Proton Mail Bridge could not open its IMAP port 1143, because another program uses it. Stop that program, then restart dsh-bots.",
     })
@@ -424,6 +437,7 @@ describe("the Bridge supervisor", () => {
     await settle()
     expect(s.readiness()).toEqual({
       state: "failed",
+      code: "bridge-update",
       reason: "Proton requires a newer Proton Mail Bridge (3.30.0); update dsh-bots",
     })
     expect(s.log).toContain("quit one")
