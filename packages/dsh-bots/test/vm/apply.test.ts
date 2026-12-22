@@ -109,6 +109,7 @@ describe("@loutres/dsh-bots/vm", () => {
     expect(settings.guestProxy.script.endsWith("/guest-proxy.js")).toBe(true)
     expect(settings.guestProxy.socket).toBe(`${settings.stateDir}/run/guest.sock`)
     expect(settings.guestRipgrep).toBe("/usr/bin/rg")
+    expect(settings.programImages).toBe("/home/bot/.cache/dsh-bots/program-images")
   })
 
   it("uses the dsh-bots project and a 16 GiB root disk, sharing nothing from the Host", () => {

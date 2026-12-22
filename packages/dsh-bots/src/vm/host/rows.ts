@@ -17,6 +17,7 @@ export const POLICY_PLUGIN = "@loutres/dsh-bots/vm/full-access-policy"
 export const FS_PLUGIN = "@loutres/dsh-bots/vm/fs"
 export const SANDBOX_PLUGIN = "@loutres/dsh-bots/vm/sandbox"
 export const PTC_RUNTIME_PLUGIN = "@loutres/dsh-bots/vm/ptc-runtime"
+export const PROGRAM_IMAGES_PLUGIN = "@loutres/dsh-bots/vm/program-images"
 export const SUBPROCESS_PLUGIN = "@deepseek-ai/dsh-subprocess-ssh"
 export const SHELL_PLUGIN = "@deepseek-ai/dsh-bash-local"
 
@@ -28,6 +29,7 @@ export interface RowSettings {
   readonly helperHash: string
   readonly ptcBootstrap: string
   readonly ptcBootstrapHash: string
+  readonly programImages: string
   readonly ptcTimeoutMs: number
   readonly ptcMaxTimeoutMs: number
   readonly requestTimeoutMs: number
@@ -65,6 +67,11 @@ function executionRows(settings: RowSettings, toolExecution: BotToolExecution): 
         timeoutMs: settings.ptcTimeoutMs,
         maxTimeoutMs: settings.ptcMaxTimeoutMs,
       },
+    },
+    {
+      id: "env-program-images",
+      name: PROGRAM_IMAGES_PLUGIN,
+      config: { directory: settings.programImages },
     },
   ]
 }

@@ -41,6 +41,7 @@ const settings: EnvironmentSettings = {
   helperHash: "a".repeat(64),
   ptcBootstrap: "/opt/ptc/process.js",
   ptcBootstrapHash: "b".repeat(64),
+  programImages: "/home/bot/.cache/dsh-bots/program-images",
   ptcTimeoutMs: 600_000,
   ptcMaxTimeoutMs: 3_600_000,
   requestTimeoutMs: 30_000,
@@ -464,6 +465,7 @@ describe("incus-vm environment", () => {
       ...native.map((row) => row.id),
       "env-sandbox",
       "env-ptc-runtime",
+      "env-program-images",
     ])
     expect(rows[0]?.config).toEqual({
       ...(native[0]?.config as object),
@@ -490,6 +492,11 @@ describe("incus-vm environment", () => {
           timeoutMs: 600_000,
           maxTimeoutMs: 3_600_000,
         },
+      },
+      {
+        id: "env-program-images",
+        name: "@loutres/dsh-bots/vm/program-images",
+        config: { directory: "/home/bot/.cache/dsh-bots/program-images" },
       },
     ])
   })

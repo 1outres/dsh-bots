@@ -133,6 +133,7 @@ The GritQL rules match a call by its receiver's name: a receiver with that name 
 - **7**: bots own no Workspace: bot sessions are archived by `cleanupBotSessions`, and a legacy (version 1) bot's Workspace is retired from `src/index.ts`.
 - **8**: `client/store.ts` reads the mounted `remote.bots` proxy, which has no typed accessor.
 - **13**: Host modules receive the narrow functions they need from `src/index.ts`, which keeps them testable without Cordis.
+- **16**: no channel plugin imports DSH session, preset, tool or credential services; the VM's program-images plugin and its tests may import `@deepseek-ai/dsh-tools` for its tool event types and the real pipeline order test.
 - **17**: bot-core delivers to a bot's Main session and keeps a channel's secrets for it.
 - **20**: Cordis (and the Typert Gateway) call service methods with a proxy as `this`, where reading a `#private` member throws.
 - **21**: the browser mounts the Remote under a namespace service that already owns `remove`, so a Remote method of that name is shadowed.
@@ -146,7 +147,7 @@ The GritQL rules match a call by its receiver's name: a receiver with that name 
 - **32**: theme tokens make light and dark themes apply; avatar palettes live in `client/avatar-data.ts`, outside these files.
 - **34**: a tool registered anywhere else is a Host (global) tool, which isolation hides from bot Agents unless a template's `hostTools` grants it.
 - **36**: the answerers claim bot sessions' requests and pass every other Agent's on with `next()`; another listener could answer, swallow or reorder requests of Agents that are not bots'.
-- **37**, **50**, **60**: DSH admits a listener of a row inside a bot's preset group for that preset's Agents only; a listener anywhere else is global (it rewrites every session's prompt, changes what every session's steps take in, or could change a result after the vault guard withheld a secret, or see the secret first).
+- **37**, **50**, **60**: DSH admits a listener of a row inside a bot's preset group for that preset's Agents only; a listener anywhere else is global (it rewrites every session's prompt, changes what every session's steps take in, or could change a result after the vault guard withheld a secret, or see the secret first). The program-images listener is inside the bot's preset group, only copies images of nested calls, and returns every decision unchanged, so the vault guard still has the last word.
 - **38**: bot sessions run under `BOT_PERMISSION`; another writer could leave a bot session confined, asking, or recorded as custom.
 - **39**: another caller could run an `ask` tool without a decision, or an approved action twice. The Workspace runner reads the permission first, asks the user in the session when it is `ask`, and runs the tool only after `allowed-once`.
 - **40**: the ledger applies every transition through the state machine before it stores it.

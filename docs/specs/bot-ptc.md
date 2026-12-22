@@ -147,24 +147,41 @@ native は今と同じ。PTC では次のように変わる。
     launch: { kind: node-script, executable: /usr/bin/node, bootstrapPath: <ptcBootstrap> }
     timeoutMs: <ptcTimeoutMs>
     maxTimeoutMs: <ptcMaxTimeoutMs>
+- id: env-program-images # PTC のときだけ
+  name: "@loutres/dsh-bots/vm/program-images"
+  config: { directory: <programImages> }
 ```
 
 - `bootstrapPath` / `bootstrapHash` を `env-ssh` に入れるのは PTC のボットだけ。helper は hello でそのファイルの sha256 を返し、接続は設定の値と比べる（違えば接続しない）。native のボットや、bootstrap の無い古いイメージの VM の接続は壊さない。
 - `./sandbox`（`BotVmSandbox`、`SandboxProvider`）: `confine` はいつも `SandboxUnavailableError` で断る。ボットの VM が境界で、VM の中のプログラムは閉じ込めない（ポリシーはいつも `danger-full-access`、`./full-access-policy`）。runtime はこのモードで `confine` を呼ばないので、この行は inject を満たすためと、もし呼ばれたときに閉じ込めずに動かさない（fail closed）ためにある。素通しはしない（`dsh-sandbox` の決まり）。
 - `./ptc-runtime`（`BotVmPtcRuntime`）: `@deepseek-ai/dsh-ptc-runtime-node` の `NodePtcRuntime` を継いで、`sandboxMode` を undefined にするだけのもの。`./fs` と同じ理由で、VM が要らない `sandbox_permissions` / `justification` を `run_code` に出させない（ボットのセッションの承認は `never` なので、出しても必ず断られる）。実行モードは行の `executionMode` に `per-call` と書く（DSH 0.3.0-rc.1 から DSH の既定は scoped REPL の `persistent-in-memory` になった。プログラムの書き方が変わり、Agent ごとに Node のプロセスと VM への接続が残り続けるので、取らない）。時間の上限は「6. 設定」の `ptcTimeoutMs`（既定 600 秒）と `ptcMaxTimeoutMs`（最大 3600 秒）を行の `timeoutMs` / `maxTimeoutMs` に入れる。ほかの上限は DSH の既定。
 - `launch.executable` は `guestNode`、`bootstrapPath` は `ptcBootstrap`。`dsh-ssh` の README は `ctx.ssh.ptcLaunch` を `NodePtcRuntime` の `launch` に渡すとしているが、行の config は合成のときに決まるので、同じ値（helper の executable と `bootstrapPath`）を合成のときに書く。接続が確かめた sha256 と同じファイルを指す。
+- `./program-images`（`BotVmProgramImages`）: PTC のプログラムに渡す画像を VM に写す。くわしくは「プログラムの中の画像」。
 - `toolExecutions` は `["native", "ptc"]`。`isolate` は今のまま（`sandbox` と `ptcRuntime` は bot-core がいつも isolate する）。
 
 ### 設定（bot-vm の config）
 
-| 項目               | 既定                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js`                  |
-| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.3.0-rc.4 の `lib/process.js` の sha256）                                |
-| `ptcTimeoutMs`     | `PTC_TIMEOUT_MS`（600000）。`run_code` の既定の時間。プログラムの中のツール呼び出しと承認の待ちを含む |
-| `ptcMaxTimeoutMs`  | `PTC_MAX_TIMEOUT_MS`（3600000）。`run_code` の `timeoutMs` で頼める最大                               |
+| 項目               | 既定                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `ptcBootstrap`     | `/opt/dsh-ptc-runtime/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/process.js`                                |
+| `ptcBootstrapHash` | `PTC_BOOTSTRAP_SHA256`（DSH 0.3.0-rc.4 の `lib/process.js` の sha256）                                              |
+| `programImages`    | `/home/bot/.cache/dsh-bots/program-images`。`run_code` のプログラムに渡す画像を VM に写す場所（ワークスペースの外） |
+| `ptcTimeoutMs`     | `PTC_TIMEOUT_MS`（600000）。`run_code` の既定の時間。プログラムの中のツール呼び出しと承認の待ちを含む               |
+| `ptcMaxTimeoutMs`  | `PTC_MAX_TIMEOUT_MS`（3600000）。`run_code` の `timeoutMs` で頼める最大                                             |
 
 `PTC_BOOTSTRAP_SHA256` は `HELPER_SHA256` と同じ扱いの定数（`src/index.ts`）。テストで、`infra/vm/build-base-image.sh` の既定値と、devDependency の `@deepseek-ai/dsh-ptc-runtime-node` の `lib/process.js` の sha256 と同じことを確かめる（DSH の版を上げたときに気づくため）。
+
+### プログラムの中の画像（`./program-images`）
+
+PTC のボットでは、`run_code` のプログラムは VM の中で動き、`tools.read_image(path)` などが返す画像をプログラムの中から読めるパスで受け取る。DSH の PTC のレジストリ（`dsh-tool-registry-ptc`）は、入れ子の呼び出しの結果の画像ブロックを `PtcImage` に変えるとき、`attachments.imageHostPath(ref)` が返す DSH の Host 上のパスを `fs.processPathFromHostPath(hostPath)` でプログラムのファイルシステムのパスに写す。Host の画像は VM の中にはなく、これまでの `BotVmFileSystem`（`dsh-fs-ssh`）はこの写しを行わなかった。そのため `read_image` と `cua` は `Image storage must expose a readable path in the program filesystem` で失敗し、ほかのツールの画像はプログラムに渡らずモデルの文脈に残っていた。
+
+そこで、`tools/post-execute` で入れ子の呼び出しの結果の画像を VM にコピーし、その Host のパスだけを VM のコピーのパスに写す。
+
+- 状態（`src/host/program-images.ts`）: I/O を持たない。画像の添付の id と media type から、`directory` の下の VM のパスを作る（id は `encodeURIComponent` で安全にし、拡張子は media type から決める）。コピーした Host のパスと VM のパス、その画像を使っている `run_code` の実行（トークン）を参照数として持つ。同じ画像を複数の実行が使うことがあり、使う実行が無くなったときだけ VM のファイルを消す。`lookup(hostPath)`、実行の `acquire`、実行の `release`（消す VM のパスの一覧を返す）、`forget` を持つ。
+- `BotVmFileSystem`（`src/plugins/fs.ts`）: `processPathFromHostPath(hostPath)` をこの状態の `lookup` に写す。`sandboxMode` の上書きは今のまま。写せない Host のパスは `undefined`（`dsh-fs` の決まり）。
+- プラグイン（`src/plugins/program-images.ts`、行 `env-program-images`、`@loutres/dsh-bots/vm/program-images`）は PTC のボットのときだけ行に入れる（`executionRows`）。`fs` と `attachments` を inject し、`fs` がこのボットの `BotVmFileSystem` でなければはっきり失敗する。`tools/post-execute`（`prepend`）で `next()` の決定をそのまま返し、入れ子の呼び出し（`exec.parent` がある）でエラーでなく accept された結果の画像について、`attachments.imageHostPath(ref)` と `attachments.readImage(ref, signal)` でバイトを読み、`fs.resolve` と `fs.writeBytes` で VM の `directory` に書く（親ディレクトリは `fs.writeBytes` が作る）。同じ Host のパスが既にコピーされていて使う実行がいるなら書かない。書いた後、実行 `exec.parent.token` で状態に数える。コピーに失敗したら例外を投げ、DSH の pipeline がその入れ子の呼び出しをエラーにする。
+- 寿命: コピーは、その `run_code` の実行が終わったとき（成功、失敗、キャンセルのどれでも `tools/result` が来る）に `exec.token` で `release` する。ほかの実行がまだ使っていなければ、その VM のファイルを消す。プラグインが外れたら状態を忘れ、`fs` から外す（VM のファイルは残ってよい）。最初にコピーする前（最初に使うとき）に、`directory` を一度空にして、落ちたプロセスが残したファイルを消す。
+- ベースディレクトリ: ボットの VM の設定 `programImages`（既定 `/home/bot/.cache/dsh-bots/program-images`）を行の config の `directory` に入れる。`.cache` は保存する home から外す（`src/host/guest-home.ts`）ので、ホームの保存と戻しでも残らない。ワークスペースの外に置き、ボットのファイルには混ぜない。
 
 ### ensure
 
@@ -236,6 +253,13 @@ PTC の target では、今の手順（SSH が答える、helper を温める、
 - bootstrap の確かめ方は `sha256sum -- <ptcBootstrap>` の最初の欄と `ptcBootstrapHash` の比較。終了コードが 0 でない、または値が違えば ensure を失敗させる。
 - `PTC_BOOTSTRAP_SHA256` は `0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40`（npm の `@deepseek-ai/dsh-ptc-runtime-node@0.3.0-rc.4` の `lib/process.js`。DSH の Host に入っているものとも同じ）。`test/ptc-runtime.test.ts` が devDependency の `process.js` と `build-base-image.sh` の既定値を確かめる。
 - `test/ptc-runtime.test.ts` は、bot-vm の `ssh`（`bootstrapPath` と `bootstrapHash` つき）、dsh-ssh の本物の helper、`dsh-subprocess-ssh`、`./sandbox`、`./ptc-runtime` を組んでプログラムを動かす（「前提」の spike をテストにしたもの）。
+- `./program-images`（`src/plugins/program-images.ts`）は PTC のボットの行 `env-program-images` だけに置く。状態は `src/host/program-images.ts` の I/O のない `createProgramImageCopies` に分け、`BotVmFileSystem` は `setProgramImages` で受け取った状態の `lookup` だけを `processPathFromHostPath` に使う。
+- 画像の VM のパスは添付の id（`encodeURIComponent`）と media type の拡張子から作る。コピーするのは入れ子の呼び出しの `tools/post-execute` で、`next()` の決定（別の listener が accept で置き換えた content を含む）を見る。`block` やエラーではコピーしない。同じ Host のパスの同時のコピーは一つにまとめ、既に使う実行がいれば書き直さない。
+- 参照数は `run_code` の実行のトークン（入れ子の呼び出しの `exec.parent.token`、`run_code` 自身の `tools/result` の `exec.token`）で数える。消すのは使う実行が無くなったときだけで、消す処理は `tools/result` から始まり、終わりの signal では止めない（`FS_NOT_FOUND` だけは既に消えているものとして無視する）。
+- 最初のコピーの前に `directory` を一度片付ける。`directory` にファイル以外があるときは失敗する。画像をコピーできないときは `attachments.readImage` や `fs.writeBytes` の失敗を `could not copy image "<id>" into the bot VM: <理由>` で包んで投げ、pipeline が入れ子の呼び出しのエラーにする。`attachments.imageHostPath` が `undefined` のときは `image storage exposes no host path for "<id>"` で失敗する。
+- フックは `ctx.on` でプラグイン（ボットのプリセットのグループの scope）に登録する。DSH は `tools/post-execute` と `tools/result` を `exec.agent` で scope を絞って届ける（`dsh-tools` の `pipeline.ts`）。`tools/post-execute` は PTC の入れ子の呼び出しの `commit` で `executor.complete` が返る前に終わるので、その後の `PtcImage` への変換が写しを見られる。`tools/result` は `finish` から届き、キャンセルや失敗でも `complete` を通るので `run_code` の終わりを取りこぼさない。
+- ベースディレクトリは bot-vm の設定 `programImages`（既定 `DEFAULT_PROGRAM_IMAGES_DIR` = `/home/bot/.cache/dsh-bots/program-images`）。`settingsOf` から `RowSettings` を通り、行の config の `directory` に入る。プラグインの Config の `directory` の既定も同じ値。
+- 順序のテスト（`test/vm/ptc-image-order.test.ts`）は DSH の本物の `ToolsService` と `PtcToolRegistry` を組んで、入れ子の呼び出しの `tools/post-execute` が終わってから PTC が画像を写すことを確かめる。`@deepseek-ai/dsh-tools` と `@deepseek-ai/dsh-tool-registry-ptc` はそのテストのために root の devDependencies に 0.3.0-rc.4 で入れた（`package.json` の `"//"` に理由を書いた）。DSH の版を上げるときにこの順序が変わればテストが落ちる。
 
 **画面**
 

@@ -13,6 +13,7 @@ describe("the guest-tcp row", () => {
         helperHash: "0".repeat(64),
         ptcBootstrap: "/usr/lib/dsh/bootstrap.js",
         ptcBootstrapHash: "1".repeat(64),
+        programImages: "/home/bot/.cache/dsh-bots/program-images",
         ptcTimeoutMs: 1000,
         ptcMaxTimeoutMs: 2000,
         requestTimeoutMs: 1000,

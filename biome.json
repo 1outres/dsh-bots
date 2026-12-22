@@ -297,7 +297,11 @@
     },
     {
       "path": "./.biome/plugins/60-tool-waterfalls.grit",
-      "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/plugins/vault-guard.ts"]
+      "includes": [
+        "packages/*/src/**",
+        "!packages/dsh-bot-core/src/plugins/vault-guard.ts",
+        "!packages/dsh-bots/src/vm/plugins/program-images.ts"
+      ]
     },
     {
       "path": "./.biome/plugins/61-secret-strings.grit",
@@ -676,6 +680,58 @@
                       "@deepseek-ai/dsh-agent-preset-registry/**",
                       "@deepseek-ai/dsh-tools",
                       "@deepseek-ai/dsh-tools/**",
+                      "@deepseek-ai/dsh-credentials",
+                      "@deepseek-ai/dsh-credentials/**"
+                    ],
+                    "message": "Design rule 16: channel plugins must not import DSH session, preset, tool or credential services; use the bot service (botOf(ctx)), which keeps bot sessions under their preset and isolation and a channel's secrets in its settings."
+                  },
+                  {
+                    "group": ["imapflow", "imapflow/**", "nodemailer", "nodemailer/**"],
+                    "message": "Design rule 89: only packages/dsh-bots/src/mail/imap/ imports imapflow and only packages/dsh-bots/src/mail/smtp/ imports nodemailer, so every connection pins the server's certificate and the client libraries can be swapped there."
+                  },
+                  {
+                    "group": ["postal-mime", "postal-mime/**"],
+                    "message": "Design rule 90: only packages/dsh-bots/src/mail/mime/ imports postal-mime; everything else reads messages through mime/parse.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/dsh-bots/src/vm/plugins/program-images.ts",
+        "packages/dsh-bots/test/vm/program-images.test.ts",
+        "packages/dsh-bots/test/vm/ptc-image-order.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@loutres/*/src",
+                      "@loutres/*/src/**",
+                      "@loutres/*/lib",
+                      "@loutres/*/lib/**",
+                      "**/dsh-bot-*/src/**",
+                      "**/dsh-bot-*/lib/**",
+                      "**/dsh-bots/src/**",
+                      "**/dsh-bots/lib/**"
+                    ],
+                    "message": "Design rule 15: do not import another package's src/ or lib/; import its public entry (e.g. @loutres/dsh-bot-core), because internal paths change without notice."
+                  },
+                  {
+                    "group": [
+                      "@deepseek-ai/dsh-api-session-controller",
+                      "@deepseek-ai/dsh-api-session-controller/**",
+                      "@deepseek-ai/dsh-agent-preset-registry",
+                      "@deepseek-ai/dsh-agent-preset-registry/**",
                       "@deepseek-ai/dsh-credentials",
                       "@deepseek-ai/dsh-credentials/**"
                     ],

@@ -45,6 +45,7 @@ import {
   type SecretStore,
 } from "./host/placement/secrets"
 import { filePlacementStore, type StoreFiles } from "./host/placement/store"
+import { DEFAULT_PROGRAM_IMAGES_DIR } from "./host/program-images"
 import { readHostSetupBundle } from "./host/setup/bundle"
 import { createVmHostSetup } from "./host/setup/setup"
 import type { HostSetupBundle } from "./host/setup/shell"
@@ -105,6 +106,7 @@ export interface Config {
   helperHash: string
   ptcBootstrap: string
   ptcBootstrapHash: string
+  programImages: string
   ptcTimeoutMs: number
   ptcMaxTimeoutMs: number
   requestTimeoutMs: number
@@ -202,6 +204,12 @@ export const Config: z<Config> = z.object({
     .string()
     .default(PTC_BOOTSTRAP_SHA256)
     .description("SHA-256 of that process.js."),
+  programImages: z
+    .string()
+    .default(DEFAULT_PROGRAM_IMAGES_DIR)
+    .description(
+      "Guest directory where images for run_code programs are copied (outside the workspace; not saved with the home).",
+    ),
   ptcTimeoutMs: z
     .number()
     .default(PTC_TIMEOUT_MS)
@@ -398,6 +406,7 @@ export function settingsOf(config: Config, owner: string): EnvironmentSettings {
     helperHash: config.helperHash,
     ptcBootstrap: config.ptcBootstrap,
     ptcBootstrapHash: config.ptcBootstrapHash,
+    programImages: config.programImages,
     ptcTimeoutMs: config.ptcTimeoutMs,
     ptcMaxTimeoutMs: config.ptcMaxTimeoutMs,
     requestTimeoutMs: config.requestTimeoutMs,
