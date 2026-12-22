@@ -37,6 +37,7 @@ export type PreviewState =
 export interface PreviewModel extends Observable<PreviewState> {
   load(request: PreviewRequest): void
   extend(direction: ExtendDirection): void
+  recover(): void
   cancel(): void
 }
 
@@ -101,6 +102,18 @@ export function createPreviewModel(files: BotFilesClient, sessionId: string): Pr
             return
         }
       })
+    },
+    recover() {
+      const current = state.getSnapshot()
+      if (current.status === "failed" && current.failure.kind === "connection") {
+        this.load(current.request)
+      } else if (
+        current.status === "ready" &&
+        current.extension.status === "failed" &&
+        current.extension.failure.kind === "connection"
+      ) {
+        this.extend(current.extension.direction)
+      }
     },
     cancel() {
       controller?.abort()

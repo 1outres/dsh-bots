@@ -480,6 +480,13 @@ const EN = {
   "shell.menu": "Bot actions",
   "shell.error": "This session cannot be shown.",
   "shell.unavailable": "Bots are unavailable right now; this bot session may be out of date.",
+  "shell.connection.lost": "Connection lost · reconnecting ({time})",
+  "shell.connection.restored": "Connection restored",
+  "shell.connection.retry": "Reconnect now",
+  "shell.state.working": "Working",
+  "shell.state.error": "Error",
+  "shell.state.vmApplying": "Preparing VM",
+  "shell.state.vmFailed": "VM problem",
   "shell.classifying": "Loading the session…",
   "shell.preparing": "{name} is getting ready…",
   "shell.preparing.pending": "Preparing the bot…",
@@ -716,7 +723,8 @@ const EN = {
     "The bot's files are unavailable right now (is its virtual machine running?).",
   "files.error.remote-mount-failed":
     "The file viewer could not connect: bot-core's Remote failed to mount in this page (see the browser console).",
-  "files.error.connection": "The connection to the bot's files failed. Try again.",
+  "files.error.connection":
+    "Cannot reach the bot right now. This reloads by itself when the connection is back.",
   "files.error.bad-request": "The request for this file was refused as malformed.",
   "files.error.protocol":
     "The file viewer received a response it does not understand (see the browser console).",
@@ -1416,6 +1424,13 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "shell.menu": "ボットの操作",
   "shell.error": "このセッションは表示できません。",
   "shell.unavailable": "ボットを今は利用できません。このセッションの情報は古い可能性があります。",
+  "shell.connection.lost": "接続が切れました · 再接続しています（{time}）",
+  "shell.connection.restored": "接続が戻りました",
+  "shell.connection.retry": "今すぐ再接続",
+  "shell.state.working": "作業中",
+  "shell.state.error": "エラー",
+  "shell.state.vmApplying": "VM を準備中",
+  "shell.state.vmFailed": "VM に問題",
   "shell.classifying": "セッションを読み込んでいます…",
   "shell.preparing": "「{name}」が準備しています…",
   "shell.preparing.pending": "ボットを準備しています…",
@@ -1655,7 +1670,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
     "ボットのファイルを今は利用できません（仮想マシンは動いていますか？）。",
   "files.error.remote-mount-failed":
     "ファイルビューアーが接続できません。このページで bot-core の Remote をマウントできませんでした（ブラウザーのコンソールを確認してください）。",
-  "files.error.connection": "ボットのファイルへの接続に失敗しました。もう一度お試しください。",
+  "files.error.connection": "今はボットにつながっていません。接続が戻ると自動で読み込み直します。",
   "files.error.bad-request": "このファイルの要求は不正な形式として拒否されました。",
   "files.error.protocol":
     "ファイルビューアーが解釈できない応答を受け取りました（ブラウザーのコンソールを確認してください）。",

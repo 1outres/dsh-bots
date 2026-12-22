@@ -256,6 +256,56 @@ describe("the tree model", () => {
   })
 })
 
+describe("recovering after the connection returns", () => {
+  const down = new BotFileError({ kind: "connection", message: "down" })
+
+  it("lists a directory again only when it failed on the connection", async () => {
+    let up = false
+    const list = vi.fn(async (_s: string, path: string) => {
+      if (!up) throw down
+      return { path, entries: [{ name: "a.ts", type: "file" as const }], truncated: false }
+    })
+    const tree = createTreeModel(client({ list }), "b1")
+    tree.load()
+    await settle()
+    expect(tree.getSnapshot().directories[""]).toMatchObject({ status: "failed" })
+    up = true
+    tree.recover()
+    await settle()
+    expect(tree.getSnapshot().directories[""]).toEqual({ status: "listed", truncated: false })
+    tree.recover()
+    await settle()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not retry a refusal of the Host", async () => {
+    const refusal = new BotFileError({ kind: "host", code: "bot-file/not-found", message: "no" })
+    const read = vi.fn(() => Promise.reject(refusal))
+    const model = createPreviewModel(client({ read }), "b1")
+    model.load({ path: "a.ts", revision: 1 })
+    await settle()
+    model.recover()
+    await settle()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it("loads a preview that failed on the connection once more", async () => {
+    let up = false
+    const read = vi.fn(async () => {
+      if (!up) throw down
+      return text(0, ["x"], true)
+    })
+    const model = createPreviewModel(client({ read }), "b1")
+    model.load({ path: "a.ts", revision: 1 })
+    await settle()
+    expect(model.getSnapshot().status).toBe("failed")
+    up = true
+    model.recover()
+    await settle()
+    expect(model.getSnapshot().status).toBe("ready")
+  })
+})
+
 describe("the search model", () => {
   it("searches the trimmed query once it has stopped changing for the debounce delay", async () => {
     const timers = fakeTimers()

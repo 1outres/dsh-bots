@@ -25,6 +25,7 @@ export interface ShellMenuEntry {
   readonly id: string
   readonly order: number
   label(t: Translate, bot: BotView): string
+  title(t: Translate): string
   readonly icon: ComponentType<{ size?: number }>
   shown?(context: ShellMenuContext): boolean
   pressed?(context: ShellMenuContext): Observable<boolean>
@@ -86,6 +87,7 @@ export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntr
       id: FILES_ENTRY_ID,
       order: 150,
       label: (t, bot) => t("shell.files", { name: bot.name }),
+      title: (t) => t("files.title"),
       icon: IconFolder,
       pressed: ({ sessionId }) => derive([viewer], () => viewer.of(sessionId).open),
       run: ({ sessionId }) => viewer.toggle(sessionId),
@@ -94,6 +96,7 @@ export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntr
       id: NOTES_ENTRY_ID,
       order: 155,
       label: (t, bot) => t("shell.notes", { name: bot.name }),
+      title: (t) => t("notes.title"),
       icon: IconNotes,
       pressed: ({ sessionId }) =>
         derive([panels], (open) => samePanel(open[sessionId], NOTES_PANEL)),
@@ -103,6 +106,7 @@ export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntr
       id: ACTIONS_ENTRY_ID,
       order: 160,
       label: (t, bot) => t("shell.actions", { name: bot.name }),
+      title: (t) => t("approvals.title"),
       icon: IconActions,
       pressed: ({ sessionId }) =>
         derive([panels], (open) => samePanel(open[sessionId], ACTIONS_PANEL)),
@@ -130,6 +134,7 @@ export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntr
       id: SESSION_LOG_ENTRY_ID,
       order: 165,
       label: (t, bot) => t("shell.sessionLog", { name: bot.name }),
+      title: (t) => t("sessionLog.title"),
       icon: IconSessionLog,
       shown: ({ bot, sessionId }) => bot.mainSessionId === sessionId,
       pressed: ({ sessionId }) =>

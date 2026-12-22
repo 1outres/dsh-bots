@@ -35,6 +35,7 @@ describe("shell menu", () => {
     id,
     order,
     label: () => id,
+    title: () => id,
     icon: () => null,
     run: () => {},
   })

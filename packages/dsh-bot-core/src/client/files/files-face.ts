@@ -17,6 +17,7 @@ export interface FilesFace {
 
 export interface SessionModels extends Pick<FilesFace, "treeOf" | "searchOf" | "previewOf"> {
   forget(keep: (sessionId: string) => boolean): void
+  recover(): void
   dispose(): void
 }
 
@@ -53,6 +54,13 @@ export function createSessionModels(files: BotFilesClient, timers: Timers): Sess
         if (keep(sessionId)) continue
         release(models)
         sessions.delete(sessionId)
+      }
+    },
+    recover() {
+      for (const models of sessions.values()) {
+        models.tree.recover()
+        models.search.recover()
+        models.preview.recover()
       }
     },
     dispose() {

@@ -7,6 +7,7 @@ import {
   protocolFailure,
   reportProtocolFailure,
 } from "./file-failure"
+import type { Observable } from "./observable"
 import type { BotFilesRemote, RemoteMount } from "./remote"
 
 export type BotFilesClient = BotFilesApi
@@ -60,7 +61,13 @@ function unwrap<T>(result: unknown): T {
   throw failed(refusalOf(result))
 }
 
-export function createBotFilesClient(mount: Promise<RemoteMount>): BotFilesClient {
+const isValidResult = (result: unknown) => isRecord(result) && typeof result.ok === "boolean"
+
+export function createBotFilesClient(
+  mount: Promise<RemoteMount>,
+  generation?: Observable<object | undefined>,
+): BotFilesClient {
+  const disconnected = () => generation !== undefined && generation.getSnapshot() === undefined
   const call = async <T>(run: (files: BotFilesRemote) => Promise<unknown>): Promise<T> => {
     const mounted = await mount
     if (mounted.status === "failed") {
@@ -72,6 +79,9 @@ export function createBotFilesClient(mount: Promise<RemoteMount>): BotFilesClien
     } catch (error) {
       if (isAbort(error)) throw error
       throw failed({ kind: "connection", message: messageOf(error) })
+    }
+    if (!isValidResult(result) && disconnected()) {
+      throw failed({ kind: "connection", message: "the connection is down" })
     }
     return unwrap<T>(result)
   }

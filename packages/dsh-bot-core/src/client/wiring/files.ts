@@ -13,12 +13,24 @@ export interface FilesSources {
   readonly bots: Observable<BotsState>
   readonly classify: SessionClassifier["classify"]
   readonly linksAvailable: Observable<boolean>
+  readonly generation: Observable<object | undefined>
 }
 
 export function wireFiles(ctx: ClientContext, sources: FilesSources): FilesFace {
   const viewer = createViewer()
-  const models = createSessionModels(createBotFilesClient(sources.remote), BROWSER_TIMERS)
+  const models = createSessionModels(
+    createBotFilesClient(sources.remote, sources.generation),
+    BROWSER_TIMERS,
+  )
   ctx.effect(() => () => models.dispose(), "bot-core: file models")
+  ctx.effect(() => {
+    let known = sources.generation.getSnapshot()
+    return sources.generation.subscribe(() => {
+      const next = sources.generation.getSnapshot()
+      if (next !== undefined && next !== known) models.recover()
+      known = next
+    })
+  }, "bot-core: reload the files that failed while disconnected")
 
   const isBotSession = (sessionId: string) => sources.classify(sessionId).kind === "bot"
   ctx.effect(

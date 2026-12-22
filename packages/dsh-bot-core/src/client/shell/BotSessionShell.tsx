@@ -33,7 +33,9 @@ import { botShellView, shellPhase } from "../shell-phase"
 import type { Translate } from "../types"
 import { useCompactLayout } from "../ui"
 import { LOGINS_SECTION } from "../vaults/sections"
+import { panelEntryId } from "./escape-close"
 import type { ShellSlotProps } from "./face"
+import { headerState, sessionName } from "./header-state"
 import { PreparingSession } from "./PreparingSession"
 import { BotHeader, PendingHeader, SHELL_NAME_SELECTOR } from "./ShellHeader"
 import {
@@ -47,6 +49,7 @@ import {
 } from "./ShellMenuBar"
 import { BotErrorStatus, ConnectionStatus, IncidentStatus, ShellNotice } from "./ShellNotice"
 import type { ShellBot } from "./shell-view"
+import { useEscapeClose } from "./use-escape-close"
 
 function ChatOnlyView(props: ConversationViewsProps) {
   return <>{props.renderSlot(SLOT.conversationSession, { view: "chat" })}</>
@@ -135,6 +138,19 @@ export function BotSessionShell(props: BotSessionShellProps) {
   )
   const focusName = useCallback(() => focusWithin(SHELL_NAME_SELECTOR), [focusWithin])
   const header = { t, sessionTitle, compact }
+  const openPanel = useObservable(props.panels)[sessionId]
+  const filesOpen = useObservable(props.files.viewer).sessions[sessionId]?.open === true
+  const popoverOpen = useObservable(props.popovers)[sessionId] !== undefined
+  const covered = useObservable(props.settingsStack).length > 0 || popoverOpen
+  useEscapeClose(shellRef, { panelOpen: filesOpen || openPanel !== undefined, covered }, () => {
+    if (filesOpen) {
+      props.files.viewer.close(sessionId)
+      focusEntry(FILES_ENTRY_ID)
+    } else if (openPanel !== undefined) {
+      props.panels.close(sessionId)
+      focusEntry(panelEntryId(openPanel))
+    }
+  })
   return (
     <div
       ref={shellRef}
@@ -147,10 +163,15 @@ export function BotSessionShell(props: BotSessionShellProps) {
         {known === undefined ? (
           <PendingShellHeader {...props} {...header} />
         ) : (
-          <KnownShellHeader {...props} {...header} bot={known} />
+          <KnownShellHeader
+            {...props}
+            {...header}
+            bot={known}
+            running={session?.running === true}
+          />
         )}
         <div className="dshb-shell-banners" data-dshb-shell-banners="">
-          <ConnectionStatus t={t} bots={props.bots} />
+          <ConnectionStatus t={t} bots={props.bots} reconnectNow={props.reconnectNow} />
           {known !== undefined && <BotIncidents {...props} bot={known} />}
           {known !== undefined && <BotError {...props} bot={known} afterDismiss={focusName} />}
           <ShellNotice
@@ -268,13 +289,23 @@ function pendingMenus(props: BotSessionShellProps, compact: boolean): ShellMenus
   return menusOf(t, compact, props.menu, { bar: render, menu: render })
 }
 
-function KnownShellHeader(props: KnownProps & HeaderInput & { readonly bot: BotView }) {
+function KnownShellHeader(
+  props: KnownProps & HeaderInput & { readonly bot: BotView; readonly running: boolean },
+) {
   const menus = useKnownMenus(props, props.bot, props.compact)
+  const error = useObservable(props.status)[props.bot.id]?.error
+  const vm = useObservable(props.environmentOf(props.bot.id))
   return (
     <BotHeader
       t={props.t}
       bot={props.bot}
-      sessionTitle={props.sessionTitle === props.bot.name ? undefined : props.sessionTitle}
+      sessionTitle={sessionName(
+        props.sessionTitle,
+        props.bot.name,
+        props.bot.mainSessionId === props.sessionId,
+        props.t("mains.title"),
+      )}
+      state={headerState({ running: props.running, error, vm })}
       openSettings={props.openSettings}
       menuButton={menus.button}
     />

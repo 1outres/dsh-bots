@@ -118,6 +118,7 @@ export const SHELL_CSS = `
   overflow: hidden;
   white-space: nowrap;
 }
+.dshb-shell-title .dshb-ui-pill { flex: none; }
 .dshb-shell-face {
   flex: none;
   display: inline-flex;
@@ -199,20 +200,64 @@ export const SHELL_CSS = `
   box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-base);
 }
 
-/* The first button's centre sits on the header's centre line (25px). */
+/* The first icon's centre sits on the header's centre line (25px). */
 .dshb-shell-bar {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   box-sizing: border-box;
-  width: 52px;
-  padding: 9px 0 14px;
+  width: 76px;
+  padding: 8px 4px 14px;
   border-left: 0.5px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-base);
 }
-.dshb-shell-bar .dshb-shell-button { width: 32px; height: 32px; }
+.dshb-shell-bar .dshb-shell-button {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 2px 6px;
+}
+.dshb-shell-glyph { position: relative; display: inline-flex; width: 18px; height: 18px; }
+.dshb-shell-glyph .dshb-shell-dot { top: -3px; right: -4px; }
+.dshb-shell-glyph .dshb-shell-count { top: -7px; right: -10px; }
+.dshb-shell-caption {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dshb-shell-bar [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 6px);
+  z-index: 50;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-prominent);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.dshb-shell-bar [data-tip]:focus-visible::after { opacity: 1; }
+@media (hover: hover) {
+  .dshb-shell-bar [data-tip]:hover::after { opacity: 1; }
+}
 
 .dshb-shell-menu { position: relative; flex: none; display: inline-flex; }
 .dshb-shell-menu-scrim { position: fixed; inset: 0; z-index: 39; }
@@ -253,19 +298,14 @@ export const SHELL_CSS = `
 .dshb-shell-menu-item .dshb-shell-count,
 .dshb-shell-menu-item .dshb-shell-dot { position: static; box-shadow: none; }
 
-/* Banners float under the header over the transcript: they never move it. */
 .dshb-shell-banners {
-  position: absolute;
-  top: 50px;
-  right: 0;
-  left: 0;
-  z-index: 12;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 16px 0;
-  pointer-events: none;
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 .dshb-shell-banners:empty { display: none; }
 .dshb-shell-banner {
@@ -284,7 +324,6 @@ export const SHELL_CSS = `
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
-  pointer-events: auto;
 }
 .dshb-shell-banner:not(:has(.dshb-shell-banner-close)) { padding-right: 14px; }
 .dshb-shell-banner::before {
@@ -318,6 +357,16 @@ export const SHELL_CSS = `
 .dshb-shell-banner-close:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 0;
+}
+
+@media (pointer: coarse) {
+  .dshb-shell-header .dshb-shell-button,
+  .dshb-panel-header .dshb-shell-button { width: 44px; height: 44px; }
+  .dshb-panel-header { gap: 8px; }
+  .dshb-panel-header > .dshb-shell-button:first-child { margin-left: -12px; }
+  .dshb-shell-menu-item { min-height: 44px; }
+  .dshb-shell-banner .dshb-ui-button { min-height: 44px; }
+  .dshb-shell-banner-close { width: 44px; height: 44px; margin: -10px -4px -10px 0; }
 }
 
 /* Side panels (Files, Actions, connectors): beside the chat, which keeps 640px (the panel gives way first), a sheet when even the narrowest panel would not leave that. */

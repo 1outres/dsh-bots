@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 import { BotFileError } from "../src/client/file-failure"
 import { createBotFilesClient } from "../src/client/files"
+import { createStore } from "../src/client/observable"
 import type {
   BotChannelsRemote,
   BotFilesRemote,
@@ -110,6 +111,20 @@ describe("createBotFilesClient", () => {
       message: "socket closed",
     })
     await expect(files.search("b1", { query: "x" })).rejects.toBe(abort)
+  })
+
+  it("reads a malformed answer as a lost connection while the connection is down", async () => {
+    const generation = createStore<object | undefined>(undefined)
+    const files = createBotFilesClient(
+      mounted({ list: vi.fn(async () => undefined) as unknown as BotFilesRemote["list"] }),
+      generation,
+    )
+    expect(await failureOf(files.list("b1", ""))).toMatchObject({ kind: "connection" })
+    generation.set({})
+    expect(await failureOf(files.list("b1", ""))).toMatchObject({
+      kind: "protocol",
+      violation: { kind: "malformed-result" },
+    })
   })
 
   it("reports a failed mount without calling the Host", async () => {

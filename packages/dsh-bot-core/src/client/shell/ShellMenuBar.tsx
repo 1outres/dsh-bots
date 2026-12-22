@@ -188,7 +188,7 @@ export function EntryButton({ t, entry, context, focus }: EntryProps) {
       data-dshb-shell-entry={entry.id}
       tabIndex={focus.tabIndex}
       aria-label={label}
-      title={label}
+      data-tip={label}
       aria-disabled={state.disabled || undefined}
       aria-pressed={state.pressed}
       onFocus={focus.onFocus}
@@ -196,8 +196,11 @@ export function EntryButton({ t, entry, context, focus }: EntryProps) {
         if (!state.disabled) runEntry(entry, context, event.currentTarget)
       }}
     >
-      <Icon size={16} />
-      <EntryMark count={state.count} attention={state.attention} />
+      <span className="dshb-shell-glyph">
+        <Icon size={18} />
+        <EntryMark count={state.count} attention={state.attention} />
+      </span>
+      <span className="dshb-shell-caption">{entry.title(t)}</span>
     </button>
   )
 }
@@ -259,11 +262,14 @@ export function PendingEntryButton(props: {
       data-dshb-shell-entry={entry.id}
       tabIndex={focus.tabIndex}
       aria-label={label}
-      title={label}
+      data-tip={label}
       aria-disabled
       onFocus={focus.onFocus}
     >
-      <Icon size={16} />
+      <span className="dshb-shell-glyph">
+        <Icon size={18} />
+      </span>
+      <span className="dshb-shell-caption">{entry.title(t)}</span>
     </button>
   )
 }

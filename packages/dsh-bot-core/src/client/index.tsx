@@ -166,6 +166,7 @@ export function apply(ctx: ClientContext): void {
     bots,
     classify: classification.classify,
     linksAvailable: lockdown.linksAvailable,
+    generation: ctx.connection.generation,
   })
   wireRightbar(ctx, { classification, viewer: files.viewer, lockdown })
   wireInteractions(ctx, { remote, classification, managed })
@@ -182,7 +183,9 @@ export function apply(ctx: ClientContext): void {
     binding: classification.binding,
     connectors,
   })
+  const environment = createEnvironmentClient(remote)
   const shell = wireShell(ctx, {
+    environment,
     classification,
     bots,
     rightbarRegistration: rightbar,
@@ -274,7 +277,6 @@ export function apply(ctx: ClientContext): void {
   wireHeartbeat(ctx, { heartbeat: createHeartbeatClient(remote), screens })
   wireSkills(ctx, { skills: createSkillsClient(remote), screens })
   wireSettingChanges(ctx, { changes: createSettingChangesClient(remote), screens })
-  const environment = createEnvironmentClient(remote)
   wireEnvironment(ctx, { environment, screens })
   wireWebLookup(ctx, webLookup, screens)
   wireSharedChannels(ctx, sharedChannels, screens)

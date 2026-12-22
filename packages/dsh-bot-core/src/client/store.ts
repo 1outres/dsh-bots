@@ -1,3 +1,4 @@
+import { BASE_DELAY_MS, nextDelay, pause } from "./backoff"
 import { createStore, type Observable } from "./observable"
 import {
   BOT_CORE_REMOTE,
@@ -6,6 +7,7 @@ import {
   type RemoteMount,
   type RemoteNamespace,
 } from "./remote"
+import { retryNow } from "./retry-now"
 import { type BotsState, snapshotOf } from "./session-classification"
 import type { ClientContext } from "./types"
 
@@ -65,28 +67,6 @@ export interface BotsStore extends Observable<BotsState> {
   dispose(): void
 }
 
-const BASE_DELAY_MS = 1000
-const MAX_DELAY_MS = 30_000
-
-function pause(ms: number, generation: Observable<object | undefined>, since: object | undefined) {
-  return new Promise<void>((resolve) => {
-    const reconnected = () => {
-      const current = generation.getSnapshot()
-      return current !== undefined && current !== since
-    }
-    const done = () => {
-      clearTimeout(timer)
-      off()
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    const off = generation.subscribe(() => {
-      if (reconnected()) done()
-    })
-    if (reconnected()) done()
-  })
-}
-
 function disconnected(state: BotsState, error: string | undefined): BotsState {
   const snapshot = snapshotOf(state)
   if (snapshot !== undefined) return { status: "reconnecting", snapshot }
@@ -125,8 +105,8 @@ export function watchBots(
       }
       if (disposed) return
       state.set(disconnected(state.getSnapshot(), error))
-      await pause(backoff, generation, attempt)
-      backoff = delivered ? BASE_DELAY_MS : Math.min(backoff * 2, MAX_DELAY_MS)
+      const wake = await pause(backoff, generation, attempt, retryNow)
+      backoff = delivered || wake === "retry" ? BASE_DELAY_MS : nextDelay(backoff)
     }
   }
 

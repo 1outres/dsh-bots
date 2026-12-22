@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { publishCarriers } from "../src/client/interactions/carrier"
-import { initialDraft, reduceDraft, submissionOf } from "../src/client/interactions/question-draft"
+import { createMinimizedCards } from "../src/client/interactions/minimized"
+import {
+  initialDraft,
+  reduceDraft,
+  skipOutcome,
+  submissionOf,
+} from "../src/client/interactions/question-draft"
 import type {
   SessionInteractions,
   SessionInteractionsState,
@@ -109,5 +115,38 @@ describe("the Web cards of a session", () => {
     followed.set(undefined)
     expect(published.every((entry) => !entry.live)).toBe(true)
     stop()
+  })
+})
+
+describe("skipping a question", () => {
+  it("only moves on while questions are left, and sends at the last one", () => {
+    const first = skipOutcome(QUESTIONS, initialDraft(QUESTIONS), 0)
+    expect(first.submission).toBeUndefined()
+    expect(first.draft.page).toBe(1)
+    const last = skipOutcome(QUESTIONS, { ...first.draft, page: 2 }, 2)
+    expect(last.submission).toEqual({ kind: "incomplete", page: 1 })
+    const single = skipOutcome(
+      [QUESTIONS[2] as BotQuestion],
+      initialDraft([QUESTIONS[2] as BotQuestion]),
+      0,
+    )
+    expect(single.submission).toEqual({ kind: "ready", answers: [{ id: "free", selected: [] }] })
+  })
+})
+
+describe("the minimized cards", () => {
+  it("remembers which cards are minimized and tells only about real changes", () => {
+    const cards = createMinimizedCards()
+    let changes = 0
+    cards.subscribe(() => {
+      changes += 1
+    })
+    cards.set("a", true)
+    cards.set("a", true)
+    cards.set("b", false)
+    expect(cards.getSnapshot().has("a")).toBe(true)
+    cards.set("a", false)
+    expect(cards.getSnapshot().has("a")).toBe(false)
+    expect(changes).toBe(2)
   })
 })

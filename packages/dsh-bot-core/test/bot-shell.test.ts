@@ -8,6 +8,7 @@ import { MainConversationView } from "../src/client/main-view/MainConversationVi
 import { createSessionLogSeats } from "../src/client/main-view/seats"
 import type { TimelineState } from "../src/client/main-view/state"
 import { createUnreadStore } from "../src/client/main-view/unread"
+import type { FeedState } from "../src/client/remote-feed"
 import type {
   BotsState,
   RegistrationStatus,
@@ -24,6 +25,7 @@ import { builtinShellEntries, createShellMenu } from "../src/client/shell-menu"
 import type { SessionListState, SessionSummary } from "../src/client/types"
 import { createViewer, type Viewer } from "../src/client/viewer"
 import type { SettingsScreenId } from "../src/client/wiring/screens"
+import type { BotEnvironmentView } from "../src/shared/environment"
 import { bot, idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./support/client"
 import { notesFace } from "./support/notes"
 
@@ -109,6 +111,8 @@ function props(overrides: Partial<ShellSlotProps> = {}) {
     progress: value<string | null>(null),
     pending: { retryCreate() {}, discardCreate() {}, retryRemove() {}, dismissRemove() {} },
     lockdownNotice: createNoticeDismissal(),
+    reconnectNow: () => {},
+    environmentOf: () => value<FeedState<BotEnvironmentView>>({ status: "loading" }),
     menu: menuOf(viewer, panels),
     openSettings: () => {},
     status: value({}),
@@ -177,6 +181,39 @@ describe("ShellRoot", () => {
       props({ sessionId: undefined, classification: value({ kind: "unknown" }) }).shellProps,
     )
     expect(html).toContain('data-dshb-shell-classifying=""')
+  })
+
+  it("marks the header while the bot works or fails, and names the Main", () => {
+    const working = render(
+      props({
+        useSession: (selector) => selector({ blank: false, running: true, openState: "open" }),
+        useSessions: (selector) =>
+          selector({ ...list(["m1"]), byId: { m1: { ...summary("m1"), displayTitle: "Bot x" } } }),
+      }).shellProps,
+    )
+    expect(working).toContain('data-dshb-shell-state="working"')
+    expect(working).toContain("shell.state.working")
+    expect(working).toContain(">mains.title</span>")
+    const failed = render(props({ status: value({ x: { error: "no VM" } }) }).shellProps)
+    expect(failed).toContain('data-dshb-shell-state="error"')
+    expect(render(props().shellProps)).not.toContain("data-dshb-shell-state")
+  })
+
+  it("names every menu bar entry with a caption and an instant tip", () => {
+    const html = render(props().shellProps)
+    for (const [id, caption] of [
+      ["bot-core.files", "files.title"],
+      ["bot-core.notes", "notes.title"],
+      ["bot-core.actions", "approvals.title"],
+      ["bot-core.session-log", "sessionLog.title"],
+    ]) {
+      expect(html).toMatch(
+        new RegExp(
+          `data-dshb-shell-entry="${id}"[^>]*data-tip="[^"]+"[^>]*>.*?<span class="dshb-shell-caption">${caption}</span>`,
+        ),
+      )
+    }
+    expect(html).not.toMatch(/data-dshb-shell-entry="[^"]+"[^>]*\stitle=/)
   })
 
   it("shows the bot's header, Chat only and the menu bar, without DSH's header", () => {
@@ -331,7 +368,8 @@ describe("ShellRoot", () => {
         )
         expect(html).toContain('data-dshb-shell-unavailable=""')
         expect(html).toMatch(/role="alert"[^>]*><span[^>]*>shell\.unavailable/)
-        expect(html).not.toContain("bots.reconnecting")
+        expect(html).toContain("shell.connection.retry")
+        expect(html).not.toContain("shell.connection.lost")
       }
     },
   )
@@ -343,15 +381,29 @@ describe("ShellRoot", () => {
     }
     const html = render(props({ bots: value(state) }).shellProps)
     expect(html).toContain('data-dshb-shell-reconnecting=""')
-    expect(html).toMatch(/role="status"[^>]*><span[^>]*>bots\.reconnecting/)
+    expect(html).toMatch(
+      /role="status"[^>]*><span[^>]*>shell\.connection\.lost\(mainView\.duration\.second\(0\)\)/,
+    )
+    expect(html).toContain("shell.connection.retry")
     expect(html).not.toContain("shell.unavailable")
     expect(html).toContain("Bot x")
+  })
+
+  it("puts the connection line in the flow between the header and the conversation", () => {
+    const state: BotsState = {
+      status: "reconnecting",
+      snapshot: { bots: [target], pending: [], preparingSessionIds: [] },
+    }
+    const html = render(props({ bots: value(state) }).shellProps)
+    expect(html).toMatch(
+      /<\/header><div class="dshb-shell-banners" data-dshb-shell-banners="">.*data-dshb-shell-reconnecting.*<\/div>\[content\]/,
+    )
   })
 
   it("says nothing about the list while it loads or is ready", () => {
     for (const state of [READY, { status: "loading" }] satisfies BotsState[]) {
       const html = render(props({ bots: value(state) }).shellProps)
-      expect(html).not.toContain("bots.reconnecting")
+      expect(html).not.toContain("shell.connection")
       expect(html).not.toContain("shell.unavailable")
     }
   })

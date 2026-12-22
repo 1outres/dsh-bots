@@ -1,3 +1,4 @@
+import type { BotEnvironmentView } from "../../shared/environment"
 import type { ActionsHub } from "../approvals/hub"
 import type { RenderShellSlot } from "../connector-panels/ConnectorPanel"
 import type { ConnectorPanelsFace } from "../connector-panels/face"
@@ -8,6 +9,7 @@ import type { PanelWidth } from "../files/panel-width"
 import type { MainViewFace } from "../main-view/face"
 import type { NotesFace } from "../notes/face"
 import type { Observable } from "../observable"
+import type { FeedState } from "../remote-feed"
 import type { InquiriesHub } from "../senders/inquiries"
 import type { BotsState, RegistrationStatus, SessionClass } from "../session-classification"
 import type { ShellMenu } from "../shell-menu"
@@ -22,6 +24,8 @@ export interface ShellFace {
   readonly bots: Observable<BotsState>
   readonly rightbarRegistration: Observable<RegistrationStatus>
   readonly lockdownNotice: NoticeDismissal
+  environmentOf(botId: string): Observable<FeedState<BotEnvironmentView>>
+  reconnectNow(): void
   readonly menu: ShellMenu
   openSettings(botId: string, section?: string): void
   readonly status: Observable<Readonly<Record<string, BotStatus>>>

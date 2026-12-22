@@ -21,6 +21,7 @@ export function connectorEntries(
       id: `connector:${connectorId}`,
       order: FIRST_ORDER + index,
       label: (t, bot) => t("shell.connector", { title: text(panel.title), name: bot.name }),
+      title: () => text(panel.title),
       icon: CONNECTOR_PANEL_GLYPHS[panel.icon],
       pressed: ({ sessionId }) => place.shows(sessionId, connectorId),
       attention: () => waiting,

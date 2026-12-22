@@ -244,6 +244,11 @@ export const INTERACTIONS_CSS = `
   .dshb-ask-option { padding: 8px 6px; }
   .dshb-ask-footer { align-items: flex-end; padding: 0 10px; }
 }
+@media (pointer: coarse) {
+  .dshb-ask-icon { width: 44px; height: 44px; margin: -10px; }
+  .dshb-ask-option { min-height: 44px; }
+  .dshb-ask-footer .dshb-ui-button { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .dshb-ask-option { transition: none; }
 }

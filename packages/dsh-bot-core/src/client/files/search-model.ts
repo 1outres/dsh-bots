@@ -39,6 +39,7 @@ export interface SearchModel extends Observable<SearchState> {
   setQuery(query: string): void
   toggle(path: string, expanded: boolean): void
   refresh(): void
+  recover(): void
   cancel(): void
 }
 
@@ -131,6 +132,10 @@ export function createSearchModel(
     },
     refresh() {
       search(termOf(state.getSnapshot().result))
+    },
+    recover() {
+      const { result } = state.getSnapshot()
+      if (result.status === "failed" && result.failure.kind === "connection") search(result.term)
     },
     cancel() {
       stop()

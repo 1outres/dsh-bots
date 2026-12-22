@@ -20,6 +20,7 @@ export interface TreeModel extends Observable<TreeSnapshot> {
   load(): void
   toggle(path: string, expanded: boolean): void
   refresh(): void
+  recover(): void
   dispose(): void
 }
 
@@ -109,6 +110,12 @@ export function createTreeModel(files: BotFilesClient, sessionId: string): TreeM
       if (disposed) return
       list("")
       for (const path of expanded) list(path)
+    },
+    recover() {
+      if (disposed) return
+      for (const [path, directory] of [...directories]) {
+        if (directory.status === "failed" && directory.failure.kind === "connection") list(path)
+      }
     },
     dispose() {
       disposed = true

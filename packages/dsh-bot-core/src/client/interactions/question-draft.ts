@@ -102,3 +102,18 @@ export function submissionOf(
 export function isAnswered(item: QuestionDraftItem | undefined): boolean {
   return item !== undefined && answered(item)
 }
+
+export interface SkipOutcome {
+  readonly draft: QuestionDraft
+  readonly submission: DraftSubmission | undefined
+}
+
+export function skipOutcome(
+  questions: readonly BotQuestion[],
+  draft: QuestionDraft,
+  question: number,
+): SkipOutcome {
+  const next = reduceDraft(questions, draft, { kind: "skip", question })
+  const last = question === questions.length - 1
+  return { draft: next, submission: last ? submissionOf(questions, next) : undefined }
+}

@@ -2,10 +2,12 @@ import type { ActionsHub } from "../approvals/hub"
 import { CONNECTOR_PANEL_SLOT } from "../connector-panels/ConnectorPanel"
 import type { ConnectorPanelsFace } from "../connector-panels/face"
 import { SLOT } from "../dsh/slots"
+import type { EnvironmentClient } from "../environment/client"
 import type { FilesFace } from "../files/files-face"
 import { ACTIONS_PANEL_WIDTH, createPanelWidth } from "../files/panel-width"
 import type { NotesFace } from "../notes/face"
 import { createStore, type Observable } from "../observable"
+import { retryNow } from "../retry-now"
 import type { InquiriesHub } from "../senders/inquiries"
 import type { BotsState, RegistrationStatus } from "../session-classification"
 import type { ShellFace } from "../shell/face"
@@ -39,6 +41,7 @@ export interface ShellSources {
   readonly connectorPanels: ConnectorPanelsFace
   readonly incidents: ShellFace["incidents"]
   readonly mainView: ShellFace["mainView"]
+  readonly environment: Pick<EnvironmentClient, "bot">
 }
 
 export function wireShell(
@@ -73,6 +76,8 @@ export function wireShell(
     bots: sources.bots,
     rightbarRegistration: sources.rightbarRegistration,
     lockdownNotice: createNoticeDismissal(),
+    reconnectNow: () => retryNow.trigger(),
+    environmentOf: (botId) => sources.environment.bot(botId),
     menu,
     openSettings: sources.openSettings,
     status: actions.status,

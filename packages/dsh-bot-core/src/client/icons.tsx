@@ -699,14 +699,15 @@ export function IconServer({ size = 16 }: IconProps) {
 export function IconSessionLog({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
       <path
-        d="M4.75 6l1.75 1.5-1.75 1.5M8 10h3.25"
+        d="M6.25 3.5h7.25M6.25 8h7.25M6.25 12.5h4.5"
         stroke="currentColor"
-        strokeWidth="1.2"
+        strokeWidth="1.3"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
+      <circle cx="2.75" cy="3.5" r="0.9" fill="currentColor" />
+      <circle cx="2.75" cy="8" r="0.9" fill="currentColor" />
+      <circle cx="2.75" cy="12.5" r="0.9" fill="currentColor" />
     </svg>
   )
 }

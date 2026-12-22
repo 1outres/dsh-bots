@@ -17,7 +17,15 @@ import type { Translate } from "../types"
 import { Button, Code, Tag } from "../ui"
 import { approvalButtonsOf } from "./approval-buttons"
 import type { InteractionCarrier } from "./carrier"
-import { initialDraft, isAnswered, reduceDraft, submissionOf } from "./question-draft"
+import type { MinimizedCards } from "./minimized"
+import {
+  type DraftSubmission,
+  initialDraft,
+  isAnswered,
+  reduceDraft,
+  skipOutcome,
+  submissionOf,
+} from "./question-draft"
 import type { SessionInteractions } from "./session"
 import { answerSummary } from "./summary"
 import type { InteractionCard } from "./view"
@@ -25,6 +33,7 @@ import type { InteractionCard } from "./view"
 export interface InteractionComposerFace {
   interactionsOf(sessionId: string): SessionInteractions | undefined
   text(text: BotChannelText): string
+  readonly minimized: MinimizedCards
 }
 
 export interface InteractionComposerProps extends InteractionComposerFace {
@@ -59,6 +68,7 @@ function SessionCards(props: InteractionComposerProps & { readonly model: Sessio
       t={t}
       model={model}
       text={props.text}
+      minimized={props.minimized}
       card={card}
       waiting={card.kind === "open" ? waiting : 0}
     />
@@ -67,12 +77,15 @@ function SessionCards(props: InteractionComposerProps & { readonly model: Sessio
 
 function CardFrame(
   props: Omit<CardProps, "minimized" | "toggleMinimized"> & {
+    readonly minimized: MinimizedCards
     readonly card: InteractionCard
     readonly waiting: number
   },
 ) {
   const { t, card } = props
-  const [minimized, setMinimized] = useState(false)
+  const interactionId = card.interaction.id
+  const minimized = useObservable(props.minimized).has(interactionId)
+  const setMinimized = (next: boolean) => props.minimized.set(interactionId, next)
   return (
     <div className="dshb-ask-frame">
       <section
@@ -247,14 +260,19 @@ function QuestionCard(
   const item = draft.items[page]
   if (question === undefined || item === undefined) return null
   const last = page === questions.length - 1
-  const send = () => {
-    const submission = submissionOf(questions, draft)
+  const sendSubmission = (submission: DraftSubmission) => {
     if (submission.kind === "incomplete") {
       dispatch({ kind: "page", page: submission.page })
       setError(t("ask.incomplete", { n: submission.page + 1 }))
       return
     }
     void submit({ kind: "question", answers: submission.answers })
+  }
+  const send = () => sendSubmission(submissionOf(questions, draft))
+  const skip = () => {
+    const outcome = skipOutcome(questions, draft, page)
+    act({ kind: "skip", question: page })
+    if (outcome.submission !== undefined) sendSubmission(outcome.submission)
   }
   const optionless = question.options.length === 0
   return (
@@ -325,11 +343,7 @@ function QuestionCard(
                     {t("ask.pager", { current: page + 1, total: questions.length })}
                   </span>
                 ) : null}
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => act({ kind: "skip", question: page })}
-                >
+                <Button variant="secondary" disabled={busy} onClick={skip}>
                   {t("ask.skip")}
                 </Button>
               </>

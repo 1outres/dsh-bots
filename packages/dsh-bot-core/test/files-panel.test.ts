@@ -21,7 +21,7 @@ import { t, value } from "./support/client"
 const REQUEST: PreviewRequest = { path: "dir/a.ts", line: 2, revision: 1 }
 
 function previewModel(state: PreviewState): PreviewModel {
-  return { ...value(state), load: vi.fn(), extend: vi.fn(), cancel: vi.fn() }
+  return { ...value(state), load: vi.fn(), extend: vi.fn(), recover: vi.fn(), cancel: vi.fn() }
 }
 
 const preview = (state: PreviewState) =>
@@ -256,6 +256,7 @@ describe("BrowseView", () => {
       setQuery: vi.fn(),
       toggle: vi.fn(),
       refresh: vi.fn(),
+      recover: vi.fn(),
       cancel: vi.fn(),
     }
     const html = browse({ face: face({ viewer: createViewer(), searchOf: () => search }) })

@@ -12,6 +12,7 @@ import {
   InteractionComposer,
   type InteractionComposerFace,
 } from "../interactions/InteractionComposer"
+import { createMinimizedCards } from "../interactions/minimized"
 import { followSessionInteractions, type SessionInteractions } from "../interactions/session"
 import { mainSession } from "../main-session"
 import { derive, type Observable } from "../observable"
@@ -53,6 +54,7 @@ export function wireInteractions(ctx: ClientContext, sources: InteractionSources
       return model?.sessionId === sessionId ? model : undefined
     },
     text: (text: BotChannelText) => ctx.locale.resolveText(text),
+    minimized: createMinimizedCards(),
   }
   ctx.effect(
     () =>

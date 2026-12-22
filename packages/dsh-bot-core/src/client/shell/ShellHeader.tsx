@@ -3,12 +3,15 @@ import type { BotView } from "../../shared/bots"
 import { Avatar } from "../Avatar"
 import { IconSettings } from "../icons"
 import type { Translate } from "../types"
+import { StatusPill } from "../ui"
 import type { ShellFace } from "./face"
+import type { HeaderState } from "./header-state"
 
 interface HeaderParts {
   readonly t: Translate
   readonly sessionTitle: string | undefined
   readonly menuButton: ReactNode
+  readonly state?: HeaderState | undefined
 }
 
 export const SHELL_NAME_SELECTOR = "[data-dshb-shell-name]"
@@ -33,6 +36,13 @@ function HeaderFrame(
               {props.sessionTitle}
             </span>
           </>
+        )}
+        {props.state !== undefined && (
+          <StatusPill
+            tone={props.state.tone}
+            label={props.t(props.state.label)}
+            marks={{ "data-dshb-shell-state": props.state.kind }}
+          />
         )}
       </div>
       {props.settings}

@@ -1,33 +1,20 @@
+import { BASE_DELAY_MS, nextDelay, pause } from "../backoff"
 import type { Observable } from "../observable"
+import { type RetryNow, retryNow } from "../retry-now"
 import type { StreamHandle } from "../types"
 
-const BASE_DELAY_MS = 1000
-const MAX_DELAY_MS = 30_000
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export interface FollowOptions<T> {
   readonly generation: Observable<object | undefined>
+  readonly retry?: RetryNow
   open(): StreamHandle<T>
   item(value: T): void
   lost(message: string | undefined): void
 }
 
-function pause(ms: number, generation: Observable<object | undefined>, since: object | undefined) {
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(timer)
-      off()
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    const off = generation.subscribe(() => {
-      const current = generation.getSnapshot()
-      if (current !== undefined && current !== since) done()
-    })
-  })
-}
-
 export function followStream<T>(options: FollowOptions<T>): () => void {
+  const retry = options.retry ?? retryNow
   let disposed = false
   let stop: (() => void) | undefined
   void (async () => {
@@ -50,8 +37,8 @@ export function followStream<T>(options: FollowOptions<T>): () => void {
       }
       if (disposed) return
       options.lost(failure)
-      await pause(backoff, options.generation, attempt)
-      backoff = Math.min(backoff * 2, MAX_DELAY_MS)
+      const wake = await pause(backoff, options.generation, attempt, retry)
+      backoff = wake === "retry" ? BASE_DELAY_MS : nextDelay(backoff)
     }
   })()
   return () => {

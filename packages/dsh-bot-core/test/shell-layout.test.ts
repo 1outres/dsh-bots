@@ -8,6 +8,7 @@ import { ShellMenuButton } from "../src/client/shell/ShellMenuBar"
 import { Banner } from "../src/client/shell/ShellNotice"
 import { createSidePanels } from "../src/client/shell/side-panels"
 import { builtinShellEntries } from "../src/client/shell-menu"
+import { SHELL_CSS } from "../src/client/styles-shell"
 import { EmptyState, NavRow } from "../src/client/ui"
 import { createViewer } from "../src/client/viewer"
 import { idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./support/client"
@@ -25,8 +26,8 @@ describe("side panel placement", () => {
   it("gives way before the chat does, down to the narrowest panel", () => {
     expect(panelPlacement({ shellWidth: 1150, panelWidth: 640, compact: false })).toEqual({
       layout: "beside",
-      width: 458,
-      bounds: { min: MIN_WIDTH, max: 458 },
+      width: 434,
+      bounds: { min: MIN_WIDTH, max: 434 },
     })
     expect(
       panelPlacement({
@@ -53,6 +54,18 @@ describe("side panel placement", () => {
       width: 420,
       bounds: undefined,
     })
+  })
+})
+
+describe("shell styles", () => {
+  it("make the header, panel and notice buttons at least 44px on touch", () => {
+    const touch = SHELL_CSS.slice(SHELL_CSS.indexOf("@media (pointer: coarse)"))
+    expect(touch).toMatch(/\.dshb-shell-header \.dshb-shell-button[^}]*width: 44px; height: 44px/)
+    expect(touch).toContain(".dshb-shell-menu-item { min-height: 44px; }")
+  })
+
+  it("puts the notices in the flow instead of over the transcript", () => {
+    expect(SHELL_CSS).not.toMatch(/\.dshb-shell-banners \{[^}]*position: absolute/)
   })
 })
 
