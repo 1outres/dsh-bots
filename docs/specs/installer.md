@@ -116,7 +116,7 @@ It pairs one DSH, once. Run this again for a new token (it replaces an unused on
 
 - 正は実機の状態（パッケージ、Incus の資源）。各ステップはまず調べ、済みなら飛ばす。だから途中で止まっても再実行で続きから進む。
 - `~/.local/state/dsh-bots/`（`XDG_STATE_HOME`）: `install.env`（選んだ形 `access`）、`logs/install-<時刻>.log`、`source/<ref>/`（パイプ実行で取ったソース）。
-- `infra/release.env`（`DSH_BOTS_VERSION`、`DSH_VERSION`、`IMAGE_TAG`、`IMAGE_MANIFEST_SHA256`）: インストーラは版の表示と完了時のプラグインの指定にだけ使った。`DSH_BOTS_VERSION` と `DSH_VERSION` は `packages/dsh-bots/package.json` の `version` と `engines.dsh`、README の指定に一致させる。改めた: 検査は `test/release-env.test.ts`。README の create-project.sh のコマンドは `packages/dsh-bot-core/test/create-project-command.test.ts`。`IMAGE_*` は `export-image.sh` が書き、プラグインの `src/host/image/release-env.ts` と一致する。
+- `infra/release.env`（`DSH_BOTS_VERSION`、`DSH_VERSION`、`IMAGE_TAG`、`IMAGE_MANIFEST_SHA256`）: インストーラは版の表示と完了時のプラグインの指定にだけ使った。`DSH_BOTS_VERSION` と `DSH_VERSION` は `packages/dsh-bots/package.json` の `version` と `engines.dsh`、README の指定に一致させる（改めた（2026-12-22）: `engines.dsh` は範囲にした。`DSH_VERSION` はベースイメージを作る DSH の版で、バンドルの `@deepseek-ai/dsh-ssh` の依存の版に一致し、`engines.dsh` の範囲に入る。README には `engines.dsh` の範囲を書く）。改めた: 検査は `test/release-env.test.ts`。README の create-project.sh のコマンドは `packages/dsh-bot-core/test/create-project-command.test.ts`。`IMAGE_*` は `export-image.sh` が書き、プラグインの `src/host/image/release-env.ts` と一致する。
 - 取るソース: 既定は最新の公開済みリリース（GitHub API `repos/1outres/dsh-bots/releases/latest` の `tag_name`、`v<版>`）。Release ワークフローが npm への公開とイメージの確認を済ませてから作るので、main が先に進んでも影響しない。latest が `v<版>` でなければ、何が起きたかと `DSH_BOTS_REF=<タグ>` を示して止まる。`DSH_BOTS_SOURCE=<dir>` ならその checkout。
 
 ## 8. イメージの配布

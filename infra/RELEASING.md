@@ -14,7 +14,8 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
 ## Flow
 
 1. **Image** (only when it changes: `provision-base.sh`, the desktop connector's
-   `debian-packages.txt` or apt source, the browser connector's MCP shrinkwrap, a new DSH),
+   `debian-packages.txt` or apt source, the browser connector's MCP shrinkwrap, a new DSH,
+   a new `engines.dsh` range: `manifest.txt` names it),
    on a VM host whose project declares its pool and network (`dsh-bots`; `PROJECT` names
    another), with `gh` signed in. Build that VM host with your own DSH's **Build on this
    machine**, or from the checkout with `sudo infra/vm/host-setup.sh all` (infra/vm/README.md,
@@ -39,7 +40,9 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
 2. **Versions**: give every `packages/*/package.json` the new `version`, the peers on
    bot-core `workspace:^<version>`, `DSH_BOTS_VERSION` in `infra/release.env` and the
    `dsh plugin … add` lines in `README.md` the same value (for a new
-   DSH also every `engines.dsh`, `DSH_VERSION` and the README's DeepSeek Harness version;
+   DSH also every `@deepseek-ai/dsh-*` dependency, `UPSTREAM_DSH_VERSION` and `DSH_VERSION`,
+   the version the tree is checked against; when the supported versions change, every
+   `engines.dsh` and the README's DeepSeek Harness range, which must hold that version;
    `test/release-env.test.ts` checks the README, `packages/dsh-bot-core/test/create-project-command.test.ts` its `create-project.sh` command). `pnpm build && pnpm typecheck && pnpm lint &&
    pnpm test`, then merge to `main`.
 3. **Release notes**, in English, before tagging: they are what every dsh-bots Web UI shows
@@ -63,7 +66,8 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
      that the tagged commit is on `main`;
    - runs CI (`ci.yml`: install with the lockfile, build, typecheck, lint, test, shellcheck, actionlint);
    - checks the image release `IMAGE_TAG`: published, `manifest.txt` with the sha256
-     `IMAGE_MANIFEST_SHA256` and DSH `DSH_VERSION`, every part present;
+     `IMAGE_MANIFEST_SHA256`, format 2, `dsh-build` `DSH_VERSION` and `dsh-range` equal to
+     `packages/dsh-bots/package.json`'s `engines.dsh`, every part present;
    - packs every package and checks that no `workspace:` range is left and that `@loutres/*`
      dependencies are `<version>` (peers `^<version>`);
    - `pnpm -r publish --access public --provenance` in the environment `npm`, skipping versions

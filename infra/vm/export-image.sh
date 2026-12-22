@@ -3,6 +3,8 @@ set -eEuo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+# shellcheck source=plugin-engines.sh
+. "$HERE/plugin-engines.sh"
 trap on_error ERR
 
 TAG=${1:?usage: export-image.sh <tag> [<out dir>]}
@@ -19,6 +21,7 @@ fp=$(alias_target "$PROJECT" "$ALIAS")
 version=$(incus query "/1.0/images/$fp?project=$PROJECT" | sed -n 's/^[[:space:]]*"dsh.version": "\([^"]*\)".*/\1/p')
 [[ $version == "$DSH_VERSION" ]] ||
   fail image-missing "$ALIAS was built for DSH ${version:-unknown}, release.env says $DSH_VERSION." "Rebuild the image with build-base-image.sh."
+range=$(plugin_dsh_range)
 
 install -d "$OUT"
 [[ -z $(ls -A "$OUT") ]] || fail usage "$OUT is not empty." "Give an empty or new directory."
@@ -36,8 +39,9 @@ name=dsh-bot-base-$TAG.${file##*/"$fp".}
 log "Splitting into parts of at most $PART_BYTES bytes"
 split -b "$PART_BYTES" -d -a 2 "$file" "$OUT/$name.part"
 {
-  echo "format 1"
-  echo "dsh $DSH_VERSION"
+  echo "format 2"
+  echo "dsh-build $DSH_VERSION"
+  echo "dsh-range $range"
   echo "image $name $(stat -c %s "$file") $fp"
   for part in "$OUT/$name".part*; do
     echo "part ${part##*/} $(stat -c %s "$part") $(sha256sum "$part" | cut -d' ' -f1)"

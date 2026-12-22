@@ -3,6 +3,8 @@ set -eEuo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+# shellcheck source=plugin-engines.sh
+. "$HERE/plugin-engines.sh"
 trap on_error ERR
 
 command -v gh >/dev/null || fail tool-missing "gh (GitHub CLI) is not installed." "Install it: https://cli.github.com/"
@@ -21,8 +23,13 @@ manifest=$work/manifest.txt
 actual=$(sha256sum "$manifest" | cut -d' ' -f1)
 [[ $actual == "$IMAGE_MANIFEST_SHA256" ]] ||
   fail release-mismatch "The manifest.txt of $IMAGE_TAG has sha256 $actual, release.env names $IMAGE_MANIFEST_SHA256." "Set release.env to the image that is published (export-image.sh writes both), or publish that image."
-dsh=$(awk '$1 == "dsh" {print $2}' "$manifest")
-[[ $dsh == "$DSH_VERSION" ]] || fail release-mismatch "The image of $IMAGE_TAG is for DSH $dsh, release.env names $DSH_VERSION." "Build and publish an image for DSH $DSH_VERSION."
+format=$(sed -n 's/^format //p' "$manifest")
+[[ $format == 2 ]] || fail release-mismatch "The manifest.txt of $IMAGE_TAG has format ${format:-(none)}, this tree reads format 2." "Export the image again with export-image.sh and publish it."
+build=$(sed -n 's/^dsh-build //p' "$manifest")
+[[ $build == "$DSH_VERSION" ]] || fail release-mismatch "The image of $IMAGE_TAG was built with DSH ${build:-(none)}, release.env names $DSH_VERSION." "Build and publish an image with DSH $DSH_VERSION."
+range=$(sed -n 's/^dsh-range //p' "$manifest")
+engines=$(plugin_dsh_range)
+[[ $range == "$engines" ]] || fail release-mismatch "The image of $IMAGE_TAG supports DSH ${range:-(none)}, packages/dsh-bots/package.json's engines.dsh is $engines." "Export the image again with export-image.sh and publish it."
 
 gh release view "$IMAGE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"' >"$work/assets"
 missing=()
@@ -31,4 +38,4 @@ while read -r _ part size _; do
 done < <(awk '$1 == "part"' "$manifest")
 ((${#missing[@]} == 0)) || fail release-mismatch "The release $IMAGE_TAG lacks these parts or has them with another size: ${missing[*]}." "Run infra/vm/publish-image.sh again to upload them."
 
-note "$IMAGE_TAG: manifest $IMAGE_MANIFEST_SHA256, DSH $dsh, $(awk '$1 == "part"' "$manifest" | wc -l) parts"
+note "$IMAGE_TAG: manifest $IMAGE_MANIFEST_SHA256, built with DSH $build, supports DSH $range, $(awk '$1 == "part"' "$manifest" | wc -l) parts"

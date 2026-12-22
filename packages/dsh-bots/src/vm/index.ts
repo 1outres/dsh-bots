@@ -6,6 +6,7 @@ import { homedir, hostname } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Context } from "@deepseek-ai/cordis"
+import { getDshRuntimeVersion } from "@deepseek-ai/dsh-app-boot"
 import z from "@deepseek-ai/schemastery"
 import type { Bot, VmBackendKind } from "@loutres/dsh-bot-core"
 import type { ImageBackend } from "./host/backend/contract"
@@ -27,7 +28,6 @@ import { BOT_VM_SERVICE, type BotVmFaults } from "./host/fault"
 import { createImporter } from "./host/image/importer"
 import { createImageManager, type ImageManager } from "./host/image/manager"
 import { releaseOf } from "./host/image/release"
-import { DSH_VERSION } from "./host/image/release-env"
 import { createLocalHostFinder } from "./host/local-host"
 import { decideOwner, OWNER_FILE } from "./host/owner"
 import {
@@ -446,6 +446,7 @@ export function imageManagerOf(
   place: () => string | undefined,
   log: (message: string) => void,
 ): ImageManager {
+  const runtimeDshVersion = getDshRuntimeVersion()
   return createImageManager(
     {
       alias: config.image,
@@ -459,10 +460,13 @@ export function imageManagerOf(
       importer: createImporter({
         images,
         files: nodeImageFiles,
-        http: nodeImageHttp({ stallMs: IMAGE_STALL_MS, userAgent: `dsh-bot-vm/${DSH_VERSION}` }),
+        http: nodeImageHttp({
+          stallMs: IMAGE_STALL_MS,
+          userAgent: `dsh-bot-vm/${runtimeDshVersion}`,
+        }),
         sha256,
         dir: join(stateDir, "images"),
-        dshVersion: DSH_VERSION,
+        runtimeDshVersion,
         log,
       }),
       place,

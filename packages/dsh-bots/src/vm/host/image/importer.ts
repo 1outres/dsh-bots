@@ -5,6 +5,7 @@ import type {
   ImageProblemCode,
 } from "@loutres/dsh-bot-core"
 import type { ImageBackend } from "../backend/contract"
+import { dshVersionIn } from "./dsh-range"
 import type { Hasher, ImageFiles, ImageHttp } from "./io"
 import { type ImageManifest, type ImagePart, MANIFEST_FILE, parseManifest } from "./manifest"
 
@@ -14,7 +15,7 @@ export interface ImporterDeps {
   readonly http: ImageHttp
   readonly sha256: () => Hasher
   readonly dir: string
-  readonly dshVersion: string
+  readonly runtimeDshVersion: string
   readonly log: (message: string) => void
 }
 
@@ -110,12 +111,12 @@ export function createImporter(deps: ImporterDeps): Importer {
         "use the dsh-bots version that release was made for",
       )
     }
-    if (reading.manifest.dsh !== deps.dshVersion) {
+    if (!dshVersionIn(deps.runtimeDshVersion, reading.manifest.dshRange)) {
       throw problem(
         "manifest",
         "manifest-dsh-version",
-        `the base image of ${release.tag} is for DSH ${reading.manifest.dsh}, this plugin runs on DSH ${deps.dshVersion}`,
-        "use the dsh-bots version made for this DSH",
+        `the base image of ${release.tag} supports DSH ${reading.manifest.dshRange}, this DSH is ${deps.runtimeDshVersion}`,
+        "use a dsh-bots version whose base image supports this DSH",
       )
     }
     return reading.manifest

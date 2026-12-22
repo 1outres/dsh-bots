@@ -14,7 +14,7 @@ import type { ImageFiles } from "../../src/vm/host/image/io"
 import { createImageManager } from "../../src/vm/host/image/manager"
 import { parseManifest } from "../../src/vm/host/image/manifest"
 import { releaseOf } from "../../src/vm/host/image/release"
-import { DSH_VERSION, IMAGE_TAG, MANIFEST_SHA256 } from "../../src/vm/host/image/release-env"
+import { IMAGE_TAG, MANIFEST_SHA256 } from "../../src/vm/host/image/release-env"
 import { nodeImageFiles, nodeImageHttp, sha256 } from "../../src/vm/node/image-io"
 import { incusWith } from "./support/incus"
 
@@ -25,7 +25,6 @@ describe("base image release", () => {
     const env = readReleaseEnv(join(import.meta.dirname, "../../../.."))
     expect(IMAGE_TAG).toBe(env.IMAGE_TAG)
     expect(MANIFEST_SHA256).toBe(env.IMAGE_MANIFEST_SHA256)
-    expect(DSH_VERSION).toBe(env.DSH_VERSION)
   })
 
   it("is the GitHub release, or a mirror given with its manifest's sha256", () => {
@@ -55,11 +54,14 @@ describe("base image release", () => {
 })
 
 const sha = (char: string) => char.repeat(64)
+const DSH_BUILD = "0.3.0-rc.4"
+const DSH_RANGE = ">=0.3.0-rc.1 <0.4.0"
 
 describe("image manifest", () => {
   const good = [
-    "format 1",
-    "dsh 0.2.2-rc.5",
+    "format 2",
+    `dsh-build ${DSH_BUILD}`,
+    `dsh-range ${DSH_RANGE}`,
     `image base.tar.zst 30 ${sha("a")}`,
     `part base.tar.zst.part00 20 ${sha("b")}`,
     `part base.tar.zst.part01 10 ${sha("c")}`,
@@ -70,7 +72,8 @@ describe("image manifest", () => {
     expect(parseManifest(good)).toEqual({
       ok: true,
       manifest: {
-        dsh: "0.2.2-rc.5",
+        dshBuild: DSH_BUILD,
+        dshRange: DSH_RANGE,
         image: { name: "base.tar.zst", bytes: 30, fingerprint: sha("a") },
         parts: [
           { name: "base.tar.zst.part00", bytes: 20, sha256: sha("b") },
@@ -81,8 +84,9 @@ describe("image manifest", () => {
   })
 
   it.each([
-    ["another format", good.replace("format 1", "format 2"), "format 2"],
-    ["no format", good.replace("format 1\n", ""), "format (none)"],
+    ["the old format 1", good.replace("format 2", "format 1"), "format 1"],
+    ["another format", good.replace("format 2", "format 3"), "format 3"],
+    ["no format", good.replace("format 2\n", ""), "format (none)"],
     ["parts that do not add up", good.replace("part01 10", "part01 11"), "31 bytes"],
     ["an unknown record", `${good}extra x\n`, 'unknown record "extra"'],
     ["a path as a name", good.replace("part base.tar.zst.part00", "part ../x"), '"../x"'],
@@ -98,7 +102,35 @@ describe("image manifest", () => {
         .join("\n"),
       "no parts",
     ],
-    ["no DSH version", good.replace("dsh 0.2.2-rc.5\n", ""), "no DSH version"],
+    [
+      "the old dsh record",
+      good.replace(`dsh-build ${DSH_BUILD}`, `dsh ${DSH_BUILD}`),
+      'unknown record "dsh"',
+    ],
+    ["no DSH build version", good.replace(`dsh-build ${DSH_BUILD}\n`, ""), "no DSH build version"],
+    ["no DSH range", good.replace(`dsh-range ${DSH_RANGE}\n`, ""), "no DSH range"],
+    [
+      "an empty DSH range",
+      good.replace(`dsh-range ${DSH_RANGE}`, "dsh-range "),
+      '"dsh-range" needs a value',
+    ],
+    ["a DSH range twice", `${good}dsh-range ${DSH_RANGE}\n`, '"dsh-range" appears twice'],
+    ["a DSH build version twice", `${good}dsh-build ${DSH_BUILD}\n`, '"dsh-build" appears twice'],
+    [
+      "a build that is not a version",
+      good.replace(`dsh-build ${DSH_BUILD}`, "dsh-build 0.3"),
+      '"0.3" is not a DSH version',
+    ],
+    [
+      "a range that is not a range",
+      good.replace(`dsh-range ${DSH_RANGE}`, "dsh-range not-a-range"),
+      '"not-a-range" is not a DSH version range',
+    ],
+    [
+      "a build outside its range",
+      good.replace(`dsh-build ${DSH_BUILD}`, "dsh-build 0.4.0"),
+      `built with DSH 0.4.0, which is not in its range ${DSH_RANGE}`,
+    ],
   ])("refuses %s", (_what, text, reason) => {
     const reading = parseManifest(text)
     expect(reading.ok).toBe(false)
@@ -168,8 +200,9 @@ function release(): { files: Map<string, Buffer>; fingerprint: string; manifestS
   const parts = [image.subarray(0, 2 * 1024 * 1024), image.subarray(2 * 1024 * 1024)]
   const fingerprint = hex(image)
   const manifest = [
-    "format 1",
-    `dsh ${DSH_VERSION}`,
+    "format 2",
+    `dsh-build ${DSH_BUILD}`,
+    `dsh-range ${DSH_RANGE}`,
     `image base.tar.zst ${image.length} ${fingerprint}`,
     ...parts.map((part, index) => `part base.tar.zst.part0${index} ${part.length} ${hex(part)}`),
     "",
@@ -235,7 +268,7 @@ describe("image import", () => {
   let files: ImageFiles
   const logs: string[] = []
 
-  const importer = (): Importer =>
+  const importer = (runtimeDshVersion = DSH_BUILD): Importer =>
     createImporter({
       images: async () =>
         createIncusBackend({
@@ -248,7 +281,7 @@ describe("image import", () => {
       http: nodeImageHttp({ stallMs: 5_000, userAgent: "test" }),
       sha256,
       dir,
-      dshVersion: DSH_VERSION,
+      runtimeDshVersion,
       log: (message) => logs.push(message),
     })
 
@@ -376,13 +409,32 @@ describe("image import", () => {
     expect(error.step).toBe("manifest")
   })
 
-  it("refuses a manifest for another DSH", async () => {
-    const text = (made.files.get("manifest.txt") as Buffer)
-      .toString()
-      .replace(`dsh ${DSH_VERSION}`, "dsh 9.9.9")
-    served.files.set("manifest.txt", Buffer.from(text))
-    chosen = { ...chosen, manifestSha256: hex(text) }
-    expect((await failure(importer().manifest(chosen))).problem.code).toBe("manifest-dsh-version")
+  it.each(["0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0", "0.3.5"])(
+    "reads the manifest on DSH %s, inside its range",
+    async (version) => {
+      expect(await importer(version).manifest(chosen)).toMatchObject({
+        dshBuild: DSH_BUILD,
+        dshRange: DSH_RANGE,
+      })
+    },
+  )
+
+  it.each(["0.2.2", "0.3.0-alpha.1", "0.4.0"])(
+    "refuses the manifest on DSH %s, outside its range",
+    async (version) => {
+      const error = await failure(importer(version).manifest(chosen))
+      expect(error.step).toBe("manifest")
+      expect(error.problem.code).toBe("manifest-dsh-version")
+      expect(error.problem.message).toBe(
+        `the base image of ${chosen.tag} supports DSH ${DSH_RANGE}, this DSH is ${version}`,
+      )
+    },
+  )
+
+  it("checks a kept manifest against the running DSH too", async () => {
+    await importer().manifest(chosen)
+    const error = await failure(importer("0.4.0").manifest(chosen))
+    expect(error.problem.code).toBe("manifest-dsh-version")
   })
 
   it("says the manifest cannot be downloaded", async () => {
@@ -472,7 +524,8 @@ describe("image import", () => {
 describe("image manager", () => {
   const view = { tag: "t", manifestSha256: sha("1"), baseUrl: "http://x" }
   const manifest = {
-    dsh: DSH_VERSION,
+    dshBuild: DSH_BUILD,
+    dshRange: DSH_RANGE,
     image: { name: "base", bytes: 10, fingerprint: sha("2") },
     parts: [{ name: "base.part00", bytes: 10, sha256: sha("2") }],
   }

@@ -24,8 +24,9 @@ from a checkout (Usage).
 | `build-base-image.sh`    | author: builds the base VM image in the project and (re)points its `dsh-bot-base` alias at it                                                                                                                           |
 | `provision-base.sh`      | runs inside the builder VM (called by `build-base-image.sh`)                                                                                                                                                            |
 | `export-image.sh`        | author: splits the image for a GitHub Release, writes `manifest.txt`, sets `IMAGE_TAG` / `IMAGE_MANIFEST_SHA256` in `../release.env` and the plugin                                                                     |
+| `plugin-engines.sh`      | author scripts: reads `engines.dsh` of `packages/dsh-bots/package.json` (needs `node`)                                                                                                                                  |
 | `publish-image.sh`       | author: uploads that export as the GitHub release `IMAGE_TAG` (gh CLI, never "latest") and checks it                                                                                                                    |
-| `check-image-release.sh` | author and the Release workflow: the release `IMAGE_TAG` is published with the manifest `IMAGE_MANIFEST_SHA256` and every part                                                                                          |
+| `check-image-release.sh` | author and the Release workflow: the release `IMAGE_TAG` is published with the manifest `IMAGE_MANIFEST_SHA256`, its DSH versions and every part                                                                        |
 
 The base image is imported by the plugin, from the DSH host (dsh-bots settings → VM host →
 Base image; `packages/dsh-bots/rows/vm/README.md`).
@@ -204,6 +205,12 @@ incus image delete --project dsh-bots dsh-bot-base-prev-<date>     # later
 Existing VMs are not affected by a rebuild (each has its own copy). With the plugin's
 `manageImage` on (the default), it points the alias back at the release's image on the next
 check: turn it off in a DSH that should use a local build.
+
+`manifest.txt` (format 2) names the DSH the image was built with (`dsh-build`, `DSH_VERSION`
+of `infra/release.env`) and the DSH versions it supports (`dsh-range`, the `engines.dsh` range
+of `packages/dsh-bots/package.json`). `export-image.sh` refuses an image whose Incus
+`dsh.version` is not `DSH_VERSION`; the plugin imports the image only when the DSH it runs
+on is inside `dsh-range`. Rebuild and export the image when either changes.
 
 The dsh-ssh helper is `DSH_VERSION` of `infra/release.env`; `HELPER_SHA256`
 is its expected sha256 (the build fails on mismatch). The PTC bootstrap is the same

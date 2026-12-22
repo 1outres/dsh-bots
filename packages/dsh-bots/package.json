@@ -95,7 +95,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": "0.3.0-rc.4",
+    "dsh": ">=0.3.0-rc.1 <0.4.0",
     "node": "^24.22.3"
   },
   "peerDependencies": {
@@ -156,6 +156,7 @@
     "nodemailer": "^10.6.1",
     "openpgp": "6.3.3",
     "postal-mime": "^4.2.1",
+    "semver": "^7.8.6",
     "zod": "4.4.3"
   },
   "dsh": {

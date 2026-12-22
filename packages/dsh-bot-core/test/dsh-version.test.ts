@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import semver from "semver"
 import { describe, expect, it } from "vitest"
 import { UPSTREAM_DSH_VERSION } from "../src/client/upstream"
 
@@ -27,15 +28,33 @@ const devBundles = inside("dev")
   .filter((manifest) => manifest.engines !== undefined)
 const DEPENDENCY_FIELDS = ["dependencies", "peerDependencies", "devDependencies"] as const
 
-describe("the DSH version bot-core was verified against (UPSTREAM_DSH_VERSION)", () => {
-  it("is every package's engines.dsh", () => {
-    const required = [...packages, ...devBundles].map((manifest) => [
-      manifest.name,
-      manifest.engines?.dsh,
-    ])
-    expect(required).toEqual(
-      [...packages, ...devBundles].map((m) => [m.name, UPSTREAM_DSH_VERSION]),
+const bundle = packages.find((manifest) => manifest.name === "@loutres/dsh-bots")
+
+describe("the DSH versions the packages support (engines.dsh)", () => {
+  it("are one range in every package and dev bundle", () => {
+    const range = bundle?.engines?.dsh
+    expect(range).toBeDefined()
+    expect([...packages, ...devBundles].map((m) => [m.name, m.engines?.dsh])).toEqual(
+      [...packages, ...devBundles].map((m) => [m.name, range]),
     )
+  })
+
+  it("are a valid range that DSH reads", () => {
+    expect(semver.validRange(bundle?.engines?.dsh ?? "")).not.toBeNull()
+  })
+})
+
+describe("the DSH version bot-core was verified against (UPSTREAM_DSH_VERSION)", () => {
+  it("is inside every package's engines.dsh", () => {
+    const outside = [...packages, ...devBundles]
+      .filter(
+        (manifest) =>
+          !semver.satisfies(UPSTREAM_DSH_VERSION, manifest.engines?.dsh ?? "", {
+            includePrerelease: true,
+          }),
+      )
+      .map((manifest) => `${manifest.name} engines.dsh ${manifest.engines?.dsh}`)
+    expect(outside).toEqual([])
   })
 
   it("is the exact version of every DSH package any manifest names", () => {
