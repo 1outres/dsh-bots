@@ -35,6 +35,7 @@ import {
 
 const view = probeView()
 const snapshot: BotConnectorsSnapshot = { botId: "a", connectors: [view] }
+const versioned: BotConnectorsSnapshot = { ...snapshot, version: "v1" }
 const change: BotConnectorChange = { enabled: true, values: view.values }
 
 function mounted(botConnectors: Partial<BotConnectorsRemote>): Promise<RemoteMount> {
@@ -111,6 +112,41 @@ describe("createConnectorsModel", () => {
     expect(model.getSnapshot()).toEqual({ status: "ready", snapshot })
     model.dispose()
     expect(stream.dispose).toHaveBeenCalled()
+  })
+
+  it("passes the version of the last snapshot when the stream opens again", async () => {
+    const localGeneration = createStore<object | undefined>({})
+    const watches: (string | undefined)[][] = []
+    const first = {
+      dispose: vi.fn(),
+      handle: {
+        dispose: vi.fn(),
+        async *[Symbol.asyncIterator]() {
+          yield versioned
+          throw new Error("closed")
+        },
+      },
+    }
+    const second = streamOf({ ...snapshot, version: "v2" })
+    const watch = vi.fn((botId: string, cursor?: string) => {
+      watches.push([botId, cursor])
+      return watches.length === 1 ? first.handle : second.handle
+    })
+    const model = createConnectorsModel(
+      { mount: mounted({ watch }), generation: localGeneration },
+      "a",
+    )
+    await settle()
+    await settle()
+    expect(model.getSnapshot()).toEqual({ status: "ready", snapshot: versioned })
+    localGeneration.set({})
+    await settle()
+    await settle()
+    expect(watches).toEqual([
+      ["a", undefined],
+      ["a", "v1"],
+    ])
+    model.dispose()
   })
 
   it("reports a failed mount for the stream and every change", async () => {

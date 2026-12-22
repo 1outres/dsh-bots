@@ -65,7 +65,11 @@ export function createConnectorsModel(deps: ConnectorsModelDeps, botId: string):
       if (disposed) return
       stop = followStream<BotConnectorsSnapshot>({
         generation: deps.generation,
-        open: () => connectors.watch(botId),
+        open: () => {
+          const current = state.getSnapshot()
+          const version = current.status === "ready" ? current.snapshot.version : undefined
+          return version === undefined ? connectors.watch(botId) : connectors.watch(botId, version)
+        },
         item: (snapshot) => state.set({ status: "ready", snapshot }),
         lost(message) {
           if (state.getSnapshot().status === "ready" || message === undefined) return

@@ -263,7 +263,7 @@ import type { SenderPanel } from "./senders/panel"
 import type { SettingsPanel } from "./settings/panel"
 import type { SkillPanel } from "./skills/panel"
 import type { SpacesPanel } from "./spaces/panel"
-import { watchStream } from "./stream"
+import { snapshotDigest, watchStream } from "./stream"
 import type { VaultPanel } from "./vaults/panel"
 import type { WebPanel } from "./web/panel"
 import type { WorkspaceConnectorPanel } from "./workspace-connectors/panel"
@@ -578,6 +578,9 @@ export const BOT_CONNECTORS_REMOTE = "botConnectors" satisfies RemoteNamespace
 
 const CONNECTORS = Symbol("botConnectorPanel")
 
+const connectorSnapshotVersion = (snapshot: BotConnectorsSnapshot): string =>
+  snapshotDigest(JSON.stringify(snapshot))
+
 export class BotConnectorsRemoteService extends TypertRemoteService implements BotConnectorsApi {
   [CONNECTORS]: ConnectorPanel
 
@@ -587,13 +590,22 @@ export class BotConnectorsRemoteService extends TypertRemoteService implements B
   }
 
   @Remote({ mode: "stream" })
-  async *watch(botId: string, signal?: AbortSignal): AsyncIterable<BotConnectorsSnapshot> {
+  async *watch(
+    botId: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<BotConnectorsSnapshot> {
     const panel = this[CONNECTORS]
     panel.snapshot(botId)
     yield* watchStream(
       () => panel.snapshot(botId),
       (listener) => panel.subscribe(listener),
       signal,
+      {
+        cursor,
+        versionOf: connectorSnapshotVersion,
+        withVersion: (snapshot, version) => ({ ...snapshot, version }),
+      },
     )
   }
 

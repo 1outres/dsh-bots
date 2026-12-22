@@ -174,7 +174,11 @@ export const REMOTE_METHODS: {
     hold: { parameters: [{ name: "sessionId" }, { name: "interactionId" }] },
   },
   botConnectors: {
-    watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
+    watch: {
+      parameters: [{ name: "botId" }, { name: "cursor", optional: true }],
+      stream: true,
+      cancellable: true,
+    },
     configure: { parameters: [{ name: "botId" }, { name: "connectorId" }, { name: "change" }] },
     setPermission: { parameters: [{ name: "botId" }, { name: "change" }] },
     retry: { parameters: [{ name: "botId" }, { name: "connectorId" }] },

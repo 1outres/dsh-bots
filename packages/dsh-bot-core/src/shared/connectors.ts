@@ -568,10 +568,11 @@ export interface BotConnectorsSnapshot {
   readonly botId: string
   readonly connectors: readonly BotConnectorView[]
   readonly spec?: BotEnvironmentSpec
+  readonly version?: string
 }
 
 export interface BotConnectorsApi {
-  watch(botId: string, signal?: AbortSignal): AsyncIterable<BotConnectorsSnapshot>
+  watch(botId: string, cursor?: string, signal?: AbortSignal): AsyncIterable<BotConnectorsSnapshot>
   configure(
     botId: string,
     connectorId: string,

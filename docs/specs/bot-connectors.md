@@ -107,7 +107,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
   - このプロセスで準備したコネクターを無効にすると `unprepare` を走らせる（データは残す。失敗は警告だけ）。
 - **ツールは「有効」なら見せる**。ready 以外のときの呼び出しは「準備中（step）」「失敗（理由）」「環境が無い」をツールのエラーとして返す。状態が変わるたびにツール一覧を変えると KV キャッシュが崩れるため。
 - 承認済みの Ask は、そのコネクターが登録され **かつ ready** になるまで期限まで待ってから 1 回だけ実行する。
-- 状態の変化は `onConnectorStateChange(botId)` と Remote `botConnectors.watch(botId)` で読める。watch はコネクターの登録・登録解除でも流し直す。bot の設定画面の「コネクター」欄（`feat/connector-settings`）が watch を購読して表示する。
+- 状態の変化は `onConnectorStateChange(botId)` と Remote `botConnectors.watch(botId)` で読める。watch はコネクターの登録・登録解除でも流し直す。bot の設定画面の「コネクター」欄（`feat/connector-settings`）が watch を購読して表示する。watch に最後に受け取ったスナップショットの `version` をカーソルとして渡すと、中身が変わっていない間は最初のスナップショットを送り直さない（再接続で大きな一覧を送り直さないため）。`version` はスナップショットの内容から作る。
 
 ## 5. 実行
 
@@ -137,7 +137,7 @@ interface BotConnectorBotContext extends BotConnectorContext { environment }   /
 - `bot` サービス: `registerConnector`、`connectors()`、`connectorStates(botId)`、`configureConnector`、`retryConnector`、`onConnectorStateChange`、既存の `connectorPermissions` / `setConnectorPermission`、読むだけの `connectorActions` / `onConnectorActionChange`。**決定のメソッドは無い**（11 章。`answerConnectorAction` は削除）。
 - Remote `botConnectorActions`: `watch(botId)`、`watchWaiting()`、`decide(botId, actionId, decision)`（11 章）。
 - Remote `bots`: `create({ name, avatar, workstation })`（`workstation` はオプションを ON にして作るか）、`creationOptions()`（出すオプション。14 章）。
-- Remote `botConnectors`: `watch(botId)`（各コネクターの記述・有効か・設定値・準備状態・ツールの権限・status・panel の記述）、`configure`、`setPermission`、`retry`。
+- Remote `botConnectors`: `watch(botId, cursor?)`（各コネクターの記述・有効か・設定値・準備状態・ツールの権限・status・panel の記述。`cursor` は手元のスナップショットの `version`）、`configure`、`setPermission`、`retry`。
 - Remote `botConnectorStreams`: `open(botId, connectorId, stream)`（uplink 付きの stream。13 章）。
 - 設定画面の「コネクター」欄: 有効化と設定値は他の欄と同じ下書き + 保存（未保存ガードつき）、ツールの権限は即時反映。確認を挟むのは「既定が Ask / Disallow のツールを Allow にする」だけ（有効化で VM が再起動することはない）。行にはタグ（Main のみ・メモリ）を出さない。スペックが足りなくて有効にできないコネクターはトグルを押せず、「メモリが 4 GiB 以上必要です。VM のページで増やしてください」と出す。ツールが 5 個を超えると要約の後ろに折りたたみ、10 個以上で絞り込み、上書きをまとめて既定に戻す操作がある（まとめて緩める操作は置かない）。
 

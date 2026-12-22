@@ -89,7 +89,7 @@ export interface BotInteractionsRemote extends Remoted<Omit<BotInteractionsApi, 
 }
 
 export interface BotConnectorsRemote extends Remoted<Omit<BotConnectorsApi, "watch">> {
-  watch(botId: string): StreamHandle<BotConnectorsSnapshot>
+  watch(botId: string, cursor?: string): StreamHandle<BotConnectorsSnapshot>
 }
 
 export interface BotConnectorActionsRemote
