@@ -26,8 +26,8 @@ describe("side panel placement", () => {
   it("gives way before the chat does, down to the narrowest panel", () => {
     expect(panelPlacement({ shellWidth: 1150, panelWidth: 640, compact: false })).toEqual({
       layout: "beside",
-      width: 434,
-      bounds: { min: MIN_WIDTH, max: 434 },
+      width: 426,
+      bounds: { min: MIN_WIDTH, max: 426 },
     })
     expect(
       panelPlacement({
@@ -62,6 +62,15 @@ describe("shell styles", () => {
     const touch = SHELL_CSS.slice(SHELL_CSS.indexOf("@media (pointer: coarse)"))
     expect(touch).toMatch(/\.dshb-shell-header \.dshb-shell-button[^}]*width: 44px; height: 44px/)
     expect(touch).toContain(".dshb-shell-menu-item { min-height: 44px; }")
+  })
+
+  it("keeps a menu bar caption on one line that ends in an ellipsis, never breaking a word", () => {
+    const caption = SHELL_CSS.slice(SHELL_CSS.indexOf(".dshb-shell-caption {"))
+    const rule = caption.slice(0, caption.indexOf("}"))
+    expect(rule).toContain("white-space: nowrap")
+    expect(rule).toContain("text-overflow: ellipsis")
+    expect(rule).not.toContain("overflow-wrap")
+    expect(rule).not.toContain("line-clamp")
   })
 
   it("puts the notices in the flow instead of over the transcript", () => {

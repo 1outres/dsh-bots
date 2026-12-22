@@ -208,8 +208,8 @@ export const SHELL_CSS = `
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  width: 76px;
-  padding: 8px 4px 14px;
+  width: 84px;
+  padding: 8px 2px 14px;
   border-left: 0.5px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-base);
 }
@@ -226,15 +226,14 @@ export const SHELL_CSS = `
 .dshb-shell-glyph .dshb-shell-dot { top: -3px; right: -4px; }
 .dshb-shell-glyph .dshb-shell-count { top: -7px; right: -10px; }
 .dshb-shell-caption {
-  display: -webkit-box;
+  display: block;
   max-width: 100%;
   overflow: hidden;
   font-size: 10px;
-  line-height: 12px;
+  line-height: 14px;
   text-align: center;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dshb-shell-bar [data-tip]::after {
   content: attr(data-tip);

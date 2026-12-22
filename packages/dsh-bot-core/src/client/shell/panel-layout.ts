@@ -2,7 +2,7 @@ import { MIN_WIDTH, type WidthBounds, widthBounds } from "../files/panel-width"
 
 export const CHAT_MIN_WIDTH = 640
 
-export const MENU_BAR_WIDTH = 76
+export const MENU_BAR_WIDTH = 84
 
 export interface PanelLayoutInput {
   readonly shellWidth: number | undefined
