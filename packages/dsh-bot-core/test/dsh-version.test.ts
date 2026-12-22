@@ -42,6 +42,15 @@ describe("the DSH versions the packages support (engines.dsh)", () => {
   it("are a valid range that DSH reads", () => {
     expect(semver.validRange(bundle?.engines?.dsh ?? "")).not.toBeNull()
   })
+
+  it.each(["0.4.0-0", "0.4.0-alpha.1", "0.4.0-rc.1", "0.4.0"])(
+    "leave out DSH %s, which DSH would match with prereleases included",
+    (version) => {
+      expect(
+        semver.satisfies(version, bundle?.engines?.dsh ?? "", { includePrerelease: true }),
+      ).toBe(false)
+    },
+  )
 })
 
 describe("the DSH version bot-core was verified against (UPSTREAM_DSH_VERSION)", () => {

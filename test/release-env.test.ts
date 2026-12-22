@@ -12,6 +12,7 @@ const manifest = (name: string) =>
     dependencies: Record<string, string>
   }
 const readme = () => readFileSync(join(root, "README.md"), "utf8")
+const contributing = () => readFileSync(join(root, "CONTRIBUTING.md"), "utf8")
 
 describe("infra/release.env", () => {
   it("names the bundle's version", () => {
@@ -42,5 +43,11 @@ describe("README", () => {
     const env = readReleaseEnv(root)
     expect(readme()).toContain(`@loutres/dsh-bots@${env.DSH_BOTS_VERSION}`)
     expect(readme()).toContain(`DeepSeek Harness \`${manifest("dsh-bots").engines.dsh}\``)
+  })
+})
+
+describe("CONTRIBUTING", () => {
+  it("names the DSH versions this tree supports", () => {
+    expect(contributing()).toContain(`DeepSeek Harness \`${manifest("dsh-bots").engines.dsh}\``)
   })
 })

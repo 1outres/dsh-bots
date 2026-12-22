@@ -55,7 +55,7 @@ describe("base image release", () => {
 
 const sha = (char: string) => char.repeat(64)
 const DSH_BUILD = "0.3.0-rc.4"
-const DSH_RANGE = ">=0.3.0-rc.1 <0.4.0"
+const DSH_RANGE = ">=0.3.0-rc.1 <0.4.0-0"
 
 describe("image manifest", () => {
   const good = [
@@ -419,7 +419,7 @@ describe("image import", () => {
     },
   )
 
-  it.each(["0.2.2", "0.3.0-alpha.1", "0.4.0"])(
+  it.each(["0.2.2", "0.3.0-alpha.1", "0.4.0-0", "0.4.0-rc.1", "0.4.0"])(
     "refuses the manifest on DSH %s, outside its range",
     async (version) => {
       const error = await failure(importer(version).manifest(chosen))
