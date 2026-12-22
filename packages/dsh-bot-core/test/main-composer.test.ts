@@ -408,8 +408,9 @@ function fakeClient() {
   const losses: ((error: unknown) => void)[] = []
   let gate: Promise<void> | undefined
   let openGate: (() => void) | undefined
+  const generation = createStore<object | undefined>({})
   const client: MainInputClient = {
-    generation: createStore<object | undefined>({}),
+    generation,
     async watch() {
       return () => {
         const queue: MainInputState[] = []
@@ -494,6 +495,9 @@ function fakeClient() {
     },
     lose: () => {
       for (const loss of losses) loss(new Error("offline"))
+    },
+    reconnect: () => {
+      generation.set({})
     },
     holdStage: () => {
       gate = new Promise<void>((resolve) => {
@@ -601,6 +605,72 @@ describe("Main composer model", () => {
     expect(await model.send()).toBe(true)
     expect(fake.sent).toEqual([{ requestId: "d1", text: "hello", attachments: ["s1"] }])
     expect(model.getSnapshot().draft).toEqual(EMPTY_DRAFT)
+  })
+
+  it("clears the waiting-for-connection notice once the connection returns", async () => {
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        records: NO_RECORDS,
+        seenRequestIds: noSeen,
+        newDraftId: () => "d1",
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    model.setText("x")
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot().notice).toBe("waiting for connection")
+    fake.push(STATE)
+    await settle()
+    expect(model.getSnapshot().notice).toBeUndefined()
+  })
+
+  it("clears the waiting-for-connection notice after the stream reconnects", async () => {
+    const { fake, model } = await open()
+    model.setText("x")
+    fake.lose()
+    await settle()
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot().notice).toBe("waiting for connection")
+    fake.reconnect()
+    await settle()
+    fake.push(STATE)
+    await settle()
+    expect(model.getSnapshot().notice).toBeUndefined()
+  })
+
+  it("keeps a notice that is not about the connection when the connection returns", async () => {
+    const fake = fakeClient()
+    const records: DraftRecordStore = {
+      recordOf: () => ({
+        requestId: "saved-id",
+        attachments: [{ key: "a1", name: "n.txt", mediaType: "text/plain", bytes: 3 }],
+      }),
+      save: () => {},
+    }
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: NO_DRAFTS,
+        records,
+        seenRequestIds: noSeen,
+        newDraftId: () => "fresh",
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    expect(model.getSnapshot().notice).toBe("attachments dropped")
   })
 
   it("keeps the draft and shows why when the Host refuses it", async () => {
@@ -912,6 +982,70 @@ describe("Main composer sends by request id", () => {
     expect(attempts.map((submission) => submission.requestId)).toEqual(["d1", "d1"])
     expect(model.getSnapshot().draft).toEqual(EMPTY_DRAFT)
   })
+
+  it("gives an edited draft a new id after an unknown send, so an old message cannot confirm it", async () => {
+    const seen = createStore<ReadonlySet<string>>(new Set())
+    const { fake, model } = await open(NO_DRAFTS, { seen })
+    const attempts: string[] = []
+    fake.client.send = async (_botId, submission) => {
+      attempts.push(submission.requestId)
+      throw new RemoteCallError(
+        "gateway/internal",
+        "client api: botMainInput/send failed: Failed to fetch",
+      )
+    }
+    model.setText("A")
+    expect(await model.send()).toBe(false)
+    model.setText("B")
+    expect(await model.send()).toBe(false)
+    expect(attempts).toEqual(["d1", "d2"])
+    seen.set(new Set(["d1"]))
+    await settle()
+    expect(model.getSnapshot().draft.text).toBe("B")
+    expect(model.getSnapshot().sendCheck).toEqual({ kind: "confirming", requestId: "d2" })
+    seen.set(new Set(["d1", "d2"]))
+    await settle()
+    expect(model.getSnapshot().draft).toEqual(EMPTY_DRAFT)
+    expect(model.getSnapshot().sendCheck).toBeUndefined()
+  })
+
+  it("gives an edited draft a new id after the Host refuses the send", async () => {
+    const { fake, model } = await open()
+    const attempts: string[] = []
+    fake.client.send = async (_botId, submission) => {
+      attempts.push(submission.requestId)
+      return {
+        sent: false,
+        failure: { code: "rejected", message: "refused", values: {} },
+      }
+    }
+    model.setText("A")
+    expect(await model.send()).toBe(false)
+    model.setText("B")
+    expect(await model.send()).toBe(false)
+    expect(attempts).toEqual(["d1", "d2"])
+  })
+
+  it("gives a new id when attachments change after a send attempt", async () => {
+    const { fake, model } = await open()
+    const attempts: string[] = []
+    fake.client.send = async (_botId, submission) => {
+      attempts.push(submission.requestId)
+      return {
+        sent: false,
+        failure: { code: "rejected", message: "refused", values: {} },
+      }
+    }
+    model.setText("A")
+    expect(await model.send()).toBe(false)
+    model.addFiles([file("n.txt", "abc")])
+    await settle()
+    await settle()
+    expect(await model.send()).toBe(false)
+    model.removeAttachment(only(model).key)
+    expect(await model.send()).toBe(false)
+    expect(attempts).toEqual(["d1", "d2", "d3"])
+  })
 })
 
 describe("Main composer stops by watching the turn", () => {
@@ -974,11 +1108,12 @@ describe("Main composer stops by watching the turn", () => {
 })
 
 describe("Main composer keeps uploaded attachments", () => {
-  it("restores staged attachments with the saved request id and tells about the lost ones", async () => {
+  it("restores staged attachments, drops the lost ones and gives a new id because the content changed", async () => {
     const saved: (DraftRecord | undefined)[] = []
     const records: DraftRecordStore = {
       recordOf: () => ({
         requestId: "saved-id",
+        text: "hello",
         attachments: [
           { key: "a1", name: "done.png", mediaType: "image/png", bytes: 2, attachmentId: "s1" },
           { key: "a2", name: "busy.png", mediaType: "image/png", bytes: 2 },
@@ -995,7 +1130,7 @@ describe("Main composer keeps uploaded attachments", () => {
         drafts: { textOf: () => "hello", save: () => {} },
         records,
         seenRequestIds: noSeen,
-        newDraftId: () => "unused",
+        newDraftId: () => "fresh",
       },
       "a",
     )
@@ -1014,7 +1149,8 @@ describe("Main composer keeps uploaded attachments", () => {
     expect(model.getSnapshot().notice).toBe("attachments dropped")
     expect(saved).toEqual([
       {
-        requestId: "saved-id",
+        requestId: "fresh",
+        text: "hello",
         attachments: [
           { key: "a1", name: "done.png", mediaType: "image/png", bytes: 2, attachmentId: "s1" },
         ],
@@ -1025,7 +1161,93 @@ describe("Main composer keeps uploaded attachments", () => {
     fake.push(STATE)
     await settle()
     expect(await model.send()).toBe(true)
+    expect(fake.sent).toEqual([{ requestId: "fresh", text: "hello", attachments: ["s1"] }])
+  })
+
+  it("keeps the saved request id when the restored text and attachments match", async () => {
+    const records: DraftRecordStore = {
+      recordOf: () => ({
+        requestId: "saved-id",
+        text: "hello",
+        attachments: [
+          { key: "a1", name: "done.png", mediaType: "image/png", bytes: 2, attachmentId: "s1" },
+        ],
+      }),
+      save: () => {},
+    }
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: { textOf: () => "hello", save: () => {} },
+        records,
+        seenRequestIds: noSeen,
+        newDraftId: () => "fresh",
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    expect(await model.send()).toBe(true)
     expect(fake.sent).toEqual([{ requestId: "saved-id", text: "hello", attachments: ["s1"] }])
+  })
+
+  it("gives a new id when the restored text does not match the saved content", async () => {
+    const saved: (DraftRecord | undefined)[] = []
+    const records: DraftRecordStore = {
+      recordOf: () => ({ requestId: "saved-id", text: "old", attachments: [] }),
+      save: (_botId, record) => saved.push(record),
+    }
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: { textOf: () => "new", save: () => {} },
+        records,
+        seenRequestIds: noSeen,
+        newDraftId: () => "fresh",
+      },
+      "a",
+    )
+    expect(saved.at(-1)).toEqual({ requestId: "fresh", text: "new", attachments: [] })
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    expect(await model.send()).toBe(true)
+    expect(fake.sent).toEqual([{ requestId: "fresh", text: "new", attachments: [] }])
+  })
+
+  it("gives a new id to a record from an older build that has no saved text", async () => {
+    const records: DraftRecordStore = {
+      recordOf: () => ({ requestId: "saved-id", attachments: [] }),
+      save: () => {},
+    }
+    const fake = fakeClient()
+    const model = createMainComposerModel(
+      {
+        client: fake.client,
+        texts: TEXTS,
+        previews: PREVIEWS,
+        drafts: { textOf: () => "hello", save: () => {} },
+        records,
+        seenRequestIds: noSeen,
+        newDraftId: () => "fresh",
+      },
+      "a",
+    )
+    model.subscribe(() => {})
+    await settle()
+    fake.push(STATE)
+    await settle()
+    expect(await model.send()).toBe(true)
+    expect(fake.sent).toEqual([{ requestId: "fresh", text: "hello", attachments: [] }])
   })
 
   it("saves a staged attachment with the draft so a reload can restore it", async () => {
@@ -1040,6 +1262,7 @@ describe("Main composer keeps uploaded attachments", () => {
     await settle()
     expect(saved.at(-1)).toEqual({
       requestId: "d1",
+      text: "",
       attachments: [
         {
           key: "a1",

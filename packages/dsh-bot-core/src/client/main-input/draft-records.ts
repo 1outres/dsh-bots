@@ -10,6 +10,7 @@ export interface StoredDraftAttachment {
 
 export interface DraftRecord {
   readonly requestId: string
+  readonly text?: string
   readonly attachments: readonly StoredDraftAttachment[]
 }
 
@@ -54,8 +55,12 @@ function parseRecord(stored: unknown): DraftRecord {
   if (typeof value.requestId !== "string" || !Array.isArray(value.attachments)) {
     throw new Error("a draft record needs a request id and attachments")
   }
+  if (value.text !== undefined && typeof value.text !== "string") {
+    throw new Error("a draft text must be a string")
+  }
   return {
     requestId: value.requestId,
+    ...(value.text === undefined ? {} : { text: value.text }),
     attachments: value.attachments.map(parseAttachment),
   }
 }

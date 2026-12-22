@@ -26,6 +26,7 @@ afterEach(() => {
 describe("draft records", () => {
   const record = {
     requestId: "00000000-0000-4000-8000-000000000001",
+    text: "hello",
     attachments: [
       { key: "a1", name: "note.txt", mediaType: "text/plain", bytes: 3, attachmentId: "stage-1" },
     ],
@@ -54,6 +55,27 @@ describe("draft records", () => {
         },
       }),
     ).toThrow()
+    expect(() =>
+      parseDraftRecords({
+        a: { requestId: "r", text: 2, attachments: [] },
+      }),
+    ).toThrow()
+  })
+
+  it("reads a record from an older page that has no saved text", () => {
+    expect(
+      parseDraftRecords({
+        a: {
+          requestId: "r",
+          attachments: [{ key: "a", name: "n", mediaType: "", bytes: 1 }],
+        },
+      }),
+    ).toEqual({
+      a: {
+        requestId: "r",
+        attachments: [{ key: "a", name: "n", mediaType: "", bytes: 1 }],
+      },
+    })
   })
 })
 
@@ -64,10 +86,12 @@ describe("draft record store", () => {
     const store = createDraftRecordStore(KEY)
     store.save("a", {
       requestId: "r1",
+      text: "hello",
       attachments: [{ key: "a1", name: "n", mediaType: "", bytes: 1, attachmentId: "s1" }],
     })
     expect(store.recordOf("a")).toEqual({
       requestId: "r1",
+      text: "hello",
       attachments: [{ key: "a1", name: "n", mediaType: "", bytes: 1, attachmentId: "s1" }],
     })
     store.save("a", undefined)
@@ -82,6 +106,7 @@ describe("draft record store", () => {
         [KEY]: JSON.stringify({
           a: {
             requestId: "r1",
+            text: "hello",
             attachments: [{ key: "a1", name: "n", mediaType: "", bytes: 1 }],
           },
         }),
@@ -89,6 +114,7 @@ describe("draft record store", () => {
     )
     expect(createDraftRecordStore(KEY).recordOf("a")).toEqual({
       requestId: "r1",
+      text: "hello",
       attachments: [{ key: "a1", name: "n", mediaType: "", bytes: 1 }],
     })
   })

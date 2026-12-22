@@ -17,7 +17,11 @@ export type SessionInteractionsState =
 
 export interface SessionInteractions extends Observable<SessionInteractionsState> {
   readonly sessionId: string
-  answer(interactionId: string, answer: BotInteractionAnswer): Promise<BotAnswerResult>
+  answer(
+    interactionId: string,
+    answer: BotInteractionAnswer,
+    onChecking?: () => void,
+  ): Promise<BotAnswerResult>
   hold(interactionId: string): void
   dismiss(interactionId: string): void
   dispose(): void
@@ -27,6 +31,7 @@ export interface SessionInteractionsDeps {
   readonly mount: Promise<RemoteMount>
   readonly generation: Observable<object | undefined>
   readonly now: () => number
+  readonly answerConfirmMs?: number
   readonly texts: {
     failure(kind: FailureKind): string
     refusal(reason: BotAnswerRefusal): string
@@ -36,6 +41,7 @@ export interface SessionInteractionsDeps {
 
 const BASE_DELAY_MS = 1000
 const MAX_DELAY_MS = 30_000
+const ANSWER_CONFIRM_MS = 15_000
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function pause(ms: number, generation: Observable<object | undefined>, since: object | undefined) {
@@ -89,6 +95,28 @@ export function followSessionInteractions(
     })
   }
 
+  const waitForAnswer = (interactionId: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      let done = false
+      let off: (() => void) | undefined
+      const finish = (answered: boolean) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        off?.()
+        resolve(answered)
+      }
+      const check = () => {
+        const snapshot = last?.snapshot
+        if (snapshot === undefined) return
+        const closed = snapshot.closed.find((item) => item.interaction.id === interactionId)
+        if (closed !== undefined) finish(closed.resolution.kind === "answered")
+      }
+      const timer = setTimeout(() => finish(false), deps.answerConfirmMs ?? ANSWER_CONFIRM_MS)
+      off = state.subscribe(check)
+      check()
+    })
+
   const follow = async (remote: BotInteractionsRemote) => {
     let backoff = BASE_DELAY_MS
     while (!disposed) {
@@ -130,16 +158,22 @@ export function followSessionInteractions(
     sessionId,
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
-    async answer(interactionId, answer) {
+    async answer(interactionId, answer, onChecking) {
       if (face === undefined) return refusal(deps.texts.failure("connection"))
-      dismissed.add(interactionId)
       const requestId = requestFor(interactionId, JSON.stringify(answer))
+      dismissed.add(interactionId)
+      const settleUnknown = async (): Promise<BotAnswerResult> => {
+        dismissed.delete(interactionId)
+        onChecking?.()
+        if (await waitForAnswer(interactionId)) {
+          requests.delete(interactionId)
+          return { accepted: true }
+        }
+        return refusal(deps.texts.unconfirmed())
+      }
       try {
         const result = await face.answer(sessionId, interactionId, answer, requestId)
-        if (!result.ok) {
-          dismissed.delete(interactionId)
-          return refusal(deps.texts.unconfirmed())
-        }
+        if (!result.ok) return await settleUnknown()
         requests.delete(interactionId)
         if (result.value.accepted) return result.value
         dismissed.delete(interactionId)
@@ -149,8 +183,7 @@ export function followSessionInteractions(
           message: deps.texts.refusal(result.value.reason),
         }
       } catch {
-        dismissed.delete(interactionId)
-        return refusal(deps.texts.unconfirmed())
+        return await settleUnknown()
       } finally {
         publish()
       }

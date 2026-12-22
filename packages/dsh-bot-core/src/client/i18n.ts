@@ -806,6 +806,7 @@ const EN = {
   "ask.custom.placeholder": "Type your answer",
   "ask.incomplete": "Answer question {n} first (or skip it).",
   "ask.failed": "{message}",
+  "ask.checkingAnswer": "Checking whether the answer arrived…",
   "ask.unconfirmed":
     "Could not confirm that the answer arrived. Send it again without making a duplicate.",
   "ask.refused.not-open": "This question has already ended.",
@@ -1795,6 +1796,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "ask.custom.placeholder": "回答を入力",
   "ask.incomplete": "先に質問 {n} に回答してください（スキップもできます）。",
   "ask.failed": "{message}",
+  "ask.checkingAnswer": "回答を確認しています…",
   "ask.unconfirmed": "回答が届いたか確認できませんでした。もう一度送っても重複しません。",
   "ask.refused.not-open": "この質問はもう終わっています。",
   "ask.refused.invalid": "答えの形が正しくありません。",

@@ -156,15 +156,17 @@ function CardBody(props: CardProps & { readonly card: InteractionCard; readonly 
   }
 }
 
-function useSubmit(model: SessionInteractions, interactionId: string) {
+function useSubmit(model: SessionInteractions, interactionId: string, t: Translate) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
   const submit = async (answer: BotInteractionAnswer) => {
     setBusy(true)
     setError(undefined)
-    const result: BotAnswerResult = await model.answer(interactionId, answer)
+    const result: BotAnswerResult = await model.answer(interactionId, answer, () =>
+      setError(t("ask.checkingAnswer")),
+    )
     setBusy(false)
-    if (!result.accepted) setError(result.message)
+    setError(result.accepted ? undefined : result.message)
   }
   return { busy, error, setError, submit }
 }
@@ -246,7 +248,7 @@ function QuestionCard(
     questions,
     initialDraft,
   )
-  const { busy, error, setError, submit } = useSubmit(model, interaction.id)
+  const { busy, error, setError, submit } = useSubmit(model, interaction.id, t)
   const hold = () => {
     if (interaction.wait?.state === "counting") model.hold(interaction.id)
   }
@@ -380,7 +382,7 @@ function QuestionCard(
 
 function ApprovalCard(props: CardProps & { readonly interaction: BotApprovalInteraction }) {
   const { t, model, interaction, text, minimized } = props
-  const { busy, error, submit } = useSubmit(model, interaction.id)
+  const { busy, error, submit } = useSubmit(model, interaction.id, t)
   const label = (action: BotApprovalAction) =>
     action === "allow-once" && interaction.allowLabel !== undefined
       ? text(interaction.allowLabel)
@@ -429,7 +431,7 @@ function ApprovalCard(props: CardProps & { readonly interaction: BotApprovalInte
 
 function PlanReviewCard(props: CardProps & { readonly interaction: BotPlanReviewInteraction }) {
   const { t, model, interaction, minimized } = props
-  const { busy, error, submit } = useSubmit(model, interaction.id)
+  const { busy, error, submit } = useSubmit(model, interaction.id, t)
   const [feedback, setFeedback] = useState("")
   const trimmed = feedback.trim()
   return (

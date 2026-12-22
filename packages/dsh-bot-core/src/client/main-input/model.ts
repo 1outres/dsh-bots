@@ -126,7 +126,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
   const { client, texts, previews, drafts, records } = deps
   const timeouts = deps.timeouts ?? MAIN_COMPOSER_TIMEOUTS
   const stored = records.recordOf(botId)
-  let draftId = stored?.requestId ?? deps.newDraftId()
+  const currentText = drafts.textOf(botId)
   const restored: DraftAttachment[] = []
   let dropped = 0
   for (const entry of stored?.attachments ?? []) {
@@ -138,7 +138,14 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     (highest, attachment) => Math.max(highest, keyNumber(attachment.key)),
     0,
   )
-  const initialDraft: MainDraft = { text: drafts.textOf(botId), attachments: restored }
+  const restoredMatches = stored !== undefined && stored.text === currentText && dropped === 0
+  let draftId = deps.newDraftId()
+  let attempted = false
+  if (restoredMatches && stored !== undefined) {
+    draftId = stored.requestId
+    attempted = true
+  }
+  const initialDraft: MainDraft = { text: currentText, attachments: restored }
   const store = createStore<ComposerState>({
     ...INITIAL_COMPOSER,
     draft: initialDraft,
@@ -152,6 +159,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     }
     records.save(botId, {
       requestId: draftId,
+      text: state.draft.text,
       attachments: state.draft.attachments.map(recordOfAttachment),
     })
   }
@@ -159,7 +167,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     drafts.save(botId, state.draft.text)
     saveRecord(state)
   }
-  if (dropped > 0) persistDraft(store.getSnapshot())
+  if (dropped > 0 || (stored !== undefined && !restoredMatches)) persistDraft(store.getSnapshot())
   const update = (change: (state: ComposerState) => ComposerState) => {
     store.set(change(store.getSnapshot()))
   }
@@ -182,6 +190,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
   let stopConfirmTimer: ReturnType<typeof setTimeout> | undefined
   let stopCheckExpired = false
   let stopFailureNotice: string | undefined
+  let waitingConnectionNotice: string | undefined
 
   const clearOwnStopFailure = (state: ComposerState): ComposerState =>
     stopFailureNotice !== undefined && state.notice === stopFailureNotice
@@ -283,6 +292,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     }
     sources.clear()
     draftId = deps.newDraftId()
+    attempted = false
     commit((state) => withoutNotice({ ...sendChecked(state), draft: EMPTY_DRAFT }))
   }
 
@@ -311,9 +321,10 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     beginSeenWatch(attempt.requestId)
   }
 
-  const rotateDraftIdIfChecking = () => {
-    const check = store.getSnapshot().sendCheck
-    if (check !== undefined && draftId === check.requestId) draftId = deps.newDraftId()
+  const rotateDraftIdIfAttempted = () => {
+    if (!attempted) return
+    draftId = deps.newDraftId()
+    attempted = false
   }
 
   const failSend = (attempt: SendAttempt, notice: string) => {
@@ -333,7 +344,14 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
           generation: client.generation,
           open,
           item: (state) => {
-            update((composer) => stateReceived(composer, state))
+            const waiting = waitingConnectionNotice
+            waitingConnectionNotice = undefined
+            update((composer) => {
+              const received = stateReceived(composer, state)
+              return waiting !== undefined && received.notice === waiting
+                ? withoutNotice(received)
+                : received
+            })
             stopCheckAfterState()
           },
           lost: (message) => update((composer) => connectionLost(composer, message)),
@@ -412,7 +430,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
       }
     },
     setText(text) {
-      rotateDraftIdIfChecking()
+      if (store.getSnapshot().draft.text !== text) rotateDraftIdIfAttempted()
       commit((composer) => withoutNotice({ ...composer, draft: withText(composer.draft, text) }))
     },
     addFiles(files) {
@@ -421,7 +439,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         update((composer) => noticed(composer, texts.notReady()))
         return
       }
-      rotateDraftIdIfChecking()
+      if (files.length > 0) rotateDraftIdIfAttempted()
       const { chunkBytes } = state.limits
       const added = files.map((file) => {
         const preview = previews.create(file)
@@ -468,7 +486,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
     removeAttachment(key) {
       const attachment = store.getSnapshot().draft.attachments.find((entry) => entry.key === key)
       if (attachment === undefined) return
-      rotateDraftIdIfChecking()
+      rotateDraftIdIfAttempted()
       uploads.get(key)?.controller.abort()
       uploads.delete(key)
       sources.delete(key)
@@ -483,7 +501,9 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
       const availability = availabilityOf(composer)
       if (availability.kind !== "ready") {
         if (availability.kind === "unavailable" && availability.reason === "connecting") {
-          update((state) => noticed(state, texts.waitingConnection()))
+          const waiting = texts.waitingConnection()
+          waitingConnectionNotice = waiting
+          update((state) => noticed(state, waiting))
         }
         return false
       }
@@ -495,6 +515,7 @@ export function createMainComposerModel(deps: MainComposerDeps, botId: string): 
         }
         return false
       }
+      attempted = true
       const requestId = draftId
       saveRecord(composer)
       const attempt: SendAttempt = { requestId }
