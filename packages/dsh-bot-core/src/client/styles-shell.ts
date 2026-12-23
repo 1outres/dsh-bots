@@ -200,41 +200,23 @@ export const SHELL_CSS = `
   box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-base);
 }
 
-/* The first icon's centre sits on the header's centre line (25px). */
+/* The first button's centre sits on the header's centre line (25px). */
 .dshb-shell-bar {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   box-sizing: border-box;
-  width: 84px;
-  padding: 8px 2px 14px;
+  width: 52px;
+  padding: 9px 0 14px;
   border-left: 0.5px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-base);
 }
-.dshb-shell-bar .dshb-shell-button {
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 4px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 2px 6px;
-}
+.dshb-shell-bar .dshb-shell-button { width: 32px; height: 32px; }
 .dshb-shell-glyph { position: relative; display: inline-flex; width: 18px; height: 18px; }
 .dshb-shell-glyph .dshb-shell-dot { top: -3px; right: -4px; }
 .dshb-shell-glyph .dshb-shell-count { top: -7px; right: -10px; }
-.dshb-shell-caption {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 10px;
-  line-height: 14px;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .dshb-shell-bar [data-tip]::after {
   content: attr(data-tip);
   position: absolute;

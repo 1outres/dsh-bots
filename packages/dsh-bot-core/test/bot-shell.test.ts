@@ -208,20 +208,19 @@ describe("ShellRoot", () => {
     expect(render(props().shellProps)).not.toContain("data-dshb-shell-state")
   })
 
-  it("names every menu bar entry with a caption and an instant tip", () => {
+  it("shows every menu bar entry as an icon only, named by an instant tip", () => {
     const html = render(props().shellProps)
-    for (const [id, caption] of [
-      ["bot-core.files", "files.title"],
-      ["bot-core.notes", "notes.title"],
-      ["bot-core.actions", "approvals.title"],
-      ["bot-core.session-log", "sessionLog.title"],
+    for (const id of [
+      "bot-core.files",
+      "bot-core.notes",
+      "bot-core.actions",
+      "bot-core.session-log",
     ]) {
       expect(html).toMatch(
-        new RegExp(
-          `data-dshb-shell-entry="${id}"[^>]*data-tip="[^"]+"[^>]*>.*?<span class="dshb-shell-caption">${caption}</span>`,
-        ),
+        new RegExp(`data-dshb-shell-entry="${id}"[^>]*aria-label="[^"]+"[^>]*data-tip="[^"]+"`),
       )
     }
+    expect(html).not.toContain("dshb-shell-caption")
     expect(html).not.toMatch(/data-dshb-shell-entry="[^"]+"[^>]*\stitle=/)
   })
 

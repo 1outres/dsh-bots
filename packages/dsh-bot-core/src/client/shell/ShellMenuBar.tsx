@@ -200,7 +200,6 @@ export function EntryButton({ t, entry, context, focus }: EntryProps) {
         <Icon size={18} />
         <EntryMark count={state.count} attention={state.attention} />
       </span>
-      <span className="dshb-shell-caption">{entry.title(t)}</span>
     </button>
   )
 }
@@ -269,7 +268,6 @@ export function PendingEntryButton(props: {
       <span className="dshb-shell-glyph">
         <Icon size={18} />
       </span>
-      <span className="dshb-shell-caption">{entry.title(t)}</span>
     </button>
   )
 }
