@@ -1,4 +1,4 @@
-export const UPSTREAM_DSH_VERSION = "0.3.0-rc.4"
+export const UPSTREAM_DSH_VERSION = "0.3.0-rc.5"
 
 export interface UpstreamFile {
   readonly package: string

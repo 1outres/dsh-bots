@@ -54,7 +54,7 @@ describe("base image release", () => {
 })
 
 const sha = (char: string) => char.repeat(64)
-const DSH_BUILD = "0.3.0-rc.4"
+const DSH_BUILD = "0.3.0-rc.5"
 const DSH_RANGE = ">=0.3.0-rc.1 <0.4.0-0"
 
 describe("image manifest", () => {
@@ -409,7 +409,7 @@ describe("image import", () => {
     expect(error.step).toBe("manifest")
   })
 
-  it.each(["0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0", "0.3.5"])(
+  it.each(["0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0-rc.5", "0.3.0", "0.3.5"])(
     "reads the manifest on DSH %s, inside its range",
     async (version) => {
       expect(await importer(version).manifest(chosen)).toMatchObject({
