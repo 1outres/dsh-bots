@@ -29,3 +29,5 @@
       name: "@loutres/dsh-bots/connector-redmine"
     - id: bot-connector-mcp
       name: "@loutres/dsh-bots/connector-mcp"
+    - id: bot-matrix-account
+      name: "@loutres/dsh-bots/matrix-account"

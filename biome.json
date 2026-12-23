@@ -440,6 +440,7 @@
       "path": "./.biome/plugins/83-matrix-server-kinds.grit",
       "includes": [
         "packages/dsh-bots/src/matrix/**",
+        "packages/dsh-bots/src/matrix-account/**",
         "!packages/dsh-bots/src/matrix/host/servers/**"
       ]
     },
@@ -447,6 +448,7 @@
       "path": "./.biome/plugins/84-matrix-record-writes.grit",
       "includes": [
         "packages/dsh-bots/src/matrix/**",
+        "packages/dsh-bots/src/matrix-account/**",
         "!packages/dsh-bots/src/matrix/host/records/**"
       ]
     },
@@ -1085,6 +1087,7 @@
     {
       "includes": [
         "packages/dsh-bots/src/matrix/**",
+        "packages/dsh-bots/src/matrix-account/**",
         "!packages/dsh-bots/src/matrix/index.ts",
         "!packages/dsh-bots/src/matrix/host/client-server/**",
         "!packages/dsh-bots/src/matrix/host/format/**",
@@ -2125,6 +2128,7 @@
     {
       "includes": [
         "packages/dsh-bots/src/matrix/host/**",
+        "packages/dsh-bots/src/matrix-account/**",
         "!packages/dsh-bots/src/matrix/host/client-server/**"
       ],
       "linter": {

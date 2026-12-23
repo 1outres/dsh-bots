@@ -24,3 +24,17 @@ export async function forgetBotRecords(
     }
   }
 }
+
+export async function forgetDeletedBots(
+  tables: MatrixTables,
+  keep: (botId: string) => boolean,
+): Promise<void> {
+  const known = [tables.accounts, tables.homes, tables.cursors].flatMap((records) =>
+    [...records.entries()].map(([, value]) => value.botId),
+  )
+  for (const botId of new Set(known)) {
+    if (keep(botId)) continue
+    await tables.accounts.delete(botId)
+    await forgetBotRecords(tables, botId)
+  }
+}

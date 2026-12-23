@@ -6,14 +6,13 @@ import type {
   BotInboundMessage,
   BotOutboundFile,
 } from "@loutres/dsh-bot-core"
-import { ensureAccount } from "./accounts"
 import { createActionPresenter } from "./actions/presenter"
 import { createCardPresenter } from "./cards/presenter"
 import { catchUp } from "./catch-up"
 import type { MatrixSettings } from "./fields"
 import { createDirectChat, HomeMissing, homeOf, resolveHome } from "./home"
-import { HomeserverRefusal, homeserverOf, TOKEN_REFUSED } from "./homeserver"
-import { inNamespace } from "./ids"
+import { HomeserverRefusal } from "./homeserver"
+import type { MatrixIdentity } from "./identity"
 import {
   commandOf,
   inboundMessageOf,
@@ -22,13 +21,7 @@ import {
   messageOf,
 } from "./inbound"
 import { createIncidentPresenter } from "./incidents"
-import {
-  isMatrixError,
-  type MatrixApi,
-  type MatrixEvent,
-  type MatrixSync,
-  type OpenMatrixApi,
-} from "./matrix"
+import { isMatrixError, type MatrixApi, type MatrixEvent, type MatrixSync } from "./matrix"
 import { type Scheduler, sleep } from "./ports"
 import { createProfilePresenter } from "./profile"
 import { createSerialQueue } from "./queue"
@@ -40,7 +33,6 @@ import type { MatrixTables } from "./records/domain"
 import type { HomeRecords } from "./records/homes"
 import { openIncidentRecords } from "./records/incidents"
 import { createRoomPoster } from "./room"
-import type { MatrixShared } from "./shared-fields"
 import { BASE_RETRY_MS, MAX_RETRY_MS, runSyncLoop } from "./sync-loop"
 import {
   commandText,
@@ -57,12 +49,11 @@ import { createTypingKeeper, TYPING_TIMEOUT_MS } from "./typing"
 
 export const ACCEPTED_REACTION = "👀"
 export const FAILED_REACTION = "⚠️"
-export const CHANNEL_ID = "matrix"
 const RECENT = 200
 
 export interface MatrixBridgeDeps {
-  readonly link: BotChannelLink<MatrixSettings, MatrixShared>
-  readonly open: OpenMatrixApi
+  readonly link: BotChannelLink<MatrixSettings, unknown>
+  readonly identity: MatrixIdentity
   readonly tables: MatrixTables
   readonly accounts: AccountRecords
   readonly homes: HomeRecords
@@ -97,13 +88,12 @@ interface Session {
 }
 
 export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection {
-  const { link } = deps
+  const { link, identity } = deps
   const stop = new AbortController()
   const signal = AbortSignal.any([link.signal, stop.signal])
   const home = homeOf(link.settings)
   const owners: ReadonlySet<string> = new Set(link.settings.approvers)
   const locale = localeOf(link.settings.language)
-  const homeserver = homeserverOf(deps.open, link.shared)
   const closed = () => signal.aborted
   const warn = (what: string) => (error: unknown) => {
     if (!closed()) deps.warn(`bot-matrix: ${what}: ${messageText(error)}`)
@@ -128,7 +118,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
     poster,
     owners,
     anyoneAnswersQuestions: home.kind === "room",
-    self: CHANNEL_ID,
+    self: identity.channelId,
     locale,
     outbound,
     closed,
@@ -285,7 +275,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
   }
 
   const fromSomeoneElse = (session: Session, sender: string) =>
-    sender !== session.self && !inNamespace(sender, homeserver.prefix)
+    sender !== session.self && !identity.isBot(sender)
 
   const handleEvent = async (session: Session, event: MatrixEvent) => {
     if (event.type === "m.room.member" && home.kind === "dm" && event.stateKey === home.owner) {
@@ -387,7 +377,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
     for (;;) {
       link.report({ state: "connecting" })
       try {
-        const account = await ensureAccount(homeserver, deps.accounts, link.bot, signal)
+        const account = await identity.connect(signal)
         const uploadLimit = await account.api.uploadLimit(signal).catch(() => undefined)
         const room = await resolveHome(account.api, deps.homes, link.bot.id, home, signal)
         await adoptHomeRecords(deps.tables, link.bot.id, room)
@@ -412,7 +402,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
       } catch (error) {
         if (signal.aborted) throw error
         if (error instanceof HomeserverRefusal) throw new Error(error.reason.en)
-        if (isMatrixError(error, "token")) throw new Error(TOKEN_REFUSED.en)
+        if (isMatrixError(error, "token")) throw new Error(identity.tokenRefused.en)
         if (error instanceof HomeMissing) throw error
         link.report({ state: "failed", message: messageText(error) })
         await sleep(deps.scheduler, delay, signal)
@@ -429,7 +419,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
       poster,
       records: actionRecords,
       roomId,
-      self: CHANNEL_ID,
+      self: identity.channelId,
       locale,
       outbound,
       signal,
@@ -457,6 +447,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
       scheduler: deps.scheduler,
       signal,
       since: () => deps.cursors.get(link.bot.id)?.since,
+      ...(identity.syncs === "home-only" ? { rooms: () => [session.roomId] } : {}),
       handle: (sync, initial) => handleSync(session, sync, initial),
       saved: (nextBatch) =>
         deps.cursors.save(link.bot.id, {
@@ -466,7 +457,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
         }),
       healthy: () => link.report({ state: "connected", account: session.self, people: named }),
       unhealthy: (message) => link.report({ state: "failed", message }),
-      refused: () => link.report({ state: "failed", message: TOKEN_REFUSED.en }),
+      refused: () => link.report({ state: "failed", message: identity.tokenRefused.en }),
       warn: deps.warn,
     })
   }

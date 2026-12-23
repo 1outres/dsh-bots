@@ -1,4 +1,5 @@
 import {
+  type MatrixAccessTokens,
   type MatrixApi,
   MatrixError,
   type MatrixEvent,
@@ -9,6 +10,7 @@ import {
 } from "../matrix"
 import type { Scheduler } from "../ports"
 import {
+  fixedToken,
   type HttpDeps,
   type HttpRequest,
   type MatrixFetch,
@@ -112,14 +114,15 @@ export function mediaPathOf(mxc: string): string {
 export function createMatrixApi(
   deps: MatrixApiDeps,
   homeserver: string,
-  asToken: string,
+  token: string | MatrixAccessTokens,
   user?: string,
+  assertsUser = true,
 ): MatrixApi {
-  const http: HttpDeps = { fetch: deps.fetch, scheduler: deps.scheduler, homeserver, asToken }
-  const call = (spec: Omit<HttpRequest, "user">) =>
-    requestJson(http, { ...spec, ...(user === undefined ? {} : { user }) })
-  const raw = (spec: Omit<HttpRequest, "user">) =>
-    request(http, { ...spec, ...(user === undefined ? {} : { user }) })
+  const tokens = typeof token === "string" ? fixedToken(token) : token
+  const http: HttpDeps = { fetch: deps.fetch, scheduler: deps.scheduler, homeserver, tokens }
+  const asserted = user === undefined || !assertsUser ? {} : { user }
+  const call = (spec: Omit<HttpRequest, "user">) => requestJson(http, { ...spec, ...asserted })
+  const raw = (spec: Omit<HttpRequest, "user">) => request(http, { ...spec, ...asserted })
   const self = () => {
     if (user === undefined) throw new Error("this request needs a bot's Matrix user")
     return user
@@ -128,7 +131,7 @@ export function createMatrixApi(
 
   return {
     user,
-    as: (userId) => createMatrixApi(deps, homeserver, asToken, userId),
+    as: (userId) => createMatrixApi(deps, homeserver, tokens, userId),
     async unauthenticated(path, signal) {
       try {
         return await requestJson(http, { method: "GET", path, authenticated: false, signal })
@@ -210,6 +213,10 @@ export function createMatrixApi(
             ? {}
             : { prevBatch: joinedRoom.timeline.prev_batch }),
           state: eventsOf(joinedRoom.state.events),
+          heroes: joinedRoom.summary["m.heroes"] ?? [],
+          ...(joinedRoom.summary["m.joined_member_count"] === undefined
+            ? {}
+            : { memberCount: joinedRoom.summary["m.joined_member_count"] }),
         })
       }
       const invited = new Map<string, readonly MatrixStrippedState[]>()

@@ -25,7 +25,7 @@ import type { AccountRecords } from "../records/accounts"
 import type { HomeRecords } from "../records/homes"
 import type { MatrixServer } from "../servers"
 import type { MatrixShared } from "../shared-fields"
-import { encodeBase64 } from "./base64"
+import { imageOf, personOf } from "./people"
 import { roomFacts } from "./rooms"
 import { MIN_VERSION, supportsVersion } from "./versions"
 
@@ -71,14 +71,6 @@ export function registrationFile(prefix: string, serverName: string | undefined)
   ].join("\n")
 }
 
-async function imageOf(api: MatrixApi, mxc: string | undefined, signal: AbortSignal) {
-  if (mxc === undefined || !mxc.startsWith("mxc://")) return undefined
-  const media = await api.thumbnail(mxc, 64, signal).catch(() => undefined)
-  if (media === undefined || !/^image\/(png|jpeg|gif|webp)$/.test(media.contentType))
-    return undefined
-  return `data:${media.contentType};base64,${encodeBase64(media.data)}`
-}
-
 export function createMatrixSettingsQueries(deps: MatrixSettingsQueriesDeps) {
   const homeOf = (shared: MatrixShared) => homeserverOf(deps.open, shared)
 
@@ -91,19 +83,6 @@ export function createMatrixSettingsQueries(deps: MatrixSettingsQueriesDeps) {
     const userId = botUserId(home.prefix, botId, serverName)
     return { userId, api: home.api.as(userId), exists: false }
   }
-
-  const personOf = async (
-    api: MatrixApi,
-    member: Pick<MatrixMember, "userId" | "displayName" | "avatarUrl">,
-    signal: AbortSignal,
-  ): Promise<BotChannelOption> => ({
-    value: member.userId,
-    label: { en: member.displayName ?? member.userId },
-    detail: { en: member.userId },
-    ...(await imageOf(api, member.avatarUrl, signal).then((image) =>
-      image === undefined ? {} : { image },
-    )),
-  })
 
   const homeOptions = async (request: OptionsRequest): Promise<BotChannelOptions> => {
     const home = homeOf(request.shared)

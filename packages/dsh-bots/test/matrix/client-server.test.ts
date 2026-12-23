@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createMatrixApi, mediaPathOf } from "../../src/matrix/host/client-server/api"
 import type { FetchResponse, MatrixFetch } from "../../src/matrix/host/client-server/http"
+import { createMatrixSignIn } from "../../src/matrix/host/client-server/sign-in"
 import { MatrixError } from "../../src/matrix/host/matrix"
 import { immediate } from "./support"
 
@@ -190,5 +191,73 @@ describe("Client-Server adapter", () => {
     await expect(api.download("mxc://x/abc", 4, signal)).rejects.toBeInstanceOf(MatrixError)
     expect(seen[0]?.url.pathname).toBe("/_matrix/client/v1/media/download/x/abc")
     expect(() => mediaPathOf("https://x/abc")).toThrow("media address")
+  })
+})
+
+describe("Matrix sign-in", () => {
+  const deps = (fetch: MatrixFetch) => ({ fetch, scheduler: immediate, newId: () => "txn" })
+  const login = {
+    homeserver: "https://hs.example",
+    userId: "@bot:example.org",
+    password: "pw",
+    deviceId: "DEV",
+    deviceName: "dsh-bots",
+  }
+
+  it("logs in with a password, and calls a refused password a token failure", async () => {
+    const good = fetcher([() => response(200, { user_id: login.userId, access_token: "t" })])
+    expect(await createMatrixSignIn(deps(good.fetch)).login(login, signal)).toEqual({
+      userId: login.userId,
+      token: "t",
+    })
+    expect(good.seen[0]?.headers.authorization).toBeUndefined()
+    expect(JSON.parse(String(good.seen[0]?.body))).toMatchObject({
+      type: "m.login.password",
+      device_id: "DEV",
+      identifier: { type: "m.id.user", user: login.userId },
+    })
+    const bad = fetcher([() => response(403, { errcode: "M_FORBIDDEN", error: "no" })])
+    await expect(createMatrixSignIn(deps(bad.fetch)).login(login, signal)).rejects.toMatchObject({
+      kind: "token",
+    })
+  })
+
+  it("looks a homeserver up only through an https .well-known answer", async () => {
+    for (const [url, found] of [
+      ["https://hs.example", "https://hs.example"],
+      ["http://hs.example", undefined],
+      ["https://user@hs.example", undefined],
+    ] as const) {
+      const { fetch, seen } = fetcher([() => response(200, { "m.homeserver": { base_url: url } })])
+      expect(await createMatrixSignIn(deps(fetch)).discover("example.org", signal)).toBe(found)
+      expect(seen[0]?.url.href).toBe("https://example.org/.well-known/matrix/client")
+    }
+  })
+
+  it("renews a refused token once and sends the account's requests without identity assertion", async () => {
+    let token = "old"
+    const { fetch, seen } = fetcher([
+      () => response(401, { errcode: "M_UNKNOWN_TOKEN" }),
+      () => response(200, { event_id: "$e" }),
+      () => response(401, { errcode: "M_UNKNOWN_TOKEN" }),
+    ])
+    const api = createMatrixApi(
+      deps(fetch),
+      "https://hs.example",
+      {
+        current: async () => token,
+        renew: async () => {
+          token = "new"
+          return true
+        },
+      },
+      "@bot:example.org",
+      false,
+    )
+    expect(await api.send("!r:example.org", "m.room.message", {}, signal)).toBe("$e")
+    expect(seen.map((call) => call.headers.authorization)).toEqual(["Bearer old", "Bearer new"])
+    expect(seen.every((call) => !call.url.searchParams.has("user_id"))).toBe(true)
+    await expect(api.whoami(signal)).rejects.toMatchObject({ kind: "token" })
+    expect(seen).toHaveLength(4)
   })
 })

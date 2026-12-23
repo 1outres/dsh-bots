@@ -472,3 +472,15 @@ type MatrixRetirement =
 - 全体設定の画面で実装だけを Tuwunel に変えると `check` が断り、トークンを消してから Tuwunel に切り替えて保存できる（Tuwunel の注意が出る）。New bot ダイアログの「ボットと一緒に設定」から Tuwunel のボットを作り、DM での送受信と、質問カードへの返信（番号）での答えが通る。
 - main の VM ホストの変更（HTTPS のペアリング）の上に rebase した後も、確認用 DSH を作り直し、確認用の Incus プロジェクトとペアリングして、Tuwunel のボットの再接続と送受信、ボットの削除（部屋を出て、表示名とアバターが空になり、記録が `retired`（`vacated`））を確かめた。
 - 確かめていないこと: 部屋のホーム（招待・候補・メンバーの検査・pin の権限の注意）、ファイルの送信（ボットから）、プラン確認とコネクターの操作のカード、ログイン情報の漏洩、オーナーが DM を出たときの作り直し、`limited` の穴埋め（単体テストだけ）、HTTPS の homeserver。
+
+## 14. 任意のアカウント（`matrix-account` 行）
+
+自分の homeserver を持たない人のために、行 `@loutres/dsh-bots/matrix-account`（row id `bot-matrix-account`、チャネル id `matrix-account`）を足した。ボットごとに、人が用意した Matrix アカウントへログインする。§9 の「ボットごとのログイン」は AS の行では今も対象外。
+
+- 部屋側（`/sync`、ホーム、カード、記録）は `matrix` 行のものを `src/matrix/index.ts` から使う。違いは `MatrixIdentity`（`host/identity.ts`）だけに閉じる: `connect`（アカウントを開く）、`isBot`（ほかのボットの発言か）、`tokenRefused`（断られたときの文）、`syncs`（`home-only` なら `/sync` の filter をホームの部屋に絞る）。
+- フィールドは `user`・`password`・`accessToken`・`homeserver` と、`matrix` 行の `home`・`approvers`・`language`。チャネル全体の設定（`shared`）は無い。`password` と `accessToken` はどちらかが要り、`check` が確かめる（両方あればトークンを使う）。`homeserver` が空なら `https://<server name>/.well-known/matrix/client` を読み、https の URL だけを受け付ける。
+- ログインは `m.login.password`、`device_id` は `DSHBOTS_<botId>`。トークンはメモリだけに持ち、設定の画面と接続で同じものを使う（同じ端末で二重にログインすると前のトークンが切れるため）。401 なら 1 度だけログインし直して同じ要求を送る。
+- `user_id`（identity assertion）は付けない。表示名とアバターは `profileSync` をオンにしたときだけ変える。
+- 同じアカウントで同時に動けるボットは 1 つ（`host/seats.ts`）。オーナーにボット自身のアカウントは選べない（自分の発言は届かないため）。
+- 記録は storage domain `dsh_bot_matrix_account`（テーブルは `dsh_bot_matrix` と同じ）。アカウントが変わったらそのボットの記録を捨て、消えたボットの記録は次の読み込みで消す。端末のログアウトはしない。
+- 確かめたこと（2026-12-23、Synapse 1.167.1、ビルドした行を偽の bot-core につないで）: ログイン、パスワードの間違い、DM の作成、発言・返信・ファイルの往復、コマンド、`logout/all` の後の再ログイン、再起動後の同じ DM と取りこぼし、端末が増えないこと、部屋のホーム、暗号化された部屋の拒否、アクセストークン。

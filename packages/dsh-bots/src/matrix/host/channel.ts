@@ -1,7 +1,8 @@
 import type { BotChannel, BotChannelCapabilities } from "@loutres/dsh-bot-core"
-import { createAccountCleaner } from "./accounts"
+import { applicationServiceIdentity, createAccountCleaner } from "./accounts"
 import { createMatrixBridge } from "./bridge"
 import { MATRIX_FIELDS } from "./fields"
+import { homeserverOf } from "./homeserver"
 import type { OpenMatrixApi } from "./matrix"
 import type { Scheduler } from "./ports"
 import { openAccountRecords } from "./records/accounts"
@@ -76,7 +77,11 @@ export function createMatrixChannel(
     connect: (link) =>
       createMatrixBridge({
         link,
-        open: deps.open,
+        identity: applicationServiceIdentity(
+          homeserverOf(deps.open, link.shared),
+          accounts,
+          link.bot,
+        ),
         tables: deps.tables,
         accounts,
         homes,

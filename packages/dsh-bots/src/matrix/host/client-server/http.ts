@@ -1,4 +1,4 @@
-import { MatrixError, type MatrixFailureKind } from "../matrix"
+import { type MatrixAccessTokens, MatrixError, type MatrixFailureKind } from "../matrix"
 import { type Scheduler, sleep } from "../ports"
 import { errorBodySchema } from "./schemas"
 
@@ -26,7 +26,7 @@ export interface HttpDeps {
   readonly fetch: MatrixFetch
   readonly scheduler: Scheduler
   readonly homeserver: string
-  readonly asToken: string
+  readonly tokens?: MatrixAccessTokens
 }
 
 export interface HttpRequest {
@@ -68,7 +68,6 @@ export async function request(deps: HttpDeps, call: HttpRequest): Promise<FetchR
   const query: Record<string, string> = { ...(call.query ?? {}) }
   if (call.user !== undefined) query.user_id = call.user
   const headers: Record<string, string> = {}
-  if (call.authenticated !== false) headers.authorization = `Bearer ${deps.asToken}`
   let body: string | Uint8Array | undefined
   if (call.bytes !== undefined) {
     headers["content-type"] = call.bytes.contentType
@@ -78,12 +77,15 @@ export async function request(deps: HttpDeps, call: HttpRequest): Promise<FetchR
     body = JSON.stringify(call.json)
   }
   const url = urlOf(deps.homeserver, call.path, query)
+  const tokens = call.authenticated === false ? undefined : deps.tokens
+  let token = await tokens?.current(call.signal)
+  let renewed = false
   for (let attempt = 0; ; attempt += 1) {
     let response: FetchResponse
     try {
       response = await deps.fetch(url, {
         method: call.method,
-        headers,
+        headers: token === undefined ? headers : { ...headers, authorization: `Bearer ${token}` },
         ...(body === undefined ? {} : { body }),
         signal: call.signal,
         redirect: "error",
@@ -102,14 +104,27 @@ export async function request(deps: HttpDeps, call: HttpRequest): Promise<FetchR
       await sleep(deps.scheduler, error.retry_after_ms ?? DEFAULT_RETRY_MS, call.signal)
       continue
     }
+    const kind = kindOf(response.status, error.errcode)
+    if (kind === "token" && tokens !== undefined && token !== undefined && !renewed) {
+      renewed = true
+      if (await tokens.renew(token, call.signal)) {
+        token = await tokens.current(call.signal)
+        continue
+      }
+    }
     throw new MatrixError(
-      kindOf(response.status, error.errcode),
+      kind,
       `${call.method} ${call.path} answered ${response.status}${error.errcode === undefined ? "" : ` ${error.errcode}`}${error.error === undefined ? "" : `: ${error.error}`}`,
       response.status,
       error.errcode,
     )
   }
 }
+
+export const fixedToken = (token: string): MatrixAccessTokens => ({
+  current: async () => token,
+  renew: async () => false,
+})
 
 export async function requestJson(deps: HttpDeps, call: HttpRequest): Promise<unknown> {
   const response = await request(deps, call)

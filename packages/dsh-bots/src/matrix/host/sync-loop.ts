@@ -8,10 +8,11 @@ export const SYNC_TIMEOUT_MS = 30_000
 
 const TIMELINE_TYPES = ["m.room.message", "m.reaction", "m.room.redaction", "m.room.member"]
 
-export const syncFilter = (initial: boolean) => ({
+export const syncFilter = (initial: boolean, rooms?: readonly string[]) => ({
   presence: { not_types: ["*"] },
   account_data: { not_types: ["*"] },
   room: {
+    ...(rooms === undefined ? {} : { rooms }),
     timeline: { types: TIMELINE_TYPES, ...(initial ? { limit: 0 } : { limit: 50 }) },
     state: { lazy_load_members: true },
     ephemeral: { not_types: ["*"] },
@@ -24,6 +25,7 @@ export interface SyncLoopDeps {
   readonly scheduler: Scheduler
   readonly signal: AbortSignal
   since(): string | undefined
+  rooms?(): readonly string[]
   handle(sync: MatrixSync, initial: boolean): Promise<void>
   saved(nextBatch: string): Promise<void>
   healthy(): void
@@ -44,7 +46,7 @@ export async function runSyncLoop(deps: SyncLoopDeps): Promise<void> {
       const sync = await deps.api.sync({
         ...(initial ? {} : { since }),
         timeoutMs: initial ? 0 : SYNC_TIMEOUT_MS,
-        filter: syncFilter(initial),
+        filter: syncFilter(initial, deps.rooms?.()),
         signal: deps.signal,
       })
       await deps.handle(sync, initial)

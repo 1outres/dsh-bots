@@ -4,6 +4,8 @@ import type { Bot } from "@loutres/dsh-bot-core"
 import { createMatrixChannel } from "./host/channel"
 import { createMatrixApi } from "./host/client-server/api"
 import type { MatrixFetch } from "./host/client-server/http"
+import { createMatrixSignIn } from "./host/client-server/sign-in"
+import type { MatrixSignIn, OpenMatrixApi } from "./host/matrix"
 import type { Scheduler } from "./host/ports"
 import {
   type AccountRecord,
@@ -13,8 +15,35 @@ import {
   type HomeRecord,
   type IncidentRecord,
   MATRIX_DOMAIN,
+  type MatrixDomainSpec,
+  type MatrixTables,
   type RecordTable,
 } from "./host/records/domain"
+
+export { createMatrixBridge } from "./host/bridge"
+export { MATRIX_CAPABILITIES } from "./host/channel"
+export { DM_HOME, HOME_SOURCE, MATRIX_FIELDS, OWNERS_SOURCE } from "./host/fields"
+export { HomeserverRefusal } from "./host/homeserver"
+export type { BotAccount, MatrixIdentity } from "./host/identity"
+export { MXID_PATTERN, matrixTo, serverNameOf } from "./host/ids"
+export {
+  isMatrixError,
+  type MatrixAccessTokens,
+  type MatrixApi,
+  MatrixError,
+  type MatrixEvent,
+  type MatrixMember,
+  type MatrixSignIn,
+  type OpenMatrixApi,
+} from "./host/matrix"
+export type { Scheduler } from "./host/ports"
+export { type AccountRecords, openAccountRecords } from "./host/records/accounts"
+export { forgetBotRecords, forgetDeletedBots } from "./host/records/bots"
+export { openCursorRecords } from "./host/records/cursors"
+export { MATRIX_ACCOUNT_DOMAIN, type MatrixTables } from "./host/records/domain"
+export { type HomeRecords, openHomeRecords } from "./host/records/homes"
+export { imageOf, personOf } from "./host/settings/people"
+export { MIN_VERSION, supportsVersion } from "./host/settings/versions"
 
 export const name = "bot-matrix"
 const BOT = "bot"
@@ -32,7 +61,7 @@ interface MatrixDomain {
 }
 
 interface StorageDomains {
-  open(spec: typeof MATRIX_DOMAIN): Promise<MatrixDomain>
+  open(spec: MatrixDomainSpec): Promise<MatrixDomain>
 }
 
 function serviceOf<T>(ctx: Context, name: string): T {
@@ -61,16 +90,28 @@ const matrixFetch: MatrixFetch = async (url, init) => {
   }
 }
 
-export async function apply(ctx: Context): Promise<void> {
-  const domain = await serviceOf<StorageDomains>(ctx, STORAGE).open(MATRIX_DOMAIN)
-  ctx.effect(() => () => domain.close(), "bot-matrix: storage domain")
+export interface MatrixHost {
+  readonly tables: MatrixTables
+  readonly scheduler: Scheduler
+  readonly open: OpenMatrixApi
+  readonly signIn: MatrixSignIn
+  readonly bot: Bot
+}
+
+export async function openMatrixHost(
+  ctx: Context,
+  spec: MatrixDomainSpec,
+  row: string,
+): Promise<MatrixHost> {
+  const domain = await serviceOf<StorageDomains>(ctx, STORAGE).open(spec)
+  ctx.effect(() => () => domain.close(), `${row}: storage domain`)
   const timers = new Set<ReturnType<typeof setTimeout>>()
   ctx.effect(
     () => () => {
       for (const timer of timers) clearTimeout(timer)
       timers.clear()
     },
-    "bot-matrix: timers",
+    `${row}: timers`,
   )
   const scheduler: Scheduler = {
     later(ms, work) {
@@ -85,9 +126,7 @@ export async function apply(ctx: Context): Promise<void> {
       }
     },
   }
-  const channel = createMatrixChannel({
-    open: (homeserver, asToken) =>
-      createMatrixApi({ fetch: matrixFetch, scheduler, newId: randomUUID }, homeserver, asToken),
+  return {
     tables: {
       accounts: domain.table("accounts"),
       homes: domain.table("homes"),
@@ -97,8 +136,27 @@ export async function apply(ctx: Context): Promise<void> {
       incidents: domain.table("incidents"),
     },
     scheduler,
+    open: (homeserver, token, tokenOwner) =>
+      createMatrixApi(
+        { fetch: matrixFetch, scheduler, newId: randomUUID },
+        homeserver,
+        token,
+        tokenOwner,
+        false,
+      ),
+    signIn: createMatrixSignIn({ fetch: matrixFetch, scheduler }),
+    bot: serviceOf<Bot>(ctx, BOT),
+  }
+}
+
+export async function apply(ctx: Context): Promise<void> {
+  const { tables, scheduler, open, bot } = await openMatrixHost(ctx, MATRIX_DOMAIN, name)
+  const channel = createMatrixChannel({
+    open,
+    tables,
+    scheduler,
     now: Date.now,
     warn: (message) => ctx.logger.warn(message),
   })
-  ctx.effect(() => serviceOf<Bot>(ctx, BOT).registerChannel(channel), "bot-matrix: channel")
+  ctx.effect(() => bot.registerChannel(channel), "bot-matrix: channel")
 }

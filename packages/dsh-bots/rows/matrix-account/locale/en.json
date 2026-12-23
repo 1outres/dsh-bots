@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Matrix account for bots",
+    "description": "Talk with a bot in Matrix through any account: enter an account on matrix.org or another homeserver with its password or an access token, and the bot signs in and answers in a direct chat with you or in one room. Encrypted rooms are not supported."
+  }
+}
