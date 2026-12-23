@@ -1,25 +1,25 @@
 import type { BotChannelAccountsRequest } from "@loutres/dsh-bot-core"
-import { type Homeserver, HomeserverRefusal, homeserverOf, serviceIdentity } from "./homeserver"
-import { botLocalpart, botUserId } from "./ids"
+import {
+  type Homeserver,
+  HomeserverRefusal,
+  homeserverOf,
+  serviceIdentity,
+  TOKEN_REFUSED,
+} from "./homeserver"
+import type { BotAccount, MatrixIdentity } from "./identity"
+import { botLocalpart, botUserId, inNamespace } from "./ids"
 import { isMatrixError, type MatrixApi, type OpenMatrixApi } from "./matrix"
 import type { AccountRecords } from "./records/accounts"
 import { forgetBotRecords } from "./records/bots"
 import type { MatrixTables } from "./records/domain"
 import type { MatrixShared } from "./shared-fields"
 
-export interface BotAccount {
-  readonly userId: string
-  readonly serverName: string
-  readonly api: MatrixApi
-  readonly created: boolean
-}
-
 export async function ensureAccount(
   home: Homeserver,
   records: AccountRecords,
   bot: { readonly id: string; readonly name: string },
   signal: AbortSignal,
-): Promise<BotAccount> {
+): Promise<BotAccount & { readonly created: boolean }> {
   const { serverName } = await serviceIdentity(home, signal)
   const userId = botUserId(home.prefix, bot.id, serverName)
   const known = records.get(bot.id)
@@ -43,6 +43,20 @@ export async function ensureAccount(
   if (created) await api.setDisplayName(bot.name, signal)
   await records.activate(bot.id, userId, serverName)
   return { userId, serverName, api, created }
+}
+
+export function applicationServiceIdentity(
+  home: Homeserver,
+  records: AccountRecords,
+  bot: { readonly id: string; readonly name: string },
+): MatrixIdentity {
+  return {
+    channelId: "matrix",
+    tokenRefused: TOKEN_REFUSED,
+    syncs: "every-room",
+    connect: (signal) => ensureAccount(home, records, bot, signal),
+    isBot: (userId) => inNamespace(userId, home.prefix),
+  }
 }
 
 async function invitedRooms(api: MatrixApi, signal: AbortSignal): Promise<readonly string[]> {

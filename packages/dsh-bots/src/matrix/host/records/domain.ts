@@ -64,8 +64,7 @@ export const incidentRecordSchema = z.object({
 
 export type IncidentRecord = z.infer<typeof incidentRecordSchema>
 
-export const MATRIX_DOMAIN = {
-  name: "dsh_bot_matrix",
+const MATRIX_TABLES = {
   version: 1,
   compatibleVersions: [],
   invalidRecords: "backup-and-skip",
@@ -78,6 +77,11 @@ export const MATRIX_DOMAIN = {
     incidents: { valueSchema: incidentRecordSchema },
   },
 } as const
+
+export const MATRIX_DOMAIN = { name: "dsh_bot_matrix", ...MATRIX_TABLES } as const
+export const MATRIX_ACCOUNT_DOMAIN = { name: "dsh_bot_matrix_account", ...MATRIX_TABLES } as const
+
+export type MatrixDomainSpec = typeof MATRIX_DOMAIN | typeof MATRIX_ACCOUNT_DOMAIN
 
 export const domainClosed = (error: unknown): boolean =>
   error instanceof Error &&

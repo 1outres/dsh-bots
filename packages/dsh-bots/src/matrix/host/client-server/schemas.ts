@@ -43,6 +43,12 @@ export const syncSchema = z.object({
               })
               .default({ events: [] }),
             state: z.object({ events }).default({ events: [] }),
+            summary: z
+              .object({
+                "m.heroes": z.array(z.string()).optional(),
+                "m.joined_member_count": z.number().int().nonnegative().optional(),
+              })
+              .default({}),
           }),
         )
         .default({}),
@@ -62,6 +68,15 @@ export const messagesSchema = z.object({ chunk: events, end: z.string().optional
 export const versionsSchema = z.object({ versions: z.array(z.string()) })
 
 export const whoamiSchema = z.object({ user_id: z.string().min(1) })
+
+export const loginSchema = z.object({
+  user_id: z.string().min(1),
+  access_token: z.string().min(1),
+})
+
+export const wellKnownSchema = z.object({
+  "m.homeserver": z.object({ base_url: z.string().min(1) }),
+})
 
 export const mediaConfigSchema = z.object({
   "m.upload.size": z.number().int().positive().optional(),

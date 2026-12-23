@@ -4,8 +4,10 @@ import type {
   BotInboundMessage,
 } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
+import { applicationServiceIdentity } from "../../src/matrix/host/accounts"
 import { createMatrixBridge } from "../../src/matrix/host/bridge"
 import type { MatrixSettings } from "../../src/matrix/host/fields"
+import { homeserverOf } from "../../src/matrix/host/homeserver"
 import type { MatrixEvent, MatrixSync } from "../../src/matrix/host/matrix"
 import { openAccountRecords } from "../../src/matrix/host/records/accounts"
 import { openCursorRecords } from "../../src/matrix/host/records/cursors"
@@ -108,11 +110,16 @@ function harness(cursor?: {
       updatedAt: 1,
     })
   }
+  const accounts = openAccountRecords(tables, () => 1)
   const connection = createMatrixBridge({
     link,
-    open: () => api,
+    identity: applicationServiceIdentity(
+      homeserverOf(() => api, SHARED),
+      accounts,
+      link.bot,
+    ),
     tables,
-    accounts: openAccountRecords(tables, () => 1),
+    accounts,
     homes: openHomeRecords(tables, () => 1),
     cursors: openCursorRecords(tables, () => 1),
     scheduler: immediate,

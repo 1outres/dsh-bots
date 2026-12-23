@@ -46,6 +46,8 @@ export interface MatrixJoinedRoom {
   readonly limited: boolean
   readonly prevBatch?: string
   readonly state: readonly MatrixEvent[]
+  readonly heroes?: readonly string[]
+  readonly memberCount?: number
 }
 
 export interface MatrixSync {
@@ -152,4 +154,31 @@ export interface MatrixApi {
   thumbnail(mxc: string, size: number, signal: AbortSignal): Promise<MatrixMedia | undefined>
 }
 
-export type OpenMatrixApi = (homeserver: string, asToken: string) => MatrixApi
+export interface MatrixAccessTokens {
+  current(signal: AbortSignal): Promise<string>
+  renew(refused: string, signal: AbortSignal): Promise<boolean>
+}
+
+export type OpenMatrixApi = (
+  homeserver: string,
+  token: string | MatrixAccessTokens,
+  tokenOwner?: string,
+) => MatrixApi
+
+export interface MatrixPasswordLogin {
+  readonly homeserver: string
+  readonly userId: string
+  readonly password: string
+  readonly deviceId: string
+  readonly deviceName: string
+}
+
+export interface MatrixLoggedIn {
+  readonly userId: string
+  readonly token: string
+}
+
+export interface MatrixSignIn {
+  login(login: MatrixPasswordLogin, signal: AbortSignal): Promise<MatrixLoggedIn>
+  discover(serverName: string, signal: AbortSignal): Promise<string | undefined>
+}

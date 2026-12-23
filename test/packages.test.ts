@@ -209,6 +209,7 @@ describe("the package kinds", () => {
       "bot-connector-redmine",
       "bot-discord",
       "bot-matrix",
+      "bot-matrix-account",
       "bot-vault-1password",
       "bot-vault-bitwarden",
       "bot-vm",
