@@ -1,2 +1,2 @@
-export const IMAGE_TAG = "image-20261222"
-export const MANIFEST_SHA256 = "413aac8eb8fd65212bed50136b08e06602b449f39952f9f966b2bcd58195811e"
+export const IMAGE_TAG = "image-20261224"
+export const MANIFEST_SHA256 = "a541101b01c496ff2840430b1855eee399ecec53af3093b5c85a642d439088bd"
