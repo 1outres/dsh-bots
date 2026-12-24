@@ -11,7 +11,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
    From a shell instead (copy the line as it is, with the single quotes):
 
    ```sh
-   dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.7.1
+   dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.7.2
    ```
 
    `'--allow-build=!protobufjs'` tells pnpm not to run the install script of `protobufjs`, which the Proton Mail row uses through `@grpc/grpc-js` and `@grpc/proto-loader`. The script only prints a warning, so the plugin works without it. pnpm writes `allowBuilds: protobufjs: false` into the profile's `pnpm-workspace.yaml`, so later `dsh plugin` commands (`remove` too) need no flag. The single quotes keep the shell from reading `!`.
@@ -25,7 +25,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
    ```sh
    dsh plugin --profile web remove @loutres/dsh-bots
-   dsh plugin --profile web add @loutres/dsh-bots@0.7.1
+   dsh plugin --profile web add @loutres/dsh-bots@0.7.2
    ```
 
    The **Plugins** screen asks about the script itself, so it does not have this problem.
@@ -41,14 +41,14 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 An Incus server that already runs other things: its administrator creates a project and a token for the bots instead (no root; see [the options](infra/incus/create-project.sh)):
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.1 | tar -xz --strip-components=1 dsh-bots-0.7.1/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.2 | tar -xz --strip-components=1 dsh-bots-0.7.2/infra
 infra/incus/create-project.sh --help
 ```
 
 A Proxmox VE node: its administrator runs, as root on the node, a script that makes a pool, a storage, a role, a user with an API token limited to them, and checks the datacenter firewall ([details](infra/proxmox/README.md)). The node's bridge must be routed to the DSH host, which connects to each bot VM's SSH directly:
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.1 | tar -xz --strip-components=1 dsh-bots-0.7.1/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.2 | tar -xz --strip-components=1 dsh-bots-0.7.2/infra
 infra/proxmox/create-pool.sh --help
 ```
 

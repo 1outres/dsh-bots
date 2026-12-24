@@ -7,7 +7,7 @@ The bot plugins of [dsh-bots](https://github.com/1outres/dsh-bots) for [DeepSeek
 Add only this package. It lists `@loutres/dsh-bot-core` in its `dependencies`, and its patch adds bot-core's row (`bot-core`) too, so DSH installs and loads bot-core with it:
 
 ```sh
-dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.7.1
+dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.7.2
 ```
 
 `'--allow-build=!protobufjs'` tells pnpm not to run the install script of `protobufjs` (the Proton Mail row uses it through `@grpc/proto-loader`; the script only prints a warning). Without it, the command stops with `ERR_PNPM_IGNORED_BUILDS` and exit code 1 before DSH lists the package in the profile.
