@@ -8,11 +8,11 @@ import type { MainViewFace } from "../main-view/face"
 import { createTimelineImages } from "../main-view/images"
 import { createTimelinesHub } from "../main-view/model"
 import { createPresentedImages } from "../main-view/presented-images"
-import { createSessionLogSeats } from "../main-view/seats"
 import { createSeenRequestIds } from "../main-view/seen-requests"
 import { createUnreadStore } from "../main-view/unread"
 import type { Observable } from "../observable"
 import type { RemoteMount } from "../remote"
+import { createElementSeats } from "../seats"
 import { type BotsState, snapshotOf } from "../session-classification"
 import type { ClientContext } from "../types"
 
@@ -58,7 +58,7 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     timelines,
     images,
     presentedImages,
-    seats: createSessionLogSeats(),
+    seats: createElementSeats(),
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
     connectors: sources.connectors,
     unread: createUnreadStore(),

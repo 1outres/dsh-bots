@@ -95,7 +95,7 @@ type MainTimelineFrame =
   右に続きがあるときは `.dshb-md-table[data-overflow-right]` の右端をぼかして、横にスクロールできることを見た目で示す。
   手での確かめ方: 4 列以上の表（日本語の狭い列を含む）を返信させ、幅 360px（スマホ）に狭めて、列が 1 文字ずつ縦に折れず、表だけが横にスクロールすることを見る。CSS の規則は `test/main-view-polish.test.ts` が見る。
 - **セッションログ**: メニューバーの項目「セッションログ」（Main のときだけ。`ShellMenuEntry.shown`）でパネル（`SidePanel` の `session-log`）を開く。
-  パネルは本体の要素を `SessionLogSeats` に出し、`views` 位置の `MainConversationView` が DSH の `conversation.session`（Chat）を React portal でそこに描く。
+  パネルは本体の要素を `client/seats.ts` の `ElementSeats` に出し、`views` 位置の `MainConversationView` が DSH の `conversation.session`（Chat）を React portal でそこに描く。
   Factory の中で描くので DSH の Chat はそのままの文脈で動き、スクロールの持ち主（`[data-conversation-scroll]`）が無いのでパネルの中で自分でスクロールする。
 - ローテーションで Main が替わったとき、表示していたのが前の Main なら新しい Main を開く（`wiring/main-view.ts`）。
 

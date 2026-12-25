@@ -30,6 +30,7 @@
     "@biomejs/biome": "^2.6.5",
     "@deepseek-ai/cordis": "~4.2.1",
     "@deepseek-ai/cordis-plugin-loader": "1.2.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.5",
     "@deepseek-ai/dsh-api-terminal-controller": "0.3.0-rc.5",
     "@deepseek-ai/dsh-client-connection": "0.3.0-rc.5",
     "@deepseek-ai/dsh-client-resources": "0.3.0-rc.5",

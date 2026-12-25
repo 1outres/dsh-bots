@@ -58,6 +58,7 @@ import { createProgressView, wireLifecycle } from "./wiring/lifecycle"
 import { wireMainComposer } from "./wiring/main-composer"
 import { wireMainView } from "./wiring/main-view"
 import { wireMains } from "./wiring/mains"
+import { wireManagedWaits } from "./wiring/managed-waits"
 import { wireMcpServers } from "./wiring/mcp-servers"
 import { wireMessageOrigin } from "./wiring/message-origin"
 import { wireNotes } from "./wiring/notes"
@@ -183,6 +184,12 @@ export function apply(ctx: ClientContext): void {
     binding: classification.binding,
     connectors,
   })
+  const managedWaits = wireManagedWaits(ctx, {
+    bots,
+    binding: classification.binding,
+    managed,
+    pending: ctx.uiSession.pendingInteractions,
+  })
   const environment = createEnvironmentClient(remote)
   const shell = wireShell(ctx, {
     environment,
@@ -202,6 +209,7 @@ export function apply(ctx: ClientContext): void {
     connectorPanels: wireConnectorPanels(ctx, { remote, connectors, surfaces }),
     incidents,
     mainView,
+    managedWaits: managedWaits.face,
   })
 
   const spaces = wireSpaces(ctx, { remote, bots, screens })
@@ -217,6 +225,7 @@ export function apply(ctx: ClientContext): void {
         seenRequestIds: mainView.seenRequestIds,
       }),
       queueDock: wireQueueDock(ctx, { bots, binding: classification.binding }),
+      managedWaits: managedWaits.status,
       ...wireComposerSeats(ctx, classification.occupies),
     },
     actions,

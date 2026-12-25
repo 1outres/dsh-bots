@@ -22,5 +22,12 @@ export type {
   RemoteResult,
   StreamHandle,
 } from "./dsh/remote"
-export type { PendingInteraction, PendingInteractionPublisher } from "./dsh/session"
+export type {
+  PendingInteraction,
+  PendingInteractionPublisher,
+  SessionReference,
+  SessionRetainOptions,
+  SessionTarget,
+  SubagentAddress,
+} from "./dsh/session"
 export type { Observable } from "./observable"

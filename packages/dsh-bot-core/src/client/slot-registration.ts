@@ -11,6 +11,7 @@ export const REGISTRATION_TARGETS = [
   "rightbar",
   "mainComposer",
   "queueDock",
+  "managedWaits",
   ...COMPOSER_SEATS,
 ] as const
 

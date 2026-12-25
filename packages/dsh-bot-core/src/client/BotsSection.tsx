@@ -171,6 +171,7 @@ const REFUSED_KEYS: { readonly [Target in RegistrationTarget]: MessageKey } = {
   rightbar: "registration.refused.rightbar",
   mainComposer: "registration.refused.mainComposer",
   queueDock: "registration.refused.queueDock",
+  managedWaits: "registration.refused.managedWaits",
   modelSeat: "registration.refused.modelSeat",
   permissionSeat: "registration.refused.permissionSeat",
 }

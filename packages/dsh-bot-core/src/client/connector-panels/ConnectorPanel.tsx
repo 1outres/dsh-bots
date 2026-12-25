@@ -24,7 +24,7 @@ import { CONNECTOR_PANEL_GLYPHS } from "./icons"
 
 export const CONNECTOR_PANEL_SLOT: ConnectorPanelSlot = "bot-core.connector.panel"
 
-export type RenderShellSlot = (
+export type RenderConnectorSlot = (
   key: ConnectorPanelSlot,
   owner: ConnectorPanelProps,
   options: { readonly entryKey: string; readonly fallback: ReactNode },
@@ -60,7 +60,7 @@ export interface ConnectorPanelViewProps {
   readonly connectorId: string
   readonly placement: ConnectorPanelPlacement
   readonly feed: ConnectorsFeed
-  readonly renderSlot: RenderShellSlot
+  readonly renderSlot: RenderConnectorSlot
   readonly openStream: OpenConnectorStream
   openSettings(): void
   close(): void

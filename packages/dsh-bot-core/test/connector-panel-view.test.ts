@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   type ConnectorPanelPlacement,
   ConnectorPanelView,
-  type RenderShellSlot,
+  type RenderConnectorSlot,
 } from "../src/client/connector-panels/ConnectorPanel"
 import type { ConnectorsFeed } from "../src/client/connectors-hub"
 import type { BotConnectorView, ConnectorReadiness } from "../src/shared/connectors"
@@ -46,7 +46,7 @@ const SIDE: ConnectorPanelPlacement = {
 
 function render(
   readiness: ConnectorReadiness,
-  renderSlot: RenderShellSlot = () => null,
+  renderSlot: RenderConnectorSlot = () => null,
   placement: ConnectorPanelPlacement = SIDE,
 ) {
   return renderToStaticMarkup(
@@ -108,7 +108,7 @@ describe("ConnectorPanelView", () => {
   })
 
   it("renders the connector's body once ready, keyed by its id, with the missing note as fallback", () => {
-    const renderSlot = vi.fn<RenderShellSlot>((_key, owner, options) =>
+    const renderSlot = vi.fn<RenderConnectorSlot>((_key, owner, options) =>
       createElement("div", { "data-body": owner.connector.connector.id }, options.fallback),
     )
     const html = render({ state: "ready", since: 1 }, renderSlot)
@@ -144,7 +144,7 @@ describe("ConnectorPanelView", () => {
     expect(html).toContain("apt broke")
     expect(html).toContain("connectorPanel.retry")
     expect(render({ state: "disabled" }, () => null, popover(true))).toContain("data-covered")
-    const renderSlot = vi.fn<RenderShellSlot>(() => null)
+    const renderSlot = vi.fn<RenderConnectorSlot>(() => null)
     render({ state: "ready", since: 1 }, renderSlot, popover(false))
     expect(renderSlot.mock.calls[0]?.[1].frame).toEqual({
       presentation: "popover",

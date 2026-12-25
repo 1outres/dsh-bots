@@ -540,6 +540,7 @@ function sectionProps(spaces: ReturnType<typeof fakeSpacesFace>): ActionProps {
       rightbar: idle,
       mainComposer: idle,
       queueDock: idle,
+      managedWaits: idle,
       modelSeat: idle,
       permissionSeat: idle,
     },

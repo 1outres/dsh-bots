@@ -2,7 +2,13 @@ import type { Observable } from "../observable"
 import type { ConnectionFace } from "./connection"
 import type { LayoutFace } from "./layout"
 import type { RemoteService } from "./remote"
-import type { UiSessionFace } from "./session"
+import type {
+  SessionReference,
+  SessionRetainOptions,
+  SessionTarget,
+  SubagentAddress,
+  UiSessionFace,
+} from "./session"
 import type { SlotsService } from "./slots"
 
 export interface SessionSummary {
@@ -14,6 +20,7 @@ export interface SessionSummary {
   readonly running: boolean
   readonly blank: boolean
   readonly updatedAt: number
+  readonly parentId?: string
   readonly retainedBy?: { readonly mainView?: number }
   readonly projectionValues?: { readonly agentPreset?: string | null }
 }
@@ -50,6 +57,7 @@ export interface SessionActivity {
 
 export interface UiWorkspaceFace {
   openSession(sessionId: string): void
+  openWorkspace(workspaceId: string, adopt: (sessionId: string) => void): Promise<void>
   startSession(workspaceId?: string, options?: object): void
   archiveSession(sessionId: string, options?: { readonly stopActivity?: boolean }): Promise<void>
   unarchiveSession(sessionId: string): Promise<void>
@@ -116,6 +124,8 @@ export interface ClientContext {
   sessions: {
     readonly list: Observable<SessionListState>
     create(options: { workspaceId?: string; cwd?: string }): Promise<string>
+    retain(target: SessionTarget, options: SessionRetainOptions): SessionReference
+    subagentAddress(sessionId: string): SubagentAddress | undefined
   }
   workspaces: { readonly list: Observable<WorkspaceSnapshot> }
   uiSession: UiSessionFace

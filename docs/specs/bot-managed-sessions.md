@@ -77,7 +77,7 @@ target `bot`: 管理の対象（session_start で作る / 任せる）になれ�
 Main のツールが操作できるのは、そのボットで管理中のセッションだけ（他のボットのもの、管理していないものは拒否）。
 
 **管理が終わるとき**: オーナーが「任せるのをやめる」、Main が `session_release`、オーナーがセッションをアーカイブ、ボットの削除。
-target `workspace` ではさらに、ワークスペースの許可の削除と、ワークスペースが DSH から消えたとき（§10.10）。
+target `workspace` ではさらに、ワークスペースの許可の削除と、ワークスペースが DSH から消えたとき（§10.11）。
 Main 自身の `session_release` と削除以外は Main に notice（kind `released`）で伝える。
 管理が終わったら、そのセッションの、Main がまだ記録していない `[session]` notice を取り下げる（§7）。
 
@@ -310,24 +310,40 @@ Main はチャネル経由で owners 以外（Discord の allowed users）から
 - ボットの設定に「ワークスペース」節（`client/settings/WorkspacesSection.tsx`、order 185、Models の次）: 許可したワークスペースごとに group（タイトルはワークスペース名）で、「フォルダ」（パス）、「エージェントプリセット」「権限」（`Select`）、「モデル」（Models と同じ `ModelRoute`）、「削除」（赤い行ボタン）。最後に「ワークスペースを追加」の行（未許可のワークスペースを選び ✓ で許可。初期値は DSH の既定のプリセット・既定の権限プリセット・DSH の既定モデル）。すべて即時保存、説明文なし、拒否は行の `danger` meta。
 - i18n は en / ja。
 
-### 10.10 消えたとき
+### 10.10 Main に待っているカードを出す
+
+- 管理中のセッション（サブエージェントを含む）がオーナーの答えを待つとき、その Main の画面の入力欄の上に DSH またはプラグインのカードを出す。オーナーはセッションを開かなくても答えられる。同じ 1 つの pending interaction をどこで答えても、最初の答えが勝つ。
+- 出すもの: DSH の承認、オーナーが答える質問・plan review、ほかのプラグインが `ctx.uiSession.pendingInteractions` に出すカード。bot-core の interaction board のカードは出さない（そのセッションを開くと composer の席に出る）。カードの中身と答えの道は DSH やプラグインのままで、bot-core はどのセッションのカードを描くかだけを決め、場所を渡す。値は bot-core を通らない。
+- 出どころ: `ctx.uiSession.pendingInteractions`（セッションごとに最も優先が高い待ち）と、管理の記録（`client/managed-sessions.ts`）と、DSH のセッション一覧（`parentId` をたどる。循環は止める）。そのボットが管理しているアーカイブされていないセッションのものだけを出し、Main 自身の待ちは出さない。
+- サブエージェントの待ちは、その子のセッションを描く。`parentId` をたどって管理の根を見つけ、「セッションを開く」はその根を開く。
+- 並びは最初に見た順。新しい待ちは、表示中の待ちより前に動かない。名前は管理の記録の `label`、無ければ管理中のセッションの `displayTitle`。
+- 場所は `conversation.input.dock` の一覧スロット（`id` は `managed-waits`、order 30。DSH の queue と todo より入力欄に近い）。現在の Main を表示している間だけ登録する。埋め込みの会話に現れたときも、Main でないセッションでは dock は何も描かない。
+- カードを描くのは Main のシェル（`shell/BotSessionShell.tsx`、スロット `main.conversation`）で、`conversation.content` の Factory の外にある。DSH は同じ Factory を入れ子に描くことを React のコンテキストで禁じていて、`conversation.input.dock` はその Factory の内側にあるので、dock はカードを描く空の要素（席）だけを用意し、シェルが `SessionProvider` と `renderSlot` でカードをその席にポータルで描く。
+- 見た目は入力欄の上に 1 つの枠で、セッションごとに 1 行、1 つだけ開き、カードはその行のすぐ下に出す。最初は最初の行を開く。新しい待ちや別の行の答えでは、開いているカードを切り替えたり作り直したりしない。開いていたものが終わったら次を開く。オーナーは開いている行を閉じられ、閉じたものはクリックするまで閉じたまま。
+- カードを描いている間だけ `ctx.sessions.retain` でそのセッションを保持し、描くのをやめたら解放する。Main の入力欄はそのまま下に出て、この欄はフォーカスを奪わない。
+- 「セッションを開く」は `ctx.uiWorkspace.openSession` を呼ぶ。
+- チャネル（Discord など）には出さない。カードの値（パスワードなど）は bot-core、チャネル、ログ、セッションを通らない。
+- 制限: Main 自身が質問などを待っているときは、DSH が入力欄ごと隠すので、この欄も出ない（受け入れる）。カードの高さは `min(50vh, 420px)` までで、スクロールするのはカードの本文だけ（ボタンは常に見える）。
+
+### 10.11 消えたとき
 
 - **許可を消した**: そのボットのそのワークスペースのセッションの管理が終わり、Main に通知（`revoked`）。セッションはオーナーの DSH のセッションとして残り、走っているターンは止めない（オーナーが DSH の UI で止められる。決定事項）。
 - **ワークスペースが DSH から消えた**（`domain/changed` の `workspace`、および起動時に確かめる）: そのワークスペースの許可を全ボット分消し、管理を終えて Main に通知（`workspace-removed`）。同じディレクトリを足し直すと別のワークスペースになるので、許可は付け直す。
 - **ボットを削除**: 許可と管理の記録を消す（通知なし）。ワークスペースのセッションは残し、アーカイブも停止もしない（オーナーのもの）。
 - **セッションのアーカイブ**: target `bot` と同じ（管理が終わり、Main に通知）。
 
-### 10.11 実装の場所
+### 10.12 実装の場所
 
-| 何                                  | どこ                                                                                                                         |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 許可の型、Remote の契約、入力の検査 | `src/shared/workspaces.ts`                                                                                                   |
-| 許可の保存（ルール 56）             | `src/host/managed/grants-store.ts`                                                                                           |
-| 許可の規則                          | `src/host/managed/grants.ts`、選べるもの `src/host/managed/options.ts`、Remote の入口 `src/host/managed/workspaces-panel.ts` |
-| セッションの作成                    | `src/host/managed/workspace-session.ts`（`sessionController.create` は index.ts から注入。ルール 1）                         |
-| 発言者による制限                    | `src/host/managed/authority.ts`                                                                                              |
-| DSH の UI が持つ待ち                | `src/host/managed/waits.ts`                                                                                                  |
-| ブラウザ                            | `client/workspaces.ts`（状態）、`client/workspace-sessions.ts`（メニューと印）、`client/settings/WorkspacesSection.tsx`      |
+| 何                                  | どこ                                                                                                                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 許可の型、Remote の契約、入力の検査 | `src/shared/workspaces.ts`                                                                                                                                                       |
+| 許可の保存（ルール 56）             | `src/host/managed/grants-store.ts`                                                                                                                                               |
+| 許可の規則                          | `src/host/managed/grants.ts`、選べるもの `src/host/managed/options.ts`、Remote の入口 `src/host/managed/workspaces-panel.ts`                                                     |
+| セッションの作成                    | `src/host/managed/workspace-session.ts`（`sessionController.create` は index.ts から注入。ルール 1）                                                                             |
+| 発言者による制限                    | `src/host/managed/authority.ts`                                                                                                                                                  |
+| DSH の UI が持つ待ち                | `src/host/managed/waits.ts`                                                                                                                                                      |
+| ブラウザ                            | `client/workspaces.ts`（状態）、`client/workspace-sessions.ts`（メニューと印）、`client/settings/WorkspacesSection.tsx`                                                          |
+| Main に出す待っているカード         | `client/managed-waits/`（`waits.ts`、`model.ts`、`card-model.ts`、`session.ts`、`face.ts`、`dock.tsx`、`portal.tsx`、`card.tsx`、`styles.ts`）、`client/wiring/managed-waits.ts` |
 
 ## 11. 既存の機能との関係
 
@@ -342,7 +358,7 @@ Main はチャネル経由で owners 以外（Discord の allowed users）から
 
 ## 12. Web UI
 
-ワークスペースのセッションのメニュー、印、ワークスペース節は §10.9。
+ワークスペースのセッションのメニュー、印、ワークスペース節は §10.9。Main の待っているカードは §10.10。
 
 `docs/specs/ui-design.md` に従う。
 
@@ -366,7 +382,7 @@ Main はチャネル経由で owners 以外（Discord の allowed users）から
 | ツールの行                               | `src/plugins/sessions.ts`                                                                  |
 | Remote                                   | `src/host/remote.ts` の `BotManagedSessionsRemoteService`                                  |
 | ブラウザ                                 | `client/managed-sessions.ts`（状態）、`client/session-menu.ts`、`client/BotSessionRow.tsx` |
-| ワークスペース（§10）                    | §10.11                                                                                     |
+| ワークスペース（§10）                    | §10.12                                                                                     |
 
 ## 14. 実装で確定したこと
 

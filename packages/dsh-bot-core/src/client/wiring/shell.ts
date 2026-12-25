@@ -5,6 +5,7 @@ import { SLOT } from "../dsh/slots"
 import type { EnvironmentClient } from "../environment/client"
 import type { FilesFace } from "../files/files-face"
 import { ACTIONS_PANEL_WIDTH, createPanelWidth } from "../files/panel-width"
+import { MANAGED_WAIT_CARD_SLOT, type ManagedWaitFace } from "../managed-waits/face"
 import type { NotesFace } from "../notes/face"
 import { createStore, type Observable } from "../observable"
 import { retryNow } from "../retry-now"
@@ -41,6 +42,7 @@ export interface ShellSources {
   readonly connectorPanels: ConnectorPanelsFace
   readonly incidents: ShellFace["incidents"]
   readonly mainView: ShellFace["mainView"]
+  readonly managedWaits: ManagedWaitFace
   readonly environment: Pick<EnvironmentClient, "bot">
 }
 
@@ -96,6 +98,7 @@ export function wireShell(
     connectorPanels: sources.connectorPanels,
     incidents: sources.incidents,
     mainView: sources.mainView,
+    managedWaits: sources.managedWaits,
   }
 
   const status = createStore<RegistrationStatus>({ state: "idle" })
@@ -111,7 +114,10 @@ export function wireShell(
                 name: SLOT.mainConversation,
                 priority,
                 locale: NAMESPACE,
-                children: { [CONNECTOR_PANEL_SLOT]: { kind: "keyed", scope: "session" } },
+                children: {
+                  [CONNECTOR_PANEL_SLOT]: { kind: "keyed", scope: "session" },
+                  [MANAGED_WAIT_CARD_SLOT]: { kind: "single", scope: "session" },
+                },
                 inject: () => face,
               },
               ShellRoot,

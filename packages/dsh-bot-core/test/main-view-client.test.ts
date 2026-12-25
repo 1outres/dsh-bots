@@ -7,7 +7,6 @@ import { MainTimeline } from "../src/client/main-view/MainTimeline"
 import { createTimelineModel, type TimelineFeed } from "../src/client/main-view/model"
 import type { PresentedImages } from "../src/client/main-view/presented-images"
 import { GROUP_GAP_MS, timelineRows } from "../src/client/main-view/rows"
-import { createSessionLogSeats } from "../src/client/main-view/seats"
 import {
   applyFrame,
   LOADING_TIMELINE,
@@ -18,6 +17,7 @@ import {
   type TimelineState,
 } from "../src/client/main-view/state"
 import { markdownNodes } from "../src/client/markdown"
+import { createElementSeats } from "../src/client/seats"
 import type { StreamHandle } from "../src/client/types"
 import type {
   MainBotReply,
@@ -473,9 +473,9 @@ describe("ImageViewer", () => {
   })
 })
 
-describe("SessionLogSeats", () => {
+describe("ElementSeats", () => {
   it("offers one seat per session and releases only its own", () => {
-    const seats = createSessionLogSeats()
+    const seats = createElementSeats()
     const first = {} as HTMLElement
     const second = {} as HTMLElement
     const releaseFirst = seats.offer("m", first)

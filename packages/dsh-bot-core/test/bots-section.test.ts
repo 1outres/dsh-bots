@@ -32,6 +32,7 @@ function props(state: BotsState, shell = IDLE, rightbar = IDLE, scene: Scene = {
       rightbar: value(rightbar),
       mainComposer: value(IDLE),
       queueDock: value(IDLE),
+      managedWaits: value(IDLE),
       modelSeat: value(IDLE),
       permissionSeat: value(IDLE),
     },

@@ -1,12 +1,17 @@
 import type { BotEnvironmentView } from "../../shared/environment"
 import type { ActionsHub } from "../approvals/hub"
-import type { RenderShellSlot } from "../connector-panels/ConnectorPanel"
+import type { RenderConnectorSlot } from "../connector-panels/ConnectorPanel"
 import type { ConnectorPanelsFace } from "../connector-panels/face"
 import type { MainConversationSlotProps } from "../dsh/conversation"
 import type { PendingActions } from "../face"
 import type { FilesFace } from "../files/files-face"
 import type { PanelWidth } from "../files/panel-width"
 import type { MainViewFace } from "../main-view/face"
+import type {
+  ManagedWaitFace,
+  ManagedWaitSessionProvider,
+  RenderManagedWaitSlot,
+} from "../managed-waits/face"
 import type { NotesFace } from "../notes/face"
 import type { Observable } from "../observable"
 import type { FeedState } from "../remote-feed"
@@ -42,10 +47,14 @@ export interface ShellFace {
   readonly settingsStack: Observable<readonly SettingsScreenId[]>
   readonly popoverHost: Observable<HTMLElement | null>
   readonly connectorPanels: ConnectorPanelsFace
+  readonly managedWaits: ManagedWaitFace
   readonly mainView: MainViewFace
   readonly incidents: Observable<Readonly<Record<string, number>>>
 }
 
+export type RenderShellSlot = RenderConnectorSlot & RenderManagedWaitSlot
+
 export interface ShellSlotProps extends MainConversationSlotProps, ShellFace {
   readonly renderSlot: RenderShellSlot
+  readonly SessionProvider: ManagedWaitSessionProvider
 }

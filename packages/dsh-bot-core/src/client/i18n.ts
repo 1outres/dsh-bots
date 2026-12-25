@@ -652,6 +652,12 @@ const EN = {
   "mainView.pending.discard": "Remove",
   "registration.refused.queueDock":
     "DSH's queue list could not be hidden on the Main session (another plugin holds its place; see the browser console).",
+  "registration.refused.managedWaits":
+    "The waiting cards of managed sessions could not be placed above the Main input (another plugin holds their place; see the browser console).",
+  "managedWait.region": "Sessions waiting for you",
+  "managedWait.waiting": "is waiting for you",
+  "managedWait.open": "Open session",
+  "managedWait.announce": "{name} is waiting for you",
   "notes.title": "Notes",
   "notes.panel": "Bot notes",
   "notes.back": "Back",
@@ -1642,6 +1648,12 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "mainView.pending.discard": "取り消す",
   "registration.refused.queueDock":
     "DSH の待ちメッセージの一覧を Main で隠せませんでした（ほかのプラグインが同じ場所を使っています。ブラウザのコンソールを見てください）。",
+  "registration.refused.managedWaits":
+    "管理中のセッションの待っているカードを Main の入力欄の上に置けませんでした（ほかのプラグインが同じ場所を使っています。ブラウザのコンソールを見てください）。",
+  "managedWait.region": "待っているセッション",
+  "managedWait.waiting": "が待っています",
+  "managedWait.open": "セッションを開く",
+  "managedWait.announce": "{name} が待っています",
   "notes.title": "ノート",
   "notes.panel": "ボットのノート",
   "notes.back": "戻る",

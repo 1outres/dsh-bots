@@ -1,3 +1,4 @@
+import { MANAGED_WAITS_CSS } from "./managed-waits/styles"
 import { ACTIONS_CSS } from "./styles-actions"
 import { APPROVALS_CSS } from "./styles-approvals"
 import { CHANNELS_CSS } from "./styles-channels"
@@ -34,6 +35,7 @@ export const BOTS_CSS =
   SHELL_CSS +
   MAIN_VIEW_CSS +
   MAIN_COMPOSER_CSS +
+  MANAGED_WAITS_CSS +
   FILES_CSS +
   MARKDOWN_CSS +
   NOTES_CSS +

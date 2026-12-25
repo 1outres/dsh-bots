@@ -15,6 +15,7 @@ import {
   type MainViewScope,
 } from "../main-view/MainConversationView"
 import { SessionLogPanel } from "../main-view/SessionLogPanel"
+import { ManagedWaitPortal } from "../managed-waits/portal"
 import type { NotesPanelProps } from "../notes/NotesPanel"
 import { derive, type Observable } from "../observable"
 import { ShellWidthControls } from "../ShellWidthControls"
@@ -198,6 +199,14 @@ export function BotSessionShell(props: BotSessionShellProps) {
           />
         ) : (
           <ConversationContent {...props} phase={view.phase} hero={view.hero} known={known} />
+        )}
+        {known !== undefined && known.mainSessionId === sessionId && (
+          <ManagedWaitPortal
+            model={props.managedWaits.cards.of(known.id)}
+            seats={props.managedWaits.seats}
+            SessionProvider={props.SessionProvider}
+            renderSlot={props.renderSlot}
+          />
         )}
       </div>
       <FilesPanel

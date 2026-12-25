@@ -19,6 +19,7 @@ Web UI から書いたものは DSH の composer からセッションへ直接�
 - ボットの他のセッションでは、これまでどおり DSH の composer のモデル・権限の席を空にする（`client/wiring/composer-seats.ts`）。Main では bar ごと置き換わるのでその席は描かれない。
 - Interaction composer（質問・承認・プランレビュー、`conversation.composer` の chain）は変えない。chain が選んだときは DSH の Factory が bar ごと（この入力欄も）隠すので、従来どおり Interaction composer が優先される。
 - DSH の `conversation.input.dock` は bar の外にある。Main では、その中の QueueDock（inbox に溜まったメッセージ）は出さない。まだ読まれていないメッセージは Main のタイムラインの `pending` が出す（docs/specs/bot-main-view.md §7）。dock のほかの項目（ゴールなど）はそのまま出る。
+- 同じ dock に、管理中のセッションの待っているカードも出す（docs/specs/bot-managed-sessions.md §10.10）。
 
 ## 2. コントラクト（`shared/main-input.ts`、Remote `botMainInput`）
 

@@ -33,7 +33,7 @@ export interface ComposerChainOwner {
 }
 
 export interface ConversationContentInput {
-  readonly variant: "main"
+  readonly variant: "main" | "embedded"
   readonly phase: "settling" | "hero" | "active"
   readonly hero: boolean
   readonly onWorkspaceSelected: (

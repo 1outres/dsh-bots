@@ -1,14 +1,7 @@
 import { createElement, Fragment, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import type { BotFilesClient } from "../src/client/files"
-import { createSessionModels, type FilesFace } from "../src/client/files/files-face"
-import type { MainViewFace } from "../src/client/main-view/face"
 import { MainConversationView } from "../src/client/main-view/MainConversationView"
-import { createSessionLogSeats } from "../src/client/main-view/seats"
-import type { TimelineState } from "../src/client/main-view/state"
-import { createUnreadStore } from "../src/client/main-view/unread"
-import type { FeedState } from "../src/client/remote-feed"
 import type {
   BotsState,
   RegistrationStatus,
@@ -16,132 +9,27 @@ import type {
 } from "../src/client/session-classification"
 import type { ShellSlotProps } from "../src/client/shell/face"
 import { createNoticeDismissal } from "../src/client/shell/notice-dismissal"
-import { createShellPopovers } from "../src/client/shell/popovers"
 import { ShellBoundary } from "../src/client/shell/ShellBoundary"
 import { barKey } from "../src/client/shell/ShellMenuBar"
 import { ShellRoot } from "../src/client/shell/ShellRoot"
-import { createSidePanels, type SidePanels } from "../src/client/shell/side-panels"
-import { builtinShellEntries, createShellMenu } from "../src/client/shell-menu"
-import type { SessionListState, SessionSummary } from "../src/client/types"
-import { createViewer, type Viewer } from "../src/client/viewer"
-import type { SettingsScreenId } from "../src/client/wiring/screens"
-import type { BotEnvironmentView } from "../src/shared/environment"
-import { bot, idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./support/client"
-import { notesFace } from "./support/notes"
-
-function filesFace(viewer: Viewer = createViewer()): FilesFace {
-  const models = createSessionModels({} as BotFilesClient, { set: () => 0, clear: () => {} })
-  return {
-    viewer,
-    width: { ...value(420), resize: () => {} },
-    linksAvailable: value(true),
-    treeOf: models.treeOf,
-    searchOf: models.searchOf,
-    previewOf: models.previewOf,
-  }
-}
-
-function mainViewFace(): MainViewFace {
-  return {
-    timelines: {
-      feed: () => ({ ...value<TimelineState>({ status: "loading" }), loadEarlier() {} }),
-    },
-    images: { load: () => new Promise(() => {}), dispose() {} },
-    presentedImages: { load: () => new Promise(() => {}), dispose() {} },
-    seats: createSessionLogSeats(),
-    width: { ...value(640), resize: () => {} },
-    connectors: idleConnectorPanels.connectors,
-    unread: createUnreadStore(),
-    seenRequestIds: () => ({
-      getSnapshot: () => new Set<string>(),
-      subscribe: () => () => {},
-    }),
-    pending: {
-      read: async () => ({ ok: true }),
-      discard: async () => ({ ok: true }),
-    },
-    decide: async () => ({ kind: "unreachable", failure: "connection" }),
-    sendText: async () => ({ sent: true, sessionId: "m1", mode: "steer" }),
-  }
-}
-
-const target = bot("x", "m1")
-const READY: BotsState = {
-  status: "ready",
-  snapshot: { bots: [target], pending: [], preparingSessionIds: [] },
-}
-const known: SessionClass = { kind: "bot", botId: "x", bot: target, source: "bots" }
-const pending: SessionClass = { kind: "bot", botId: "x", bot: undefined, source: "preset" }
-
-const summary = (id: string): SessionSummary => ({
-  id,
-  displayTitle: id,
-  running: false,
-  blank: false,
-  updatedAt: 0,
-  retainedBy: { mainView: 1 },
-})
-const list = (ids: string[]): SessionListState => ({
-  phase: "ready",
-  ids,
-  byId: Object.fromEntries(ids.map((id) => [id, summary(id)])),
-})
-
-function menuOf(viewer: Viewer, panels: SidePanels = createSidePanels(viewer)) {
-  const menu = createShellMenu()
-  for (const item of builtinShellEntries({
-    viewer,
-    panels,
-    approvals: idleApprovals,
-    inquiries: idleInquiries,
-    connectors: idleConnectorPanels.connectors,
-  })) {
-    menu.register(item)
-  }
-  return menu
-}
+import { createSidePanels } from "../src/client/shell/side-panels"
+import { createViewer } from "../src/client/viewer"
+import { bot, t, value } from "./support/client"
+import {
+  filesFace,
+  known,
+  list,
+  menuOf,
+  pending,
+  READY,
+  shellSlotProps,
+  summary,
+  target,
+} from "./support/shell"
 
 function props(overrides: Partial<ShellSlotProps> = {}) {
   const renderFactorySlot = vi.fn((): ReactNode => "[content]")
-  const viewer = createViewer()
-  const panels = createSidePanels(viewer)
-  const popovers = createShellPopovers({ panels, viewer })
-  const shellProps: ShellSlotProps = {
-    t,
-    sessionId: "m1",
-    useSession: (selector) => selector({ blank: false, running: false, openState: "open" }),
-    useConversation: (selector) => selector({ activeTargets: new Set() }),
-    useSessions: (selector) => selector(list(["m1"])),
-    openWorkspace: async () => {},
-    renderFactorySlot,
-    classification: value(known),
-    bots: value(READY),
-    rightbarRegistration: value<RegistrationStatus>({ state: "active" }),
-    progress: value<string | null>(null),
-    pending: { retryCreate() {}, discardCreate() {}, retryRemove() {}, dismissRemove() {} },
-    lockdownNotice: createNoticeDismissal(),
-    reconnectNow: () => {},
-    environmentOf: () => value<FeedState<BotEnvironmentView>>({ status: "loading" }),
-    menu: menuOf(viewer, panels),
-    openSettings: () => {},
-    status: value({}),
-    clearError: () => {},
-    approvals: idleApprovals,
-    inquiries: idleInquiries,
-    actionsWidth: { ...value(420), resize: () => {} },
-    panels,
-    popovers,
-    settingsStack: value<readonly SettingsScreenId[]>([]),
-    popoverHost: value<HTMLElement | null>(null),
-    connectorPanels: idleConnectorPanels,
-    incidents: value<Readonly<Record<string, number>>>({}),
-    renderSlot: () => null,
-    files: filesFace(viewer),
-    notes: notesFace(),
-    mainView: mainViewFace(),
-    ...overrides,
-  }
-  return { shellProps, renderFactorySlot }
+  return { shellProps: shellSlotProps({ renderFactorySlot, ...overrides }), renderFactorySlot }
 }
 
 const render = (shellProps: ShellSlotProps) =>

@@ -42,8 +42,9 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     path: "src/client/skeleton/ConversationContent.tsx",
     sha256: "c08beb968279fc048a24318277cd233ad30a43853d3fa4332cf8a3b247f57c01",
     reason:
-      "content Factory markup (data-conversation-scroll, data-composer-seat, data-conversation-variant, hero composer) and its views/widthControls positions; the hero Workspace pick calls the caller's onWorkspaceSelected; conversation.composer.bar rendered under conversation.input.dock with its owner props (disabled, blocked, placeholder), hidden under an elected conversation.composer entry",
-    reliedOnBy: "styles-shell.ts, shell/BotSessionShell.tsx, wiring/main-composer.ts",
+      "content Factory markup (data-conversation-scroll, data-composer-seat, data-conversation-variant, hero composer) and its views/widthControls positions; the hero Workspace pick calls the caller's onWorkspaceSelected; conversation.composer.bar rendered under conversation.input.dock with its owner props (disabled, blocked, placeholder), hidden under an elected conversation.composer entry; an embedded occurrence renders the same composer chain and its hidden fallback with conversation.input.dock and conversation.composer.bar",
+    reliedOnBy:
+      "styles-shell.ts, shell/BotSessionShell.tsx, wiring/main-composer.ts, managed-waits/card.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
@@ -66,7 +67,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     path: "src/client/contract/slots.ts",
     sha256: "bb95c382e04e7b0b69d0f0582b1632a5ce41856fd016bbd60251433330fca244",
     reason:
-      "main.conversation and conversation.content props (the views position gets the session kit, so useChat; the content input takes onWorkspaceSelected); conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
+      "main.conversation and conversation.content props (the views position gets the session kit, so useChat; the content input takes onWorkspaceSelected and variant main | embedded); conversation.input.model and conversation.input.permission, the composer's single session-scoped model and permission seats; ComposerBarOwnerProps",
     reliedOnBy:
       "dsh/conversation.ts, main-view/MainConversationView.tsx, shell/BotSessionShell.tsx, wiring/composer-seats.ts, main-input/MainComposer.tsx",
   },
@@ -177,15 +178,41 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     package: "@deepseek-ai/dsh-client-ui-subagent",
     path: "src/client/sidebar-chat/index.tsx",
     sha256: "99fca0996a483f6c64d7a9e6ad0af6bd7af1d9606ea15415a0d010ee9c2139e5",
-    reason: "FixedChatConversationView: the Chat-only views position",
-    reliedOnBy: "shell/BotSessionShell.tsx",
+    reason:
+      "FixedChatConversationView: the Chat-only views position; SidebarChatTab binds a child SessionProvider around its child slot; ConversationSlotPanel renders conversation.content with variant embedded and a fixed views component",
+    reliedOnBy: "shell/BotSessionShell.tsx, managed-waits/card.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-session",
     path: "src/client/index.ts",
     sha256: "9f6e498558b099fe21b25bc842a7256ec6a938ad0441d239bd84af07940ece40",
-    reason: "uiSession.adapter.current, the main binding",
-    reliedOnBy: "main-session.ts",
+    reason:
+      "uiSession.adapter.current, the main binding; pendingInteractions, the highest-precedence wait of every session, and registerPendingInteraction",
+    reliedOnBy:
+      "main-session.ts, dsh/session.ts, wiring/managed-waits.ts, managed-waits/waits.ts, managed-waits/portal.tsx",
+  },
+  {
+    package: "@deepseek-ai/dsh-api-session-controller",
+    path: "src/client/contract/sessions.ts",
+    sha256: "73548703c7a65b06b6e83cdc4955727f0e304f252bec9cb8e62858dd5afc983c",
+    reason:
+      "ctx.sessions.retain / subagentAddress and SessionTarget, SessionReference and SessionRetainOptions",
+    reliedOnBy: "dsh/session.ts, dsh/context.ts, managed-waits/session.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-api-session-controller",
+    path: "src/client/sessions/service.ts",
+    sha256: "ce28480a0443fc891057a9ea0709c1f083aa6602356765dd71fd9521d1c5925d",
+    reason: "SessionSummary.parentId and the subagent summaries in the session list",
+    reliedOnBy: "dsh/context.ts, managed-waits/waits.ts",
+  },
+  {
+    package: "@deepseek-ai/dsh-client-ui-approval",
+    path: "src/client/index.ts",
+    sha256: "9bcb71f5f05438bfa49f4d3972cc0043ebd4328bb43517a18d142133c6221307",
+    reason:
+      "the approval is published to uiSession.pendingInteractions and its card elects the conversation.composer seat",
+    reliedOnBy: "wiring/managed-waits.ts, managed-waits/portal.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-workspace",
@@ -215,8 +242,9 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
     path: "src/client/scoped-slots.tsx",
     sha256: "b82401e1596e527daaf0c95738d0fc961a89f14316e64dde3de0c650dd5fe8bf",
     reason:
-      "renderSlot child authorization, [data-slot] anchors, Factory, list-item and hoc-children roots, session-maybe remount per session",
-    reliedOnBy: "slot-registration.ts, styles-shell.ts, shell/BotSessionShell.tsx",
+      "renderSlot child authorization, [data-slot] anchors, Factory, list-item and hoc-children roots, session-maybe remount per session; FactoryAncestryContext refuses a recursive render of the same factory, so the wait card is drawn by the shell outside conversation.content and portaled into the dock seat",
+    reliedOnBy:
+      "slot-registration.ts, styles-shell.ts, shell/BotSessionShell.tsx, managed-waits/portal.tsx, managed-waits/dock.tsx, managed-waits/card.tsx",
   },
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",

@@ -22,11 +22,13 @@ import { APPROVAL_DETAIL_PRIORITY, BOT_SESSION_PRIORITY } from "../src/client/sl
 import type {
   ClientContext,
   Observable,
+  PendingInteraction,
   RemoteContribution,
   SessionListState,
   SessionSummary,
   WorkspaceSnapshot,
 } from "../src/client/types"
+import { MANAGED_WAIT_DOCK_ID, MANAGED_WAIT_DOCK_ORDER } from "../src/client/wiring/managed-waits"
 import { ApprovalDetail } from "../src/client/workspace-connectors/ApprovalDetail"
 import type { WorkspaceConnectorToolsState } from "../src/client/workspace-connectors/tools"
 import type { BotsSnapshot, BotView } from "../src/shared/bots"
@@ -175,6 +177,7 @@ function fakeContext(options: FakeOptions = {}) {
   const attempts: Record<string, unknown>[] = []
   const stream = channel()
   const current = value<{ key?: unknown }>({})
+  const pendingInteractions = value<ReadonlyMap<string, PendingInteraction>>(new Map())
   const sessions = value<SessionListState>({ phase: "pending", ids: [], byId: {} })
   const workspaces = value<WorkspaceSnapshot>({
     phase: "pending",
@@ -514,15 +517,24 @@ function fakeContext(options: FakeOptions = {}) {
     contextMenus: { active: value(null), register: () => () => {}, open() {}, close() {} },
     remote: typert.remote,
     connection: { generation },
-    sessions: { list: sessions, create: async () => "" },
+    sessions: {
+      list: sessions,
+      create: async () => "",
+      retain: vi.fn((target: string | { readonly childSessionId: string }) => ({
+        sessionId: typeof target === "string" ? target : target.childSessionId,
+        release() {},
+      })),
+      subagentAddress: () => undefined,
+    },
     workspaces: { list: workspaces },
     uiWorkspace: {
       openSession() {},
+      openWorkspace: async () => {},
       startSession() {},
       archiveSession: async () => {},
       unarchiveSession: async () => {},
     },
-    uiSession: { adapter: { current }, registerPendingInteraction },
+    uiSession: { adapter: { current }, pendingInteractions, registerPendingInteraction },
     layout: {
       toggleSidebar: layoutToggles,
       panelInfo: value({ activePanelId: null }),
@@ -558,6 +570,7 @@ function fakeContext(options: FakeOptions = {}) {
     interactionWatches,
     pending,
     registerPendingInteraction,
+    pendingInteractions,
     layoutToggles,
     registerDsh,
     tabTypes,
@@ -626,7 +639,10 @@ describe("client apply(): the bot session shell", () => {
       name: "main.conversation",
       priority: BOT_SESSION_PRIORITY,
       locale: "bot-core",
-      children: { "bot-core.connector.panel": { kind: "keyed", scope: "session" } },
+      children: {
+        "bot-core.connector.panel": { kind: "keyed", scope: "session" },
+        "bot-core.managed-wait.card": { kind: "single", scope: "session" },
+      },
     })
     expect(Object.keys(fake.shellFace()).sort()).toEqual(
       [
@@ -642,6 +658,7 @@ describe("client apply(): the bot session shell", () => {
         "inquiries",
         "lockdownNotice",
         "mainView",
+        "managedWaits",
         "menu",
         "notes",
         "openSettings",
@@ -775,15 +792,52 @@ describe("client apply(): the bot session shell", () => {
     expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "idle" })
 
     fake.current.set({ key: "m1" })
-    expect(entries().filter((entry) => entry.priority === BOT_SESSION_PRIORITY)).toMatchObject([
-      { id: "queue", order: 20 },
-    ])
+    expect(
+      entries().filter((entry) => entry.id === "queue" && entry.priority === BOT_SESSION_PRIORITY),
+    ).toMatchObject([{ id: "queue", order: 20 }])
     expect(entries().map((entry) => entry.id)).toContain("goal")
     expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "active" })
 
     fake.current.set({ key: "s1" })
     expect(entries().filter((entry) => entry.priority === BOT_SESSION_PRIORITY)).toEqual([])
     expect(fake.section().registrations.queueDock.getSnapshot()).toEqual({ state: "idle" })
+    fake.dispose()
+  })
+
+  it("places the waiting cards dock above the input on the current Main only", async () => {
+    const fake = fakeContext()
+    fake.ctx.slots.register(
+      { name: "conversation.input.dock", id: "queue", order: 20 },
+      "QueueDock",
+    )
+    fake.ctx.slots.register({ name: "conversation.input.dock", id: "todo", order: 0 }, "TodoDock")
+    apply(fake.ctx)
+    const entries = () =>
+      fake.ctx.slots.entriesOfSlot("conversation.input.dock") as unknown as {
+        id: string
+        order?: number
+        priority?: number
+        children?: Record<string, unknown>
+      }[]
+    const managed = () => entries().find((entry) => entry.id === MANAGED_WAIT_DOCK_ID)
+    fake.stream.push(LISTED)
+    fake.current.set({ key: "w1" })
+    await settle()
+    expect(managed()).toBeUndefined()
+    expect(fake.section().registrations.managedWaits.getSnapshot()).toEqual({ state: "idle" })
+
+    fake.current.set({ key: "m1" })
+    expect(managed()).toMatchObject({
+      order: MANAGED_WAIT_DOCK_ORDER,
+      priority: BOT_SESSION_PRIORITY,
+    })
+    expect(managed()?.children).toBeUndefined()
+    expect(MANAGED_WAIT_DOCK_ORDER).toBeGreaterThan(20)
+    expect(fake.section().registrations.managedWaits.getSnapshot()).toEqual({ state: "active" })
+
+    fake.current.set({ key: "s1" })
+    expect(managed()).toBeUndefined()
+    expect(fake.section().registrations.managedWaits.getSnapshot()).toEqual({ state: "idle" })
     fake.dispose()
   })
 
