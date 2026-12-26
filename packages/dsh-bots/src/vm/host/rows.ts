@@ -18,7 +18,7 @@ export const FS_PLUGIN = "@loutres/dsh-bots/vm/fs"
 export const SANDBOX_PLUGIN = "@loutres/dsh-bots/vm/sandbox"
 export const PTC_RUNTIME_PLUGIN = "@loutres/dsh-bots/vm/ptc-runtime"
 export const PROGRAM_IMAGES_PLUGIN = "@loutres/dsh-bots/vm/program-images"
-export const SUBPROCESS_PLUGIN = "@deepseek-ai/dsh-subprocess-ssh"
+export const SUBPROCESS_PLUGIN = "@loutres/dsh-bots/vm/subprocess"
 export const SHELL_PLUGIN = "@deepseek-ai/dsh-bash-local"
 
 export interface RowSettings {

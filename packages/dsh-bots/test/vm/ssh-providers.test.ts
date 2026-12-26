@@ -13,11 +13,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Context, Service } from "@deepseek-ai/cordis"
-import SshSubprocessRuntime from "@deepseek-ai/dsh-subprocess-ssh"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import BotVmFileSystem from "../../src/vm/plugins/fs"
 import FullAccessSandboxPolicy from "../../src/vm/plugins/full-access-policy"
 import BotVmSsh from "../../src/vm/plugins/ssh"
+import BotVmSubprocess from "../../src/vm/plugins/subprocess"
 
 const require = createRequire(import.meta.url)
 const helper = join(require.resolve("@deepseek-ai/dsh-ssh/protocol"), "..", "helper.js")
@@ -86,7 +86,7 @@ describe("SSH providers on the bot-vm ssh service", () => {
       root.plugin(Projections),
       root.plugin(FullAccessSandboxPolicy, { workspaceRoot: workspace }),
       root.plugin(BotVmFileSystem),
-      root.plugin(SshSubprocessRuntime),
+      root.plugin(BotVmSubprocess),
     ]
     await Promise.all(fibers)
     for (

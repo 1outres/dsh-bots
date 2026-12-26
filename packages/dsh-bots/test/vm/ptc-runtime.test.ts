@@ -15,7 +15,6 @@ import { fileURLToPath } from "node:url"
 import { Context, Service } from "@deepseek-ai/cordis"
 import type { PtcRuntime } from "@deepseek-ai/dsh-ptc-runtime"
 import type { SandboxProvider } from "@deepseek-ai/dsh-sandbox"
-import SshSubprocessRuntime from "@deepseek-ai/dsh-subprocess-ssh"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   HELPER_SHA256,
@@ -28,6 +27,7 @@ import FullAccessSandboxPolicy from "../../src/vm/plugins/full-access-policy"
 import BotVmPtcRuntime from "../../src/vm/plugins/ptc-runtime"
 import BotVmSandbox from "../../src/vm/plugins/sandbox"
 import BotVmSsh from "../../src/vm/plugins/ssh"
+import BotVmSubprocess from "../../src/vm/plugins/subprocess"
 
 const require = createRequire(import.meta.url)
 const helper = join(require.resolve("@deepseek-ai/dsh-ssh/protocol"), "..", "helper.js")
@@ -101,7 +101,7 @@ async function startBot() {
     root.plugin(Projections),
     root.plugin(FullAccessSandboxPolicy, { workspaceRoot: workspace }),
     root.plugin(BotVmFileSystem),
-    root.plugin(SshSubprocessRuntime),
+    root.plugin(BotVmSubprocess),
     root.plugin(BotVmSandbox),
     root.plugin(BotVmPtcRuntime, {
       launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },

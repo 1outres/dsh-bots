@@ -448,7 +448,7 @@ describe("incus-vm environment", () => {
       },
       { id: "env-guest-tcp", name: "@loutres/dsh-bots/vm/guest-tcp" },
       { id: "env-fs", name: "@loutres/dsh-bots/vm/fs" },
-      { id: "env-subprocess", name: "@deepseek-ai/dsh-subprocess-ssh" },
+      { id: "env-subprocess", name: "@loutres/dsh-bots/vm/subprocess" },
       {
         id: "env-shell",
         name: "@deepseek-ai/dsh-bash-local",

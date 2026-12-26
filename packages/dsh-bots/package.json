@@ -58,6 +58,7 @@
     "./vm/ptc-runtime": "./lib/vm/ptc-runtime.js",
     "./vm/sandbox": "./lib/vm/sandbox.js",
     "./vm/ssh": "./lib/vm/ssh.js",
+    "./vm/subprocess": "./lib/vm/subprocess.js",
     "./vm/icon": "./rows/vm/icon.svg",
     "./vm/locale/*.json": "./rows/vm/locale/*.json",
     "./web": "./lib/web/index.js",
