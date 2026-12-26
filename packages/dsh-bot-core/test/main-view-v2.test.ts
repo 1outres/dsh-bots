@@ -326,7 +326,11 @@ describe("MainTimeline of the second version", () => {
   it("draws the progress row with the step and the elapsed time instead of dots", () => {
     const html = draw([], {
       running: RUNNING,
-      chat: { partial: { turn: 1, step: 1, blocks: [{ kind: "text", text: "hello" }] } },
+      chat: {
+        steps: {
+          1: [{ status: "running", turn: 1, step: 1, blocks: [{ kind: "text", text: "hello" }] }],
+        },
+      },
     })
     expect(html).toContain("data-dshb-main-view-progress")
     expect(html).toContain("mainView.doing.writing")
@@ -337,7 +341,16 @@ describe("MainTimeline of the second version", () => {
 
   it("draws the streaming reply as the bot's reply, but not while the turn is silent", () => {
     const chat: FakeTurnChat = {
-      partial: { turn: 1, step: 1, blocks: [{ kind: "text", text: "**partial** words" }] },
+      steps: {
+        1: [
+          {
+            status: "running",
+            turn: 1,
+            step: 1,
+            blocks: [{ kind: "text", text: "**partial** words" }],
+          },
+        ],
+      },
     }
     const html = draw([], { running: RUNNING, chat })
     expect(html).toContain("<strong>partial</strong>")
@@ -347,7 +360,11 @@ describe("MainTimeline of the second version", () => {
   it("uses nothing of the chat for a turn of another Main", () => {
     const html = draw([], {
       running: { ...RUNNING, sessionId: "other" },
-      chat: { partial: { turn: 1, step: 1, blocks: [{ kind: "text", text: "leak" }] } },
+      chat: {
+        steps: {
+          1: [{ status: "running", turn: 1, step: 1, blocks: [{ kind: "text", text: "leak" }] }],
+        },
+      },
     })
     expect(html).toContain("mainView.doing.thinking")
     expect(html).not.toContain("leak")

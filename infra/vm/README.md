@@ -208,8 +208,8 @@ check: turn it off in a DSH that should use a local build.
 
 `manifest.txt` (format 2) names the DSH the image was built with (`dsh-build`, `DSH_VERSION`
 of `infra/release.env`) and the DSH versions it supports (`dsh-range`, the `engines.dsh` range
-of `packages/dsh-bots/package.json`; it ends at `<0.4.0-0` because DSH matches prereleases
-too, and `<0.4.0` would let 0.4.0-rc.1 in). `export-image.sh` refuses an image whose Incus
+of `packages/dsh-bots/package.json`; it ends at `<0.5.0-0` because DSH matches prereleases
+too, and `<0.5.0` would let 0.5.0-rc.1 in). `export-image.sh` refuses an image whose Incus
 `dsh.version` is not `DSH_VERSION`; the plugin imports the image only when the DSH it runs
 on is inside `dsh-range`. Rebuild and export the image when either changes.
 

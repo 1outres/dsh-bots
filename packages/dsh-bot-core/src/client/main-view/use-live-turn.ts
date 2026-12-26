@@ -22,12 +22,11 @@ export function useLiveTurn(
 ): LiveTurn | undefined {
   const openable = running !== undefined && running.sessionId === sessionId
   const turn = openable ? running.turn : NO_TURN
-  const partial = useChat((snapshot) => snapshot.legacy.partial)
-  const calls = useChat((snapshot) => snapshot.legacy.runningCalls)
+  const steps = useTurnData(useChat, turn, "assistant-step")
   const tools = useTurnData(useChat, turn, "tool-call")
   if (running === undefined) return undefined
   if (!openable) return { step: THINKING, streaming: undefined, openable }
-  const source = { turn, partial, running: calls, tools }
+  const source = { steps, tools }
   return {
     step: liveStep(source, connectors),
     streaming: running.silent ? undefined : streamedText(source),

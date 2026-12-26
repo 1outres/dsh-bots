@@ -54,8 +54,8 @@ describe("base image release", () => {
 })
 
 const sha = (char: string) => char.repeat(64)
-const DSH_BUILD = "0.3.0-rc.5"
-const DSH_RANGE = ">=0.3.0-rc.1 <0.4.0-0"
+const DSH_BUILD = "0.4.0-rc.1"
+const DSH_RANGE = ">=0.3.0-rc.1 <0.5.0-0"
 
 describe("image manifest", () => {
   const good = [
@@ -128,8 +128,8 @@ describe("image manifest", () => {
     ],
     [
       "a build outside its range",
-      good.replace(`dsh-build ${DSH_BUILD}`, "dsh-build 0.4.0"),
-      `built with DSH 0.4.0, which is not in its range ${DSH_RANGE}`,
+      good.replace(`dsh-build ${DSH_BUILD}`, "dsh-build 0.5.0"),
+      `built with DSH 0.5.0, which is not in its range ${DSH_RANGE}`,
     ],
   ])("refuses %s", (_what, text, reason) => {
     const reading = parseManifest(text)
@@ -409,17 +409,25 @@ describe("image import", () => {
     expect(error.step).toBe("manifest")
   })
 
-  it.each(["0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0-rc.5", "0.3.0", "0.3.5"])(
-    "reads the manifest on DSH %s, inside its range",
-    async (version) => {
-      expect(await importer(version).manifest(chosen)).toMatchObject({
-        dshBuild: DSH_BUILD,
-        dshRange: DSH_RANGE,
-      })
-    },
-  )
+  it.each([
+    "0.3.0-rc.1",
+    "0.3.0-rc.2",
+    "0.3.0-rc.3",
+    "0.3.0-rc.4",
+    "0.3.0-rc.5",
+    "0.3.0",
+    "0.3.5",
+    "0.4.0-alpha.1",
+    "0.4.0-rc.1",
+    "0.4.0",
+  ])("reads the manifest on DSH %s, inside its range", async (version) => {
+    expect(await importer(version).manifest(chosen)).toMatchObject({
+      dshBuild: DSH_BUILD,
+      dshRange: DSH_RANGE,
+    })
+  })
 
-  it.each(["0.2.2", "0.3.0-alpha.1", "0.4.0-0", "0.4.0-rc.1", "0.4.0"])(
+  it.each(["0.2.2", "0.3.0-alpha.1", "0.5.0-0", "0.5.0-rc.1", "0.5.0"])(
     "refuses the manifest on DSH %s, outside its range",
     async (version) => {
       const error = await failure(importer(version).manifest(chosen))
@@ -433,7 +441,7 @@ describe("image import", () => {
 
   it("checks a kept manifest against the running DSH too", async () => {
     await importer().manifest(chosen)
-    const error = await failure(importer("0.4.0").manifest(chosen))
+    const error = await failure(importer("0.5.0").manifest(chosen))
     expect(error.problem.code).toBe("manifest-dsh-version")
   })
 

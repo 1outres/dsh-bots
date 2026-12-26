@@ -67,6 +67,7 @@
       "includes": [
         "packages/*/src/**",
         "!packages/dsh-bot-core/src/host/preset/session.ts",
+        "!packages/dsh-bot-core/src/host/skills/seeded-agent.ts",
         "!packages/dsh-bot-core/src/index.ts"
       ]
     },

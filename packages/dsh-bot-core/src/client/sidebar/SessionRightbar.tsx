@@ -12,6 +12,7 @@ export interface SessionRightbarFace {
   readonly viewer: Viewer
   readonly classify: ClassifySession
   readonly lockdown: LockdownReporter
+  closeColumn(): void
   openExternal(url: string): void
 }
 
@@ -57,6 +58,7 @@ function Sweeper(props: SweeperProps) {
       sidebar: current.sidebar,
       actions,
       viewer: current.viewer,
+      closeColumn: current.closeColumn,
       openExternal: current.openExternal,
       t: current.t,
     })

@@ -11,6 +11,7 @@ export interface SweepDeps {
   readonly sidebar: SidebarRightFace
   readonly actions: SidebarActions
   readonly viewer: Viewer
+  readonly closeColumn: () => void
   readonly openExternal: (url: string) => void
   readonly t: Translate
 }
@@ -95,6 +96,7 @@ export function runSweep(plan: SweepPlan, deps: SweepDeps): SweepOutcome {
   if (plan.collapse) {
     try {
       deps.actions.setExpanded(deps.sessionId, false)
+      deps.closeColumn()
     } catch (error) {
       console.error("bot-core: collapsing the stock sidebar failed", error)
     }

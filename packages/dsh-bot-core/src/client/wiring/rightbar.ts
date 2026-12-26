@@ -112,6 +112,7 @@ export function wireRightbar(ctx: ClientContext, sources: RightbarSources): void
       viewer: sources.viewer,
       classify: classification.classify,
       lockdown,
+      closeColumn: () => ctx.layout.closeRightbar(),
       openExternal,
     }
     sidebarCtx.effect(

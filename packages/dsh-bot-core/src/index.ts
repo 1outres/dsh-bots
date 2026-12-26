@@ -234,6 +234,11 @@ import {
   type RelayRecord,
   type WorkspaceGrantRecord,
 } from "./host/managed/domain"
+import {
+  type WorkspaceDirectory,
+  type WorkspacePlace,
+  workspacePlacesOf,
+} from "./host/managed/dsh-workspaces"
 import { createManagedFollow } from "./host/managed/follow"
 import { createMainForks } from "./host/managed/forks"
 import { createWorkspaceGrants } from "./host/managed/grants"
@@ -444,6 +449,7 @@ import {
   type ReviewAgentRequest,
   type ReviewSeedEvent,
 } from "./host/skills/review-run"
+import { type SeededAgentServices, startSeededAgent } from "./host/skills/seeded-agent"
 import { createSkillStore } from "./host/skills/store"
 import { CURATION_REFUSAL, REVIEW_REFUSAL } from "./host/skills/texts"
 import { createSpaceAvatars } from "./host/spaces/avatar"
@@ -626,6 +632,7 @@ export const inject = [
   "storageDomain",
   "workspaceRegistry",
   "sessionController",
+  "sessionData",
   "agentPresets",
   "tools",
   "agents",
@@ -640,7 +647,7 @@ export const inject = [
   "fileUploads",
 ]
 
-declare module "@deepseek-ai/dsh-llm" {
+declare module "@deepseek-ai/dsh-llm/types" {
   interface MessageSourceMap {
     bot: { kind: "bot"; form: "notice"; summary: string; detail?: MainNoticeDetail }
     "bot-connector": {
@@ -1196,13 +1203,7 @@ interface HostServices {
     archiveSession(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>
     get(id: string): { sessionIds: readonly string[] } | undefined
     delete(id: string): Promise<boolean>
-    list(): readonly {
-      readonly id: string
-      readonly title: string
-      readonly path: string
-      readonly sessionIds: readonly string[]
-    }[]
-  }
+  } & WorkspaceDirectory
   sessionController: {
     create(
       request: { workspaceId: string; agentPreset: string } | { cwd: string },
@@ -1343,14 +1344,19 @@ interface PresetServices {
         cwd: string
         agentPreset: string
         parentSession?: string
-        isSeeded?: boolean
         origin?: "subagent"
       }
-      seed?: readonly ReviewSeedEvent[]
-      inheritedEventCount?: number
-      setup(agentCtx: Context, agent: LiveAgent): Promise<void>
-    }): Promise<{ agent: LiveAgent; dispose(): Promise<void> }>
-  }
+      setup: LiveAgentSetup
+    }): Promise<LiveAgentHandle>
+  } & SeededAgentServices<LiveAgentSetup, LiveAgentHandle>["agents"]
+  sessionData: SeededAgentServices<LiveAgentSetup, LiveAgentHandle>["sessionData"]
+}
+
+type LiveAgentSetup = (agentCtx: Context, agent: LiveAgent) => Promise<void>
+
+interface LiveAgentHandle {
+  readonly agent: LiveAgent
+  dispose(): Promise<void>
 }
 
 interface CredentialServices {
@@ -1469,6 +1475,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
 
   const botIds = () => [...table.entries()].map(([id]) => id)
   await migrateToolExecutions(table)
+  const workspacePlaces = (): WorkspacePlace[] => workspacePlacesOf(services.workspaceRegistry)
   const workspaceExists = (workspaceId: string) =>
     services.workspaceRegistry.list().some((workspace) => workspace.id === workspaceId)
   const subjectExists = (subject: ConnectorSubject) =>
@@ -3068,18 +3075,16 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       model: route.model,
       ...(route.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort }),
     }
-    const handle = await host.agents.create({
+    const handle = await startSeededAgent(host, {
       sessionId: request.reviewId,
       agentOptions: { ...selection },
       meta: {
         cwd: request.cwd,
         agentPreset: request.agentPreset,
         parentSession: request.parentSession,
-        isSeeded: true,
         origin: "subagent",
       },
       seed: request.seed,
-      inheritedEventCount: request.seed.length,
       async setup(agentCtx, created) {
         installModelSelection(agentCtx)
         created.model.select(selection)
@@ -3835,11 +3840,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     })
   }
   const dshWorkspaces = (): DshWorkspace[] =>
-    services.workspaceRegistry.list().map((workspace) => ({
-      workspaceId: workspace.id,
-      title: workspace.title,
-      path: workspace.path,
-    }))
+    workspacePlaces().map(({ id, title, path }) => ({ workspaceId: id, title, path }))
   const workspaceOfSession = (sessionId: string) =>
     services.workspaceRegistry.list().find((workspace) => workspace.sessionIds.includes(sessionId))
       ?.id
@@ -4735,7 +4736,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       store: feedbackStore,
       bots: feedbackBots,
       onBots: (listener) => registry.subscribe(listener),
-      workspaces: () => services.workspaceRegistry.list(),
+      workspaces: workspacePlaces,
       onWorkspaces: onFeedbackWorkspaces,
       now: Date.now,
     }),
@@ -4904,7 +4905,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       permissions: connectorPermissions,
       accounts: connectorAccounts,
       store: connectionStore,
-      workspaces: () => services.workspaceRegistry.list(),
+      workspaces: workspacePlaces,
       onWorkspaces,
     }),
   )

@@ -46,7 +46,6 @@ describe("@loutres/dsh-bots/vm", () => {
     })
     const ptc = bot.registered[0]?.rows({ id: "abc", name: "A", toolExecution: "ptc" }) ?? []
     expect(ptc.find((row) => row.id === "env-ptc-runtime")?.config).toMatchObject({
-      executionMode: "per-call",
       timeoutMs: vm.PTC_TIMEOUT_MS,
       maxTimeoutMs: vm.PTC_MAX_TIMEOUT_MS,
     })

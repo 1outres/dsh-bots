@@ -154,7 +154,7 @@ Do not capture: environment-specific or transient failures (capture the durable 
 ### 11.5 裏での振り返り（§6）
 
 - **きっかけ**（`host/skills/review.ts`）: Main と Web セッションのステップ（skills 行の pre-step）を、前回の振り返りから数える。10 以上のときにターンが終わり、30 秒の間に Agent が動かず、入力も待っていなければ始める。数はメモリにだけ持つ（再起動で 0 に戻る）。セッションごとに一度に 1 つ。設定 `skillReview` がオフなら始めない。
-- **会話を引き継いだ Agent**（`host/skills/review-run.ts`、作るのは `index.ts`）: DSH の `dsh-subagent-fork-in-process` が子を作るのと同じ形で `agents.create` する。
+- **会話を引き継いだ Agent**（`host/skills/review-run.ts`、作るのは `index.ts` と `host/skills/seeded-agent.ts`）: `sessionData.create` で会話の写しを持つセッションのデータを作り、それを `agents.createFromData` に渡す。`agents.create` は、DSH 0.4.0-alpha.1 から会話の写し（seed）を受け付けない。
   - seed は元セッションのログの最後の `turn/end` まで。`meta` は `parentSession`、`isSeeded: true`、`origin: "subagent"`、同じ `cwd` と preset、`inheritedEventCount`。
   - モデルは元セッションの最後のリクエストの provider / model / effort。
   - `origin: "subagent"` なのでボットのセッションとして取り込まれず、DSH とボットの一覧に出ない。チャネルにも何も届かない。
@@ -163,7 +163,7 @@ Do not capture: environment-specific or transient failures (capture the durable 
   - schedule とコネクターのツールが見えるかどうかも、元セッションとして判定する（実行はしない）。
   - `skill_manage` 以外のツールは、ツールの一覧から外さずに、Agent の scope の `tools.guard` で実行の前に拒否する（`restrict` だと宣言が変わる）。
 - プロンプトは草案の文面に書き方の基準を付けたもの。1 回渡し、そのターンが終わったら（最長 5 分）破棄する。変更は `skill_manage` 側で 1 回に制限する。返事はどこにも届けない。
-- 振り返りのセッションは DSH のセッションの記録（永続化）には残る（DSH の `agents.create` に永続化しない選択肢が無い）。ユーザーの目には出ない。
+- 振り返りのセッションは DSH のセッションの記録（永続化）には残る（DSH に永続化しない選択肢が無い）。ユーザーの目には出ない。
 
 ### 11.6 プロンプト（§8）
 

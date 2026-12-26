@@ -138,7 +138,7 @@
   "packages/dsh-bot-core/src/host/bad-sender-writes.ts": ["12:77", "13:77", "14:77"],
   "packages/dsh-bot-core/src/host/bad-serial-chain.ts": ["5:99", "6:99", "11:99", "12:99"],
   "packages/dsh-bot-core/src/host/bad-service-private.ts": ["4:20"],
-  "packages/dsh-bot-core/src/host/bad-session-create.ts": ["2:1", "5:1", "8:1", "11:1"],
+  "packages/dsh-bot-core/src/host/bad-session-create.ts": ["2:1", "5:1", "8:1", "11:1", "14:1"],
   "packages/dsh-bot-core/src/host/bad-session-query.ts": ["1:55", "2:55"],
   "packages/dsh-bot-core/src/host/bad-setting-change-writes.ts": ["9:76", "10:76"],
   "packages/dsh-bot-core/src/host/bad-shared-channel-writes.ts": ["9:80", "10:80"],

@@ -1,11 +1,14 @@
 JsCallExpression(callee = $callee) as $call where {
-  $callee <: or { `$receiver.create`, `$receiver?.create` },
+  $callee <: or {
+    `$receiver.create`, `$receiver?.create`,
+    `$receiver.createFromData`, `$receiver?.createFromData`
+  },
   $receiver <: or {
     `sessionController`, `$_.sessionController`, `$_?.sessionController`,
     `agents`, `$_.agents`, `$_?.agents`
   },
   register_diagnostic(
     span = $call,
-    message = "Design rule 1: do not call sessionController.create() or agents.create() here; start bot sessions with Bot.createSession() (host/preset/session.ts), which checks the bot's preset first so every bot session runs under it in its environment's workspace."
+    message = "Design rule 1: do not call sessionController.create(), agents.create() or agents.createFromData() here; start bot sessions with Bot.createSession() (host/preset/session.ts), which checks the bot's preset first so every bot session runs under it in its environment's workspace."
   )
 }

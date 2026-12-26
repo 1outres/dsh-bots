@@ -43,7 +43,16 @@ describe("the DSH versions the packages support (engines.dsh)", () => {
     expect(semver.validRange(bundle?.engines?.dsh ?? "")).not.toBeNull()
   })
 
-  it.each(["0.4.0-0", "0.4.0-alpha.1", "0.4.0-rc.1", "0.4.0"])(
+  it.each(["0.3.0-rc.1", "0.3.0", "0.3.9", "0.4.0-alpha.1", "0.4.0-rc.1", "0.4.0", "0.4.9"])(
+    "hold DSH %s",
+    (version) => {
+      expect(
+        semver.satisfies(version, bundle?.engines?.dsh ?? "", { includePrerelease: true }),
+      ).toBe(true)
+    },
+  )
+
+  it.each(["0.5.0-0", "0.5.0-alpha.1", "0.5.0-rc.1", "0.5.0"])(
     "leave out DSH %s, which DSH would match with prereleases included",
     (version) => {
       expect(

@@ -68,22 +68,12 @@ export interface ChatTurnData {
 
 export type ChatTurnDataKind = keyof ChatTurnData
 
-export interface ChatPartial {
-  readonly turn: number
-  readonly step: number
-  readonly blocks: readonly ChatAssistantBlock[]
-}
-
 export interface TurnChatSnapshot {
   readonly nodes: {
     turnDataSource<Kind extends ChatTurnDataKind>(
       turn: number,
       kind: Kind,
     ): ChatSource<readonly ChatTurnData[Kind][]>
-  }
-  readonly legacy: {
-    readonly partial: ChatPartial | null
-    readonly runningCalls: readonly ChatRunningCall[]
   }
 }
 

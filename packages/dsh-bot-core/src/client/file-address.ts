@@ -1,5 +1,10 @@
 export type FileAddress =
-  | { readonly scope: "session"; readonly sessionId: string; readonly path: string }
+  | {
+      readonly scope: "session"
+      readonly sessionId: string
+      readonly path: string
+      readonly hostId?: string
+    }
   | { readonly scope: "absolute"; readonly path: string }
 
 const FILE_ADDRESS_PREFIX = "dsh-resource://file/"
@@ -8,6 +13,14 @@ export const SESSION_FILE_PATTERN = "dsh-resource://file/session/**"
 
 function isDriveSegment(segment: string | undefined): boolean {
   return segment !== undefined && /^[A-Za-z]:$/.test(segment)
+}
+
+function hostOf(address: string, end: number): string | undefined {
+  if (end === -1 || address[end] !== "?") return undefined
+  const [query = ""] = address.slice(end + 1).split("#", 1)
+  const host = query.split("&").find((part) => part.startsWith("host="))
+  const id = host === undefined ? "" : decodeURIComponent(host.slice("host=".length))
+  return id === "" ? undefined : id
 }
 
 export function parseFileAddress(address: string): FileAddress | undefined {
@@ -20,10 +33,12 @@ export function parseFileAddress(address: string): FileAddress | undefined {
     if (scope === "session") {
       const [id, ...segments] = rest
       if (id === undefined || id === "" || segments.length === 0) return undefined
+      const hostId = hostOf(address, end)
       return {
         scope,
         sessionId: decodeURIComponent(id),
         path: segments.map(decodeURIComponent).join("/"),
+        ...(hostId === undefined ? {} : { hostId }),
       }
     }
     if (scope === "absolute") {
@@ -52,7 +67,9 @@ export function botFileTarget(
   isBotSession: (sessionId: string) => boolean,
 ): BotFileTarget | undefined {
   const parsed = parseFileAddress(address)
-  if (parsed?.scope !== "session" || parsed.path === "") return undefined
+  if (parsed?.scope !== "session" || parsed.path === "" || parsed.hostId !== undefined) {
+    return undefined
+  }
   return isBotSession(parsed.sessionId)
     ? { sessionId: parsed.sessionId, path: parsed.path }
     : undefined

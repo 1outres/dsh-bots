@@ -539,6 +539,7 @@ function fakeContext(options: FakeOptions = {}) {
       toggleSidebar: layoutToggles,
       panelInfo: value({ activePanelId: null }),
       selectPanel() {},
+      closeRightbar() {},
     },
   } satisfies ClientContext
   const named = (name: string) =>
@@ -949,6 +950,7 @@ describe("client apply(): the bot session shell", () => {
     const inject = fake.lockdowns()[0]?.options.inject as () => Record<string, unknown>
     expect(Object.keys(inject()).sort()).toEqual([
       "classify",
+      "closeColumn",
       "handle",
       "lockdown",
       "openExternal",

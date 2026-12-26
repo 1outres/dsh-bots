@@ -84,7 +84,7 @@ export const PTC_TIMEOUT_MS = 600_000
 export const PTC_MAX_TIMEOUT_MS = 3_600_000
 
 export const PTC_BOOTSTRAP_SHA256 =
-  "0756d51f047013623cddd65ab1f3a08d9b5057196d4d9b9a7285ab66653cbe40"
+  "51ccbd90a8105edd6bc853db46aff04e429f0f39ea28f530f4dbd8524ed2b161"
 
 export interface Config {
   stateDir: string

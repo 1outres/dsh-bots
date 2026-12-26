@@ -159,6 +159,21 @@ describe("bot working directories under the real dsh-working-directory service",
     expect(hostCalls).toEqual([])
   })
 
+  it("refuses to run a bot's tools on an execution host, and records nothing", async () => {
+    const { service, agent, vmFs } = await setup()
+    const bot = agent("s1", { cwd: "/home/bot/workspace", agentPreset: "bot-a" }, vmFs)
+    const host = { id: "build", cwd: "/srv/build" } as never
+    await expect(service.setHost(bot as never, host)).rejects.toMatchObject({
+      code: "WORKING_DIRECTORY_UNAVAILABLE",
+      message: expect.stringContaining('cannot use the execution host "build"'),
+    })
+    await expect(service.set(bot as never, "sub", undefined, host)).rejects.toThrow(
+      'cannot use the execution host "build"',
+    )
+    await expect(service.setHost(bot as never, null)).resolves.toBeUndefined()
+    expect(bot.session.events).toEqual([])
+  })
+
   it("sets an uncomposed subagent's directory with its parent's environment", async () => {
     const { service, agent, hostCalls, vmFs } = await setup()
     agent("s1", { cwd: "/home/bot/workspace", agentPreset: "bot-a" }, vmFs)

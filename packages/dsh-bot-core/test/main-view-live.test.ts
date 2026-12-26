@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
-import type { ChatCall, ChatPartial, ChatRunningCall, ChatToolData } from "../src/client/dsh/chat"
-import { liveStep, streamedText } from "../src/client/main-view/live-turn"
+import type {
+  ChatAssistantBlock,
+  ChatAssistantStep,
+  ChatCall,
+  ChatRunningCall,
+  ChatToolData,
+} from "../src/client/dsh/chat"
+import { type LiveTurnSource, liveStep, streamedText } from "../src/client/main-view/live-turn"
 import { processEntries } from "../src/client/main-view/process"
 import { durationParts } from "../src/client/main-view/run-duration"
 import { classifyTool, toolKindOf } from "../src/client/main-view/tool-kind"
@@ -25,9 +31,17 @@ const settled = (callId: string, name: string, text = "ok", isError = false): Ch
   subCalls: [],
 })
 
-const source = (
-  over: Partial<{ partial: ChatPartial | null; running: ChatRunningCall[]; tools: ChatToolData[] }>,
-) => ({ turn: 1, partial: null, running: [], tools: [], ...over })
+const source = (over: Partial<LiveTurnSource>): LiveTurnSource => ({
+  steps: [],
+  tools: [],
+  ...over,
+})
+
+const assistant = (
+  step: number,
+  blocks: readonly ChatAssistantBlock[],
+  status: ChatAssistantStep["status"] = "running",
+): ChatAssistantStep => ({ status, turn: 1, step, blocks })
 
 const GMAIL = [{ id: "gmail", name: "Gmail" }]
 
@@ -76,28 +90,37 @@ describe("durationParts", () => {
 
 describe("liveStep", () => {
   it("writes while the last streamed block is text, and thinks over reasoning", () => {
-    const text: ChatPartial = { turn: 1, step: 1, blocks: [{ kind: "text", text: "hi" }] }
-    const reasoning: ChatPartial = { turn: 1, step: 1, blocks: [{ kind: "reasoning", text: "hm" }] }
-    expect(liveStep(source({ partial: text }), [])).toEqual({ kind: "writing" })
-    expect(liveStep(source({ partial: reasoning }), [])).toEqual({ kind: "thinking" })
+    const text = assistant(1, [{ kind: "text", text: "hi" }])
+    const reasoning = assistant(1, [{ kind: "reasoning", text: "hm" }])
+    expect(liveStep(source({ steps: [text] }), [])).toEqual({ kind: "writing" })
+    expect(liveStep(source({ steps: [reasoning] }), [])).toEqual({ kind: "thinking" })
   })
 
   it("names the running tool, and the running sub call of run_code", () => {
     const inner = running("b", "gmail_send")
     const outer = running("a", "run_code", [settled("c", "bash"), inner])
-    expect(liveStep(source({ running: [outer] }), GMAIL)).toEqual({
+    const tools = [{ root: outer }, { root: settled("d", "grep") }]
+    expect(liveStep(source({ tools }), GMAIL)).toEqual({
       kind: "tool",
       tool: { kind: "connector", name: "Gmail" },
     })
   })
 
   it("follows a tool the model is still preparing in the partial message", () => {
-    const partial: ChatPartial = {
-      turn: 1,
-      step: 2,
-      blocks: [{ kind: "tool-call", callId: "a", name: "web_search", argsRaw: "" }],
-    }
-    expect(liveStep(source({ partial }), [])).toEqual({ kind: "tool", tool: { kind: "web" } })
+    const step = assistant(2, [{ kind: "tool-call", callId: "a", name: "web_search", argsRaw: "" }])
+    expect(liveStep(source({ steps: [step] }), [])).toEqual({
+      kind: "tool",
+      tool: { kind: "web" },
+    })
+  })
+
+  it("names the running sub call of the call the partial message ends with", () => {
+    const step = assistant(2, [{ kind: "tool-call", callId: "a", name: "run_code", argsRaw: "{}" }])
+    const tools = [{ root: running("a", "run_code", [running("b", "web_search")]) }]
+    expect(liveStep(source({ steps: [step], tools }), [])).toEqual({
+      kind: "tool",
+      tool: { kind: "web" },
+    })
   })
 
   it("falls back to the last tool of the turn, then to thinking", () => {
@@ -106,34 +129,42 @@ describe("liveStep", () => {
     expect(liveStep(source({}), [])).toEqual({ kind: "thinking" })
   })
 
-  it("ignores a partial message of another turn", () => {
-    const other: ChatPartial = { turn: 9, step: 1, blocks: [{ kind: "text", text: "x" }] }
-    expect(liveStep(source({ partial: other }), [])).toEqual({ kind: "thinking" })
-    expect(streamedText(source({ partial: other }))).toBeUndefined()
+  it("ignores the settled and interrupted messages of the turn", () => {
+    const steps = [
+      assistant(1, [{ kind: "text", text: "x" }], "settled"),
+      assistant(2, [{ kind: "text", text: "y" }], "interrupted"),
+    ]
+    expect(liveStep(source({ steps }), [])).toEqual({ kind: "thinking" })
+    expect(streamedText(source({ steps }))).toBeUndefined()
+  })
+
+  it("follows the running message after settled ones", () => {
+    const steps = [
+      assistant(1, [{ kind: "reasoning", text: "r" }], "settled"),
+      assistant(2, [{ kind: "text", text: "now" }]),
+    ]
+    expect(liveStep(source({ steps }), [])).toEqual({ kind: "writing" })
+    expect(streamedText(source({ steps }))).toBe("now")
   })
 })
 
 describe("streamedText", () => {
   it("joins the text blocks of this turn and skips blank ones", () => {
-    const partial: ChatPartial = {
-      turn: 1,
-      step: 1,
-      blocks: [
-        { kind: "reasoning", text: "r" },
-        { kind: "text", text: "one" },
-        { kind: "text", text: "  " },
-        { kind: "text", text: "two" },
-      ],
-    }
-    expect(streamedText(source({ partial }))).toBe("one\n\ntwo")
-    expect(streamedText(source({ partial: { ...partial, blocks: [] } }))).toBeUndefined()
+    const step = assistant(1, [
+      { kind: "reasoning", text: "r" },
+      { kind: "text", text: "one" },
+      { kind: "text", text: "  " },
+      { kind: "text", text: "two" },
+    ])
+    expect(streamedText(source({ steps: [step] }))).toBe("one\n\ntwo")
+    expect(streamedText(source({ steps: [assistant(1, [])] }))).toBeUndefined()
   })
 })
 
 describe("processEntries", () => {
   const step = (
     n: number,
-    blocks: ChatPartial["blocks"],
+    blocks: readonly ChatAssistantBlock[],
     status: "settled" | "running" = "settled",
   ) => ({
     status,

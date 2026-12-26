@@ -10,3 +10,6 @@ export function agent(host: { agents: { create(options: object): unknown } }) {
 export function bareAgents(agents?: { create(): unknown }) {
   return agents?.create()
 }
+export function seeded(host: { agents: { createFromData(data: object): unknown } }) {
+  return host.agents.createFromData({})
+}

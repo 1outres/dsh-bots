@@ -57,6 +57,18 @@ describe("file addresses (copy of dsh-util-workspace-path parseFileAddress)", ()
       scope: "absolute",
       path: "//srv/share/a",
     })
+    expect(parseFileAddress("dsh-resource://file/session/b1/a.ts?x=1&host=build%201#L2")).toEqual({
+      scope: "session",
+      sessionId: "b1",
+      path: "a.ts",
+      hostId: "build 1",
+    })
+    expect(parseFileAddress("dsh-resource://file/session/b1/a.ts?host=#host=x")).toEqual({
+      scope: "session",
+      sessionId: "b1",
+      path: "a.ts",
+    })
+    expect(parseFileAddress("dsh-resource://file/session/b1/a.ts?host=%E0%A4%A")).toBeUndefined()
     expect(parseFileAddress("dsh-resource://file/session/b1/%E0%A4%A")).toBeUndefined()
     expect(parseFileAddress("dsh-resource://plan/x")).toBeUndefined()
     expect(parseFileAddress("dsh-resource://file/session/b1")).toBeUndefined()
@@ -69,6 +81,7 @@ describe("file addresses (copy of dsh-util-workspace-path parseFileAddress)", ()
     })
     expect(botFileTarget("dsh-resource://file/session/w1/a.md", isBot)).toBeUndefined()
     expect(botFileTarget("dsh-resource://file/session/b1/", isBot)).toBeUndefined()
+    expect(botFileTarget("dsh-resource://file/session/b1/a.md?host=build", isBot)).toBeUndefined()
     expect(botFileTarget("dsh-resource://file/absolute/tmp/a", isBot)).toBeUndefined()
     expect(baseName("a/b/c.txt")).toBe("c.txt")
     expect(baseName("/")).toBe("/")
@@ -333,6 +346,7 @@ function deps(navigation: Record<string, { address: string; params?: unknown }>)
   const viewer = createViewer()
   const closeIn = vi.fn()
   const setExpanded = vi.fn()
+  const closeColumn = vi.fn()
   const openExternal = vi.fn()
   const value: SweepDeps = {
     sessionId: "b1",
@@ -352,10 +366,11 @@ function deps(navigation: Record<string, { address: string; params?: unknown }>)
     },
     actions: { open: vi.fn(), setExpanded },
     viewer,
+    closeColumn,
     openExternal,
     t,
   }
-  return { value, viewer, closeIn, setExpanded, openExternal }
+  return { value, viewer, closeIn, setExpanded, closeColumn, openExternal }
 }
 
 describe("runSweep", () => {
@@ -378,6 +393,14 @@ describe("runSweep", () => {
     expect(order).toEqual(["viewer", "close"])
     expect(fake.closeIn).toHaveBeenCalledWith("b1", "t2")
     expect(fake.setExpanded).toHaveBeenCalledWith("b1", false)
+    expect(fake.closeColumn).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves DSH's column alone while the stock sidebar is collapsed", () => {
+    const fake = deps({})
+    runSweep({ actions: [], close: [], collapse: false }, fake.value)
+    expect(fake.setExpanded).not.toHaveBeenCalled()
+    expect(fake.closeColumn).not.toHaveBeenCalled()
   })
 
   it("opens http(s) browser tabs externally and shows plan reviews; refuses with a notice otherwise", () => {
@@ -538,6 +561,7 @@ describe("the rightbar seat", () => {
     viewer: createViewer(),
     classify,
     lockdown: { markBroken: vi.fn() },
+    closeColumn: vi.fn(),
     openExternal: vi.fn(),
     t,
   }

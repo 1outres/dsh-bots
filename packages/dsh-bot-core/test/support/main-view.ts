@@ -1,7 +1,5 @@
 import type {
   ChatAssistantStep,
-  ChatPartial,
-  ChatRunningCall,
   ChatToolData,
   ChatTurnData,
   ChatTurnDataKind,
@@ -13,8 +11,6 @@ import type { LoggedEvent, SessionLog } from "../../src/host/conversations/histo
 import { bot, t, value } from "./client"
 
 export interface FakeTurnChat {
-  readonly partial?: ChatPartial | null
-  readonly running?: readonly ChatRunningCall[]
   readonly steps?: Readonly<Record<number, readonly ChatAssistantStep[]>>
   readonly tools?: Readonly<Record<number, readonly ChatToolData[]>>
 }
@@ -40,7 +36,6 @@ export function fakeChat(fake: FakeTurnChat = {}): UseTurnChat {
         }
       },
     },
-    legacy: { partial: fake.partial ?? null, runningCalls: fake.running ?? EMPTY },
   }
   return (selector) => selector(snapshot)
 }

@@ -6,6 +6,14 @@ export const SHELL_CSS = `
   height: 100%;
   min-width: 0;
   background: var(--dsw-alias-bg-base);
+  --dsh-chat-content-width: initial;
+  --dsh-composer-card-max-width: initial;
+  --dsh-composer-side-clearance: initial;
+  --dsh-composer-dock-inset: initial;
+  --dsh-chat-bubble-max-width: initial;
+  --dsh-chat-end-inset: initial;
+  --dsh-composer-height: initial;
+  --dsh-conversation-viewport-height: initial;
 }
 .dshb-shell[data-phase='hero'] { isolation: isolate; }
 .dshb-shell[data-phase='active'] { overflow: hidden; }

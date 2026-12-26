@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import type { Context } from "@deepseek-ai/cordis"
 
-declare module "@deepseek-ai/dsh-llm" {
+declare module "@deepseek-ai/dsh-llm/types" {
   interface MessageSourceMap {
     bot: { kind: "bot" }
   }

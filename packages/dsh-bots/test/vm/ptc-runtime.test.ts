@@ -105,7 +105,6 @@ async function startBot() {
     root.plugin(BotVmSandbox),
     root.plugin(BotVmPtcRuntime, {
       launch: { kind: "node-script", executable: process.execPath, bootstrapPath: bootstrap },
-      executionMode: "per-call",
       timeoutMs: PTC_TIMEOUT_MS,
       maxTimeoutMs: PTC_MAX_TIMEOUT_MS,
     }),
@@ -136,7 +135,8 @@ describe("PTC in a bot's environment", () => {
     const calls: unknown[] = []
     const result = await runtime.run(
       runtime.resolve({
-        program: "console.log(process.cwd()); return await tools.add({ a: 1, b: 2 })",
+        program:
+          "console.log(process.cwd()); const sum = await tools.add({ a: 1, b: 2 }); console.log(sum)",
         bindings: [
           {
             global: "tools",
@@ -153,30 +153,44 @@ describe("PTC in a bot's environment", () => {
       }),
     )
     expect(result).toMatchObject({
-      value: 3,
-      output: [{ type: "text", text: `${workspace}\n` }],
+      output: [
+        { type: "text", text: `${workspace}\n` },
+        { type: "text", text: "3\n" },
+      ],
       sandbox: { mode: "danger-full-access", denied: false },
     })
     expect(calls).toEqual([{ a: 1, b: 2 }])
     for (const fiber of fibers.reverse()) await fiber.dispose()
   }, 60_000)
 
-  it("runs each program as a function body in a process of its own", async () => {
+  it("runs programs as DSH's scoped REPL, whose names stay with the Agent that declared them", async () => {
     const { fibers, runtime } = await startBot()
-    expect(runtime.retainsState).toBe(false)
-    expect(runtime.programFormat).toBe("function-body")
-    const declared = await runtime.run(
-      runtime.resolve({
-        program: "var probe = 41; return probe + 1",
-        bindings: [],
-        cwd: workspace,
-      }),
-    )
-    expect(declared).toMatchObject({ value: 42, output: [] })
-    const next = await runtime.run(
-      runtime.resolve({ program: "return typeof probe", bindings: [], cwd: workspace }),
-    )
-    expect(next).toMatchObject({ value: "undefined", output: [] })
+    expect(runtime.programFormat).toBe("scoped-repl")
+    expect(runtime.retainsState).toBe(true)
+    const run = (program: string, stateOwner?: object) =>
+      runtime.run(
+        runtime.resolve({
+          program,
+          bindings: [],
+          cwd: workspace,
+          ...(stateOwner === undefined ? {} : { stateOwner }),
+        }),
+      )
+    const agent = {}
+    expect(await run("const probe = 41", agent)).not.toHaveProperty("error")
+    expect(await run("console.log(probe + 1)", agent)).toMatchObject({
+      output: [{ type: "text", text: "42\n" }],
+    })
+    expect(await run("console.log(typeof probe)", {})).toMatchObject({
+      output: [{ type: "text", text: "undefined\n" }],
+    })
+    expect(await run("console.log(typeof probe)")).toMatchObject({
+      output: [{ type: "text", text: "undefined\n" }],
+    })
+    await runtime.release(agent)
+    expect(await run("console.log(typeof probe)", agent)).toMatchObject({
+      output: [{ type: "text", text: "undefined\n" }],
+    })
     for (const fiber of fibers.reverse()) await fiber.dispose()
   }, 60_000)
 

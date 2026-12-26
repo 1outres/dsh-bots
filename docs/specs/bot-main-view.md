@@ -152,7 +152,7 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
   - ツールを呼んでいない間は「考えています」、返信を書いている間は「書いています」。
 - **展開**: 進み具合の行は押すと開き、そのターンの中身（reasoning、ツール呼び出しとその引数・結果、途中の text）を DSH の Chat と同じ並びと見た目で描く。DSH の部品は使えない（スロットの宣言の規則と export の範囲。調査は lead の記録）ので、マークアップと寸法を `dsh-client-ui-chat` と `dsh-client-ui-tool` から写し、写した元は `client/upstream.ts` に登録する。データは `useChat` の `locations.getTurn(turn)` と `nodes`。
 - **ターンの作業 `activity`**: ターンが終わると進み具合の行は消え、ボットのグループの末尾に小さな一行「ツール 5 回 · 1 分 12 秒」が残る（質問の回答を待った時間 `waitingMs` は除く）。これも押すと同じ形で開く。`useChat` にそのターンのノードが無いとき（過去の Main、まだ読んでいない古いターン）は開けない（ボタンにしない）。
-- **ストリーミング**: `useChat` の `legacy.partial` のうち、`running.turn` のもので、`running.silent` が false の間だけ、text のブロックをボットの返信の形（Markdown）で末尾に出す。同じメッセージの `reply` 項目が届いたら置き換わる。メンテナンスのターンでは `running` が無いので出ない。`stay_silent` の成功の後のメッセージは `silent` が true なので出ない（チャネルと同じ）。
+- **ストリーミング**: `useChat` から読む `running.turn` の `assistant-step` のうち、`status` が `running` のものについて、`running.silent` が false の間だけ、text のブロックをボットの返信の形（Markdown）で末尾に出す。同じメッセージの `reply` 項目が届いたら置き換わる。メンテナンスのターンでは `running` が無いので出ない。`stay_silent` の成功の後のメッセージは `silent` が true なので出ない（チャネルと同じ）。
 
 ## 9. Host の記録（ログに無いもの）
 
@@ -186,7 +186,7 @@ ui-design.md の「Bot session (chat)」。人のメッセージは右寄せの�
 
 ## 12. 第 2 版の client の実装メモ
 
-- **データの入口**: `conversation.content` の `views` 位置の `MainConversationView` の props に `useChat` が入る。型は `client/dsh/chat.ts` に最小の形で宣言した（`nodes.turnDataSource(turn, kind)`、`legacy.partial`、`legacy.runningCalls`）。展開の中身は `locations.getTurn` と `nodes.get` ではなく、`turnDataSource` の `assistant-step` と `tool-call`（ターンごとに購読でき、セレクタが新しい配列を返して再描画が止まらなくなる心配が無い）から `main-view/process.ts` が作る。
+- **データの入口**: `conversation.content` の `views` 位置の `MainConversationView` の props に `useChat` が入る。型は `client/dsh/chat.ts` に最小の形で宣言した（`nodes.turnDataSource(turn, kind)`）。以前は途中の文と走っているツールを `legacy.partial` と `legacy.runningCalls` から読んでいたが、DSH 0.4.0-alpha.1 で `legacy` が無くなったので、どちらも `turnDataSource` から読む（0.3.0-rc.1 からある）。展開の中身は `locations.getTurn` と `nodes.get` ではなく、`turnDataSource` の `assistant-step` と `tool-call`（ターンごとに購読でき、セレクタが新しい配列を返して再描画が止まらなくなる心配が無い）から `main-view/process.ts` が作る。
 - **ターンと Main の対応**: ターン番号は Main をまたいで重なるので、`running.sessionId` / `activity.sessionId` が開いている Main と同じときだけ `useChat` のデータを使う。違うときは進み具合の行は「考えています」で、開けない。
 - **進み具合の文**（`main-view/live-turn.ts`）: 書いている途中の最後のブロックが text なら「書いています」、reasoning なら「考えています」、tool-call ならそのツール。途中の文が無ければ、走っているツール（`run_code` は走っている subCalls の中）、無ければそのターンの最後のツール、それも無ければ「考えています」。
 - **ツールの種類**（`main-view/tool-kind.ts`）: bot-core の種類（質問、Web、セッション、ノート、スケジュール）→ コネクター（`<connectorId>_` の前置き。一番長い id）→ DSH の `classifyTool` の写し、の順。コネクターの名前は `connectors` のフィード（Connectors パネルと同じ）から取る。

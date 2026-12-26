@@ -10,6 +10,7 @@ export interface AccessRequest<A> {
   readonly agent: A
   readonly path: string | null
   readonly signal: AbortSignal
+  readonly host?: { readonly id: string } | null
 }
 
 export interface WorkingDirectoryDeps<A> {
@@ -42,6 +43,14 @@ export function createWorkingDirectoryAccess<A>(deps: WorkingDirectoryDeps<A>) {
             "WORKING_DIRECTORY_UNAVAILABLE",
           ),
         )
+
+  const refuseHost = (hostId: string): Promise<string> =>
+    Promise.reject(
+      new BotWorkingDirectoryError(
+        `working-directory: this Agent runs its tools in its bot's environment, so it cannot use the execution host ${quote(hostId)}`,
+        "WORKING_DIRECTORY_UNAVAILABLE",
+      ),
+    )
 
   const directory = async (
     fs: EnvironmentFs,
@@ -125,6 +134,7 @@ export function createWorkingDirectoryAccess<A>(deps: WorkingDirectoryDeps<A>) {
   return (request: AccessRequest<A>, next: () => Promise<string>): Promise<string> => {
     const session = deps.sessionOf(request.agent)
     if (session.kind === "none") return next()
+    if (request.host !== undefined && request.host !== null) return refuseHost(request.host.id)
     if (session.kind === "unverified") {
       return unverified(request.agent, request.path, session.reason)
     }

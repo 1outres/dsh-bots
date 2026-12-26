@@ -621,6 +621,11 @@ function host(rows: Map<string, BotRecord>, root: Context) {
       },
       list: () => dshWorkspaces,
     },
+    sessionData: {
+      create: async () => {
+        throw new Error("no seeded session is expected")
+      },
+    },
     sessionController: {
       create: async (request: { workspaceId: string; agentPreset: string }) => {
         const workspace = dshWorkspaces.find((item) => item.id === request.workspaceId)
