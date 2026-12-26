@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-bots",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "The bot plugins of dsh-bots for DeepSeek Harness, on top of @loutres/dsh-bot-core: a VM for each bot, Discord and Matrix, connectors for Google, Proton Mail, Outline, Redmine, MCP servers, a desktop and a browser, 1Password and Bitwarden, and web search. Each plugin is a row you can turn on or off.",
   "repository": {
     "type": "git",
