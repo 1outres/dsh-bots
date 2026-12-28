@@ -10,9 +10,9 @@ import { BOT_SERVICE, type Bot, botOf } from "../contract"
 import {
   CALL_CONNECTOR_TOOL,
   type CallConnectorTool,
-  CONNECTOR_TOOL_AVAILABLE,
-  type ConnectorToolAvailable,
+  CONNECTOR_TOOLS_AVAILABLE,
   type ConnectorToolDescription,
+  type ConnectorToolsAvailable,
   WATCH_CONNECTOR_TOOLS,
   type WatchConnectorTools,
 } from "../internal"
@@ -20,11 +20,6 @@ import {
 export interface Config {
   botId: string
   token: string
-}
-
-interface Registered {
-  readonly description: ConnectorToolDescription
-  readonly dispose: () => void
 }
 
 type ToolOutput = ToolDefinition["output"]
@@ -59,6 +54,21 @@ export const CONNECTOR_TOOL_OUTPUT: ToolOutput = {
   },
 }
 
+const sameDescriptions = (
+  left: readonly ConnectorToolDescription[],
+  right: readonly ConnectorToolDescription[],
+) =>
+  left.length === right.length &&
+  left.every((description, index) => {
+    const next = right[index]
+    return (
+      next !== undefined &&
+      next.name === description.name &&
+      next.description === description.description &&
+      next.parameters === description.parameters
+    )
+  })
+
 const methodOf = <T>(bot: Bot, key: symbol): T => {
   const method: unknown = Reflect.get(bot, key)
   if (typeof method !== "function") {
@@ -77,7 +87,7 @@ export default class BotConnectorTools {
   constructor(ctx: Context, config: Config) {
     const bot = botOf(ctx)
     const watch = methodOf<WatchConnectorTools>(bot, WATCH_CONNECTOR_TOOLS)
-    const available = methodOf<ConnectorToolAvailable>(bot, CONNECTOR_TOOL_AVAILABLE)
+    const available = methodOf<ConnectorToolsAvailable>(bot, CONNECTOR_TOOLS_AVAILABLE)
     const call = methodOf<CallConnectorTool>(bot, CALL_CONNECTOR_TOOL)
     const definitionOf = (description: ConnectorToolDescription): ToolDefinition => {
       return {
@@ -108,35 +118,29 @@ export default class BotConnectorTools {
     }
     ctx.effect(() => {
       const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
-      const register = (description: ConnectorToolDescription) =>
-        tools.register(definitionOf(description), (agent) =>
-          available(config.botId, config.token, agent.id, description.name),
-        )
-      const registered = new Map<string, Registered>()
-      const off = watch(config.botId, config.token, (descriptions) => {
-        tools.batch(() => {
-          const wanted = new Map(descriptions.map((description) => [description.name, description]))
-          for (const [name, entry] of [...registered]) {
-            const next = wanted.get(name)
-            if (
-              next?.description === entry.description.description &&
-              next.parameters === entry.description.parameters
-            ) {
-              continue
-            }
-            entry.dispose()
-            registered.delete(name)
+      let group:
+        | {
+            readonly descriptions: readonly ConnectorToolDescription[]
+            readonly dispose: () => void
           }
-          for (const [name, description] of wanted) {
-            if (registered.has(name)) continue
-            registered.set(name, { description, dispose: register(description) })
+        | undefined
+      const off = watch(config.botId, config.token, (descriptions) => {
+        const next = [...descriptions]
+        if (group !== undefined && sameDescriptions(group.descriptions, next)) return
+        tools.batch(() => {
+          group?.dispose()
+          group = {
+            descriptions: next,
+            dispose: tools.registerGroup(next.map(definitionOf), (agent) =>
+              available(config.botId, config.token, agent.id),
+            ),
           }
         })
       })
       return () => {
         off()
-        for (const entry of registered.values()) entry.dispose()
-        registered.clear()
+        group?.dispose()
+        group = undefined
         dispose()
       }
     }, `bot-core: connector tools of bot "${config.botId}"`)

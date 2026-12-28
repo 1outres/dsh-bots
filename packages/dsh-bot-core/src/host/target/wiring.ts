@@ -192,6 +192,7 @@ export function registerBotTarget(deps: BotTargetRegistrationDeps): BotTargetReg
   const surfaces = createBotTargetSurfaces({
     handle: registered,
     bots: { list: ids, subscribe: deps.subscribeBots },
+    changes: (listener) => deps.hub.entries.subscribe(listener),
     ...(deps.own === undefined ? {} : { own: deps.own }),
   })
   let known = new Set(ids())

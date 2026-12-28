@@ -20,6 +20,13 @@ const probe: ToolDefinition = {
   execute: async () => null,
 } as never
 
+const named = (name: string): ToolDefinition =>
+  ({
+    ...probe,
+    name,
+    description: name,
+  }) as never
+
 interface AttachedTools {
   readonly botId: string
   readonly token: string
@@ -204,13 +211,6 @@ describe("the tools botAgentTools offers", () => {
 })
 
 describe("AgentTools batches", () => {
-  const named = (name: string): ToolDefinition =>
-    ({
-      ...probe,
-      name,
-      description: name,
-    }) as never
-
   it("evaluates availability once at the end of a batch", () => {
     const tools = new AgentTools()
     const agent = { id: "main" } as Agent
@@ -250,5 +250,70 @@ describe("AgentTools batches", () => {
     })
     expect(calls).toBe(1)
     expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["probe", "first", "second"])
+  })
+})
+
+describe("AgentTools groups", () => {
+  it("evaluates a group once for each refresh of an Agent, however many tools it holds", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    const definitions = Array.from({ length: 100 }, (_, index) => named(`tool-${index}`))
+    let calls = 0
+    tools.registerGroup(definitions, () => {
+      calls += 1
+      return new Set(definitions.map((definition) => definition.name))
+    })
+    tools.refresh(agent)
+    expect(calls).toBe(1)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(
+      definitions.map((definition) => definition.name),
+    )
+    tools.refresh(agent)
+    expect(calls).toBe(2)
+  })
+
+  it("offers the names the group returns next to the tools with their own availability", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    tools.register(named("first"), () => true)
+    tools.registerGroup([named("hidden"), named("shown")], () => new Set(["shown"]))
+    tools.register(named("last"), () => true)
+    tools.refresh(agent)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["first", "shown", "last"])
+  })
+
+  it("evaluates a group once at the end of a batch", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    tools.register(named("existing"), () => true)
+    tools.refresh(agent)
+    let calls = 0
+    tools.batch(() => {
+      tools.registerGroup([named("a"), named("b")], () => {
+        calls += 1
+        return new Set(["a", "b"])
+      })
+      expect(calls).toBe(0)
+    })
+    expect(calls).toBe(1)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["existing", "a", "b"])
+  })
+
+  it("removes a group's tools and refreshes when its disposer is called", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    const dispose = tools.registerGroup([named("a"), named("b")], () => new Set(["a", "b"]))
+    tools.refresh(agent)
+    expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["a", "b"])
+    dispose()
+    expect(tools.offered(agent)).toEqual([])
+  })
+
+  it("refuses a group whose tool name is already offered", () => {
+    const tools = new AgentTools()
+    tools.register(named("probe"), () => true)
+    expect(() => tools.registerGroup([named("probe")], () => new Set())).toThrow(
+      'tool "probe" is already offered here',
+    )
   })
 })

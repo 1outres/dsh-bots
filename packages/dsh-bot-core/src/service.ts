@@ -56,12 +56,12 @@ import {
   type CallSpaceTool,
   type ChannelSilenceRequest,
   type ChannelSilenceResult,
-  CONNECTOR_TOOL_AVAILABLE,
+  CONNECTOR_TOOLS_AVAILABLE,
   CONVERSATION_TOOLS_AVAILABLE,
-  type ConnectorToolAvailable,
   type ConnectorToolDescription,
   type ConnectorToolRequest,
   type ConnectorToolResponse,
+  type ConnectorToolsAvailable,
   type ConversationToolRequest,
   type ConversationToolsAvailable,
   CREDENTIALS_AVAILABLE,
@@ -280,7 +280,7 @@ export interface BotManagedSessionsBackend {
 
 export interface BotConnectorsBackend {
   watchTools: WatchConnectorTools
-  toolAvailable: ConnectorToolAvailable
+  toolsAvailable: ConnectorToolsAvailable
   callTool: CallConnectorTool
 }
 
@@ -409,8 +409,8 @@ export class BotService extends Service implements Bot {
     return this[BACKEND].connectors.watchTools(botId, token, listener)
   }
 
-  [CONNECTOR_TOOL_AVAILABLE](botId: string, token: string, agentId: string, name: string): boolean {
-    return this[BACKEND].connectors.toolAvailable(botId, token, agentId, name)
+  [CONNECTOR_TOOLS_AVAILABLE](botId: string, token: string, agentId: string): ReadonlySet<string> {
+    return this[BACKEND].connectors.toolsAvailable(botId, token, agentId)
   }
 
   [CALL_CONNECTOR_TOOL](

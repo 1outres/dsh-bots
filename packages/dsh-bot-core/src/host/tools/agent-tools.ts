@@ -4,14 +4,26 @@ import { AgentToolRegistry } from "@deepseek-ai/dsh-tools/pipeline"
 
 export type AgentToolAvailability = (agent: Agent) => boolean
 
-interface Offer {
+export type AgentToolGroupAvailability = (agent: Agent) => ReadonlySet<string>
+
+interface SingleOffer {
+  readonly kind: "single"
   readonly definition: ToolDefinition
   readonly available: AgentToolAvailability
 }
 
+interface GroupOffer {
+  readonly kind: "group"
+  readonly definitions: readonly ToolDefinition[]
+  readonly available: AgentToolGroupAvailability
+}
+
+type Offer = SingleOffer | GroupOffer
+
 export class AgentTools {
   private readonly registry = new AgentToolRegistry()
-  private readonly offers = new Map<string, Offer>()
+  private readonly offers: Offer[] = []
+  private readonly names = new Set<string>()
   private readonly agents = new Set<Agent>()
   private readonly shown = new WeakMap<Agent, string>()
   private readonly listeners = new Set<() => void>()
@@ -23,15 +35,57 @@ export class AgentTools {
   }
 
   register(definition: ToolDefinition, available: AgentToolAvailability): () => void {
-    if (this.offers.has(definition.name)) {
+    if (this.names.has(definition.name)) {
       throw new Error(`tool "${definition.name}" is already offered here`)
     }
     const dispose = this.registry.register(definition)
-    this.offers.set(definition.name, { definition, available })
+    const offer: SingleOffer = { kind: "single", definition, available }
+    this.names.add(definition.name)
+    this.offers.push(offer)
     this.refreshAgents()
+    let closed = false
     return () => {
-      this.offers.delete(definition.name)
+      if (closed) return
+      closed = true
+      const index = this.offers.indexOf(offer)
+      if (index !== -1) this.offers.splice(index, 1)
+      this.names.delete(definition.name)
       dispose()
+      this.refreshAgents()
+    }
+  }
+
+  registerGroup(
+    definitions: readonly ToolDefinition[],
+    available: AgentToolGroupAvailability,
+  ): () => void {
+    const group = [...definitions]
+    const groupNames = new Set<string>()
+    for (const definition of group) {
+      if (this.names.has(definition.name) || groupNames.has(definition.name)) {
+        throw new Error(`tool "${definition.name}" is already offered here`)
+      }
+      groupNames.add(definition.name)
+    }
+    const disposers: (() => void)[] = []
+    try {
+      for (const definition of group) disposers.push(this.registry.register(definition))
+    } catch (error) {
+      for (const dispose of [...disposers].reverse()) dispose()
+      throw error
+    }
+    for (const name of groupNames) this.names.add(name)
+    const offer: GroupOffer = { kind: "group", definitions: group, available }
+    this.offers.push(offer)
+    this.refreshAgents()
+    let closed = false
+    return () => {
+      if (closed) return
+      closed = true
+      const index = this.offers.indexOf(offer)
+      if (index !== -1) this.offers.splice(index, 1)
+      for (const name of groupNames) this.names.delete(name)
+      for (const dispose of [...disposers].reverse()) dispose()
       this.refreshAgents()
     }
   }
@@ -53,7 +107,15 @@ export class AgentTools {
     this.agents.add(agent)
     const names: string[] = []
     for (const offer of this.offers.values()) {
-      if (offer.available(agent)) names.push(offer.definition.name)
+      if (offer.kind === "single") {
+        if (offer.available(agent)) names.push(offer.definition.name)
+        continue
+      }
+      if (offer.definitions.length === 0) continue
+      const available = offer.available(agent)
+      for (const definition of offer.definitions) {
+        if (available.has(definition.name)) names.push(definition.name)
+      }
     }
     const key = names.join("\u0000")
     if (this.shown.get(agent) === key) return

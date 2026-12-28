@@ -70,16 +70,15 @@ export type WatchConnectorTools = (
   listener: (tools: readonly ConnectorToolDescription[]) => void,
 ) => () => void
 
-export const CONNECTOR_TOOL_AVAILABLE: unique symbol = Symbol.for(
-  "@loutres/dsh-bot-core#connectorToolAvailable",
+export const CONNECTOR_TOOLS_AVAILABLE: unique symbol = Symbol.for(
+  "@loutres/dsh-bot-core#connectorToolsAvailable",
 ) as never
 
-export type ConnectorToolAvailable = (
+export type ConnectorToolsAvailable = (
   botId: string,
   token: string,
   agentId: string,
-  name: string,
-) => boolean
+) => ReadonlySet<string>
 
 export const CALL_CONNECTOR_TOOL: unique symbol = Symbol.for(
   "@loutres/dsh-bot-core#callConnectorTool",

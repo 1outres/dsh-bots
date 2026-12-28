@@ -27,7 +27,7 @@ export interface BotToolsBridge {
     token: string,
     listener: (tools: readonly ConnectorToolDescription[]) => void,
   ) => () => void
-  readonly toolAvailable: (botId: string, token: string, agentId: string, name: string) => boolean
+  readonly toolsAvailable: (botId: string, token: string, agentId: string) => ReadonlySet<string>
   readonly callTool: (
     botId: string,
     token: string,
@@ -47,12 +47,12 @@ export function createBotToolsBridge(deps: BotToolsBridgeDeps): BotToolsBridge {
     watchTools(botId, _token, listener) {
       return deps.surfaces.watch(botId, (tools) => listener(tools.map(describe)))
     },
-    toolAvailable(botId, token, agentId, name) {
+    toolsAvailable(botId, token, agentId) {
       const caller = deps.caller(botId, token, agentId)
-      if (caller.kind === "refused") return false
-      return deps.surfaces
-        .tools(botId, sessionClassOf(caller.kind))
-        .some((tool) => tool.name === name)
+      if (caller.kind === "refused") return new Set()
+      return new Set(
+        deps.surfaces.tools(botId, sessionClassOf(caller.kind)).map((tool) => tool.name),
+      )
     },
     async callTool(botId, token, request, signal) {
       const caller = deps.caller(botId, token, request.agentId)

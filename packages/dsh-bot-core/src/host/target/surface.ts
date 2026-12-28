@@ -18,6 +18,7 @@ export interface BotTargetSurfaceDeps {
     list(): readonly string[]
     subscribe(listener: () => void): Disposer
   }
+  readonly changes: (listener: () => void) => Disposer
   readonly own?: readonly BotOwnToolProvider[]
 }
 
@@ -31,37 +32,52 @@ export interface BotTargetSurfaces {
 interface SurfaceEntry {
   readonly call: (call: SurfaceCall) => Promise<ToolOutcome>
   readonly tools: (sessionClass?: string) => readonly SurfaceTool[]
+  readonly notify: () => void
   readonly watchers: Set<(tools: readonly SurfaceTool[]) => void>
   readonly dispose: Disposer
 }
 
 export function createBotTargetSurfaces(deps: BotTargetSurfaceDeps): BotTargetSurfaces {
   const entries = new Map<string, SurfaceEntry>()
-  const notify = (entry: SurfaceEntry) => {
-    for (const listener of [...entry.watchers]) listener(entry.tools())
-  }
   const entryOf = (botId: string): SurfaceEntry => {
     const known = entries.get(botId)
     if (known !== undefined) return known
     const view = deps.handle.surface({ kind: "bot", id: botId })
     const own = deps.own ?? []
-    const entry: SurfaceEntry = {
-      tools: (sessionClass) => [
+    const watchers = new Set<(tools: readonly SurfaceTool[]) => void>()
+    const cached = new Map<string | undefined, readonly SurfaceTool[]>()
+    const tools = (sessionClass?: string) => {
+      const knownTools = cached.get(sessionClass)
+      if (knownTools !== undefined) return knownTools
+      const computed = [
         ...view.tools(sessionClass),
         ...own.flatMap((provider) => provider.tools(botId, sessionClass)),
-      ],
+      ]
+      cached.set(sessionClass, computed)
+      return computed
+    }
+    const notify = () => {
+      cached.clear()
+      for (const listener of [...watchers]) listener(tools())
+    }
+    const entry: SurfaceEntry = {
+      tools,
       call: (call) => {
         const provider = own.find((candidate) =>
           candidate.tools(botId, call.sessionClass).some((tool) => tool.name === call.toolName),
         )
         return provider === undefined ? view.call(call) : provider.call(botId, call)
       },
-      watchers: new Set(),
+      notify,
+      watchers,
       dispose: () => {},
     }
     const offs = [
-      view.subscribe(() => notify(entry)),
-      ...own.map((provider) => provider.subscribe(botId, () => notify(entry))),
+      deps.changes(() => {
+        cached.clear()
+      }),
+      view.subscribe(notify),
+      ...own.map((provider) => provider.subscribe(botId, notify)),
     ]
     const created: SurfaceEntry = {
       ...entry,
@@ -76,7 +92,7 @@ export function createBotTargetSurfaces(deps: BotTargetSurfaceDeps): BotTargetSu
     const current = new Set(deps.bots.list())
     for (const [botId, entry] of [...entries]) {
       if (current.has(botId)) continue
-      notify(entry)
+      entry.notify()
       entry.dispose()
       entries.delete(botId)
     }

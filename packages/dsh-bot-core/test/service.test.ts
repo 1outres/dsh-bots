@@ -11,6 +11,8 @@ import {
   type BotEnvironmentServices,
   CALL_CONNECTOR_TOOL,
   type CallConnectorTool,
+  CONNECTOR_TOOLS_AVAILABLE,
+  type ConnectorToolsAvailable,
   STAY_CHANNEL_SILENT,
   type StayChannelSilent,
   WATCH_CONNECTOR_TOOLS,
@@ -202,9 +204,9 @@ function fakeBackend(): FakeBackend {
     },
     registerConnectorMinimum: () => () => {},
     connectors: {
-      toolAvailable: (botId, token, agentId, name) => {
-        calls.push(`connector available ${botId} ${token} ${agentId} ${name}`)
-        return true
+      toolsAvailable: (botId, token, agentId) => {
+        calls.push(`connector tools ${botId} ${token} ${agentId}`)
+        return new Set(["mail_send"])
       },
       watchTools: (botId, token, listener) => {
         calls.push(`watch ${botId} ${token}`)
@@ -343,6 +345,15 @@ describe("BotService", () => {
       "watch a tok",
       "call a tok mail_send",
     ])
+    expect(Object.keys(bot)).not.toContain("connectors")
+  })
+
+  it("gives the names of a bot's connector tools available to an Agent under a symbol", () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    const available = Reflect.get(bot, CONNECTOR_TOOLS_AVAILABLE) as ConnectorToolsAvailable
+    expect(available.call(bot, "a", "tok", "s1")).toEqual(new Set(["mail_send"]))
+    expect(backend.calls).toEqual(["connector tools a tok s1"])
     expect(Object.keys(bot)).not.toContain("connectors")
   })
 

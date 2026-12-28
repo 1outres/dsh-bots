@@ -4709,8 +4709,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     connectors: {
       ...connectorTools,
-      toolAvailable: (botId, token, agentId, name) =>
-        connectorTools.toolAvailable(botId, token, shownAs(agentId), name),
+      toolsAvailable: (botId, token, agentId) =>
+        connectorTools.toolsAvailable(botId, token, shownAs(agentId)),
     },
     connectorActions: (botId) => ledger.list(botId),
     onConnectorActionChange: (listener) => ledger.subscribe(listener),

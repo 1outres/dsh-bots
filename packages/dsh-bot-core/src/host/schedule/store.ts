@@ -34,10 +34,95 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
     allRuns()
       .filter((run) => run.jobId === jobId)
       .sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id))
+  const orders = new Map<string, number>()
+  const runsBySession = new Map<string, Set<string>>()
+  const firstBySession = new Map<string, string>()
+  let nextOrder = 0
+
+  const recomputeFirst = (sessionId: string) => {
+    const ids = runsBySession.get(sessionId)
+    if (ids === undefined || ids.size === 0) {
+      runsBySession.delete(sessionId)
+      firstBySession.delete(sessionId)
+      return
+    }
+    let first: string | undefined
+    let order = Number.POSITIVE_INFINITY
+    for (const id of ids) {
+      const candidate = orders.get(id)
+      if (candidate !== undefined && candidate < order) {
+        first = id
+        order = candidate
+      }
+    }
+    if (first === undefined) {
+      runsBySession.delete(sessionId)
+      firstBySession.delete(sessionId)
+    } else {
+      firstBySession.set(sessionId, first)
+    }
+  }
+
+  for (const [id, record] of deps.runs.entries()) {
+    orders.set(id, nextOrder)
+    nextOrder += 1
+    const sessionId = record.sessionId
+    if (sessionId === undefined) continue
+    let ids = runsBySession.get(sessionId)
+    if (ids === undefined) {
+      ids = new Set()
+      runsBySession.set(sessionId, ids)
+    }
+    ids.add(id)
+    if (!firstBySession.has(sessionId)) firstBySession.set(sessionId, id)
+  }
+
+  const indexPut = (id: string, previous: RunRecord | undefined, value: RunRecord) => {
+    if (previous === undefined) {
+      orders.set(id, nextOrder)
+      nextOrder += 1
+    }
+    const previousSession = previous?.sessionId
+    const nextSession = value.sessionId
+    if (previousSession === nextSession) return
+    if (previousSession !== undefined) {
+      runsBySession.get(previousSession)?.delete(id)
+      recomputeFirst(previousSession)
+    }
+    if (nextSession !== undefined) {
+      let ids = runsBySession.get(nextSession)
+      if (ids === undefined) {
+        ids = new Set()
+        runsBySession.set(nextSession, ids)
+      }
+      ids.add(id)
+      recomputeFirst(nextSession)
+    }
+  }
+
+  const indexDelete = (id: string, previous: RunRecord | undefined) => {
+    if (!orders.has(id)) return
+    orders.delete(id)
+    const sessionId = previous?.sessionId
+    if (sessionId === undefined) return
+    runsBySession.get(sessionId)?.delete(id)
+    recomputeFirst(sessionId)
+  }
+
+  const writeRun = async (id: string, value: RunRecord) => {
+    const previous = deps.runs.get(id)
+    await deps.runs.put(id, value)
+    indexPut(id, previous, value)
+  }
+
+  const deleteRun = async (id: string, previous = deps.runs.get(id)) => {
+    await deps.runs.delete(id)
+    indexDelete(id, previous)
+  }
 
   const dropEnded = async (jobId: string, keep: number) => {
     const ended = runsOf(jobId).filter((run) => run.state !== "running")
-    for (const run of ended.slice(keep)) await deps.runs.delete(run.id)
+    for (const run of ended.slice(keep)) await deleteRun(run.id, run)
   }
 
   return {
@@ -66,16 +151,21 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
       const record = deps.runs.get(id)
       return record === undefined ? undefined : { ...record, id }
     },
-    runOfSession: (sessionId) => allRuns().find((run) => run.sessionId === sessionId),
+    runOfSession(sessionId) {
+      const id = firstBySession.get(sessionId)
+      if (id === undefined) return undefined
+      const record = deps.runs.get(id)
+      return record === undefined ? undefined : { ...record, id }
+    },
     running: () => allRuns().filter((run) => run.state === "running"),
     putRun: (id, record) =>
       deps.queue.run(async () => {
         const value = stored(record)
         if (value.state !== "running" && deps.jobs.get(value.jobId) === undefined) {
-          await deps.runs.delete(id)
+          await deleteRun(id)
           return { ...value, id }
         }
-        await deps.runs.put(id, value)
+        await writeRun(id, value)
         await dropEnded(value.jobId, deps.keepRuns)
         return { ...value, id }
       }),
@@ -85,7 +175,7 @@ export function createScheduleStore(deps: ScheduleStoreDeps): ScheduleStore {
           if (!keep(record.botId)) await deps.jobs.delete(id)
         }
         for (const [id, record] of [...deps.runs.entries()]) {
-          if (!keep(record.botId) && record.state !== "running") await deps.runs.delete(id)
+          if (!keep(record.botId) && record.state !== "running") await deleteRun(id, record)
         }
       }),
   }
