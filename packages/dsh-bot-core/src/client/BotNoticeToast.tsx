@@ -38,9 +38,7 @@ export interface NoticeToastProps {
 
 const paramsOf = (notice: BotNotice) => {
   if ("name" in notice) return { name: notice.name }
-  if (notice.kind === "migration") {
-    return { waiting: String(notice.waiting), skipped: String(notice.skipped) }
-  }
+  if (notice.kind === "migration") return { waiting: String(notice.waiting) }
   return undefined
 }
 

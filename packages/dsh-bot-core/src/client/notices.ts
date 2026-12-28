@@ -8,7 +8,7 @@ export type BotNotice =
   | { readonly kind: "archived-not-openable" }
   | { readonly kind: "main-started"; readonly name: string }
   | { readonly kind: "main-unchanged"; readonly name: string }
-  | { readonly kind: "migration"; readonly waiting: number; readonly skipped: number }
+  | { readonly kind: "migration"; readonly waiting: number }
 
 export type NoticeTone = "success" | "info" | "warning" | "error"
 

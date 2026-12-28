@@ -5,7 +5,7 @@ import { IconRefresh } from "../icons"
 import { lazyComponent } from "../lazy"
 import type { MigrationClient, MigrationState } from "../migration/client"
 import { wireMigrationNotice } from "../migration/notice"
-import { migrationReportOf } from "../migration/report"
+import { migrationNoticeOf, migrationReportOf } from "../migration/report"
 import type { NoticeStore } from "../notices"
 import { derive, type Observable } from "../observable"
 import type { ClientContext } from "../types"
@@ -45,12 +45,9 @@ export function followMigrationSection(
   }
 }
 
-function migrationBadge(client: Observable<MigrationState>) {
+export function migrationBadge(client: Observable<MigrationState>) {
   return derive([client], (state) => {
-    if (state.status !== "ready") return null
-    const report = migrationReportOf(state.view)
-    if (report === undefined) return null
-    if (report.waitingCount === 0 && report.skippedCount === 0) return null
+    if (state.status !== "ready" || migrationNoticeOf(state.view) === undefined) return null
     return {
       tone: "warning" as const,
       label: (t: GlobalSettingsSectionProps["t"]) => t("migration.badge.attention"),

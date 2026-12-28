@@ -12,7 +12,7 @@ import { wireMigrationNotice } from "../src/client/migration/notice"
 import { migrationNoticeOf, migrationReportOf } from "../src/client/migration/report"
 import { createNoticeStore } from "../src/client/notices"
 import { createStore } from "../src/client/observable"
-import { followMigrationSection } from "../src/client/wiring/migration"
+import { followMigrationSection, migrationBadge } from "../src/client/wiring/migration"
 import {
   type BotMigrationView,
   emptyMigrationCounts,
@@ -111,8 +111,13 @@ describe("the migration report", () => {
     ])
     expect(report.skipped.map((step) => step.key)).toEqual(["policy:conn-2"])
     expect(report.waitingCount).toBe(1)
-    expect(report.skippedCount).toBe(1)
-    expect(migrationNoticeOf(view)).toEqual({ waiting: 1, skipped: 1 })
+    expect(migrationNoticeOf(view)).toEqual({ waiting: 1 })
+  })
+
+  it("keeps skipped items in the report but asks for no attention", () => {
+    const view = viewWith([skipped("policy:conn-2", "the account is gone")])
+    expect(migrationReportOf(view)?.skipped).toHaveLength(1)
+    expect(migrationNoticeOf(view)).toBeUndefined()
   })
 
   it("reports what was not moved and the Google redirect URI only for a Google client", () => {
@@ -160,7 +165,7 @@ describe("the migration notice", () => {
     view,
   })
 
-  it("shows one notice for waiting or skipped items, and none when everything moved", () => {
+  it("shows one notice for waiting items, and none for moved or skipped items", () => {
     const store = createStore<
       | { status: "loading" }
       | { status: "ready"; view: BotMigrationView }
@@ -177,10 +182,12 @@ describe("the migration notice", () => {
     expect(shown).toEqual([])
     store.set(ready(viewWith([doneStep("entry:gmail")])))
     expect(shown).toEqual([])
+    store.set(ready(viewWith([skipped("policy:conn-2", "gone")])))
+    expect(shown).toEqual([])
     store.set(
       ready(viewWith([waiting("connection:conn-1", "waiting"), skipped("policy:conn-2", "gone")])),
     )
-    expect(shown).toEqual([{ kind: "migration", waiting: 1, skipped: 1 }])
+    expect(shown).toEqual([{ kind: "migration", waiting: 1 }])
     store.set(ready(viewWith([waiting("connection:conn-1", "still waiting")], { done: false })))
     expect(shown).toHaveLength(1)
     off()
@@ -204,9 +211,9 @@ describe("the migration notice", () => {
 })
 
 describe("the migration toast", () => {
-  it("tells how many are waiting and how many were skipped", () => {
+  it("tells how many are waiting", () => {
     const notices = createNoticeStore()
-    notices.show({ kind: "migration", waiting: 2, skipped: 1 })
+    notices.show({ kind: "migration", waiting: 2 })
     const html = renderToStaticMarkup(
       createElement(BotNoticeToast, {
         t: translateWith(en),
@@ -216,7 +223,25 @@ describe("the migration toast", () => {
     )
     expect(html).toContain('data-tone="warning"')
     expect(html).toContain('data-dshb-notice="migration"')
-    expect(html).toContain("2 waiting, 1 skipped")
+    expect(html).toContain("2 waiting")
+  })
+})
+
+describe("the migration badge", () => {
+  const badgeOf = (view: BotMigrationView) =>
+    migrationBadge(createStore({ status: "ready" as const, view })).getSnapshot()
+
+  it("warns while something is waiting", () => {
+    const badge = badgeOf(viewWith([waiting("connection:conn-1", "waiting")]))
+    expect(badge?.tone).toBe("warning")
+    expect(badge?.label(translateWith(en))).toBe(en["migration.badge.attention"])
+  })
+
+  it("is absent when everything was moved or skipped", () => {
+    expect(badgeOf(emptyView())).toBeNull()
+    expect(
+      badgeOf(viewWith([doneStep("entry:gmail"), skipped("policy:conn-2", "gone")])),
+    ).toBeNull()
   })
 })
 

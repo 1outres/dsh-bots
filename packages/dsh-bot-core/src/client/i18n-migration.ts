@@ -25,7 +25,7 @@ export const MIGRATION_EN = {
   "migration.kind.inbox": "Events in the inbox",
   "migration.kind.action": "Approvals",
   "toast.migration":
-    "Bot connector data is still moving: {waiting} waiting, {skipped} skipped. Open dsh-bots settings and check Migration.",
+    "Bot connector data is still moving: {waiting} waiting. Open dsh-bots settings and check Migration.",
 } as const
 
 export const MIGRATION_JA: { readonly [Key in keyof typeof MIGRATION_EN]: string } = {
@@ -54,5 +54,5 @@ export const MIGRATION_JA: { readonly [Key in keyof typeof MIGRATION_EN]: string
   "migration.kind.inbox": "受け箱のイベント",
   "migration.kind.action": "承認待ち",
   "toast.migration":
-    "ボットのコネクターのデータを移行しています: 待ち {waiting} 件、移さず {skipped} 件。dsh-bots の設定で「移行」を確認してください。",
+    "ボットのコネクターのデータを移行しています: 待ち {waiting} 件。dsh-bots の設定で「移行」を確認してください。",
 }
