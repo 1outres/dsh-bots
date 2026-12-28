@@ -10,7 +10,7 @@ import type { TranscriptMessage } from "../src/host/spoken-messages"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
 import { expectLosslessJson } from "./support/lossless"
 import type { FakeOperatorOptions } from "./support/managed"
-import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
+import { fakeFastMode, fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 
 const message = (
   id: string,
@@ -259,6 +259,7 @@ describe("operating managed sessions", () => {
       forks,
       commands: ["compact"],
       sources: fake.sources,
+      fastMode: fakeFastMode(),
       fetch: async () => ({ path: "/x", name: "x", bytes: 0, sha256: "0".repeat(64) }),
       now: () => 0,
       activity: (sessionId) => (running.has(sessionId) ? "running" : "idle"),

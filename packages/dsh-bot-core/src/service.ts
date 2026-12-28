@@ -14,6 +14,7 @@ import {
   type BotPresetChange,
   type BotSessionOptions,
 } from "./contract"
+import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { ChannelCatalog } from "./host/channels/catalog"
 import type { EnvironmentKeeper } from "./host/environment"
 import type { TemplateCatalog } from "./host/preset/types"
@@ -183,6 +184,7 @@ export interface BotBackend {
   readonly managedSessions: BotManagedSessionsBackend
   readonly peers: BotPeersBackend
   readonly web: BotWebLookupBackend
+  readonly fastMode: { register(backend: BotFastModeBackend): () => void }
   readonly describePrompt: DescribePrompt
   readonly notes: BotNotesBackend
   readonly skills: BotSkillsBackend
@@ -484,6 +486,10 @@ export class BotService extends Service implements Bot {
 
   onWebChange(listener: () => void): () => void {
     return this[BACKEND].web.subscribe(listener)
+  }
+
+  registerFastModeBackend(backend: BotFastModeBackend): () => void {
+    return this[BACKEND].fastMode.register(backend)
   }
 
   [WEB_READY](botId: string, token: string, capability: "search" | "fetch"): Promise<boolean> {

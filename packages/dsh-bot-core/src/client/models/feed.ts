@@ -38,11 +38,13 @@ export type ModelsState =
 
 export interface ModelsModel extends Observable<ModelsState> {
   configure(change: BotModelsChange): Promise<BotModelsView>
+  setFastModeAllowed(allowed: boolean): Promise<BotModelsView>
   dispose(): void
 }
 
 export interface ModelsFeed extends Observable<ModelsState> {
   configure(change: BotModelsChange): Promise<BotModelsView>
+  setFastModeAllowed(allowed: boolean): Promise<BotModelsView>
 }
 
 export interface ModelsHub {
@@ -129,6 +131,8 @@ export function createModelsModel(deps: ModelsModelDeps, botId: string): ModelsM
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
     configure: (change) => call(deps.mount, (bots) => bots.configureModels(botId, change)),
+    setFastModeAllowed: (allowed) =>
+      call(deps.mount, (bots) => bots.setFastModeAllowed(botId, allowed)),
     dispose() {
       disposed = true
       stop?.()
@@ -137,11 +141,18 @@ export function createModelsModel(deps: ModelsModelDeps, botId: string): ModelsM
 }
 
 export function createModelsHub(open: (botId: string) => ModelsModel): ModelsHub {
-  return createFeedHub<ModelsState, ModelsModel, Pick<ModelsFeed, "configure">>({
+  return createFeedHub<
+    ModelsState,
+    ModelsModel,
+    Pick<ModelsFeed, "configure" | "setFastModeAllowed">
+  >({
     name: "models",
     idle: { status: "loading" },
     open,
-    extend: (followed) => ({ configure: async (change) => followed().configure(change) }),
+    extend: (followed) => ({
+      configure: async (change) => followed().configure(change),
+      setFastModeAllowed: async (allowed) => followed().setFastModeAllowed(allowed),
+    }),
   })
 }
 

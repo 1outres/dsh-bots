@@ -1,5 +1,6 @@
 import type { TurnProgress } from "./activity"
 import type { PresentedEntry } from "./deliverables"
+import type { FastModeState } from "./fast-mode"
 import type { QueuedMessage, QueueSender } from "./queue"
 import { durationText, figuresText, type SessionFigures } from "./stats"
 import type { SessionSubagent } from "./subagents"
@@ -18,6 +19,7 @@ export interface SessionHead {
   readonly progress?: TurnProgress
   readonly queue?: readonly QueuedMessage[]
   readonly figures?: SessionFigures
+  readonly fastMode?: FastModeState
   readonly goal?: SessionGoal
   readonly subagents?: readonly SessionSubagent[]
   readonly presented: readonly PresentedEntry[]
@@ -69,6 +71,7 @@ export function headText(head: SessionHead, now: number): string {
       ? []
       : ["Queue:", ...head.queue.map(queueLine)]),
     ...(figures === undefined ? [] : [figures]),
+    ...(head.fastMode === undefined ? [] : [`Fast mode: ${head.fastMode}.`]),
     ...(head.goal === undefined ? [] : [goalText(head.goal)]),
     ...(head.subagents === undefined || head.subagents.length === 0
       ? []

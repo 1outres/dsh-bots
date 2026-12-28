@@ -1370,6 +1370,7 @@ describe("bot-core apply", () => {
         botId: "a",
         models: core.DEFAULT_BOT_MODELS,
         mainPending: false,
+        fastModeAllowed: false,
       })
       await flush()
       const { sessionId } = await botOf(h.ctx).createSession("a")
@@ -1505,6 +1506,7 @@ describe("bot-core apply", () => {
           delegates: [light, { kind: "profile-default" }],
         },
         mainPending: false,
+        fastModeAllowed: false,
       })
       await expect(
         h.backend().lifecycle.create({
@@ -1518,6 +1520,20 @@ describe("bot-core apply", () => {
         }),
       ).rejects.toMatchObject({ code: "bot-models/unknown-provider" })
       expect(botOf(h.ctx).botIds()).toEqual([id])
+    })
+
+    it("lets the owner allow fast mode, and keeps it on later model changes", async () => {
+      const h = await start(new Map([["a", bot()]]))
+      expect(botOf(h.ctx).models("a").fastModeAllowed).toBe(false)
+      await expect(h.backend().models.setFastModeAllowed("a", true)).resolves.toMatchObject({
+        fastModeAllowed: true,
+      })
+      expect(botOf(h.ctx).models("a").fastModeAllowed).toBe(true)
+      await botOf(h.ctx).configureModels("a", { main: light })
+      expect(botOf(h.ctx).models("a").fastModeAllowed).toBe(true)
+      await expect(h.backend().models.setFastModeAllowed("a", "yes")).rejects.toMatchObject({
+        code: "gateway/bad-request",
+      })
     })
 
     it("lists DSH's providers, models and efforts with its default, and forgets a deleted bot's models", async () => {

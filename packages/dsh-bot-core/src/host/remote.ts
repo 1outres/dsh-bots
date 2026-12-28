@@ -311,6 +311,11 @@ export class BotsRemoteService extends TypertRemoteService implements BotsApi {
   }
 
   @Remote
+  setFastModeAllowed(id: string, allowed: boolean): Promise<BotModelsView> {
+    return this[BACKEND].models.setFastModeAllowed(id, allowed)
+  }
+
+  @Remote
   modelCatalog(): Promise<BotModelCatalog> {
     return this[BACKEND].models.catalog()
   }

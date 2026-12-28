@@ -36,7 +36,7 @@ import type { BotManagedSession } from "../src/shared/managed-sessions"
 import type { BotModelChoice } from "../src/shared/models"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
 import { expectLosslessJson } from "./support/lossless"
-import { fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
+import { fakeFastMode, fakeOperator, fakeSources, workspaceGate, world } from "./support/managed"
 import { toolPipeline } from "./support/tool-pipeline"
 import { TestAgents } from "./support/tools"
 
@@ -721,6 +721,7 @@ describe("session tools", () => {
       forks: { during: (_botId, fork) => fork() },
       commands: ["compact"],
       sources: fake.sources,
+      fastMode: fakeFastMode(),
       async fetch(request) {
         fetched.push(request)
         return {
@@ -1511,6 +1512,7 @@ describe("session tools", () => {
       | readonly [SessionToolRequest["tool"], object]
     )[] = [
       ["session_list", {}],
+      ["session_fast_mode", { session_id: "s2", enabled: false }],
       ["session_start", { target: "bot", title: "Sum", instruction: "go" }],
       ["session_read", { session_id: "s1" }],
       ["session_read", { session_id: "s2" }],
@@ -1653,6 +1655,7 @@ describe("session tools in Workspaces", () => {
       forks: { during: (_botId, fork) => fork() },
       commands: ["compact"],
       sources: fake.sources,
+      fastMode: fakeFastMode(),
       fetch: async () => ({ path: "/x", name: "x", bytes: 0, sha256: "0".repeat(64) }),
       now: () => 0,
       activity: () => "idle",

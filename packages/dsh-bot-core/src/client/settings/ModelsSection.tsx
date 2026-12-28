@@ -11,7 +11,7 @@ import {
 import { useObservable } from "../hooks"
 import type { MessageKey } from "../i18n"
 import { IconCheck, IconClose } from "../icons"
-import type { ModelsFeed, ModelsHub } from "../models/feed"
+import { ModelsError, type ModelsFailure, type ModelsFeed, type ModelsHub } from "../models/feed"
 import { effortChoices, modelsFailureText, optionLabel, optionProvider } from "../models/labels"
 import { appended, itemKey, moved, removed, replaced } from "../models/list"
 import { ModelRoute } from "../models/ModelRoute"
@@ -19,7 +19,18 @@ import { choiceOf, effortOf, holds, type ModelMenu, modelMenu, unlisted } from "
 import { type CatalogState, catalogOf, useModelCatalog } from "../models/use-catalog"
 import { type RoleFailure, useRoleSave } from "../models/use-role-save"
 import type { Translate } from "../types"
-import { AddRow, BlockRow, Button, ErrorText, Group, Row, RowMenu, Select, StatusPill } from "../ui"
+import {
+  AddRow,
+  BlockRow,
+  Button,
+  ErrorText,
+  Group,
+  Row,
+  RowMenu,
+  Select,
+  StatusPill,
+  Switch,
+} from "../ui"
 import type { SettingsSectionProps } from "./sections"
 
 export interface ModelsSectionDeps {
@@ -96,7 +107,58 @@ function ModelsBody({ t, feed, view, catalog }: BodyProps) {
       </Group>
       <Delegates t={t} feed={feed} list={settings.delegates} menu={menu} locked={locked} />
       <CatalogProblems t={t} catalog={catalog} />
+      <Group>
+        <FastModeRow t={t} feed={feed} allowed={view.fastModeAllowed} />
+      </Group>
     </div>
+  )
+}
+
+function FastModeRow({
+  t,
+  feed,
+  allowed,
+}: {
+  readonly t: Translate
+  readonly feed: ModelsFeed
+  readonly allowed: boolean
+}) {
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<ModelsFailure | null>(null)
+  const save = (next: boolean) => {
+    setBusy(true)
+    setFailure(null)
+    feed
+      .setFastModeAllowed(next)
+      .catch((cause: unknown) => {
+        setFailure(
+          cause instanceof ModelsError
+            ? cause.failure
+            : {
+                kind: "connection",
+                message: cause instanceof Error ? cause.message : String(cause),
+              },
+        )
+      })
+      .finally(() => setBusy(false))
+  }
+  const error = failure === null ? undefined : modelsFailureText(t, failure)
+  return (
+    <Row
+      label={t("models.fastMode")}
+      meta={error}
+      metaTone={error === undefined ? undefined : "danger"}
+      marks={{ "data-dshb-models-fast-mode": "" }}
+      trailing={
+        <Switch
+          checked={allowed}
+          label={t("models.fastMode")}
+          disabled={busy}
+          onChange={save}
+          marks={{ "data-dshb-models-fast-mode-switch": "" }}
+        />
+      }
+    />
   )
 }
 

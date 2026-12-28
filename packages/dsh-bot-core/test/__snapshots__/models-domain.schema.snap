@@ -11,6 +11,10 @@
         "required": false,
         "type": "true"
       },
+      "fastModeAllowed": {
+        "required": false,
+        "type": "boolean"
+      },
       "updatedAt": {
         "required": true,
         "type": "number"

@@ -236,10 +236,11 @@ function fakeArea(): FakeArea {
   return area
 }
 
-function setup(options: { language?: string } = {}) {
+function setup(options: { language?: string; areas?: readonly BotSettingsArea[] } = {}) {
   const area = fakeArea()
   const catalog = createSettingsCatalog()
   catalog.register(area)
+  for (const extra of options.areas ?? []) catalog.register(extra)
   const turns = settingsTurns(() => true)
   const opened: { id: string; question: unknown; detail: unknown }[] = []
   const board = createInteractionBoard({
@@ -949,10 +950,20 @@ describe("the models area", () => {
   it("offers DSH's models as tokens and saves the choice they stand for", async () => {
     const saved: unknown[] = []
     const area = createModelsArea({
-      view: () => ({ botId: "b1", models: DEFAULT_BOT_MODELS, mainPending: false }),
+      view: () => ({
+        botId: "b1",
+        models: DEFAULT_BOT_MODELS,
+        mainPending: false,
+        fastModeAllowed: false,
+      }),
       configure: async (_botId, change) => {
         saved.push(change)
-        return { botId: "b1", models: DEFAULT_BOT_MODELS, mainPending: false }
+        return {
+          botId: "b1",
+          models: DEFAULT_BOT_MODELS,
+          mainPending: false,
+          fastModeAllowed: false,
+        }
       },
       catalog: async () => ({
         profileDefault: { provider: "ds", model: "chat" },
@@ -984,6 +995,44 @@ describe("the models area", () => {
     expect(await area.apply("b1", [{ key: "main", value: "x/y" }])).toMatchObject({
       applied: false,
     })
+  })
+
+  it("shows the fast mode permission as a read-only setting the bot cannot change", async () => {
+    const area = createModelsArea({
+      view: () => ({
+        botId: "b1",
+        models: DEFAULT_BOT_MODELS,
+        mainPending: false,
+        fastModeAllowed: false,
+      }),
+      configure: async () => {
+        throw new Error("must not change the roles")
+      },
+      catalog: async () => ({
+        profileDefault: { provider: "ds", model: "chat" },
+        providers: [],
+        failures: [],
+      }),
+    })
+    const entries = await area.entries("b1", new AbortController().signal)
+    const fastMode = entries.find((entry) => entry.key === "fast-mode")
+    expect(fastMode).toMatchObject({
+      label: { en: "Allow fast mode", ja: "fast mode の使用を許可" },
+      change: "never",
+      value: { raw: false },
+    })
+    expect(fastMode?.accepts).toBeUndefined()
+    const h = setup({ areas: [area] })
+    h.startTurn("owner")
+    await expect(
+      h.call({
+        action: "change",
+        area: "models",
+        changes: [{ key: "fast-mode", value: true }],
+        reason: "turn it on",
+      }),
+    ).rejects.toThrow("you cannot change models / fast-mode")
+    expect(h.opened).toEqual([])
   })
 })
 

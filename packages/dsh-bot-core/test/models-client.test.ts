@@ -170,6 +170,7 @@ const VIEW: BotModelsView = {
     delegates: [fixed("lite"), gone],
   },
   mainPending: true,
+  fastModeAllowed: false,
 }
 
 function mounted(bots: Record<string, unknown>): Promise<RemoteMount> {
@@ -220,6 +221,7 @@ describe("models section", () => {
     createModelsHub(() => ({
       ...value(state as never),
       configure: async () => VIEW,
+      setFastModeAllowed: async (allowed: boolean) => ({ ...VIEW, fastModeAllowed: allowed }),
       dispose() {},
     }))
   const never = () => new Promise<BotModelCatalog>(() => {})
@@ -262,6 +264,58 @@ describe("models section", () => {
     off()
     expect(html).not.toContain("data-dshb-model-pending")
     expect(html).toContain("models.profileDefault")
+  })
+
+  it("follows the bot's models and saves the fast mode permission", async () => {
+    const allowed: [string, boolean][] = []
+    const model = createModelsModel(
+      {
+        mount: mounted({
+          watchModels: () => ({
+            dispose() {},
+            async *[Symbol.asyncIterator]() {
+              yield VIEW
+              await new Promise(() => {})
+            },
+          }),
+          setFastModeAllowed: async (botId: string, value: boolean) => {
+            allowed.push([botId, value])
+            return { ok: true, value: { ...VIEW, fastModeAllowed: value } }
+          },
+        }),
+        generation: value<object | undefined>({}),
+      },
+      "x",
+    )
+    await settle()
+    await expect(model.setFastModeAllowed(true)).resolves.toMatchObject({ fastModeAllowed: true })
+    expect(allowed).toEqual([["x", true]])
+    model.dispose()
+  })
+
+  it("offers the fast mode switch as the last row even while the models cannot be listed", () => {
+    const models = hub({ status: "ready", view: { ...VIEW, fastModeAllowed: false } })
+    const off = models.feed("x").subscribe(() => {})
+    const html = renderToStaticMarkup(
+      createElement(ModelsSection, {
+        t,
+        bot: bot("x", "m1"),
+        models,
+        readCatalog: never,
+        page: { detail: null, open() {}, replace() {}, back() {} },
+        close() {},
+        confirm: async () => false,
+      } as never),
+    )
+    off()
+    expect(html).toContain("data-dshb-models-fast-mode")
+    expect(html.indexOf("data-dshb-models-fast-mode")).toBeGreaterThan(
+      html.indexOf("data-dshb-model-delegates"),
+    )
+    const button = /<button[^>]*aria-label="models\.fastMode"[^>]*>/.exec(html)?.[0]
+    expect(button).toBeDefined()
+    expect(button).not.toContain("disabled")
+    expect(button).toContain('aria-checked="false"')
   })
 
   it("draws a model picker and, for a model with efforts, its effort", () => {

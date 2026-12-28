@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import { createModelCatalog, type LlmRegistry } from "../src/host/models/catalog"
 import type { BotModelsRecord } from "../src/host/models/domain"
 import { createMainModelApplier } from "../src/host/models/main"
+import { type BotModels, createBotModels } from "../src/host/models/models"
+import { createModelPanel } from "../src/host/models/panel"
 import { createBotModelStore } from "../src/host/models/store"
 import type { BotTable } from "../src/host/registry"
 import {
@@ -80,8 +82,13 @@ describe("the model store", () => {
     })
     expect(() => store.get("b")).toThrow(/lack utility, delegates/)
     await store.migrate(["a", "b"])
-    expect(store.get("a")).toEqual({ models: DEFAULT_BOT_MODELS, mainPending: false })
+    expect(store.get("a")).toEqual({
+      models: DEFAULT_BOT_MODELS,
+      mainPending: false,
+      fastModeAllowed: false,
+    })
     expect(rows.get("b")?.roles).toEqual({ ...DEFAULT_BOT_MODELS, main: light })
+    expect(rows.get("b")?.fastModeAllowed).toBe(false)
     expect(() => store.get("c")).toThrow()
   })
 
@@ -98,6 +105,7 @@ describe("the model store", () => {
     expect(store.get("a")).toEqual({
       models: { ...DEFAULT_BOT_MODELS, main: light },
       mainPending: false,
+      fastModeAllowed: false,
     })
   })
 
@@ -107,6 +115,91 @@ describe("the model store", () => {
     await store.create("b", DEFAULT_BOT_MODELS)
     await store.purge((botId) => botId === "a")
     expect([store.has("a"), store.has("b")]).toEqual([true, false])
+  })
+})
+
+describe("the fast mode permission", () => {
+  it("starts off, is completed at start-up, and is kept by every write of the roles", async () => {
+    const roles = {
+      main: DEFAULT_BOT_MODELS.main,
+      utility: DEFAULT_BOT_MODELS.utility,
+      delegates: [...DEFAULT_BOT_MODELS.delegates],
+    }
+    const rows = new Map<string, BotModelsRecord>([
+      ["old", { roles, updatedAt: 1 }],
+      [
+        "kept",
+        {
+          roles: { ...roles, delegates: [...roles.delegates] },
+          updatedAt: 1,
+          fastModeAllowed: true,
+        },
+      ],
+    ])
+    const store = createBotModelStore({
+      queue: writeQueue(),
+      models: memoryTable(rows),
+      now: () => 5,
+    })
+    expect(() => store.get("old")).toThrow(/fastModeAllowed/)
+    expect(store.get("kept").fastModeAllowed).toBe(true)
+    await store.migrate(["old", "kept", "new"])
+    expect(store.get("old").fastModeAllowed).toBe(false)
+    expect(store.get("kept").fastModeAllowed).toBe(true)
+    expect(rows.get("old")?.fastModeAllowed).toBe(false)
+    await store.create("made", DEFAULT_BOT_MODELS)
+    expect(store.get("made").fastModeAllowed).toBe(false)
+    await store.setFastModeAllowed("made", true)
+    expect(store.get("made").fastModeAllowed).toBe(true)
+    await store.configure("made", { utility: light })
+    expect(store.get("made").fastModeAllowed).toBe(true)
+    await store.configure("made", { main: light })
+    expect(store.get("made").fastModeAllowed).toBe(true)
+    await store.markApplied("made", light)
+    expect(store.get("made").fastModeAllowed).toBe(true)
+  })
+
+  it("is shown on the view and changed through the bot's models panel", async () => {
+    const store = createBotModelStore({
+      queue: writeQueue(),
+      models: memoryTable(),
+      now: () => 5,
+    })
+    await store.create("a", DEFAULT_BOT_MODELS)
+    const catalog = {
+      read: async () => ({
+        profileDefault: { provider: "p", model: "m" },
+        providers: [],
+        failures: [],
+      }),
+      check: async () => undefined,
+    }
+    const models: BotModels = createBotModels({
+      store,
+      catalog,
+      profileDefault: () => ({ provider: "p", model: "m" }),
+      exists: (botId) => botId === "a",
+    })
+    expect(models.view("a")).toEqual({
+      botId: "a",
+      models: DEFAULT_BOT_MODELS,
+      mainPending: false,
+      fastModeAllowed: false,
+    })
+    expect(await models.setFastModeAllowed("a", true)).toMatchObject({ fastModeAllowed: true })
+    await expect(models.setFastModeAllowed("zz", true)).rejects.toMatchObject({
+      code: "bot-models/not-found",
+    })
+    const panel = createModelPanel({ models, catalog, subscribe: () => () => {} })
+    await expect(panel.setFastModeAllowed("a", "yes")).rejects.toMatchObject({
+      code: "gateway/bad-request",
+    })
+    await expect(panel.setFastModeAllowed("zz", true)).rejects.toMatchObject({
+      code: "bot-models/not-found",
+    })
+    await expect(panel.setFastModeAllowed("a", false)).resolves.toMatchObject({
+      fastModeAllowed: false,
+    })
   })
 })
 

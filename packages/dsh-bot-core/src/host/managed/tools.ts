@@ -31,6 +31,13 @@ import type { WorkspaceGate } from "./approval"
 import { type ManagedCall, openManagedCall } from "./call"
 import { delegationIn } from "./delegation"
 import { fetchSourceIn } from "./deliverables"
+import {
+  type FastMode,
+  type FastModeChange,
+  type FastModePlan,
+  fastModeListingText,
+  fastModeRefusalText,
+} from "./fast-mode"
 import type { ManagedFollow } from "./follow"
 import type { MainForks } from "./forks"
 import { headText, type SessionHead } from "./head"
@@ -94,6 +101,7 @@ export interface ManagedToolsDeps {
   forks: Pick<MainForks, "during">
   commands: readonly string[]
   sources: SessionSources
+  fastMode: FastMode
   fetch(request: FetchRequest): Promise<FetchedFile>
   now(): number
   activity(sessionId: string): SessionActivity
@@ -139,7 +147,12 @@ const schemas = {
     instruction: text,
     model: z.string().min(1).optional(),
     answerer: z.enum(["main", "owner"]).optional(),
+    fast_mode: z.boolean().optional(),
     attachments,
+  }),
+  session_fast_mode: z.strictObject({
+    session_id: sessionId,
+    enabled: z.boolean(),
   }),
   session_send: z.strictObject({
     session_id: sessionId,
@@ -344,6 +357,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       ? deps.create(botId, title, creation.model)
       : deps.createInWorkspace(creation.grant, { title, model: creation.model })
 
+  const creationChoice = (botId: string, creation: SessionCreation): BotModelChoice => {
+    if (creation.kind === "workspace") return creation.model
+    return creation.model.role === "main" ? deps.models(botId).main : creation.model.choice
+  }
+
   const waitingIn = (session: BotManagedSession, interactionId: string): BotInteraction => {
     if (session.answerer !== "main") {
       throw new SessionToolError("your owner answers the questions of this session in the Web UI")
@@ -414,7 +432,10 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       target.subagent === undefined
         ? await deps.sources.subagents(sessionId, observed)
         : target.subagents
-    return deps.sources.head(target.session.botId, sessionId, observed, subagents)
+    const head = await deps.sources.head(target.session.botId, sessionId, observed, subagents)
+    if (target.subagent !== undefined) return head
+    const fastMode = deps.fastMode.state(sessionId, deps.fastMode.sessionModel(observed))
+    return fastMode === undefined ? head : { ...head, fastMode }
   }
 
   const firstLineOf = (target: ReadTarget, state: SessionState) => {
@@ -662,6 +683,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
     sessions: deps.sessions,
     operator: deps.operator,
     sources: deps.sources,
+    fastMode: deps.fastMode,
     follow: deps.follow,
     forks: deps.forks,
     commands: deps.commands,
@@ -681,25 +703,108 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         const target = targetOf(input.target)
         const creation = creationOf(botId, target, input.model)
         const files = await deps.attachments(botId, pathsOf(input.attachments))
+        const fastModel =
+          input.fast_mode === true
+            ? deps.fastMode.choiceModel(creationChoice(botId, creation))
+            : undefined
+        let fastPlan: Extract<FastModePlan, { readonly kind: "ready" }> | undefined
+        if (fastModel !== undefined) {
+          const plan = await deps.fastMode.plan(botId, fastModel)
+          if (plan.kind === "refused") {
+            throw new SessionToolError(`fast_mode: ${fastModeRefusalText(plan.reason)}`)
+          }
+          fastPlan = plan
+        }
         await call.start(target, {
           kind: "start",
           title: input.title,
           instruction: input.instruction,
+          ...(input.fast_mode === true ? { fastMode: true as const } : {}),
         })
+        if (fastPlan !== undefined) {
+          const confirmed = deps.fastMode.confirm(botId, fastPlan)
+          if (confirmed.kind === "refused") {
+            throw new SessionToolError(`fast_mode: ${fastModeRefusalText(confirmed.reason)}`)
+          }
+          fastPlan = confirmed
+        }
         const created = await create(botId, creation, input.title)
         const session = await deps.sessions.start(botId, created, {
           target,
           answerer: input.answerer ?? DEFAULT_ANSWERER[target.kind],
           label: input.title,
         })
+        if (fastPlan !== undefined) {
+          let result: FastModeChange
+          try {
+            result = await deps.fastMode.apply(botId, created, fastPlan)
+          } catch (error) {
+            throw new SessionToolError(
+              `session "${created}" was created and is managed, but fast mode could not be turned on and the instruction was not sent: ${error instanceof Error ? error.message : String(error)}`,
+            )
+          }
+          if (result.kind === "refused") {
+            throw new SessionToolError(
+              `session "${created}" was created and is managed, but fast mode could not be turned on and the instruction was not sent: ${fastModeRefusalText(result.reason)}`,
+            )
+          }
+        }
         await send(mainSessionId, session, {
           text: input.instruction,
           attachments: files,
           mode: "queue",
         })
         return {
-          text: `Started session ${created} "${input.title}"; its turn is running. When it ends, a [session] notice reaches you.`,
+          text: `Started session ${created} "${input.title}"; its turn is running.${fastPlan === undefined ? "" : " Fast mode is on."} When it ends, a [session] notice reaches you.`,
           data: { session },
+        }
+      }
+      case "session_fast_mode": {
+        const input = parse(schemas.session_fast_mode, args)
+        if (!input.enabled) {
+          const session = await call.session(input.session_id, {
+            kind: "fast-mode",
+            enabled: false,
+          })
+          const result = await deps.fastMode.disable(session.sessionId)
+          const changed = result.kind === "changed"
+          return {
+            text: changed
+              ? `Fast mode is off for session ${session.sessionId}.`
+              : `Fast mode is already off for session ${session.sessionId}.`,
+            data: {
+              fastMode: { sessionId: session.sessionId, enabled: false, changed },
+            },
+          }
+        }
+        let planned: Extract<FastModePlan, { readonly kind: "ready" }> | undefined
+        const session = await call.session(
+          input.session_id,
+          { kind: "fast-mode", enabled: true },
+          async (found) => {
+            const model = deps.fastMode.sessionModel(await deps.sources.observe(found.sessionId))
+            const plan = await deps.fastMode.plan(botId, model)
+            if (plan.kind === "refused") {
+              throw new SessionToolError(`fast_mode: ${fastModeRefusalText(plan.reason)}`)
+            }
+            planned = plan
+          },
+        )
+        if (planned === undefined) {
+          throw new SessionToolError("fast mode could not be checked for this session")
+        }
+        const result = await deps.fastMode.apply(botId, session.sessionId, planned)
+        if (result.kind === "refused") {
+          throw new SessionToolError(`fast_mode: ${fastModeRefusalText(result.reason)}`)
+        }
+        const changed = result.kind === "changed"
+        return {
+          text: changed
+            ? `Fast mode is on for session ${session.sessionId}.`
+            : `Fast mode is already on for session ${session.sessionId}.`,
+          data: {
+            fastMode: { sessionId: session.sessionId, enabled: true, changed },
+          },
         }
       }
       case "session_send": {
@@ -775,6 +880,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
         const contexts = await Promise.all(sessions.map(contextOf))
         const workspaces = shown ? deps.workspaces(botId) : []
         const { main, delegates } = deps.models(botId)
+        const fastMode = await deps.fastMode.listing(botId, [
+          main,
+          ...delegates,
+          ...workspaces.map(({ grant }) => grant.model),
+        ])
         return {
           text: [
             sessions.length === 0 ? "You manage no sessions." : "Sessions you manage:",
@@ -790,6 +900,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
                     ...workspaces.map(describeWorkspace),
                   ]),
             `Models for session_start: omit model for your main model (${modelIdOf(main)})${delegates.length === 0 ? "; you have no delegate models" : `, or one of your delegates: ${delegates.map(modelIdOf).join(", ")}`}.`,
+            fastModeListingText(fastMode),
           ].join("\n"),
           data: {
             sessions: sessions.map((session, index) => ({
@@ -804,6 +915,7 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
               model: modelIdOf(grant.model),
             })),
             models: { main: modelIdOf(main), delegates: delegates.map(modelIdOf) },
+            fastMode,
           },
         }
       }

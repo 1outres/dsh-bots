@@ -145,14 +145,32 @@ function fakeBackend(): FakeBackend {
         return { text: "ok", data: null }
       },
     },
+    fastMode: {
+      register: (backend) => {
+        calls.push(`fast mode register ${backend.provider}`)
+        return () => {
+          calls.push(`fast mode unregister ${backend.provider}`)
+        }
+      },
+    },
     models: {
       view: (botId) => {
         calls.push(`models ${botId}`)
-        return { botId, models: DEFAULT_BOT_MODELS, mainPending: false }
+        return {
+          botId,
+          models: DEFAULT_BOT_MODELS,
+          mainPending: false,
+          fastModeAllowed: false,
+        }
       },
       configure: async (botId) => {
         calls.push(`configure models ${botId}`)
-        return { botId, models: DEFAULT_BOT_MODELS, mainPending: true }
+        return {
+          botId,
+          models: DEFAULT_BOT_MODELS,
+          mainPending: true,
+          fastModeAllowed: false,
+        }
       },
       catalog: async () => ({
         profileDefault: { provider: "p", model: "m" },
@@ -281,6 +299,20 @@ describe("BotService", () => {
   it("requires a complete backend", () => {
     expectTypeOf(BotService).constructorParameters.toEqualTypeOf<[Context, BotBackend]>()
     expectTypeOf<Required<BotBackend>>().toEqualTypeOf<BotBackend>()
+  })
+
+  it("registers a fast mode backend through its row's service and disposes it once", () => {
+    const backend = fakeBackend()
+    const bot = new BotService(new Context(), backend)
+    const provider: import("../src/fast-mode-contract").BotFastModeBackend = {
+      provider: "p",
+      supports: async () => true,
+      enabled: () => false,
+      setEnabled: async () => {},
+    }
+    const dispose = bot.registerFastModeBackend(provider)
+    dispose()
+    expect(backend.calls).toEqual(["fast mode register p", "fast mode unregister p"])
   })
 
   it("lists every stored bot id, the ones being created included, as a fresh array", () => {

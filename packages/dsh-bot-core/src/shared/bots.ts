@@ -130,6 +130,7 @@ export interface BotsApi {
   models(id: string): Promise<BotModelsView>
   watchModels(id: string, signal?: AbortSignal): AsyncIterable<BotModelsView>
   configureModels(id: string, change: BotModelsChange): Promise<BotModelsView>
+  setFastModeAllowed(id: string, allowed: boolean): Promise<BotModelsView>
   modelCatalog(): Promise<BotModelCatalog>
   setToolExecution(id: string, toolExecution: BotToolExecution): Promise<BotView>
 }

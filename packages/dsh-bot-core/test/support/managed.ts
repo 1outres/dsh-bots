@@ -4,6 +4,7 @@ import { createOwnerApprovals } from "../../src/host/interactions/owner-approval
 import { createWorkspaceGate, WORKSPACE_APPROVAL_SUBJECT } from "../../src/host/managed/approval"
 import { createApprovedTurns } from "../../src/host/managed/approved-turns"
 import type { ManagedSessionRecord, RelayRecord } from "../../src/host/managed/domain"
+import { createFastMode, type FastMode } from "../../src/host/managed/fast-mode"
 import type { ObservedPressure } from "../../src/host/managed/observed"
 import { createSessionSources } from "../../src/host/managed/reading"
 import { createManagedSessions } from "../../src/host/managed/sessions"
@@ -189,6 +190,15 @@ export function workspaceGate() {
       turn = undefined
     },
   }
+}
+
+export function fakeFastMode(): FastMode {
+  return createFastMode({
+    allowed: () => false,
+    defaultModel: () => ({ provider: "p", model: "m" }),
+    backend: () => undefined,
+    backends: () => [],
+  })
 }
 
 export function workspaceGateOver(turnOf: (mainSessionId: string) => PartyTurn | undefined) {

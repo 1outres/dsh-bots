@@ -23,7 +23,7 @@ type Text = { readonly en: string; readonly ja: string }
 
 interface DetailLine {
   readonly label: Text
-  readonly value: string
+  readonly value: Text | string
 }
 
 const MARKDOWN_MARKS = /[\\`*_[\]<>~|#]/gu
@@ -108,6 +108,10 @@ function operationOf(action: SessionAction): Text {
       )
     case "release":
       return { en: "Stop managing it", ja: "管理をやめる" }
+    case "fast-mode":
+      return action.enabled
+        ? { en: "Turn on fast mode", ja: "fast mode をオンにする" }
+        : { en: "Turn off fast mode", ja: "fast mode をオフにする" }
     case "queue":
       return QUEUE_TEXTS[action.change](plain(action.itemId))
     case "continue":
@@ -139,7 +143,17 @@ function operationOf(action: SessionAction): Text {
 function linesOf(action: SessionAction): readonly DetailLine[] {
   switch (action.kind) {
     case "start":
-      return [{ label: { en: "Instruction", ja: "指示" }, value: gist(action.instruction) }]
+      return [
+        { label: { en: "Instruction", ja: "指示" }, value: gist(action.instruction) },
+        ...(action.fastMode === true
+          ? [
+              {
+                label: { en: "Fast mode", ja: "fast mode" },
+                value: { en: "On", ja: "オン" },
+              },
+            ]
+          : []),
+      ]
     case "send":
       return [{ label: MESSAGE, value: gist(action.message) }]
     case "queue":
@@ -167,6 +181,7 @@ function linesOf(action: SessionAction): readonly DetailLine[] {
     case "stop":
     case "fetch":
     case "release":
+    case "fast-mode":
     case "continue":
     case "archive":
     case "unarchive":
@@ -227,6 +242,8 @@ export function workspaceCard(input: WorkspaceCardInput): {
     ...new Map(input.outsiders.map(outsiderText).map((text) => [text.en, text])).values(),
   ]
   const { session } = input
+  const detailValue = (value: Text | string, language: "en" | "ja") =>
+    typeof value === "string" ? value : value[language]
   const detail = (language: "en" | "ja") => {
     const sessionLine =
       session === undefined
@@ -241,7 +258,7 @@ export function workspaceCard(input: WorkspaceCardInput): {
     return [
       `- **${language === "en" ? "Operation" : "操作"}**: ${operation[language]}`,
       ...sessionLine,
-      ...lines.map((line) => `- **${line.label[language]}**: ${line.value}`),
+      ...lines.map((line) => `- **${line.label[language]}**: ${detailValue(line.value, language)}`),
       "",
       language === "en"
         ? "**This turn took in messages not from you:**"

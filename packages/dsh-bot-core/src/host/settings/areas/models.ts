@@ -120,6 +120,19 @@ export function createModelsArea(deps: ModelsAreaDeps): BotSettingsArea {
           accepts: { kind: "list", minItems: 0, maxItems: MAX_DELEGATE_MODELS, item: one },
           change: "approve",
         },
+        {
+          key: "fast-mode",
+          label: { en: "Allow fast mode", ja: "fast mode の使用を許可" },
+          agentNote:
+            "Whether your owner lets you turn on fast mode for the sessions you manage (fast_mode in session_start and session_fast_mode). Only your owner changes it, in the Web UI.",
+          value: {
+            raw: view.fastModeAllowed,
+            shown: view.fastModeAllowed
+              ? { en: "Allowed", ja: "許可あり" }
+              : { en: "Not allowed", ja: "許可なし" },
+          },
+          change: "never",
+        },
       ]
     },
     implied: () => [],

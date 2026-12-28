@@ -10,6 +10,7 @@ declare module "@deepseek-ai/dsh-typert-protocol" {
 export interface ModelPanel {
   view(botId: unknown): BotModelsView
   configure(botId: unknown, change: unknown): Promise<BotModelsView>
+  setFastModeAllowed(botId: unknown, allowed: unknown): Promise<BotModelsView>
   catalog(): Promise<BotModelCatalog>
   subscribe(listener: (botId: string) => void): () => void
 }
@@ -34,6 +35,11 @@ const botIdOf = (botId: unknown) => {
   return botId
 }
 
+const allowedOf = (allowed: unknown) => {
+  if (typeof allowed !== "boolean") throw bad("allowed must be true or false")
+  return allowed
+}
+
 export function createModelPanel(deps: ModelPanelDeps): ModelPanel {
   return {
     view(botId) {
@@ -46,6 +52,13 @@ export function createModelPanel(deps: ModelPanelDeps): ModelPanel {
     async configure(botId, change) {
       try {
         return await deps.models.configure(botIdOf(botId), change)
+      } catch (error) {
+        throw remoteModelsError(error)
+      }
+    },
+    async setFastModeAllowed(botId, allowed) {
+      try {
+        return await deps.models.setFastModeAllowed(botIdOf(botId), allowedOf(allowed))
       } catch (error) {
         throw remoteModelsError(error)
       }

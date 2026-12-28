@@ -104,6 +104,7 @@ import {
 import { createInitialSpecs } from "./host/environment-spec/initial"
 import { createEnvironmentPanel } from "./host/environment-spec/panel"
 import { createEnvironmentSpecStore } from "./host/environment-spec/store"
+import { createFastModeBackendCatalog } from "./host/fast-mode/catalog"
 import { createFeedbackDesk } from "./host/feedback/desk"
 import { registerFeedbackDesk } from "./host/feedback/desk-tool"
 import {
@@ -180,6 +181,7 @@ import {
   type WorkspacePlace,
   workspacePlacesOf,
 } from "./host/managed/dsh-workspaces"
+import { createFastMode } from "./host/managed/fast-mode"
 import { createManagedFollow } from "./host/managed/follow"
 import { createMainForks } from "./host/managed/forks"
 import { createWorkspaceGrants } from "./host/managed/grants"
@@ -1444,6 +1446,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     exists: (botId) => table.get(botId) !== undefined,
   })
   await modelStore.migrate(botIds())
+  const fastModeBackends = createFastModeBackendCatalog()
+  const fastMode = createFastMode({
+    allowed: (botId) => botModels.view(botId).fastModeAllowed,
+    defaultModel: profileDefault,
+    backend: (provider) => fastModeBackends.get(provider),
+    backends: () => fastModeBackends.list(),
+  })
 
   const webDomain = await storage.open(() => services.storageDomain.open(WEB_DOMAIN))
   const webSettingsStoredBefore = webDomain.table("settings").get(WEB_SETTINGS_KEY) !== undefined
@@ -3806,6 +3815,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     forks: mainForks,
     commands: SESSION_COMMANDS,
     sources: sessionSources,
+    fastMode,
     fetch: (request) => sessionFetch.fetch(request),
     now: Date.now,
     activity: (sessionId) => host.agents.get(sessionId)?.status ?? "idle",
@@ -4761,6 +4771,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       ready: (botId, token, capability) => webBridge.ready(botId, token, capability),
       search: (botId, token, request, signal) => webBridge.search(botId, token, request, signal),
       fetch: (botId, token, request, signal) => webBridge.fetch(botId, token, request, signal),
+    },
+    fastMode: {
+      register: (backend) => fastModeBackends.register(backend),
     },
   })
   wireHostNotifyMute(ctx, lifecycle)

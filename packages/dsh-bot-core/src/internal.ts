@@ -140,6 +140,7 @@ export type CallScheduleTool = (
 
 export const SESSION_TOOL_NAMES = [
   "session_start",
+  "session_fast_mode",
   "session_send",
   "session_read",
   "session_answer",

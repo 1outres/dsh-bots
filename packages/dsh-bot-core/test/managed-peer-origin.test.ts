@@ -9,7 +9,13 @@ import type { OperatorMessage } from "../src/host/operator/contract"
 import { createTurnParties, peerDerived } from "../src/host/turns/parties"
 import type { SessionToolRequest } from "../src/internal"
 import type { BotWorkspaceGrant } from "../src/shared/workspaces"
-import { fakeOperator, fakeSources, workspaceGateOver, world } from "./support/managed"
+import {
+  fakeFastMode,
+  fakeOperator,
+  fakeSources,
+  workspaceGateOver,
+  world,
+} from "./support/managed"
 
 const event = (type: string, data: unknown) => ({ type, data })
 
@@ -100,6 +106,7 @@ function setup() {
     forks: { during: (_botId, fork) => fork() },
     commands: ["compact"],
     sources: fake.sources,
+    fastMode: fakeFastMode(),
     fetch: async () => ({ path: "/x", name: "x", bytes: 0, sha256: "0".repeat(64) }),
     now: () => 0,
     activity: () => "idle",

@@ -1,5 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis"
 import type { BotChannel } from "./channel-contract"
+import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
 import type { ConnectorAction, ConnectorActionChange } from "./shared/approvals"
@@ -50,6 +51,7 @@ import type { BotWebBackend } from "./web-contract"
 
 export type * from "./channel-contract"
 export type * from "./connector-panel-contract"
+export type * from "./fast-mode-contract"
 export type * from "./mains-contract"
 export type * from "./settings-contract"
 export * from "./shared/approvals"
@@ -182,6 +184,8 @@ export interface Bot {
   webBackends(): readonly BotWebBackend[]
   webStatus(): BotWebStatus
   onWebChange(listener: () => void): () => void
+
+  registerFastModeBackend(backend: BotFastModeBackend): () => void
 
   registerVaultProvider(provider: BotVaultProvider): () => void
   vaultProviders(): readonly BotVaultProvider[]

@@ -41,11 +41,12 @@ const DEFAULT_BOT_MODELS = { main: profile-default, utility: profile-default, de
 
 ## 2. 保存（`host/models/`）
 
-- ストレージドメイン `dsh_bot_models`（version 1）、テーブル `models`、キーは bot id。値は `{ roles, mainPending?: true, updatedAt }`。
+- ストレージドメイン `dsh_bot_models`（version 1）、テーブル `models`、キーは bot id。値は `{ roles, mainPending?: true, fastModeAllowed?: boolean, updatedAt }`。
   書くのは `host/models/store.ts` だけ（設計ルール 51）。
 - BOT の作成時、レコードの直後（コネクタの有効化の前、BOT を告知する前）に書く。作成が失敗して巻き戻すときは消す。
 - BOT を消すと行も消える（`forgetDeleted` の purge）。
 - 読み手は行が無いか役割が欠けていれば例外を投げる（既定値で代用しない。補うのは起動時のマイグレーションだけ）。行は作成とマイグレーションで必ずできる。
+- `fastModeAllowed` は fast mode の使用の許可（docs/specs/bot-session-fast-mode.md）。新しいボットは `false`、起動時のマイグレーションが項目の無い記録に `false` を書く。`configure` と `markApplied` は項目を保ち、読み手は項目が無ければ例外を投げる。書くのは `host/models/store.ts` だけ。
 
 ## 3. マイグレーション
 
@@ -113,13 +114,14 @@ DSH のモデルピッカーと `session.selectModel`（dsh-api-session-controll
 
 ### `bots` Remote（`shared/bots.ts`、`shared/remote-contract.ts`）
 
-| メソッド                      | 返すもの                                                                                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `models(id)`                  | `BotModelsView` `{ botId, models, mainPending }`                                                                                                                                                                                      |
-| `watchModels(id)`（stream）   | 今の `BotModelsView`、変わるたびにもう一度                                                                                                                                                                                            |
-| `configureModels(id, change)` | 保存後の `BotModelsView`（`main` を含めば `mainPending: true` のことがある）                                                                                                                                                          |
-| `modelCatalog()`              | `BotModelCatalog` `{ profileDefault, providers: [{ id, name, models: [{ id, name, description?, reasoning?: { efforts, defaultEffort? } }] }], failures }`（モデルが一つも無いプロバイダは出さない。一覧が取れないものは `failures`） |
-| `create(input)`               | `input.models?: BotModelsChange` を受け取る（「3.」）                                                                                                                                                                                 |
+| メソッド                          | 返すもの                                                                                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `models(id)`                      | `BotModelsView` `{ botId, models, mainPending, fastModeAllowed }`                                                                                                                                                                     |
+| `watchModels(id)`（stream）       | 今の `BotModelsView`、変わるたびにもう一度                                                                                                                                                                                            |
+| `configureModels(id, change)`     | 保存後の `BotModelsView`（`main` を含めば `mainPending: true` のことがある）                                                                                                                                                          |
+| `setFastModeAllowed(id, allowed)` | fast mode の許可を保存し、保存後の `BotModelsView` を返す（`allowed` は boolean だけ。無いボットは `bot-models/not-found`）                                                                                                           |
+| `modelCatalog()`                  | `BotModelCatalog` `{ profileDefault, providers: [{ id, name, models: [{ id, name, description?, reasoning?: { efforts, defaultEffort? } }] }], failures }`（モデルが一つも無いプロバイダは出さない。一覧が取れないものは `failures`） |
+| `create(input)`                   | `input.models?: BotModelsChange` を受け取る（「3.」）                                                                                                                                                                                 |
 
 拒否: `bot-models/not-found`、`unknown-provider`、`unknown-model`、`invalid-effort`、`catalog-failed`、`rejected`、`gateway/bad-request`。
 `BotView` と `bots.watch` は変えていない。ブラウザ側は `client/remote.ts` の `BotsRemote` 型に `watchModels` の stream を足しただけ。
@@ -159,6 +161,7 @@ DSH のモデルピッカーと `session.selectModel`（dsh-api-session-controll
   「失敗しました: <message>」。委任先の拒否は details の `index` が指す選択を持つ行に、その行が無ければ下書きの行に、どちらも無ければグループの下に出す。
   次に受け付けられた保存で消える。
 - 状態: BOT ごとの `watchModels` を設定画面が開いているあいだだけ購読する（`ModelsHub`、接続の世代が変われば開き直す）。保存は役割ごとに一つずつ（保存中はその役割の操作を無効にする）。
+- 節の最後に「fast mode の使用を許可」（`Allow fast mode`）のスイッチを 1 行置く。すぐ `setFastModeAllowed` で保存し、拒否は行の `danger` meta に出す。モデルの一覧（カタログ）が読めなくても切り替えられる。
 
 ### New bot ダイアログ
 
@@ -181,4 +184,4 @@ DSH のモデル選択には入口が二つある（`@deepseek-ai/dsh-client-ui-
 
 ### 契約の変更
 
-無し（`shared/models.ts`、Remote は変えていない）。ブラウザ側の `RemoteResult` の失敗に `details` を足した（DSH の Gateway は `code`・`message`・`details` を運ぶ）。
+`BotModelsView` に `fastModeAllowed`、`bots` Remote に `setFastModeAllowed` を足した（docs/specs/bot-session-fast-mode.md §2）。ブラウザ側の `RemoteResult` の失敗に `details` を足した（DSH の Gateway は `code`・`message`・`details` を運ぶ）。

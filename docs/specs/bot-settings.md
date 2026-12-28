@@ -39,24 +39,24 @@ interface BotSettingEntry {
 
 ## 3. 何をどこまで変えられるか（初期の割り当て）
 
-| 区画                                                            | 項目                                         | 変更    |
-| --------------------------------------------------------------- | -------------------------------------------- | ------- |
-| 基本                                                            | 名前                                         | approve |
-| 基本                                                            | アバター                                     | never   |
-| 基本                                                            | 言語、タイムゾーン                           | free    |
-| 基本                                                            | 実行中に届いたメッセージ（steer / queue）    | approve |
-| モデル                                                          | Main と各用途のモデル、推論の強さ            | approve |
-| ツール（docs/specs/bot-ptc.md）                                 | ツールの実行方式（native / PTC）             | approve |
-| チャネル（Discord）                                             | 通知の言語                                   | free    |
-| チャネル（Discord）                                             | オン・オフ、ホーム、オーナー                 | approve |
-| チャネル（Discord）                                             | トークン                                     | never   |
-| コネクター                                                      | オン・オフ、設定項目                         | approve |
-| コネクター                                                      | ツールの許可を厳しくする（allow → ask など） | free    |
-| コネクター                                                      | ツールの許可を緩める（ask → allow など）     | approve |
-| スキル                                                          | 裏での振り返りのオン・オフ                   | free    |
-| ログイン（vault）                                               | ログインの名前と種類を読むだけ               | never   |
-| 環境、ワークスペース、Main の入れ替え、Web lookup（全体の設定） | 読むだけ                                     | never   |
-| ハートビート（docs/specs/bot-heartbeat.md）                     | オン・オフ、間隔、時間帯                     | free    |
+| 区画                                                            | 項目                                                              | 変更            |
+| --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------- |
+| 基本                                                            | 名前                                                              | approve         |
+| 基本                                                            | アバター                                                          | never           |
+| 基本                                                            | 言語、タイムゾーン                                                | free            |
+| 基本                                                            | 実行中に届いたメッセージ（steer / queue）                         | approve         |
+| モデル                                                          | Main と各用途のモデル、推論の強さ。fast mode の許可は読み取り専用 | approve / never |
+| ツール（docs/specs/bot-ptc.md）                                 | ツールの実行方式（native / PTC）                                  | approve         |
+| チャネル（Discord）                                             | 通知の言語                                                        | free            |
+| チャネル（Discord）                                             | オン・オフ、ホーム、オーナー                                      | approve         |
+| チャネル（Discord）                                             | トークン                                                          | never           |
+| コネクター                                                      | オン・オフ、設定項目                                              | approve         |
+| コネクター                                                      | ツールの許可を厳しくする（allow → ask など）                      | free            |
+| コネクター                                                      | ツールの許可を緩める（ask → allow など）                          | approve         |
+| スキル                                                          | 裏での振り返りのオン・オフ                                        | free            |
+| ログイン（vault）                                               | ログインの名前と種類を読むだけ                                    | never           |
+| 環境、ワークスペース、Main の入れ替え、Web lookup（全体の設定） | 読むだけ                                                          | never           |
+| ハートビート（docs/specs/bot-heartbeat.md）                     | オン・オフ、間隔、時間帯                                          | free            |
 
 - dsh-bots への要望（docs/specs/bot-feedback.md）のオン・オフは目録に入れない（オフのボットに機能を見せないため）。
 - `free` でも、§4 の条件を満たさなければ変えられない。
@@ -131,7 +131,7 @@ channels.discord / language — "Notice language"（Web UI: ボットの設定 >
 - 変更の決まりに `directional` を足した（強くする方向は `free`、緩める方向は `approve`）。コネクターのツールの許可は `tool.<ツール名>`、値は `default`、`allow`、`ask`、`disallow`。`default` はそのツールの既定と同じ強さとして比べる。アカウントごとの許可は区画に入れていない。
 - チャネルとコネクターの項目の `agent` は必須で、登録のときに検査する（note は英語で 400 字まで。秘密は `{ note }` だけで、`change` を書くと拒否）。
 - 区画の並び: `general`、`models`、`tools`（docs/specs/bot-ptc.md で足した）、`channels.<id>`、`connectors.<id>`、`skills`、`logins`、`environment`、`workspaces`、`mains`、`web`、ほかのプラグインの区画。
-- モデルは `profile-default`、`<provider>/<model>`、`<provider>/<model>@<effort>` のトークンで選ぶ（推論の強さを別の項目にしない）。
+- モデルは `profile-default`、`<provider>/<model>`、`<provider>/<model>@<effort>` のトークンで選ぶ（推論の強さを別の項目にしない）。`models` の `fast-mode` はオーナーが fast mode を許可しているかで、`change` は `never`（ボットは承認のカードを通しても変えられない）。
 - チャネルの区画: オン・オフ（`enabled`、approve）と各項目。`pick` が変わったときの `clears` は Web UI と同じ（同じ変更でその項目も渡せば空にしない。`channelValuesAfter` を shared に移し、Web UI もこれを使う）。秘密は変えられない。
 - スキルの区画に、表に無い「スキルの整理」（`skillCurator`）も free で入れた（振り返りと同じ種類の設定のため）。
 - ログイン、VM、ワークスペース、Main の入れ替え、Web lookup は読むだけの区画。

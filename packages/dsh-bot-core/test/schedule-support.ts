@@ -37,6 +37,7 @@ function scheduleModels(now: () => number) {
       utility: PROFILE_DEFAULT_MODEL,
       delegates: [LIGHT, DEEP, PROFILE_DEFAULT_MODEL],
     },
+    fastModeAllowed: false,
     updatedAt: NOW,
   })
   const store = createBotModelStore({ queue: writeQueue(), models: table, now })

@@ -14,6 +14,7 @@ import type { SessionOps } from "../operator/session-ops"
 import type { SessionAction } from "./actions"
 import type { ManagedCall } from "./call"
 import { messageSeqIn } from "./deliverables"
+import type { FastMode } from "./fast-mode"
 import type { ManagedFollow } from "./follow"
 import type { MainForks } from "./forks"
 import { queueOf } from "./queue"
@@ -54,6 +55,7 @@ export interface SessionOperationsDeps {
   readonly sources: Pick<SessionSources, "messages" | "log" | "observe">
   readonly follow: Pick<ManagedFollow, "stopping" | "ownGoalChange">
   readonly forks: Pick<MainForks, "during">
+  readonly fastMode: FastMode
   readonly commands: readonly string[]
   running(sessionId: string): boolean
 }
@@ -329,8 +331,17 @@ export function createSessionOperations(deps: SessionOperationsDeps): SessionOpe
         `Forked session ${session.sessionId} into session ${child}, which you now manage, but could not title it: ${messageOf(error)}`,
       )
     }
+    const copied = await deps.fastMode.copyForFork(session.botId, session.sessionId, child, () =>
+      deps.sources.observe(session.sessionId),
+    )
+    const fastText =
+      copied.kind === "copied"
+        ? " Fast mode is on."
+        : copied.kind === "off-reason"
+          ? ` Fast mode stayed off: ${copied.reason}.`
+          : ""
     return {
-      text: `Forked session ${session.sessionId} into session ${child} "${args.title}"; you manage it, and it waits for your message (session_send).`,
+      text: `Forked session ${session.sessionId} into session ${child} "${args.title}"; you manage it, and it waits for your message (session_send).${fastText}`,
       data: { session: forked },
     }
   }

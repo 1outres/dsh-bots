@@ -51,7 +51,8 @@ export const SESSION_TOOLS: {
       "Start a session to carry out a task apart from this conversation, and manage it: in your own environment, or in a DSH Workspace your owner granted you (see session_list). Its instruction must stand on its own (the session does not see this conversation). " +
       "It starts working at once; each time its turn ends or it asks a question, a [session] notice reaches you, and you read it with session_read. " +
       "Your owner sees the session in the Web UI and may write in it too. " +
-      "The tools only your Main session has (your context lists them) do not work there.",
+      "The tools only your Main session has (your context lists them) do not work there. " +
+      "With fast_mode true, fast mode is turned on for it before its first turn, when your owner allows fast mode for you.",
     parameters: {
       target: {
         type: "string",
@@ -81,7 +82,24 @@ export const SESSION_TOOLS: {
         description:
           "Who answers the questions it asks: main (you, with session_answer) or owner (your owner, in the Web UI). The default is main for bot and owner for a Workspace. Approvals are always your owner's.",
       },
+      fast_mode: {
+        type: "boolean",
+        description:
+          "Turn fast mode on before the session's first turn; omitted or false leaves it off. Needs your owner's permission for fast mode and a model that supports it.",
+      },
       attachments: ATTACHMENTS,
+    },
+  },
+  session_fast_mode: {
+    description:
+      "Turn fast mode on or off for a session you manage. It works from the session's next model call, starts no turn, and works for an archived session too. Turning it off needs no permission or model support; turning it on needs your owner's permission and a model that supports it. A subagent cannot be chosen.",
+    parameters: {
+      session_id: SESSION_ID,
+      enabled: {
+        type: "boolean",
+        required: true,
+        description: "true turns fast mode on; false turns it off.",
+      },
     },
   },
   session_send: {
@@ -98,6 +116,7 @@ export const SESSION_TOOLS: {
   session_read: {
     description:
       "Read a session you manage: whether it is running, idle or waiting for an answer, what its turn does now (step, tools without a result yet), its queue (with the item ids session_queue takes), its figures (model, context use, speed, time), its goal (with the id and revision session_goal takes), its subagents, the files it presented, the questions waiting (with their ids), and its messages after a cursor (the cursor a previous read returned; omit it for the latest ones). " +
+      "It also shows whether fast mode is on or off. " +
       "Messages include each tool call's result (tool name, short input, result) and the images and files attached to a message, with the attachment ids session_fetch takes. With subagent, it reads that subagent's messages the same way. " +
       `The final reply of a turn (an assistant message with no tool call) is cut at ${PAGE_CHARS} characters. Every other message, tool result and plan is cut at ${OVERVIEW_CHARS} characters. The cut mark says how to read on: call session_read again with message_id (or interaction_id for a plan) and offset. That shows only that text, ${PAGE_CHARS} characters at a time.`,
     parameters: {
@@ -178,7 +197,7 @@ export const SESSION_TOOLS: {
   },
   session_list: {
     description:
-      "List the sessions you manage (started by you or handed over by your owner), with who answers their questions and their state, the Workspaces granted to you, and the models session_start can use.",
+      "List the sessions you manage (started by you or handed over by your owner), with who answers their questions and their state, the Workspaces granted to you, the models session_start can use, and which models can use fast mode.",
     parameters: {},
   },
   session_release: {
@@ -212,7 +231,7 @@ export const SESSION_TOOLS: {
   },
   session_fork: {
     description:
-      "Copy a session you manage into a new session that you manage too, with the same place, model, permissions and answerer: up to a message (at_message, a message id session_read shows), or up to its last ended turn. The new session waits for your message (session_send); the first one does not change.",
+      "Copy a session you manage into a new session that you manage too, with the same place, model, permissions, answerer and fast mode: up to a message (at_message, a message id session_read shows), or up to its last ended turn. The new session waits for your message (session_send); the first one does not change. If fast mode cannot be turned on for the copy, the copy stays off and the result says why.",
     parameters: {
       session_id: SESSION_ID,
       at_message: {

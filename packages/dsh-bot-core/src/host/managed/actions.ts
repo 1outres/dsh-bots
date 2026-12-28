@@ -6,6 +6,7 @@ export type SessionStartAction = {
   readonly kind: "start"
   readonly title: string
   readonly instruction: string
+  readonly fastMode?: true
 }
 
 export type SessionAction =
@@ -21,6 +22,7 @@ export type SessionAction =
   | { readonly kind: "stop"; readonly subagent?: string }
   | { readonly kind: "fetch"; readonly attachmentId: string; readonly subagent?: string }
   | { readonly kind: "release" }
+  | { readonly kind: "fast-mode"; readonly enabled: boolean }
   | {
       readonly kind: "queue"
       readonly itemId: string

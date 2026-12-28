@@ -46,6 +46,7 @@ export interface BotModelsView {
   readonly botId: string
   readonly models: BotModelSettings
   readonly mainPending: boolean
+  readonly fastModeAllowed: boolean
 }
 
 export interface BotModelEffortOffer {

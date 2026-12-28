@@ -386,7 +386,7 @@ interface BotPrincipal {
 
 ### 17.2 実装
 
-- **場所**: 新しいツール 8 つ（`session_queue`、`session_continue`、`session_archive`、`session_unarchive`、`session_fork`、`session_rename`、`session_goal`、`session_command`）の引数と処理は `host/managed/operations.ts`。ほかに `forks.ts`（fork 中の印）、`in-flight.ts`（呼び出し中の印の数え方）、`goal-ends.ts`（goal の終わりの読み取り）、`tool-args.ts`（引数の検査とエラー）、`host/operator/results.ts`、`refusal.ts`（DSH の RemoteError の読み取り）。
+- **場所**: 新しいツール 8 つ（`session_queue`、`session_continue`、`session_archive`、`session_unarchive`、`session_fork`、`session_rename`、`session_goal`、`session_command`）の引数と処理は `host/managed/operations.ts`。ほかに `forks.ts`（fork 中の印）、`in-flight.ts`（呼び出し中の印の数え方）、`goal-ends.ts`（goal の終わりの読み取り）、`tool-args.ts`（引数の検査とエラー）、`host/operator/results.ts`、`refusal.ts`（DSH の RemoteError の読み取り）。fast mode のツールは `session_fast_mode`（docs/specs/bot-session-fast-mode.md）。
   ツール層は DSH の呼び出しを `ManagedToolsDeps.operator`（`SessionOps`）にまとめた。
 - **共通**: どの操作も管理中のセッションだけ、ワークスペースのセッションはオーナーだけのターンだけ（今までの `authority`）。Peer の route は session_send と同じ。
 - **アーカイブ済み**（`archived: true`）のセッションには、session_send（subagent へも）・continue・queue・goal・command を「session_unarchive で戻してから」と断る。read・fetch・fork・rename・stop・release・unarchive は使える。

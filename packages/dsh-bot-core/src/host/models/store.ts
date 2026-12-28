@@ -19,6 +19,7 @@ export interface BotModelStoreDeps {
 export interface StoredBotModels {
   readonly models: BotModelSettings
   readonly mainPending: boolean
+  readonly fastModeAllowed: boolean
 }
 
 export interface BotModelStore {
@@ -28,6 +29,7 @@ export interface BotModelStore {
   create(botId: string, settings: BotModelSettings): Promise<void>
   configure(botId: string, change: BotModelsChange): Promise<StoredBotModels>
   markApplied(botId: string, applied: BotModelChoice): Promise<void>
+  setFastModeAllowed(botId: string, allowed: boolean): Promise<StoredBotModels>
   discard(botId: string): Promise<void>
   purge(exists: (botId: string) => boolean): Promise<void>
   subscribe(listener: (botId: string) => void): () => void
@@ -54,6 +56,15 @@ function settingsOf(botId: string, roles: BotModelsRecord["roles"]): BotModelSet
   return { main, utility, delegates }
 }
 
+function fastModeAllowedOf(botId: string, record: BotModelsRecord): boolean {
+  if (record.fastModeAllowed === undefined) {
+    throw new Error(
+      `the model settings of bot "${botId}" lack fastModeAllowed; it is completed at start-up`,
+    )
+  }
+  return record.fastModeAllowed
+}
+
 function rolesOf(settings: BotModelSettings): BotModelsRecord["roles"] {
   return { main: settings.main, utility: settings.utility, delegates: [...settings.delegates] }
 }
@@ -72,6 +83,7 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
   const view = (botId: string, record: BotModelsRecord): StoredBotModels => ({
     models: settingsOf(botId, record.roles),
     mainPending: record.mainPending === true,
+    fastModeAllowed: fastModeAllowedOf(botId, record),
   })
   const write = async (botId: string, record: BotModelsRecord) => {
     await models.put(botId, record)
@@ -84,9 +96,20 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
         for (const botId of botIds) {
           const record = models.get(botId)
           if (record === undefined) {
-            await write(botId, { roles: rolesOf(DEFAULT_BOT_MODELS), updatedAt: deps.now() })
-          } else if (missingRoles(record.roles).length > 0) {
-            await write(botId, { ...record, roles: rolesOf(withDefaults(record.roles)) })
+            await write(botId, {
+              roles: rolesOf(DEFAULT_BOT_MODELS),
+              fastModeAllowed: false,
+              updatedAt: deps.now(),
+            })
+          } else if (
+            missingRoles(record.roles).length > 0 ||
+            record.fastModeAllowed === undefined
+          ) {
+            await write(botId, {
+              ...record,
+              roles: rolesOf(withDefaults(record.roles)),
+              fastModeAllowed: record.fastModeAllowed ?? false,
+            })
           }
         }
       }),
@@ -97,13 +120,19 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
         if (models.get(botId) !== undefined) {
           throw new Error(`bot "${botId}" already has model settings`)
         }
-        await write(botId, { roles: rolesOf(settings), updatedAt: deps.now() })
+        await write(botId, {
+          roles: rolesOf(settings),
+          fastModeAllowed: false,
+          updatedAt: deps.now(),
+        })
       }),
     configure: (botId, change) =>
       deps.queue.run(async () => {
         const current = require(botId)
+        const fastModeAllowed = fastModeAllowedOf(botId, current)
         const next: BotModelsRecord = {
           roles: rolesOf({ ...settingsOf(botId, current.roles), ...change }),
+          fastModeAllowed,
           ...(change.main !== undefined || current.mainPending === true
             ? { mainPending: true as const }
             : {}),
@@ -115,10 +144,25 @@ export function createBotModelStore(deps: BotModelStoreDeps): BotModelStore {
     markApplied: (botId, applied) =>
       deps.queue.run(async () => {
         const current = models.get(botId)
-        if (current?.mainPending !== true) return
+        if (current === undefined) return
+        fastModeAllowedOf(botId, current)
+        if (current.mainPending !== true) return
         if (!sameModelChoice(settingsOf(botId, current.roles).main, applied)) return
         const { mainPending: _pending, ...rest } = current
         await write(botId, { ...rest, updatedAt: deps.now() })
+      }),
+    setFastModeAllowed: (botId, allowed) =>
+      deps.queue.run(async () => {
+        const current = require(botId)
+        const fastModeAllowed = fastModeAllowedOf(botId, current)
+        if (fastModeAllowed === allowed) return view(botId, current)
+        const next: BotModelsRecord = {
+          ...current,
+          fastModeAllowed: allowed,
+          updatedAt: deps.now(),
+        }
+        await write(botId, next)
+        return view(botId, next)
       }),
     discard: (botId) =>
       deps.queue.run(async () => {

@@ -17,6 +17,7 @@ export const botModelsRecordSchema = z.object({
     delegates: z.array(modelChoiceSchema).optional(),
   }),
   mainPending: z.literal(true).optional(),
+  fastModeAllowed: z.boolean().optional(),
   updatedAt: z.number().int().nonnegative(),
 })
 

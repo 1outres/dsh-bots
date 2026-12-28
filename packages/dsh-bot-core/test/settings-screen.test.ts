@@ -58,6 +58,7 @@ function screen(extra: SettingsSection[] = []) {
     models: createModelsHub(() => ({
       ...value({ status: "loading" as const }),
       configure: unused,
+      setFastModeAllowed: unused,
       dispose() {},
     })),
     workspaces: {

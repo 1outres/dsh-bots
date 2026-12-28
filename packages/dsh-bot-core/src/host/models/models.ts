@@ -49,6 +49,7 @@ export interface BotModels {
   view(botId: string): BotModelsView
   initial(change: unknown): Promise<BotModelSettings>
   configure(botId: string, change: unknown): Promise<BotModelsView>
+  setFastModeAllowed(botId: string, allowed: boolean): Promise<BotModelsView>
   resolve(choice: BotModelChoice): Promise<BotModelSelection>
   sessionModel(botId: string, request: BotSessionModelRequest): Promise<SessionModel>
 }
@@ -97,7 +98,12 @@ export function createBotModels(deps: BotModelsDeps): BotModels {
   const view = (botId: string): BotModelsView => {
     requireBot(botId)
     const stored = store.get(botId)
-    return { botId, models: stored.models, mainPending: stored.mainPending }
+    return {
+      botId,
+      models: stored.models,
+      mainPending: stored.mainPending,
+      fastModeAllowed: stored.fastModeAllowed,
+    }
   }
 
   return {
@@ -114,6 +120,11 @@ export function createBotModels(deps: BotModelsDeps): BotModels {
       await checkChange(parsed)
       requireBot(botId)
       await store.configure(botId, parsed)
+      return view(botId)
+    },
+    async setFastModeAllowed(botId, allowed) {
+      requireBot(botId)
+      await store.setFastModeAllowed(botId, allowed)
       return view(botId)
     },
     resolve: (choice) =>

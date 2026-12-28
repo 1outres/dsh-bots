@@ -128,6 +128,7 @@ export const REMOTE_METHODS: {
     models: { parameters: [{ name: "id" }] },
     watchModels: { parameters: [{ name: "id" }], stream: true, cancellable: true },
     configureModels: { parameters: [{ name: "id" }, { name: "change" }] },
+    setFastModeAllowed: { parameters: [{ name: "id" }, { name: "allowed" }] },
     modelCatalog: { parameters: [] },
     setToolExecution: { parameters: [{ name: "id" }, { name: "toolExecution" }] },
   },

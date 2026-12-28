@@ -10,7 +10,7 @@ export interface ManagedCall {
   session(
     sessionId: string,
     action: SessionAction,
-    check?: (session: BotManagedSession) => void,
+    check?: (session: BotManagedSession) => void | Promise<void>,
   ): Promise<BotManagedSession>
   start(target: BotManagedTarget, action: SessionStartAction): Promise<void>
 }
@@ -53,7 +53,7 @@ export function openManagedCall(
     async session(sessionId, action, check) {
       const session = deps.sessions.require(botId, sessionId)
       if (RUNNING_ACTIONS.has(action.kind)) usable(session)
-      check?.(session)
+      await check?.(session)
       await enter({ kind: "session", session, action })
       return session
     },
