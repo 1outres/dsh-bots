@@ -2821,6 +2821,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     subscribeBots: (listener) => registry.subscribe(listener),
     environments,
     realizer,
+    environmentServices,
     environmentState,
     environment: botEnvironment,
     vault: vaultAccess,
@@ -2836,7 +2837,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
           }
     },
     minimums: connectorMinimums,
-    spec: (botId) => specStore.get(botId),
+    specStore,
     connectorName,
     peerTurn: peerTurnMark,
     broker: () => broker,

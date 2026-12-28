@@ -7,7 +7,7 @@ import type {
   TargetView,
 } from "@loutres/dsh-connectors/contract"
 import type { BotEnvironment } from "../../capabilities-contract"
-import { type BotEnvironmentSpec, sameEnvironmentSpec } from "../../shared/environment"
+import { sameEnvironmentSpec } from "../../shared/environment"
 import type { BotRecord } from "../domain"
 import type { EnvironmentKeeper } from "../environment"
 import type { EnvironmentSpecStore } from "../environment-spec/store"
@@ -110,14 +110,17 @@ export interface BotTargetRegistrationDeps {
   readonly realizer: {
     subscribe(listener: (botId: string) => void): Disposer
   }
+  readonly environmentServices: {
+    subscribe(listener: (botId: string) => void): Disposer
+  }
   readonly environmentState: (botId: string) => EnvironmentState
   readonly environment: (botId: string) => BotEnvironment
   readonly vault: VaultAccess
   readonly identity: (
     botId: string,
   ) => import("../../capabilities-contract").BotIdentity | undefined
-  readonly minimums: ConnectorMinimums
-  readonly spec: (botId: string) => BotEnvironmentSpec | undefined
+  readonly minimums: Pick<ConnectorMinimums, "get" | "subscribe">
+  readonly specStore: Pick<EnvironmentSpecStore, "get" | "subscribe">
   readonly connectorName: (connectorId: string) => string
   readonly peerTurn: (sessionId: string) => unknown
   readonly broker: (handle: () => TargetKindHandle) => ApprovalBroker
@@ -145,6 +148,9 @@ export function registerBotTarget(deps: BotTargetRegistrationDeps): BotTargetReg
       deps.subscribeBots(listener),
       deps.environments.subscribe(() => listener()),
       deps.realizer.subscribe(() => listener()),
+      deps.environmentServices.subscribe(() => listener()),
+      deps.minimums.subscribe(() => listener()),
+      deps.specStore.subscribe(() => listener()),
     ]
     return () => {
       for (const off of offs) off()
@@ -162,7 +168,7 @@ export function registerBotTarget(deps: BotTargetRegistrationDeps): BotTargetReg
   })
   const admit = createBotAdmission({
     minimums: deps.minimums,
-    spec: deps.spec,
+    spec: (botId) => deps.specStore.get(botId),
     connectorName: deps.connectorName,
   })
   const escalate = createBotEscalation({ peerTurn: deps.peerTurn })
