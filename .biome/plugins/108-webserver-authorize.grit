@@ -1,0 +1,10 @@
+JsCallExpression(callee = $callee, arguments = $arguments) as $call where {
+  $callee <: or { `$_.on`, `$_?.on`, `on` },
+  $arguments <: contains JsStringLiteralExpression() as $event where {
+    $event <: r"[\"']webserver/authorize[\"']"
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 108: do not listen to \"webserver/authorize\" here; src/index.ts (wiring host/web-server/token-routes.ts) owns the one prepended listener, because it admits only the Spaces token routes and every other request must reach DSH's own checks."
+  )
+}

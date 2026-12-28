@@ -23,6 +23,7 @@
 | 状態         | Space・版・アクセストークン・KV の記録、版の中身（blob）                                            | `host/spaces/store.ts`（storage domain）、`host/spaces/blobs.ts`（Host のディレクトリ） |
 | ロジック     | 版の取り込み（VM から読む・検査）、アクセスの判定、応答ヘッダの組み立て、イベントの受付と束ね、承認 | `host/spaces/`（下表）。純粋関数か、`index.ts` が渡す狭い関数だけを使う                 |
 | 配信         | HTTP のルート（コンテンツ、ページの API、ラッパーページ、WebSocket の upgrade）                     | `host/spaces/http.ts`（`index.ts` が `webServer.register` と `registerUpgrade` で登録） |
+| 受け入れ     | トークンで守るルートの判定（`webserver/authorize` で使う純粋関数）                                  | `host/web-server/token-routes.ts`（`index.ts` が prepend したリスナーで使う）           |
 | ボット       | ツール `space_*`                                                                                    | 行 `env-bot-core-spaces`（`src/plugins/spaces.ts`）                                     |
 | 画面         | Bots ツリーの Space の行、ピン留めした Space のパネル、設定のセクション                             | `client/spaces/`、配線は `client/wiring/spaces.ts`                                      |
 
@@ -237,7 +238,7 @@ interface BotEnvironmentTcp {
 
 ### 5.1 ルート
 
-`webServer.register({ kind: "prefix", path: "/bot-spaces", handler })` を一つ登録する。`resource` は GET / HEAD しか受けない（それ以外は 405）ので、POST とストリームを持つこのルートは `handler` にする（`index.ts` で配線。bot-core の `WebServerServices` に `handler` の形を足す）。
+`webServer.register({ kind: "prefix", path: "/bot-spaces", handler, auth: "anonymous" })` を一つ登録する。`resource` は GET / HEAD しか受けない（それ以外は 405）ので、POST とストリームを持つこのルートは `handler` にする（`index.ts` で配線。bot-core の `WebServerServices` に `handler` と `auth` の形を足す）。upgrade も `webServer.registerUpgrade({ path: "/bot-spaces/ws", auth: "anonymous", handler })` で登録する（5.8）。
 
 | パス                                  | メソッド   | 内容                                                    |
 | ------------------------------------- | ---------- | ------------------------------------------------------- |
@@ -257,6 +258,7 @@ interface BotEnvironmentTcp {
 - 中身のルートは、`snapshot` のときは `GET` / `HEAD` だけを受ける（それ以外は 405）。`environment-http` のときはすべてのメソッドを通し（`OPTIONS` は Host が preflight に答える）、`Sec-Fetch-Dest: document` だけを 404 にする。`snapshot` の HTML 文書は `iframe` 以外を 404 にする（5.7）。
 - どの応答にも `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`。API と SSE は `Cache-Control: no-store`、中身は `no-cache` と ETag（`snapshot` は blob のハッシュ）。
 - DSH の Web のクッキーはこのルートでは見ない（見ても届かない。「確かめたこと」1・2）。アクセスはトークンだけで決まる。
+- **認証**: 2 つのルートは `auth: "anonymous"` で登録し、`webServer` の文脈に prepend した 1 つの `webserver/authorize` リスナーで受け入れる（「確かめたこと」1）。リスナーは `host/web-server/token-routes.ts` の純粋関数を使い、`policy` が `anonymous` で、URL のパスが `SPACE_ROUTE` の prefix か `SPACE_WS_PATH` の exact に一致するときだけ `{ kind: "allow" }` を返す。ほかの要求は `undefined` を返し、DSH の判定に任せる。DSH 0.3 はルートを既定で `required` にし、`anonymous` のルートにも `dsh-client-connection` の source check をかける。sandbox のページからのサブリソースと WebSocket の要求は `Origin: null`、`Sec-Fetch-Site: cross-site` なので、このリスナーが無いと 403 になる。
 
 ### 5.2 アクセスの種類
 
@@ -376,7 +378,7 @@ declare const space: SpaceRuntime
 
 ### 5.8 WebSocket
 
-DSH の upgrade はパスの完全一致だけを引き当て、prefix のハンドラには届かない（「確かめたこと」6）。そこで `/bot-spaces/ws` の 1 本を `webServer.registerUpgrade` で登録し、行き先をクエリで渡す。
+DSH の upgrade はパスの完全一致だけを引き当て、prefix のハンドラには届かない（「確かめたこと」6）。そこで `/bot-spaces/ws` の 1 本を `auth: "anonymous"` で `webServer.registerUpgrade` に登録し（5.1）、行き先をクエリで渡す。
 
 - 入口: `/bot-spaces/ws?token=<token>&path=<Space の中のパス>`。`token` は HTTP と同じ `access.resolve`。`path` は `paths.ts` の規則で正規化し、`/` 始まり、`..`、`_dsh/` は拒否する。
 - トークンが無い・不正・期限切れ・取り消し済みは 404 で閉じる。`path` が不正なら 400。Space ごとの同時 WebSocket が `relayWebSocketsPerSpace` を超えたら 503。
@@ -626,12 +628,14 @@ interface BotSpacesView {
 
 作者の環境での検証記録。
 
-### 1. DSH の認証ゲート（ソースで確認、DSH 0.2.2-rc.5）
+### 1. DSH の認証ゲート（ソースで確認、DSH 0.2.2-rc.5 と 0.3.0-rc.4）
 
-- `dsh-host-webserver` は **サーバ全体の認証も Origin の検査も持たない**（README の Known Limitations: "No server-wide authentication or origin policy — route owners such as `dsh-client-connection` enforce their own request policy"）。照合は exact → 最長の prefix → fallback で、各ルートの持ち主が自分で決める。
+- DSH 0.2.2-rc.5 の `dsh-host-webserver` は **サーバ全体の認証も Origin の検査も持たない**（README の Known Limitations: "No server-wide authentication or origin policy — route owners such as `dsh-client-connection` enforce their own request policy"）。照合は exact → 最長の prefix → fallback で、各ルートの持ち主が自分で決める。
 - 認証は `dsh-client-connection` が持つ: `/api` と `connection.rpc.handle` で登録したチャネルは `HostConnectionService.admit`（Host/Origin の fence `isTrustedApiRequest` と `BrowserAuth` の署名付きクッキー）、`/connect` は launch token。SPA の index は `dsh-host-frontend-static` が `connection.authorizeIndex` で守る。
-- よって **`webServer.register` で登録したプラグインのルートは認証を通らない（バイパスする）**。コネクター基盤の OAuth のコールバック（`/connector-hub/oauth/callback`）もクッキーを見ず、一回限りの `state` で受け入れている。認証が要るルートは自分で `ctx.connection.requestRejection(request)` か `admit(request)` を呼ぶ。
-- Spaces はこれを利用し、未ログインの人（公開ページの訪問者、チャネルのリンクを受け取った人）にもトークンだけで配信する。DSH のクッキーに頼る道は無い（下の 2: sandbox の中のサブリソースにはクッキーが付かない）。
+- よって DSH 0.2.2-rc.5 では **`webServer.register` で登録したプラグインのルートは認証を通らない（バイパスする）**。コネクター基盤の OAuth のコールバック（`/connector-hub/oauth/callback`）もクッキーを見ず、一回限りの `state` で受け入れている。認証が要るルートは自分で `ctx.connection.requestRejection(request)` か `admit(request)` を呼ぶ。
+- DSH 0.3 では、`webServer.register` と `webServer.registerUpgrade` で登録したルートの `auth` が既定で `required` になった。`auth` を書かないルートは、DSH のログインのクッキーが無いと 401 になる。`anonymous` を指定したルートでも、`dsh-client-connection` の `webserver/authorize` リスナーが先に source check（`isTrustedApiRequest`）を行う。これは `Sec-Fetch-Site: cross-site` を 403 にし、`Origin` が付いていて同じ http(s) の authority でないときも 403 にする（`Origin: null` も 403）。
+- Spaces は未ログインの人（公開ページの訪問者、チャネルのリンクを受け取った人）にもトークンだけで配信する。DSH のクッキーに頼る道は無い（下の 2: sandbox の中のサブリソースにはクッキーが付かない）。sandbox のページからのサブリソースと WebSocket の要求は `Origin: null`、`Sec-Fetch-Site: cross-site` なので、`auth: "anonymous"` にしただけでは DSH の source check で 403 になる。
+- そこで bot-core は、Spaces の 2 つのルートを `auth: "anonymous"` で登録し、`webServer` の文脈に `webserver/authorize` のリスナーを 1 つ prepend して登録する。リスナーは `host/web-server/token-routes.ts` の純粋関数を使い、`policy` が `anonymous` で、URL のパスが Spaces のトークンルート（`SPACE_ROUTE` の prefix と `SPACE_WS_PATH` の exact）に一致するときだけ `{ kind: "allow" }` を返す。それ以外は `undefined` を返し、DSH の判定に任せる。DSH は `webserver/authorize` の最初の判定を使うので、Spaces のトークンルートは source check の前に allow になる。アクセスは従来どおりハンドラの中でトークンだけで決める。
 - クッキーは `dsh-auth-<sha256(authority)>`、`HttpOnly; SameSite=Strict; Path=/`（https のリスナーなら `Secure`）。fence は `Origin: null`（sandbox の iframe、`file:`）を拒否する。
 - `webServer.getOrigin()` は bind のアドレスとポート。DSH の `publicUrl`（`--public-url`）は `webApp.getAdvertisedUrl()` で読めるが、未設定なら bind の origin を返し、区別できない（7.4）。
 
@@ -711,6 +715,12 @@ interface BotSpacesView {
 16. **`space_publish` と配信元**: `environment-http` の Space で `space_publish` は失敗させ、暗黙に切り替えない。GUI から配信元を `environment-http` にすることはできない（戻すことだけ）。
 
 ## 実装で確定したこと
+
+- **2026-12-28、Spaces のトークンルートの受け入れ（DSH 0.3）**（`fix/web-token-routes`。ボットからの要望 fb-83b48aa9d263）。
+  - きっかけ: DSH 0.3 は `webServer.register` と `webServer.registerUpgrade` のルートを既定で `required` にした。Spaces のルートは `auth` を持たなかったので、トークンだけを持つリンクの受け取り手、公開ページの訪問者、ボット自身が 401 になった。オーナーの画面でも、sandbox の iframe からのサブリソースにはクッキーが付かず、`space` が使えなかった。
+  - 受け入れ（`host/web-server/token-routes.ts`、`index.ts`）: `TokenRoute`（`exact` か `prefix` と `path`）と、`anonymous` でパスが一致するときだけ `{ kind: "allow" }` を返す純粋関数 `tokenRouteAdmission` を置いた。`index.ts` は Spaces の prefix ルートと upgrade ルートを `auth: "anonymous"` で登録し、`SPACE_ROUTE` と `SPACE_WS_PATH` から作った同じトークンルートの一覧を使って、`webCtx` に prepend した `webserver/authorize` のリスナーを 1 つ登録する。リスナーは一致する `anonymous` の要求だけを allow にし、ほかは `undefined` を返して DSH に任せる。`WebServerServices` に `auth` を足した。
+  - テスト（`test/token-routes.test.ts`、`test/apply.test.ts`）: 純粋関数のテスト（`required` / `deny` の policy、トークンの外のパス、Spaces の複数のパス、exact と prefix の一致の仕方）と、Spaces のルートが `auth: "anonymous"` で登録されること、リスナーが prepend されて DSH の判定より先に allow を返すことを確かめるテストを足した。
+  - 設計ルール 108 を足した（`.on("webserver/authorize")` は `src/index.ts` の配線だけ）。
 
 - **2026-12-10、VM のサーバからの配信（`environment-http`）**（`feat/spaces-env-http`）。オーナーの方針「ボットは信頼する。信頼しないのは訪問者・リンクの受け手・外部スクリプト」に沿う。
   - コントラクト（`shared/spaces.ts`）: `SpaceSourceRef` を `snapshot` と `environment-http` の union にし、`SPACE_LIMITS` に中継の上限（`relayRequestBytes` 64 MiB、`relayResponseHeaderBytes` 16 KiB、`relayResponseHeaders` 100、`relayConnectMs` 5,000、`relayHeadersMs` 120,000、`relayIdleMs` 300,000、`relayConnectionsPerSpace` 256、`relayWebSocketsPerSpace` 64、`relayForwardIdleMs` 60,000）を足した。`BotSpaceView.source` と `BotSpacesApi.setSource` を足した。

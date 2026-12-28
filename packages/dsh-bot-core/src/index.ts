@@ -454,6 +454,13 @@ import { createWebState } from "./host/web/state"
 import { openWebSettingsStore } from "./host/web/store"
 import { createWebTester } from "./host/web/tester"
 import { createWebSecretVault } from "./host/web/vault"
+import {
+  type TokenRoute,
+  type TokenRouteAdmission,
+  type TokenRouteRequest,
+  tokenRouteAdmission,
+  type WebAuthPolicy,
+} from "./host/web-server/token-routes"
 import { createWorkingDirectoryAccess, type EnvironmentFs } from "./host/working-directory"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
 import type {
@@ -974,6 +981,7 @@ interface WebServerServices {
   webServer: {
     registerUpgrade(route: {
       readonly path: string
+      readonly auth?: WebAuthPolicy
       readonly handler: (
         request: IncomingMessage,
         socket: Duplex,
@@ -985,16 +993,34 @@ interface WebServerServices {
         | {
             readonly kind: "exact"
             readonly path: string
+            readonly auth?: WebAuthPolicy
             resource(request: Request): Promise<Response>
           }
         | {
             readonly kind: "prefix"
             readonly path: string
+            readonly auth?: WebAuthPolicy
             handler(request: IncomingMessage, response: ServerResponse): Promise<void>
           },
     ): () => void
   }
 }
+
+interface WebServerEvents {
+  on(
+    name: "webserver/authorize",
+    listener: (
+      request: TokenRouteRequest,
+      policy: WebAuthPolicy,
+    ) => TokenRouteAdmission | undefined,
+    options: { readonly prepend?: boolean },
+  ): () => void
+}
+
+const SPACE_TOKEN_ROUTES: readonly TokenRoute[] = [
+  { kind: "prefix", path: SPACE_ROUTE },
+  { kind: "exact", path: SPACE_WS_PATH },
+]
 
 interface SpacesDomain {
   table(name: "spaces"): BotTable<SpaceRecord>
@@ -4550,11 +4576,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     new BotSpacesRemoteService(homeCtx, opened.panel)
     homeCtx.inject(["webServer"], (webCtx) => {
       const { webServer } = webCtx as unknown as WebServerServices
+      const webEvents = webCtx as unknown as WebServerEvents
+      webEvents.on(
+        "webserver/authorize",
+        (request, policy) => tokenRouteAdmission(SPACE_TOKEN_ROUTES, request, policy),
+        { prepend: true },
+      )
       webCtx.effect(
         () =>
           webServer.register({
             kind: "prefix",
             path: SPACE_ROUTE,
+            auth: "anonymous",
             async handler(request, response) {
               const aborted = new AbortController()
               response.on("close", () => aborted.abort())
@@ -4574,6 +4607,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         () =>
           webServer.registerUpgrade({
             path: SPACE_WS_PATH,
+            auth: "anonymous",
             async handler(request, socket, head) {
               const aborted = new AbortController()
               socket.once("close", () => aborted.abort())

@@ -84,6 +84,10 @@
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/index.ts"]
     },
     {
+      "path": "./.biome/plugins/108-webserver-authorize.grit",
+      "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/index.ts"]
+    },
+    {
       "path": "./.biome/plugins/37-prompt-assemble.grit",
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/plugins/prompt.ts"]
     },

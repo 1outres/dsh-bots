@@ -2064,9 +2064,10 @@ describe("bot-core apply", () => {
     const routes: {
       kind: string
       path: string
+      auth?: string
       handler(request: unknown, response: unknown): Promise<void>
     }[] = []
-    const upgrades: string[] = []
+    const upgrades: { path: string; auth?: string }[] = []
     const h = await start(new Map([["a", bot()]]), [], {
       before: (harness) => {
         Object.assign(harness.services, {
@@ -2075,8 +2076,8 @@ describe("bot-core apply", () => {
               routes.push(route)
               return () => {}
             },
-            registerUpgrade(route: { path: string }) {
-              upgrades.push(route.path)
+            registerUpgrade(route: { path: string; auth?: string }) {
+              upgrades.push({ path: route.path, auth: route.auth })
               return () => {}
             },
           },
@@ -2084,16 +2085,40 @@ describe("bot-core apply", () => {
       },
     })
     const spaceRoutes = () =>
-      routes.filter((route) => route.kind === "prefix").map((route) => [route.kind, route.path])
+      routes
+        .filter((route) => route.kind === "prefix")
+        .map((route) => ({ kind: route.kind, path: route.path, auth: route.auth }))
     expect(spaceRoutes()).toEqual([])
+    h.ctx.on("webserver/authorize" as never, (() => ({ kind: "deny", status: 403 })) as never)
     const home = mkdtempSync(join(tmpdir(), "bot-core-spaces-"))
     try {
       h.ctx.provide("dshHomePath", (...segments: string[]) => join(home, ...segments))
-      await vi.waitFor(() => expect(spaceRoutes()).toEqual([["prefix", "/bot-spaces"]]), {
-        timeout: 2_000,
-        interval: 10,
-      })
-      expect(upgrades).toEqual(["/bot-spaces/ws"])
+      await vi.waitFor(
+        () =>
+          expect(spaceRoutes()).toEqual([
+            { kind: "prefix", path: "/bot-spaces", auth: "anonymous" },
+          ]),
+        {
+          timeout: 2_000,
+          interval: 10,
+        },
+      )
+      expect(upgrades).toEqual([{ path: "/bot-spaces/ws", auth: "anonymous" }])
+      const webServer = h.ctx.get("webServer") as object
+      const decide = (path: string, policy: string) =>
+        (
+          h.ctx as unknown as {
+            bail(subject: object, name: string, request: { url: URL }, policy: string): unknown
+          }
+        ).bail(
+          webServer,
+          "webserver/authorize",
+          { url: new URL(path, "https://dsh.example") },
+          policy,
+        )
+      expect(decide("/bot-spaces/v/x/", "anonymous")).toEqual({ kind: "allow" })
+      expect(decide("/bot-spacesx", "anonymous")).toEqual({ kind: "deny", status: 403 })
+      expect(decide("/bot-spaces/v/x/", "required")).toEqual({ kind: "deny", status: 403 })
       expect(existsSync(join(home, "bot-core", "spaces", "blobs"))).toBe(true)
       expect(botOf(h.ctx).spaces("a")).toEqual([])
     } finally {

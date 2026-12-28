@@ -122,6 +122,7 @@
   ],
   "packages/dsh-bot-core/src/host/bad-web-providers.ts": ["9:45", "10:45"],
   "packages/dsh-bot-core/src/host/bad-web-settings-writes.ts": ["7:44", "8:44", "9:44"],
+  "packages/dsh-bot-core/src/host/bad-webserver-authorize.ts": ["2:108"],
   "packages/dsh-bot-core/src/host/bad-workspace-grant-writes.ts": ["10:56", "11:56"],
   "packages/dsh-bot-core/src/host/bad-workspace-registry.ts": ["8:7", "9:7", "10:7"],
   "packages/dsh-bot-core/src/host/channels/shared-settings.ts": [],
