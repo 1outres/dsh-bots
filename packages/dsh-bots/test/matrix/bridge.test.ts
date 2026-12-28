@@ -1,6 +1,7 @@
 import type {
   BotChannelConnectionState,
   BotChannelLink,
+  BotDeliveryFailure,
   BotInboundMessage,
   ChannelInquiryView,
   InquiryAnswerResult,
@@ -23,11 +24,14 @@ const SHARED: MatrixShared = {
   defaultOwner: "",
 }
 
-function harness(cursor?: {
-  readonly since: string
-  readonly roomId: string
-  readonly lastEventId: string
-}) {
+function harness(
+  cursor?: {
+    readonly since: string
+    readonly roomId: string
+    readonly lastEventId: string
+  },
+  language = "",
+) {
   const batches: MatrixSync[] = []
   let release: () => void = () => {}
   const api = fakeApi({
@@ -42,6 +46,7 @@ function harness(cursor?: {
     },
   })
   const delivered: BotInboundMessage[] = []
+  let refusal: BotDeliveryFailure | undefined
   const states: BotChannelConnectionState[] = []
   const answers: unknown[] = []
   const inquiryAnswers: { inquiryId: string; choice: string; person: string }[] = []
@@ -54,11 +59,12 @@ function harness(cursor?: {
   const controller = new AbortController()
   const link: BotChannelLink<MatrixSettings, MatrixShared> = {
     bot: { id: "b1", name: "Bot" },
-    settings: { home: "dm", approvers: ["@alice:example.org"], language: "" },
+    settings: { home: "dm", approvers: ["@alice:example.org"], language },
     shared: SHARED,
     signal: controller.signal,
     commands: [{ id: "status", description: { en: "status" }, access: "anyone" }],
     deliver: async (message) => {
+      if (refusal !== undefined) return { delivered: false, failure: refusal }
       delivered.push(message)
       return {
         delivered: true,
@@ -146,6 +152,9 @@ function harness(cursor?: {
     keepInquiry(next: ChannelInquiryView | undefined) {
       shownInquiry = next
     },
+    refuse(next: BotDeliveryFailure) {
+      refusal = next
+    },
   }
 }
 
@@ -155,6 +164,38 @@ const sends = (api: ReturnType<typeof fakeApi>) =>
     .map((call) => call.args[2] as Record<string, unknown>)
 
 describe("Matrix bridge", () => {
+  it("says the bot's VM is being updated in the bot's language when a message is not delivered", async () => {
+    const h = harness(undefined, "ja")
+    await settle()
+    h.refuse({
+      code: "vm-updating",
+      message: "The bot's VM is being updated. Send the message again when it is done.",
+      values: {},
+    })
+    h.push(event({ eventId: "$vm", content: { msgtype: "m.text", body: "hello" } }))
+    await settle()
+    expect(sends(h.api).at(-1)).toMatchObject({
+      msgtype: "m.notice",
+      body: "⚠️ 届けられませんでした: ボットの VM を更新しています。完了してからもう一度送ってください。",
+    })
+    expect(h.delivered).toEqual([])
+    h.controller.abort()
+  })
+
+  it("says the realizer's problem when the bot's preset is unavailable", async () => {
+    const h = harness()
+    await settle()
+    const problem = "registration failed: boom"
+    h.refuse({ code: "preset-unavailable", message: problem, values: { problem } })
+    h.push(event({ eventId: "$preset", content: { msgtype: "m.text", body: "hello" } }))
+    await settle()
+    expect(sends(h.api).at(-1)).toMatchObject({
+      msgtype: "m.notice",
+      body: `⚠️ Not delivered: The bot's Agent preset is not ready: ${problem}`,
+    })
+    h.controller.abort()
+  })
+
   it("keeps the last delivered event across syncs without news, so a later gap is caught up", async () => {
     const h = harness({ since: "s0", roomId: "!dm:example.org", lastEventId: "$old" })
     await settle()

@@ -6,6 +6,7 @@ import { createMainOrigins } from "../src/host/channels/origins"
 import { someChannels } from "../src/host/channels/targets"
 import { createMainInputPanel, WEB_INPUT_SOURCE_ID } from "../src/host/main-input/panel"
 import { createInputStaging } from "../src/host/main-input/staging"
+import type { PresetAvailability } from "../src/host/preset/availability"
 import type { MainInputLimits } from "../src/shared/main-input"
 
 const OWNER = { kind: "owner" }
@@ -36,6 +37,7 @@ function setup() {
   const busy: Record<string, BotDeliveryMode> = { a: "steer" }
   const asked: string[] = []
   let main: string | undefined = "main-a"
+  let preset: PresetAvailability = { kind: "ready" }
   const stops: string[] = []
   const pendingReads: [string, string][] = []
   const pendingDiscards: [string, string][] = []
@@ -89,6 +91,7 @@ function setup() {
       ...content,
       text: content.text.replace("secret", "[withheld]"),
     }),
+    preset: () => preset,
   }
   const staging = createInputStaging({
     rules: () => ({ ttlMs: 60_000, chunkBytes: 512, check: () => undefined }),
@@ -141,6 +144,9 @@ function setup() {
     setMain: (value: string | undefined) => {
       main = value
     },
+    setPreset: (value: PresetAvailability) => {
+      preset = value
+    },
   }
 }
 
@@ -160,6 +166,41 @@ const stop = (
 ) => panel.stop(caller, botId, `s-${++nextStop}`)
 
 describe("Main input from the Web UI", () => {
+  it("refuses while the bot's VM is being updated and keeps the message unsent", async () => {
+    const { panel, prompts, admitted, setPreset } = setup()
+    setPreset({ kind: "updating" })
+    expect(
+      await panel.send(OWNER, "a", { requestId: "r-vm", text: "hello", attachments: [] }),
+    ).toEqual({
+      sent: false,
+      failure: {
+        code: "vm-updating",
+        message: "The bot's VM is being updated. Send the message again when it is done.",
+        values: {},
+      },
+    })
+    expect(prompts).toEqual([])
+    expect(admitted).toEqual([])
+  })
+
+  it("refuses with the realizer's problem when the bot's preset is unavailable", async () => {
+    const { panel, prompts, admitted, setPreset } = setup()
+    const problem = "registration failed: boom"
+    setPreset({ kind: "unavailable", problem })
+    expect(
+      await panel.send(OWNER, "a", { requestId: "r-preset", text: "hello", attachments: [] }),
+    ).toEqual({
+      sent: false,
+      failure: {
+        code: "preset-unavailable",
+        message: `The bot's Agent preset is not ready: ${problem}`,
+        values: { problem },
+      },
+    })
+    expect(prompts).toEqual([])
+    expect(admitted).toEqual([])
+  })
+
   it("delivers the owner's text through the Main's input gate, without a channel header", async () => {
     const { panel, prompts, admitted } = setup()
     expect(

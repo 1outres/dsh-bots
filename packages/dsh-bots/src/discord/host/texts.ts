@@ -32,8 +32,31 @@ export function turnNotice(turn: BotTurnState, locale: DiscordLocale): string | 
   }
 }
 
+function failureReason(failure: BotDeliveryFailure, locale: DiscordLocale): string {
+  switch (failure.code) {
+    case "vm-updating":
+      return pick(
+        {
+          en: "The bot's VM is being updated. Send the message again when it is done.",
+          ja: "ボットの VM を更新しています。完了してからもう一度送ってください。",
+        },
+        locale,
+      )
+    case "preset-unavailable":
+      return pick(
+        {
+          en: `The bot's Agent preset is not ready: ${failure.values.problem}`,
+          ja: `ボットのエージェントプリセットの準備ができていません: ${failure.values.problem}`,
+        },
+        locale,
+      )
+    default:
+      return failure.message
+  }
+}
+
 export function deliveryFailureText(failure: BotDeliveryFailure, locale: DiscordLocale): string {
-  return `⚠️ ${pick({ en: "Not delivered", ja: "届けられませんでした" }, locale)}: ${failure.message}`
+  return `⚠️ ${pick({ en: "Not delivered", ja: "届けられませんでした" }, locale)}: ${failureReason(failure, locale)}`
 }
 
 function statusText(status: BotConversationStatus, locale: DiscordLocale): string {

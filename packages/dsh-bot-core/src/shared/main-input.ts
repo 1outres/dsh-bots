@@ -38,6 +38,8 @@ export type BotInputFailureCode =
   | "environment-unavailable"
   | "save-failed"
   | "rejected"
+  | "vm-updating"
+  | "preset-unavailable"
 
 export type MainInputFailureCode =
   | BotInputFailureCode
@@ -60,6 +62,8 @@ export interface BotInputFailureValues {
   readonly "environment-unavailable": Record<never, never>
   readonly "save-failed": Record<never, never>
   readonly rejected: Record<never, never>
+  readonly "vm-updating": Record<never, never>
+  readonly "preset-unavailable": { readonly problem: string }
 }
 
 export type MainInputFailureValues = BotInputFailureValues & {
@@ -105,6 +109,8 @@ const RETRYABLE_FAILURE: Readonly<Record<MainInputFailureCode, boolean>> = {
   "environment-unavailable": true,
   "save-failed": true,
   rejected: false,
+  "vm-updating": false,
+  "preset-unavailable": false,
 }
 
 export const isRetryableFailure = (code: MainInputFailureCode): boolean => RETRYABLE_FAILURE[code]

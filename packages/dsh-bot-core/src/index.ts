@@ -281,6 +281,7 @@ import {
 import { createPeerStore } from "./host/peers/store"
 import { createBotPermissions, type PermissionPresets } from "./host/permission"
 import { createSessionPreparations } from "./host/preparations"
+import { presetAvailability } from "./host/preset/availability"
 import { createTemplateCatalog } from "./host/preset/catalog"
 import { pluginNamesOf } from "./host/preset/compose"
 import { createPresetConfigurator, PresetConfigurationError } from "./host/preset/configure"
@@ -4885,6 +4886,15 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     newRequestId: () => randomUUID(),
     origins,
     admit: (botId, work) => mains.admit(botId, work),
+    preset: (botId) =>
+      presetAvailability(
+        {
+          registration: realizer.registration,
+          state: presetState,
+          environment: environments,
+        },
+        botId,
+      ),
   }
 
   const mainInputLimits = (): MainInputLimits => {

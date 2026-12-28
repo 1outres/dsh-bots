@@ -15,6 +15,7 @@ type PlainCode =
   | "environment-unavailable"
   | "save-failed"
   | "rejected"
+  | "vm-updating"
   | "unknown-pending"
   | "stop-failed"
 
@@ -28,6 +29,7 @@ const PLAIN_TEXT: { readonly [Code in PlainCode]: MessageKey } = {
   "environment-unavailable": "mainComposer.failure.environment-unavailable",
   "save-failed": "mainComposer.failure.save-failed",
   rejected: "mainComposer.failure.rejected",
+  "vm-updating": "mainComposer.failure.vm-updating",
   "unknown-pending": "mainComposer.failure.unknown-pending",
   "stop-failed": "mainComposer.failure.stop-failed",
 }
@@ -58,6 +60,8 @@ export function failureText(t: Translate, failure: MainInputFailure): string {
       return t("mainComposer.failure.unreadable", { name: failure.values.name })
     case "incomplete-attachment":
       return t("mainComposer.failure.incomplete-attachment", { name: failure.values.name })
+    case "preset-unavailable":
+      return t("mainComposer.failure.preset-unavailable", { problem: failure.values.problem })
     case "not-owner":
     case "unknown-bot":
     case "no-main-session":
@@ -67,6 +71,7 @@ export function failureText(t: Translate, failure: MainInputFailure): string {
     case "environment-unavailable":
     case "save-failed":
     case "rejected":
+    case "vm-updating":
     case "unknown-pending":
     case "stop-failed":
       return t(PLAIN_TEXT[failure.code])

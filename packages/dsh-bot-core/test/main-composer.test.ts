@@ -291,6 +291,32 @@ describe("Main composer failure text", () => {
     ).toBe("ボットがメッセージを受け取れませんでした。もう一度試してください。")
   })
 
+  it("says the bot's VM is being updated, or shows the preset's problem", () => {
+    const updating: MainInputFailure = {
+      code: "vm-updating",
+      message: "The bot's VM is being updated. Send the message again when it is done.",
+      values: {},
+    }
+    expect(failureText(english, updating)).toBe(
+      "The bot's VM is being updated. Send the message again when it is done.",
+    )
+    expect(failureText(japanese, updating)).toBe(
+      "ボットの VM を更新しています。完了してからもう一度送ってください。",
+    )
+    const problem = "the bot's environment could not be prepared: VM unreachable"
+    const unavailable: MainInputFailure = {
+      code: "preset-unavailable",
+      message: problem,
+      values: { problem },
+    }
+    expect(failureText(english, unavailable)).toBe(
+      `The bot's Agent preset is not ready: ${problem}`,
+    )
+    expect(failureText(japanese, unavailable)).toBe(
+      `ボットのエージェントプリセットの準備ができていません: ${problem}`,
+    )
+  })
+
   it("says a lost connection in one short sentence", () => {
     expect(connectionFailureText(english)).toBe("The connection failed. Try again.")
     expect(problemText(english, { kind: "connection" })).toBe("The connection failed. Try again.")
@@ -685,6 +711,22 @@ describe("Main composer model", () => {
     expect(model.getSnapshot().draft.text).toBe("x")
     model.setText("xy")
     expect(model.getSnapshot().notice).toBeUndefined()
+  })
+
+  it("keeps the draft and says the bot's VM is being updated", async () => {
+    const { fake, model } = await open()
+    fake.refuse({
+      code: "vm-updating",
+      message: "The bot's VM is being updated. Send the message again when it is done.",
+      values: {},
+    })
+    model.setText("x")
+    expect(await model.send()).toBe(false)
+    expect(model.getSnapshot()).toMatchObject({
+      notice: "The bot's VM is being updated. Send the message again when it is done.",
+      sending: false,
+    })
+    expect(model.getSnapshot().draft.text).toBe("x")
   })
 
   it("keeps the draft and checks whether the send arrived when its connection throws", async () => {

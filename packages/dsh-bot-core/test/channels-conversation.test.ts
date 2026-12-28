@@ -11,6 +11,7 @@ import type { ComposedPrompt, PromptPart } from "../src/host/channels/inbound"
 import { createMainOrigins } from "../src/host/channels/origins"
 import { someChannels } from "../src/host/channels/targets"
 import { createInteractionBoard } from "../src/host/interactions/board"
+import type { PresetAvailability } from "../src/host/preset/availability"
 import { CAPABILITIES, inboundMessage, mainFeed } from "./channels-support"
 
 function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
@@ -31,6 +32,11 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
   const published: BotChannelOutput[] = []
   let ids = 0
   let requests = 0
+  let preset: PresetAvailability = { kind: "ready" }
+  const admitted: string[] = []
+  let onAdmit: (() => void) | undefined
+  let onCompose: (() => void) | undefined
+  let onPrompt: (() => void) | undefined
   const origins = createMainOrigins({ kept: 10 })
   const interactions = createInteractionBoard({
     opened: () => {},
@@ -48,6 +54,7 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
       return mode
     },
     async compose({ content, header }) {
+      onCompose?.()
       headers.push(header ?? "")
       return (
         composed ?? {
@@ -59,6 +66,7 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
       )
     },
     async prompt(request) {
+      onPrompt?.()
       if (refusal !== undefined) throw refusal
       prompts.push(request)
     },
@@ -69,8 +77,13 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
       return { ok: true, result: { command: "stop", outcome: "idle" } }
     },
     interactions,
-    admit: (botId, work) => work(mains[botId]),
+    admit: (botId, work) => {
+      admitted.push(botId)
+      onAdmit?.()
+      return work(mains[botId])
+    },
     shield: async (_botId, _sessionId, message) => message,
+    preset: () => preset,
   }
   const controller = new AbortController()
   const open = (botId = "a") =>
@@ -83,6 +96,7 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
     open,
     controller,
     origins,
+    admitted,
     headers,
     activity,
     prompts,
@@ -92,6 +106,18 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
     asked,
     setBusy: (botId: string, mode: BotDeliveryMode) => {
       busy[botId] = mode
+    },
+    setPreset: (value: PresetAvailability) => {
+      preset = value
+    },
+    onAdmit: (hook: () => void) => {
+      onAdmit = hook
+    },
+    onCompose: (hook: () => void) => {
+      onCompose = hook
+    },
+    onPrompt: (hook: () => void) => {
+      onPrompt = hook
     },
     compose: (value: ComposedPrompt) => {
       composed = value
@@ -105,6 +131,83 @@ function setup(capabilities: BotChannelCapabilities = CAPABILITIES) {
 const message = (text: string) => inboundMessage(text)
 
 describe("Main conversation: delivery", () => {
+  it("refuses while the bot's VM is being updated, without reaching the Main session", async () => {
+    const { open, prompts, admitted, setPreset } = setup()
+    setPreset({ kind: "updating" })
+    expect(await open().deliver(message("x"))).toEqual({
+      delivered: false,
+      failure: {
+        code: "vm-updating",
+        message: "The bot's VM is being updated. Send the message again when it is done.",
+        values: {},
+      },
+    })
+    expect(prompts).toEqual([])
+    expect(admitted).toEqual([])
+  })
+
+  it("refuses with the realizer's problem when the bot's preset is unavailable", async () => {
+    const { open, prompts, admitted, setPreset } = setup()
+    const problem = "the bot's environment could not be prepared: VM unreachable"
+    setPreset({ kind: "unavailable", problem })
+    expect(await open().deliver(message("x"))).toEqual({
+      delivered: false,
+      failure: {
+        code: "preset-unavailable",
+        message: `The bot's Agent preset is not ready: ${problem}`,
+        values: { problem },
+      },
+    })
+    expect(prompts).toEqual([])
+    expect(admitted).toEqual([])
+  })
+
+  it("refuses when the preset is lost while the session gate waits", async () => {
+    const { open, prompts, setPreset, onAdmit } = setup()
+    const problem = "the bot's environment is being prepared"
+    onAdmit(() => setPreset({ kind: "unavailable", problem }))
+    expect(await open().deliver(message("x"))).toEqual({
+      delivered: false,
+      failure: {
+        code: "preset-unavailable",
+        message: `The bot's Agent preset is not ready: ${problem}`,
+        values: { problem },
+      },
+    })
+    expect(prompts).toEqual([])
+  })
+
+  it("refuses when the preset is lost while the content is composed", async () => {
+    const { open, prompts, setPreset, onCompose } = setup()
+    const problem = "registration failed: boom"
+    onCompose(() => setPreset({ kind: "unavailable", problem }))
+    expect(await open().deliver(message("x"))).toEqual({
+      delivered: false,
+      failure: {
+        code: "preset-unavailable",
+        message: `The bot's Agent preset is not ready: ${problem}`,
+        values: { problem },
+      },
+    })
+    expect(prompts).toEqual([])
+  })
+
+  it("refuses with the preset's state when prompting fails after the preset is lost", async () => {
+    const { open, prompts, setPreset, onPrompt, refuse } = setup()
+    const problem = "the bot's environment could not be prepared: VM unreachable"
+    onPrompt(() => setPreset({ kind: "unavailable", problem }))
+    refuse(new Error('resume failed for session "main-a": Unknown agent preset: bot-a'))
+    expect(await open().deliver(message("x"))).toEqual({
+      delivered: false,
+      failure: {
+        code: "preset-unavailable",
+        message: `The bot's Agent preset is not ready: ${problem}`,
+        values: { problem },
+      },
+    })
+    expect(prompts).toEqual([])
+  })
+
   it("prompts the bot's Main session with the composed content, queued while idle", async () => {
     const { open, prompts } = setup()
     expect(await open().deliver(message("hi"))).toEqual({

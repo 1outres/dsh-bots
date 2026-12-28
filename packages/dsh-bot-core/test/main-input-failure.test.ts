@@ -24,6 +24,8 @@ describe("which upload failures can be tried again", () => {
       "closed",
       "empty",
       "rejected",
+      "vm-updating",
+      "preset-unavailable",
     ]
     for (const code of final) expect(isRetryableFailure(code), code).toBe(false)
   })

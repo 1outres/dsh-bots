@@ -64,6 +64,7 @@ describe("the /new command", () => {
       interactions,
       admit: (_botId, work) => work("m1"),
       shield: async (_botId, _sessionId, message) => message,
+      preset: () => ({ kind: "ready" }),
     }
     const conversation = openMainConversation(
       deps,
@@ -115,6 +116,7 @@ describe("the /new command", () => {
         interactions,
         admit: (_botId, work) => work("m2"),
         shield: async (_botId, _sessionId, message) => message,
+        preset: () => ({ kind: "ready" }),
       },
       {
         botId: "a",

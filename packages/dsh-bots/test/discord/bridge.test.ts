@@ -288,6 +288,37 @@ describe("Discord bridge: inbound", () => {
       'send dm-in ⚠️ 届けられませんでした: The file "a.zip" (30 MiB) is larger than 25 MiB. (reply to 1001)',
     ])
   })
+
+  it("says the bot's VM is being updated in the bot's language", async () => {
+    const { link, calls, dm } = setup({ language: "ja" })
+    link.refuse({
+      code: "vm-updating",
+      message: "The bot's VM is being updated. Send the message again when it is done.",
+      values: {},
+    })
+    dm()
+    await settle()
+    expect(without(calls, "commands")).toEqual([
+      `react dm-in 1001 ${FAILED_REACTION}`,
+      "send dm-in ⚠️ 届けられませんでした: ボットの VM を更新しています。完了してからもう一度送ってください。 (reply to 1001)",
+    ])
+  })
+
+  it("says the realizer's problem when the bot's preset is unavailable", async () => {
+    const { link, calls, dm } = setup()
+    const problem = "registration failed: boom"
+    link.refuse({
+      code: "preset-unavailable",
+      message: problem,
+      values: { problem },
+    })
+    dm()
+    await settle()
+    expect(without(calls, "commands")).toEqual([
+      `react dm-in 1001 ${FAILED_REACTION}`,
+      `send dm-in ⚠️ Not delivered: The bot's Agent preset is not ready: ${problem} (reply to 1001)`,
+    ])
+  })
 })
 
 describe("Discord bridge: outbound", () => {

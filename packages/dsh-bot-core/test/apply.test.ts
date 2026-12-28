@@ -14,6 +14,7 @@ import type { EnvironmentPanel } from "../src/host/environment-spec/panel"
 import type { FeedbackPanel } from "../src/host/feedback/panel"
 import { DEFAULT_FILES_LIMITS } from "../src/host/files"
 import type { InteractionPanel } from "../src/host/interactions/panel"
+import type { MainInputPanel } from "../src/host/main-input/panel"
 import type { MainPanel } from "../src/host/mains/panel"
 import type { NotesPanel } from "../src/host/notes/panel"
 import type { OnboardingPanel } from "../src/host/onboarding/panel"
@@ -58,6 +59,7 @@ import { memoryNotesFs } from "./support/notes-fs"
 const remotes = vi.hoisted(() => [] as BotsBackend[])
 const fileRemotes = vi.hoisted(() => [] as BotFilesApi[])
 const mainPanels = vi.hoisted(() => [] as MainPanel[])
+const mainInputPanels = vi.hoisted(() => [] as MainInputPanel[])
 const environmentPanels = vi.hoisted(() => [] as EnvironmentPanel[])
 const onboardingPanels = vi.hoisted(() => [] as OnboardingPanel[])
 const environmentHostPanels = vi.hoisted(() => [] as EnvironmentHostPanel[])
@@ -99,7 +101,11 @@ vi.mock("../src/host/remote", () => ({
   BotSendersRemoteService: class {},
   BotInquiriesRemoteService: class {},
   BotMainViewRemoteService: class {},
-  BotMainInputRemoteService: class {},
+  BotMainInputRemoteService: class {
+    constructor(_ctx: unknown, panel: MainInputPanel) {
+      mainInputPanels.push(panel)
+    }
+  },
   BotMainsRemoteService: class {
     constructor(_ctx: unknown, panel: MainPanel) {
       mainPanels.push(panel)
@@ -342,6 +348,7 @@ interface FakeAccessPolicy {
 
 function host(rows: Map<string, BotRecord>, root: Context) {
   const log: string[] = []
+  const prompts: unknown[] = []
   const memberships = new Map<string, BotSessionRecord>()
   const otherTables = new Map<string, Map<string, unknown>>()
   const otherTable = (domain: string, name: string) => {
@@ -702,6 +709,9 @@ function host(rows: Map<string, BotRecord>, root: Context) {
         return { sessionId: created.id, agentPreset: request.agentPreset }
       },
       rename: async () => {},
+      prompt: async (request: unknown) => {
+        prompts.push(request)
+      },
       resolveAgent: async (sessionId: string) => ({
         agent: {
           followup: (message: { content: { text: string }[]; source: { summary: string } }) => {
@@ -858,6 +868,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
     },
     profileDefault,
     log,
+    prompts,
     presets,
     typertContributions,
     globals,
@@ -2937,6 +2948,35 @@ describe("bot-core apply", () => {
       ])
       expect(view.mainSessionId).toBe(rows.get(id)?.mainSessionId)
       expect(rows.get(id)?.mainOnBotPreset).toBe(true)
+    })
+
+    it("refuses a Web message while the environment is preparing, before prompting", async () => {
+      const rows = new Map([["a", bot()]])
+      const h = await start(rows, [], { environment: false })
+      await flush()
+      h.env.state.hold = true
+      botOf(h.ctx).registerEnvironment(h.env.environment)
+      await flush()
+      const panel = mainInputPanels.at(-1)
+      if (panel === undefined) throw new Error("no Main input panel")
+      expect(
+        await panel.send({ kind: "owner" }, "a", {
+          requestId: "request",
+          text: "hello",
+          attachments: [],
+        }),
+      ).toEqual({
+        sent: false,
+        failure: {
+          code: "vm-updating",
+          message: "The bot's VM is being updated. Send the message again when it is done.",
+          values: {},
+        },
+      })
+      expect(h.prompts).toEqual([])
+      h.env.state.hold = false
+      h.env.release("a")
+      await flush()
     })
 
     it("makes a new bot's spec within the Host's capacity, and refuses one the Host cannot give", async () => {

@@ -85,10 +85,13 @@ interface MainInputFailure {
 `host/channels/delivery.ts` の `deliverToMain` をチャネル（`host/channels/conversation.ts`）と Web（`host/main-input/panel.ts`）の両方が使う。
 
 ```
-入力ゲート（mains.admit: メンテナンス・長い無操作の切り替えの判断）→ その時点の Main → vault の shield（inbound-message）
+プリセットの確認（会話を再開する前に、環境の作成・更新中なら `vm-updating`、プリセットが未登録なら realizer の理由を持つ `preset-unavailable` で断る）
+→ 入力ゲート（mains.admit: メンテナンス・長い無操作の切り替えの判断）→ その時点の Main → vault の shield（inbound-message）
 → composePrompt（画像は画像の部分にし、画像もファイルもボットの環境の .inbox/<時刻>-<出どころ>/ に保存して「Attached files, saved in your workspace:」の段落。docs/specs/bot-managed-operator.md §4.2）
 → sessionController.prompt（idle なら queue、実行中はボットの設定 busyDelivery: steer / queue）
 ```
+
+- プリセットの確認は `host/preset/availability.ts` が realizer の登録状態と環境の状態から行う。`vm-updating` はボットの VM を作成・更新中であることだけを伝え、画面やチャネルの言語で表示する。`preset-unavailable` は realizer の `problem` に「The bot's Agent preset is not ready: 」を付けた文を `message` に、`problem` を `values.problem` に入れる。ボットのプリセットを使わない旧 Main は断らない。どちらもメッセージをためたり、同じ `requestId` で自動的に送り直したりしない。
 
 - 出どころ（`MainInputSource`）: チャネルは `{ id: channelId, attachments: そのチャネルの能力 }` とヘッダ行、Web は `{ id: "web", attachments: { maxCount, maxBytes: maxFileBytes } }` で **ヘッダ行なし**。
   ボットのプロンプトの「ヘッダの無いメッセージは Web UI のオーナーが書いたもの」（`host/prompt/texts.ts`）がそのまま当てはまり、Main のタイムラインでも経路「Web UI」のオーナーとして出る。

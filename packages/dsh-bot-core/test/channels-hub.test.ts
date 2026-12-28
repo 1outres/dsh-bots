@@ -122,6 +122,7 @@ function setup(
     newRequestId: () => "request",
     admit: (botId, work) => work(botId === "a" ? "main-a" : undefined),
     shield: async (_botId, _sessionId, message) => message,
+    preset: () => ({ kind: "ready" }),
     mainSessionOf: (botId) => (botId === "a" ? "main-a" : undefined),
     activityOf: () => "idle",
     busyMode: () => "queue",

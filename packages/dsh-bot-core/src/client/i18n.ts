@@ -932,6 +932,9 @@ const EN = {
   "mainComposer.failure.environment-unavailable": "The bot cannot take files right now.",
   "mainComposer.failure.save-failed": "The files could not be saved in the bot's workspace.",
   "mainComposer.failure.rejected": "The bot did not take the message. Try again.",
+  "mainComposer.failure.vm-updating":
+    "The bot's VM is being updated. Send the message again when it is done.",
+  "mainComposer.failure.preset-unavailable": "The bot's Agent preset is not ready: {problem}",
   "mainComposer.failure.unknown-pending": "That message is no longer waiting.",
   "mainComposer.failure.stop-failed": "The turn could not be stopped. Try again.",
   "registration.refused.modelSeat":
@@ -1877,6 +1880,10 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "mainComposer.failure.save-failed": "ボットの作業場所にファイルを保存できませんでした。",
   "mainComposer.failure.rejected":
     "ボットがメッセージを受け取れませんでした。もう一度試してください。",
+  "mainComposer.failure.vm-updating":
+    "ボットの VM を更新しています。完了してからもう一度送ってください。",
+  "mainComposer.failure.preset-unavailable":
+    "ボットのエージェントプリセットの準備ができていません: {problem}",
   "mainComposer.failure.unknown-pending": "このメッセージはもう残っていません。",
   "mainComposer.failure.stop-failed": "ターンを止められませんでした。もう一度試してください。",
   "registration.refused.modelSeat":

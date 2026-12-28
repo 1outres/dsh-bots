@@ -4,6 +4,7 @@ import type {
   BotDeliveryMode,
   BotDeliveryResult,
 } from "../../channel-contract"
+import type { PresetAvailability } from "../preset/availability"
 import type { ComposedPrompt, InboundContent, PromptPart } from "./inbound"
 import type { MainMessageOrigin, MainOrigins } from "./origins"
 
@@ -38,6 +39,7 @@ export interface MainDeliveryDeps {
   origins: Pick<MainOrigins, "remember" | "forget">
   admit<T>(botId: string, work: (sessionId: string | undefined) => Promise<T>): Promise<T>
   shield(botId: string, sessionId: string, content: InboundContent): Promise<InboundContent>
+  preset(botId: string): PresetAvailability
 }
 
 export interface MainDeliveryRequest {
@@ -57,6 +59,31 @@ const closed = (): BotDeliveryResult => ({
   failure: { code: "closed", message: CLOSED, values: {} },
 })
 
+function presetRefusal(availability: PresetAvailability): BotDeliveryResult | undefined {
+  switch (availability.kind) {
+    case "ready":
+      return undefined
+    case "updating":
+      return {
+        delivered: false,
+        failure: {
+          code: "vm-updating",
+          message: "The bot's VM is being updated. Send the message again when it is done.",
+          values: {},
+        },
+      }
+    case "unavailable":
+      return {
+        delivered: false,
+        failure: {
+          code: "preset-unavailable",
+          message: `The bot's Agent preset is not ready: ${availability.problem}`,
+          values: { problem: availability.problem },
+        },
+      }
+  }
+}
+
 export function deliverToMain(
   deps: MainDeliveryDeps,
   request: MainDeliveryRequest,
@@ -64,6 +91,9 @@ export function deliverToMain(
 ): Promise<BotDeliveryResult> {
   const { botId, source, header } = request
   if (signal.aborted) return Promise.resolve(closed())
+  const presetRefusalNow = () => presetRefusal(deps.preset(botId))
+  const refusal = presetRefusalNow()
+  if (refusal !== undefined) return Promise.resolve(refusal)
   return deps.admit(botId, async (sessionId): Promise<BotDeliveryResult> => {
     if (signal.aborted) return closed()
     if (sessionId === undefined) {
@@ -76,15 +106,21 @@ export function deliverToMain(
         },
       }
     }
+    const waited = presetRefusalNow()
+    if (waited !== undefined) return waited
     const content = await deps.shield(botId, sessionId, request.content)
     let composed: ComposedPrompt
     try {
       composed = await deps.compose({ botId, source, content, header }, signal)
     } catch (error) {
       if (signal.aborted) return closed()
+      const lost = presetRefusalNow()
+      if (lost !== undefined) return lost
       throw error
     }
     if (!composed.ok) return { delivered: false, failure: composed.failure }
+    const lost = presetRefusalNow()
+    if (lost !== undefined) return lost
     const mode: BotDeliveryMode =
       deps.activityOf(sessionId) === "running" ? deps.busyMode(botId) : "queue"
     const requestId = request.requestId ?? deps.newRequestId()
@@ -94,6 +130,8 @@ export function deliverToMain(
     } catch (error) {
       deps.origins.forget(botId, requestId)
       if (signal.aborted) return closed()
+      const lost = presetRefusalNow()
+      if (lost !== undefined) return lost
       return {
         delivered: false,
         failure: { code: "rejected", message: messageOf(error), values: {} },
