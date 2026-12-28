@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { CONTRACT_VERSION } from "@loutres/dsh-connectors/contract"
 import { describe, expect, it } from "vitest"
 import { checkTargetContract, TARGET_CONTRACT_RANGE } from "../src/target-contract"
 
@@ -33,11 +34,14 @@ describe("the connector platform contract", () => {
     },
   )
 
-  it("uses the same range as every platform dependency", () => {
-    for (const directory of ["dsh-bot-core", "dsh-bots"]) {
-      for (const name of platformPackages) {
-        expect(manifest(directory).dependencies?.[name]).toBe(TARGET_CONTRACT_RANGE)
-      }
-    }
+  it("accepts the contract of the installed platform", () => {
+    expect(() => checkTargetContract({ contract: CONTRACT_VERSION })).not.toThrow()
+  })
+
+  it("depends on one range of the platform packages everywhere", () => {
+    const ranges = ["dsh-bot-core", "dsh-bots"].flatMap((directory) =>
+      platformPackages.map((name) => manifest(directory).dependencies?.[name]),
+    )
+    expect(new Set(ranges)).toEqual(new Set(["^0.3.0"]))
   })
 })

@@ -11,8 +11,22 @@
       name: "@loutres/dsh-connectors-default/outline-provider"
     - id: connector-redmine-provider
       name: "@loutres/dsh-connectors-default/redmine-provider"
+    - id: connector-mattermost-provider
+      name: "@loutres/dsh-connectors-default/mattermost-provider"
+    - id: connector-lettucemeet-provider
+      name: "@loutres/dsh-connectors-default/lettucemeet-provider"
     - id: connector-proton-provider
       name: "@loutres/dsh-connectors-default/proton-provider"
+    - id: connector-notion-provider
+      name: "@loutres/dsh-connectors-default/notion-provider"
+    - id: connector-cloudflare-provider
+      name: "@loutres/dsh-connectors-default/cloudflare-provider"
+    - id: connector-github-provider
+      name: "@loutres/dsh-connectors-default/github-provider"
+    - id: connector-scrapbox-provider
+      name: "@loutres/dsh-connectors-default/scrapbox-provider"
+    - id: connector-matrix-provider
+      name: "@loutres/dsh-connectors-default/matrix-provider"
     - id: connector-gmail
       name: "@loutres/dsh-connectors-default/gmail"
     - id: connector-gcal
@@ -23,8 +37,26 @@
       name: "@loutres/dsh-connectors-default/outline"
     - id: connector-redmine
       name: "@loutres/dsh-connectors-default/redmine"
+    - id: connector-lettucemeet
+      name: "@loutres/dsh-connectors-default/lettucemeet"
     - id: connector-proton
       name: "@loutres/dsh-connectors-default/proton"
+    - id: connector-mattermost
+      name: "@loutres/dsh-connectors-default/mattermost"
+    - id: connector-notion
+      name: "@loutres/dsh-connectors-default/notion"
+    - id: connector-cloudflare
+      name: "@loutres/dsh-connectors-default/cloudflare"
+    - id: connector-linear
+      name: "@loutres/dsh-connectors-default/linear"
+    - id: connector-linear-provider
+      name: "@loutres/dsh-connectors-default/linear-provider"
+    - id: connector-github
+      name: "@loutres/dsh-connectors-default/github"
+    - id: connector-scrapbox
+      name: "@loutres/dsh-connectors-default/scrapbox"
+    - id: connector-matrix
+      name: "@loutres/dsh-connectors-default/matrix"
     - id: bot-ui
       name: "@loutres/dsh-bots"
     - id: bot-core
