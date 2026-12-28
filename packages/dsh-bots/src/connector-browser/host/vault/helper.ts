@@ -1,4 +1,5 @@
-import type { BotConnectorEnvironment, VaultKit } from "@loutres/dsh-bot-core"
+import type { VaultKit } from "@loutres/dsh-bot-core"
+import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
 import { type SecretHelperRun, startSecretHelper } from "../helper/run"
 import { type HelperReply, parseReply } from "./protocol"
 
@@ -7,7 +8,7 @@ export type VaultHelperRun = Omit<SecretHelperRun, "next"> & {
 }
 
 export async function startHelper(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   script: string,
   signal: AbortSignal,
   kit: VaultKit,

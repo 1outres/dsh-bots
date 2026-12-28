@@ -25,6 +25,7 @@ export function memoryTables(): MatrixTables {
     cards: memoryTable(),
     digests: memoryTable(),
     incidents: memoryTable(),
+    inquiryCards: memoryTable(),
   }
 }
 

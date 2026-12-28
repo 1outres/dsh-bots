@@ -29,7 +29,7 @@ describe("write queue jobs (rule 100)", () => {
         queueJobProblems(file).map((problem) => `${file.slice(core.length + 1)}:${problem}`),
       ),
     ).toEqual([])
-    expect(checker.jobs()).toBeGreaterThanOrEqual(120)
+    expect(checker.jobs()).toBeGreaterThanOrEqual(110)
   }, 120_000)
 
   it("accept jobs that decide and write, also through helpers of the same file", () => {

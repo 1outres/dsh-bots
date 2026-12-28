@@ -1,8 +1,15 @@
 import type { BotAvatar } from "./avatar"
-import { BOT_CREATION_OPTIONS, type BotCreationOption } from "./connectors"
 import type { BotEnvironmentCapacityState, BotEnvironmentNeed } from "./environment"
 import type { BotModelCatalog, BotModelsChange, BotModelsView } from "./models"
 import type { BotToolExecution } from "./tool-execution"
+
+export const BOT_CREATION_OPTIONS = ["workstation"] as const
+
+export type BotCreationOption = (typeof BOT_CREATION_OPTIONS)[number]
+
+export function isBotCreationOption(value: unknown): value is BotCreationOption {
+  return (BOT_CREATION_OPTIONS as readonly unknown[]).includes(value)
+}
 
 export const BOT_DELIVERY_MODES = ["steer", "queue"] as const
 

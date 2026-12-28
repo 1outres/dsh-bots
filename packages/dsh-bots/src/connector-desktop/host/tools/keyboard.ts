@@ -1,7 +1,11 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { KEY_COMBO, PASTE_COMBOS } from "../agent/protocol"
 import { between } from "./arguments"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 import { sendInput } from "./pointer"
 
 const MAX_TYPE = 20_000
@@ -15,7 +19,7 @@ function combo(value: string): string {
   return value
 }
 
-export function keyboardTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function keyboardTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

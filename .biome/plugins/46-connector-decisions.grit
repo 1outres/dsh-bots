@@ -2,6 +2,6 @@ JsCallExpression(callee = $callee) as $call where {
   $callee <: or { `$_.recordDecision`, `$_?.recordDecision` },
   register_diagnostic(
     span = $call,
-    message = "Design rule 46: do not record a connector decision here; go through host/connectors/approvals.ts, which checks that the person is the bot's owner (the DSH owner in the Web UI, a channel's approvers) before the broker records it."
+    message = "Design rule 46: do not record a connector decision here; go through host/approvals/approvals.ts, which checks that the person is the bot's owner (the DSH owner in the Web UI, a channel's approvers) before the broker records it."
   )
 }

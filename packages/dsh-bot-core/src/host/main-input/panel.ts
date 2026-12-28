@@ -11,8 +11,8 @@ import type {
   MainStageResult,
   MainStopResult,
 } from "../../shared/main-input"
+import type { RemoteCaller } from "../approvals/approvals"
 import { deliverToMain, type MainDeliveryDeps, type MainInputSource } from "../channels/delivery"
-import type { RemoteCaller } from "../connectors/approvals"
 import { BOT_REQUEST_RULES, createIdempotency } from "../idempotency"
 import type { InputStaging } from "./staging"
 

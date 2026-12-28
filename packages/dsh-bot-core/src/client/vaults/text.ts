@@ -1,4 +1,4 @@
-import type { ConnectorText } from "../../shared/connectors"
+import type { ConnectorText } from "@loutres/dsh-connectors/contract"
 import type { VaultFieldKind, VaultGrantView, VaultProviderStatus } from "../../shared/vaults"
 import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"

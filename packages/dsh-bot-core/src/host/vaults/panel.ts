@@ -19,7 +19,7 @@ import {
   vaultLabelProblem,
 } from "../../shared/vaults"
 import type { BotVaultProvider, VaultItemSummary } from "../../vault-contract"
-import type { RemoteCaller } from "../connectors/approvals"
+import type { RemoteCaller } from "../approvals/approvals"
 import type { VaultAccess } from "./access"
 import type { VaultAvailability } from "./availability"
 import type { VaultAccountRecord, VaultGrantRecord, VaultUseRecord } from "./domain"

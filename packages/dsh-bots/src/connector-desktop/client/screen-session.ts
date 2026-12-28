@@ -1,5 +1,6 @@
 import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
 import RFB from "@novnc/novnc"
+import type { Resolution } from "../shared/resolution"
 import type { ScreenHolder, ScreenRequest } from "../shared/screen"
 import { ScreenChannel } from "./channel"
 
@@ -9,6 +10,7 @@ export interface ScreenState {
   readonly status: ScreenStatus
   readonly holder: ScreenHolder
   readonly request: ScreenRequest | null
+  readonly resolution?: Resolution
   readonly retryAt?: number
 }
 
@@ -59,13 +61,21 @@ export class ScreenSession {
   connect(): void {
     if (this.disposed) return
     this.teardown()
-    this.set({ ...INITIAL, request: this.state.request })
+    this.set({
+      ...INITIAL,
+      request: this.state.request,
+      ...(this.state.resolution === undefined ? {} : { resolution: this.state.resolution }),
+    })
     const channel = new ScreenChannel(this.deps.open(), {
       control: (holder, request) => {
         if (this.channel !== channel) return
         if (this.rfb !== undefined) this.rfb.viewOnly = holder !== "self"
         this.set({ holder, request })
         if (holder === "self") this.rfb?.focus()
+      },
+      size: (width, height) => {
+        if (this.channel !== channel) return
+        this.set({ resolution: { width, height } })
       },
     })
     const rfb = new RFB(this.deps.target, channel, { shared: true })

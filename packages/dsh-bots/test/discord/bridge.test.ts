@@ -15,8 +15,8 @@ import type {
 import type { FetchUrl } from "../../src/discord/host/download"
 import { homeOf } from "../../src/discord/host/home"
 import { openIncidentNotices } from "../../src/discord/host/incidents/records"
+import { openInquiryCards } from "../../src/discord/host/inquiries/records"
 import { openProfileRecords } from "../../src/discord/host/profile/records"
-import { openInquiryCards } from "../../src/discord/host/senders/records"
 import { PULSE_DELAY_MS, TYPING_INTERVAL_MS } from "../../src/discord/host/typing"
 import {
   ALLOWED,

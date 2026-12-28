@@ -1,4 +1,4 @@
-import type { ConnectorWaitingSnapshot } from "../../shared/connectors"
+import type { ConnectorWaitingSnapshot } from "../../shared/approvals"
 import { createStore, type Observable } from "../observable"
 import type { RemoteMount } from "../remote"
 import { followStream } from "./follow"

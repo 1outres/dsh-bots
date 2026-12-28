@@ -1,5 +1,5 @@
 import type { BotCreationChoices, BotCreationOffer } from "../shared/bots"
-import { BOT_CREATION_OPTIONS, type BotCreationOption } from "../shared/connectors"
+import { BOT_CREATION_OPTIONS, type BotCreationOption } from "../shared/bots"
 import {
   type BotEnvironmentNeed,
   type InitialEnvironmentSpec,

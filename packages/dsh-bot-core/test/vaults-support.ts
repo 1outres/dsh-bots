@@ -129,7 +129,7 @@ export function vaultHarness(options: { readonly scanLimit?: number } = {}) {
     access,
     availability,
     guard,
-    fillers: () => [{ id: "browser", name: "Browser" }],
+    fillers: () => [{ id: "browser", name: { en: "Browser" } }],
     onFillersChange: () => () => {},
     exists: (botId) => bots.has(botId),
     newId: (prefix) => `${prefix}-${(++ids).toString(16).padStart(8, "0")}`,

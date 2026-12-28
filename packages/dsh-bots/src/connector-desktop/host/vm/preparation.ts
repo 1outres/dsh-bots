@@ -1,7 +1,8 @@
-import type { BotConnectorBotContext, BotConnectorPreparation } from "@loutres/dsh-bot-core"
+import type { ConnectorPreparation } from "@loutres/dsh-connectors/contract"
 import { type Resolution, resolutionOf } from "../../shared/resolution"
 import { connectAgent } from "../agent/connect"
 import type { RpcClientDeps } from "../agent/rpc"
+import { botContextOf, type DesktopBotContext } from "../run"
 import { readVmUser, run } from "./commands"
 import {
   type InstalledFile,
@@ -71,9 +72,9 @@ export function displaySize(xdpyinfo: string): Resolution {
 
 const sameSize = (a: Resolution, b: Resolution) => a.width === b.width && a.height === b.height
 
-export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConnectorPreparation {
+export function createDesktopPreparation(deps: DesktopPreparationDeps): ConnectorPreparation {
   const userCtl = (
-    context: BotConnectorBotContext,
+    context: DesktopBotContext,
     user: VmUser,
     args: readonly string[],
     accept?: readonly number[],
@@ -85,7 +86,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
       ...(accept === undefined ? {} : { accept }),
     })
 
-  const readDisplay = async (context: BotConnectorBotContext, user: VmUser) => {
+  const readDisplay = async (context: DesktopBotContext, user: VmUser) => {
     const result = await run(context.environment, ["xdpyinfo", "-display", DISPLAY], {
       signal: context.signal,
       env: displayEnv(user),
@@ -94,10 +95,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
     return displaySize(result.stdout)
   }
 
-  const installPackages = async (
-    context: BotConnectorBotContext,
-    progress: (step: string) => void,
-  ) => {
+  const installPackages = async (context: DesktopBotContext, progress: (step: string) => void) => {
     const status = await run(
       context.environment,
       ["dpkg-query", "-W", DPKG_FORMAT, ...DESKTOP_PACKAGES],
@@ -117,7 +115,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
     )
   }
 
-  const changedUnits = async (context: BotConnectorBotContext, files: readonly InstalledFile[]) => {
+  const changedUnits = async (context: DesktopBotContext, files: readonly InstalledFile[]) => {
     const changed = new Set<string>()
     for (const [unit, targets] of Object.entries(RESTARTED_BY)) {
       for (const target of targets) {
@@ -136,7 +134,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   const installFiles = async (
-    context: BotConnectorBotContext,
+    context: DesktopBotContext,
     user: VmUser,
     files: readonly InstalledFile[],
   ) => {
@@ -172,7 +170,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   const startSession = async (
-    context: BotConnectorBotContext,
+    context: DesktopBotContext,
     user: VmUser,
     resolution: Resolution,
     changed: ReadonlySet<string>,
@@ -201,7 +199,7 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
     await userCtl(context, user, ["start", UNITS.chrome])
   }
 
-  const check = async (context: BotConnectorBotContext, user: VmUser, resolution: Resolution) => {
+  const check = async (context: DesktopBotContext, user: VmUser, resolution: Resolution) => {
     const size = await readDisplay(context, user)
     if (!sameSize(size, resolution)) {
       throw new Error(
@@ -213,7 +211,8 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
   }
 
   return {
-    async prepare(context, progress) {
+    async prepare(raw, progress) {
+      const context = botContextOf(raw)
       const resolution = resolutionOf(context.settings)
       progress("reading the bot's account")
       const user = await readVmUser(context.environment, context.signal)
@@ -228,7 +227,8 @@ export function createDesktopPreparation(deps: DesktopPreparationDeps): BotConne
       progress("checking the display and the agent")
       await check(context, user, resolution)
     },
-    async unprepare(context) {
+    async unprepare(raw) {
+      const context = botContextOf(raw)
       const user = await readVmUser(context.environment, context.signal)
       await userCtl(context, user, ["disable", "--now", ...ALL_UNITS])
     },

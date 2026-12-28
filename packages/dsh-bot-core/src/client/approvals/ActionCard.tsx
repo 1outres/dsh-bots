@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { ConnectorActionView, ConnectorDecision } from "../../shared/connectors"
+import type { ConnectorActionView, ConnectorDecision } from "../../shared/approvals"
 import { localeFormat } from "../locale-format"
 import type { Translate } from "../types"
 import { Button, StatusPill } from "../ui"
@@ -139,6 +139,12 @@ function Outcome({ t, action }: { readonly t: Translate; readonly action: Connec
       return (
         <p className="dshb-action-outcome" data-tone="danger">
           {t("approvals.outcome.interrupted")}
+        </p>
+      )
+    case "dropped":
+      return (
+        <p className="dshb-action-outcome" data-tone="danger">
+          {t("approvals.outcome.dropped", { reason: status.reason })}
         </p>
       )
     case "succeeded": {

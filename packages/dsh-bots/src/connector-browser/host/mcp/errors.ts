@@ -1,4 +1,4 @@
-import { McpProtocolError, McpUnavailableError } from "@loutres/dsh-bot-core/mcp"
+import { McpProtocolError, McpUnavailableError } from "@loutres/dsh-connectors/mcp"
 
 export function mcpErrorText(error: unknown): string | undefined {
   if (error instanceof McpUnavailableError) {

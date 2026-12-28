@@ -1,13 +1,17 @@
-import type { ConnectorPanelFrame, ConnectorPanelProps } from "@loutres/dsh-bot-core"
+import type { ConnectorPanelFrame, ConnectorPanelStream } from "@loutres/dsh-bot-core"
+import type { PanelView } from "@loutres/dsh-connectors/contract"
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { type Resolution, resolutionOf } from "../shared/resolution"
+import type { Resolution } from "../shared/resolution"
 import { SCREEN_STREAM } from "../shared/screen"
 import type { Translate } from "./dsh"
 import { ScreenSession, type ScreenState } from "./screen-session"
 import { PANEL_CSS } from "./styles"
 
-export interface DesktopPanelProps extends ConnectorPanelProps {
+export interface DesktopPanelProps {
   readonly t: Translate
+  readonly connector: PanelView
+  readonly frame: ConnectorPanelFrame
+  readonly openStream: (name: string) => ConnectorPanelStream
 }
 
 const NO_SUBSCRIPTION = () => () => {}
@@ -74,7 +78,7 @@ function frameStyle(frame: ConnectorPanelFrame, screen: Resolution): CSSProperti
   }
 }
 
-export function DesktopPanel({ t, openStream, frame, connector }: DesktopPanelProps) {
+export function DesktopPanel({ t, openStream, frame }: DesktopPanelProps) {
   const screen = useRef<HTMLDivElement>(null)
   const [session, setSession] = useState<ScreenSession>()
   useEffect(() => {
@@ -101,7 +105,7 @@ export function DesktopPanel({ t, openStream, frame, connector }: DesktopPanelPr
       data-dsdk-frame={frame.presentation}
       data-dsdk-status={state?.status}
       data-dsdk-holder={state?.holder}
-      style={frameStyle(frame, resolutionOf(connector.values))}
+      style={state?.resolution === undefined ? undefined : frameStyle(frame, state.resolution)}
     >
       <style>{PANEL_CSS}</style>
       <div className="dsdk-bar">

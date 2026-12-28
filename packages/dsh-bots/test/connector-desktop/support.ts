@@ -1,13 +1,17 @@
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import type {
-  BotConnectorBotRun,
-  BotConnectorEnvironment,
-  BotConnectorImageInput,
-  BotConnectorToolDefinition,
+  BotEnvironment,
   BotEnvironmentCommand,
   BotEnvironmentCommandResult,
+  BotVaultAccess,
+} from "@loutres/dsh-bot-core/capabilities"
+import type {
+  ConnectorContext,
   ConnectorJson,
-} from "@loutres/dsh-bot-core"
-import { VAULT_KIT } from "@loutres/dsh-bot-core"
+  ConnectorRun,
+  ConnectorSettingValues,
+  ImageInput,
+} from "@loutres/dsh-connectors/contract"
 import type { DesktopAgent } from "../../src/connector-desktop/host/agent/client"
 import type {
   AgentMethod,
@@ -20,6 +24,7 @@ import { DesktopControl } from "../../src/connector-desktop/host/control"
 import { FrameMemory } from "../../src/connector-desktop/host/frame"
 import type { DesktopSession } from "../../src/connector-desktop/host/session"
 import { desktopTools } from "../../src/connector-desktop/host/tools"
+import type { DesktopToolDefinition } from "../../src/connector-desktop/host/tools/define"
 
 export { VAULT_KIT }
 
@@ -69,52 +74,84 @@ export interface AdmitResult {
   readonly height: number
 }
 
+export function contextOf(
+  environment: BotEnvironment,
+  settings: ConnectorSettingValues = {},
+  vault?: BotVaultAccess,
+): ConnectorContext {
+  return {
+    target: { kind: "bot", id: "b1", title: "Bot" },
+    entry: {
+      id: "entry-1",
+      source: "catalog",
+      connector: "desktop",
+      scope: { kind: "target", target: { kind: "bot", id: "b1" } },
+    },
+    settings,
+    signal: new AbortController().signal,
+    capability(key: string) {
+      if (key === "bot.environment") return environment
+      if (key === "bot.vault" && vault !== undefined) return vault
+      throw new Error(`the test has no "${key}" capability`)
+    },
+  } as unknown as ConnectorContext
+}
+
 export function runOf(
   attachment: DesktopSession,
   options: {
     readonly admit?: AdmitResult | string
     readonly caller?: boolean
     readonly botId?: string
+    readonly vault?: BotVaultAccess
   } = {},
-): BotConnectorBotRun<DesktopSession> & { readonly admitted: BotConnectorImageInput[] } {
-  const admitted: BotConnectorImageInput[] = []
+): ConnectorRun<unknown, DesktopSession> & { readonly admitted: ImageInput[] } {
+  const admitted: ImageInput[] = []
   const admit = options.admit ?? { width: 1280, height: 1024 }
   const environment = unusedEnvironment()
+  const botId = options.botId ?? "b1"
   return {
     admitted,
-    subject: { kind: "bot", id: options.botId ?? "b1", name: "Bot" },
+    target: { kind: "bot", id: botId, title: "Bot" },
+    entry: {
+      id: "entry-1",
+      source: "catalog",
+      connector: "desktop",
+      scope: { kind: "target", target: { kind: "bot", id: botId } },
+    },
     settings: { resolution: "1280x1024" },
-    files: environment,
-    environment,
     signal: new AbortController().signal,
     trigger: { kind: "call" },
     attachment,
+    capability(key: string) {
+      if (key === "bot.environment") return environment
+      if (key === "bot.vault" && options.vault !== undefined) return options.vault
+      throw new Error(`the test has no "${key}" capability`)
+    },
     ...(options.caller === false
       ? {}
       : {
           caller: {
             sessionId: "s1",
-            images: {
-              async admit(input: BotConnectorImageInput) {
-                admitted.push(input)
-                if (typeof admit === "string") return { ok: false as const, reason: admit }
-                return {
-                  ok: true as const,
-                  image: {
-                    id: "img1",
-                    width: admit.width,
-                    height: admit.height,
-                    source: { width: 1280, height: 1024 },
-                  },
-                }
-              },
+            async admitImage(input: ImageInput) {
+              admitted.push(input)
+              if (typeof admit === "string") return { ok: false as const, reason: admit }
+              return {
+                ok: true as const,
+                image: {
+                  id: "img1",
+                  width: admit.width,
+                  height: admit.height,
+                  source: { width: 1280, height: 1024 },
+                },
+              }
             },
           },
         }),
-  }
+  } as unknown as ConnectorRun<unknown, DesktopSession> & { readonly admitted: ImageInput[] }
 }
 
-export function unusedEnvironment(): BotConnectorEnvironment {
+export function unusedEnvironment(): BotEnvironment {
   const fail = async () => {
     throw new Error("the environment is not used here")
   }
@@ -133,7 +170,7 @@ export function toolsWith(control = new DesktopControl(() => 0)) {
     deadline: (ms) => AbortSignal.timeout(ms),
     now: () => 0,
   })
-  const byName = (name: string): BotConnectorToolDefinition<BotConnectorBotRun<DesktopSession>> => {
+  const byName = (name: string): DesktopToolDefinition => {
     const tool = list.find((entry) => entry.name === name)
     if (tool === undefined) throw new Error(`no tool ${name}`)
     return tool
@@ -142,9 +179,9 @@ export function toolsWith(control = new DesktopControl(() => 0)) {
 }
 
 export async function execute(
-  tool: BotConnectorToolDefinition<BotConnectorBotRun<DesktopSession>>,
+  tool: DesktopToolDefinition,
   args: ConnectorJson,
-  run: BotConnectorBotRun<DesktopSession>,
+  run: ConnectorRun<unknown, DesktopSession>,
 ) {
   return tool.execute(args as never, run)
 }
@@ -158,7 +195,7 @@ export function recordingEnvironment(
 ) {
   const commands: BotEnvironmentCommand[] = []
   const files = new Map<string, Uint8Array>()
-  const environment: BotConnectorEnvironment = {
+  const environment: BotEnvironment = {
     workspace: "/home/bot/workspace",
     async exec(command) {
       commands.push(command)

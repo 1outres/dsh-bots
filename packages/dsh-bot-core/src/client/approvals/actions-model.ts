@@ -3,7 +3,7 @@ import type {
   ConnectorActionView,
   ConnectorDecision,
   ConnectorDecisionResult,
-} from "../../shared/connectors"
+} from "../../shared/approvals"
 import type { FailureKind } from "../failure-kind"
 import { createStore, type Observable } from "../observable"
 import type { BotConnectorActionsRemote, RemoteMount } from "../remote"

@@ -28,14 +28,14 @@ import { createHomeTarget } from "./home-target"
 import { hasContent, inboundMessageOf, isHomeMessage } from "./inbound"
 import { createIncidentPresenter } from "./incidents/presenter"
 import type { IncidentNotices } from "./incidents/records"
+import { isInquiryCustomId } from "./inquiries/custom-id"
+import { createInquiryPresenter } from "./inquiries/presenter"
+import type { InquiryCards } from "./inquiries/records"
 import { createInteractionPresenter } from "./interactions/presenter"
 import type { Scheduler } from "./ports"
 import { createProfilePresenter } from "./profile/presenter"
 import type { ProfileRecords } from "./profile/records"
 import { createSerialQueue } from "./queue"
-import { isInquiryCustomId } from "./senders/custom-id"
-import { createInquiryPresenter } from "./senders/presenter"
-import type { InquiryCards } from "./senders/records"
 import { compareSnowflakes } from "./snowflake"
 import { splitMessage } from "./split"
 import {
@@ -239,7 +239,7 @@ export function createDiscordBridge(deps: DiscordBridgeDeps): BotChannelConnecti
         return incidents.received(output.incident)
       case "profile":
         return profile.received(output.profile)
-      case "sender-inquiry":
+      case "inquiry":
         return inquiries.received(output.inquiry)
     }
   }
@@ -361,7 +361,7 @@ export function createDiscordBridge(deps: DiscordBridgeDeps): BotChannelConnecti
   actions
     .start()
     .catch(warnUnlessClosed("could not bring the connector action messages up to date"))
-  inquiries.start().catch(warnUnlessClosed("could not bring the sender questions up to date"))
+  inquiries.start().catch(warnUnlessClosed("could not bring the question cards up to date"))
 
   return { receive, close }
 }

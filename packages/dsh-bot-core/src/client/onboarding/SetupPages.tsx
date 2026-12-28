@@ -1,16 +1,13 @@
+import { ConnectorAccountsPage } from "@loutres/dsh-connectors/client"
 import { useState } from "react"
 import type { BotChannelDescriptor } from "../../shared/channels"
-import type { ConnectionProviderView } from "../../shared/connections"
-import { ProviderReadinessGroup } from "../accounts/ProviderReadiness"
 import { sharedViewOf } from "../channels-shared/model"
 import { SharedChannelGroup } from "../channels-shared/SharedChannelGroup"
-import { providerReady } from "../connections-view"
-import { OAuthClientGroup } from "../global-settings/ConnectionsSettings"
 import { useObservable } from "../hooks"
 import { IconExternal } from "../icons"
 import { ChannelGroup } from "../settings/ChannelsSection"
 import type { FramePage } from "../settings-frame/sections"
-import { ErrorText, Group, Row } from "../ui"
+import { Group, Row } from "../ui"
 import { VmHostSection } from "../vm-host/VmHostSection"
 import { secretsSet } from "../web/model"
 import { WebLookupSection } from "../web/WebLookupSection"
@@ -53,12 +50,9 @@ export function WebPage(props: StepProps) {
 
 export function AccountsPage(props: StepProps) {
   const { t } = props
-  const state = useObservable(props.connections)
-  const providers = state.status === "ready" ? state.snapshot.providers : []
-  const done = providers.length > 0 && providers.every(providerReady)
   return (
     <>
-      <div className="dshb-onboard-body">
+      <div className="dshb-onboard-body" data-dshb-welcome-accounts="">
         <Heading
           t={t}
           titleId={props.titleId}
@@ -66,26 +60,12 @@ export function AccountsPage(props: StepProps) {
           lead="welcome.accounts.lead"
           eyebrow="welcome.eyebrow.setup"
         />
-        {state.status === "loading" && (
-          <Group>
-            <Row label={t("connections.loading")} />
-          </Group>
-        )}
-        {state.status === "failed" && (
-          <ErrorText>{t("connections.unavailable", { message: state.failure.message })}</ErrorText>
-        )}
-        {providers.map((provider) => (
-          <ProviderSetup
-            key={provider.id}
-            t={t}
-            provider={provider}
-            connections={props.connections}
-          />
-        ))}
+        <ConnectorAccountsPage />
+        <p className="dshb-note">{t("welcome.accounts.later")}</p>
       </div>
       <Actions>
         <BackButton t={t} back={props.back} />
-        <SkipOrNext t={t} done={done} next={props.next} />
+        <SkipOrNext t={t} done={props.accounts.connected} next={props.next} />
       </Actions>
     </>
   )
@@ -132,32 +112,6 @@ export function VmHostPage(props: StepProps) {
       </Actions>
     </>
   )
-}
-
-function ProviderSetup(props: {
-  readonly t: StepProps["t"]
-  readonly provider: ConnectionProviderView
-  readonly connections: StepProps["connections"]
-}) {
-  const { t, provider } = props
-  const { method } = provider
-  switch (method.kind) {
-    case "oauth":
-      return (
-        <OAuthClientGroup
-          t={t}
-          provider={provider}
-          client={method.client}
-          callbackPath={method.callbackPath}
-          connections={props.connections}
-        />
-      )
-    case "managed":
-      return <ProviderReadinessGroup t={t} provider={provider} readiness={method.readiness} />
-    case "credential":
-    case "secret":
-      return null
-  }
 }
 
 function sharedReady(

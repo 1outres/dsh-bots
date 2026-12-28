@@ -21,7 +21,7 @@ import {
   spaceIdOf,
   wrapperPathOf,
 } from "../../shared/spaces"
-import type { RemoteCaller } from "../connectors/approvals"
+import type { RemoteCaller } from "../approvals/approvals"
 import type { SpaceAccess } from "./access"
 import type { SpaceLive } from "./live"
 import type { SpaceManager } from "./manage"

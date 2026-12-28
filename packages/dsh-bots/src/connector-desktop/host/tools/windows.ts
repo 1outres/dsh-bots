@@ -1,9 +1,13 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { LAUNCHABLE_APPS } from "../agent/protocol"
 import { elementId } from "./arguments"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 
-export function windowTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function windowTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

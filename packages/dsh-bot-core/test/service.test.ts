@@ -1,12 +1,6 @@
 import { Context } from "@deepseek-ai/cordis"
 import { describe, expect, expectTypeOf, it } from "vitest"
-import {
-  type BotChannel,
-  type BotConnectionProvider,
-  type BotEnvironment,
-  botOf,
-  type RegisteredConnector,
-} from "../src/contract"
+import { type BotChannel, type BotEnvironment, botOf } from "../src/contract"
 import { createChannelCatalog } from "../src/host/channels/catalog"
 import { createEnvironmentKeeper } from "../src/host/environment"
 import { createTemplateCatalog } from "../src/host/preset/catalog"
@@ -188,41 +182,12 @@ function fakeBackend(): FakeBackend {
         return () => calls.push(`detach ${botId}`)
       },
     },
+    registerConnectorMinimum: () => () => {},
     connectors: {
-      register: () => {
-        calls.push("register connector")
-        return () => {}
-      },
-      list: () => [],
-      forget: async (connectorId) => {
-        calls.push(`forget connector ${connectorId}`)
-      },
-      states: (botId) => {
-        calls.push(`states ${botId}`)
-        return []
-      },
-      configure: async (botId, connectorId) => {
-        calls.push(`configure connector ${botId} ${connectorId}`)
-        throw new Error("not in this test")
-      },
-      retry: () => {
-        throw new Error("not in this test")
-      },
-      onStateChange: () => () => {},
       toolAvailable: (botId, token, agentId, name) => {
         calls.push(`connector available ${botId} ${token} ${agentId} ${name}`)
         return true
       },
-      permissions: (botId) => {
-        calls.push(`permissions ${botId}`)
-        return []
-      },
-      setPermission: async (botId, change) => {
-        calls.push(`permission ${botId} ${change.tool} ${change.permission}`)
-        return []
-      },
-      actions: () => [],
-      subscribe: () => () => {},
       watchTools: (botId, token, listener) => {
         calls.push(`watch ${botId} ${token}`)
         listener([])
@@ -233,42 +198,14 @@ function fakeBackend(): FakeBackend {
         return { text: "ok", data: null }
       },
     },
-    connectionProviders: {
-      register: () => {
-        calls.push("register provider")
-        return () => {}
-      },
-      list: () => [],
+    connectorActions: (botId) => {
+      calls.push(`actions ${botId}`)
+      return []
     },
-    connectionForget: {
-      forgetProvider: async (providerId) => {
-        calls.push(`forget provider ${providerId}`)
-      },
+    onConnectorActionChange: () => {
+      calls.push("connector action changes")
+      return () => {}
     },
-    mcpServers: {
-      register: () => {
-        calls.push("register mcp servers")
-        return () => {}
-      },
-    },
-    connectionClient: (providerId) => {
-      calls.push(`client ${providerId}`)
-      return { kind: "configured", secretSet: false, configured: false }
-    },
-    registerConnectionClient: async (providerId, origin) => {
-      calls.push(`register client ${providerId} ${origin}`)
-      return { kind: "registered", secretSet: false, configured: true }
-    },
-    forgetConnectionClient: async (providerId) => {
-      calls.push(`forget client ${providerId}`)
-    },
-    connectionOpen: async (connectionId) => {
-      throw new Error(`no account ${connectionId}`)
-    },
-    connectorEnvironment: () => {
-      throw new Error("no environment")
-    },
-    connectorConnections: () => [],
     stayChannelSilent: (botId, token, request) => {
       calls.push(`silence ${botId} ${token} ${request.agentId}`)
       return { turn: 3 }
@@ -341,32 +278,6 @@ function channel(id: string): BotChannel<typeof fields> {
 }
 
 describe("BotService", () => {
-  it("forgets a connector that is not registered and refuses one that is", async () => {
-    const backend = fakeBackend()
-    const bot = new BotService(new Context(), backend)
-    await bot.forgetConnector("notes")
-    expect(backend.calls).toContain("forget connector notes")
-    await expect(bot.forgetConnector("")).rejects.toThrow(/must be a name/)
-    const registered = fakeBackend()
-    registered.connectors.list = () => [{ id: "notes" } as RegisteredConnector]
-    await expect(
-      new BotService(new Context(), registered).forgetConnector("notes"),
-    ).rejects.toThrow(/registered/)
-  })
-
-  it("forgets the connections of a provider that is not registered and refuses one that is", async () => {
-    const backend = fakeBackend()
-    const bot = new BotService(new Context(), backend)
-    await bot.forgetConnectionProvider("notes")
-    expect(backend.calls).toContain("forget provider notes")
-    await expect(bot.forgetConnectionProvider("")).rejects.toThrow(/must be a name/)
-    const registered = fakeBackend()
-    registered.connectionProviders.list = () => [{ id: "notes" } as BotConnectionProvider]
-    await expect(
-      new BotService(new Context(), registered).forgetConnectionProvider("notes"),
-    ).rejects.toThrow(/registered/)
-  })
-
   it("requires a complete backend", () => {
     expectTypeOf(BotService).constructorParameters.toEqualTypeOf<[Context, BotBackend]>()
     expectTypeOf<Required<BotBackend>>().toEqualTypeOf<BotBackend>()
@@ -379,11 +290,11 @@ describe("BotService", () => {
     expect(bot.botIds()).not.toBe(bot.botIds())
   })
 
-  it("delegates connector methods, its row's ones under symbols", async () => {
+  it("delegates connector actions and its row's connector tools under symbols", async () => {
     const backend = fakeBackend()
     const bot = new BotService(new Context(), backend)
-    bot.connectorPermissions("a")
-    await bot.setConnectorPermission("a", { connectorId: "mail", tool: "send", permission: "ask" })
+    bot.connectorActions("a")
+    bot.onConnectorActionChange(() => {})
     const watch = Reflect.get(bot, WATCH_CONNECTOR_TOOLS) as WatchConnectorTools
     const call = Reflect.get(bot, CALL_CONNECTOR_TOOL) as CallConnectorTool
     watch.call(bot, "a", "tok", () => {})
@@ -395,8 +306,8 @@ describe("BotService", () => {
       new AbortController().signal,
     )
     expect(backend.calls).toEqual([
-      "permissions a",
-      "permission a send ask",
+      "actions a",
+      "connector action changes",
       "watch a tok",
       "call a tok mail_send",
     ])

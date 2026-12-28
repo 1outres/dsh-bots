@@ -10,8 +10,8 @@ import { createScheduleRunner } from "../src/host/schedule/runner"
 import { createScheduler } from "../src/host/schedule/scheduler"
 import { createScheduleStore } from "../src/host/schedule/store"
 import { type BotModelChoice, PROFILE_DEFAULT_MODEL } from "../src/shared/models"
+import { manualClock } from "./approvals-support"
 import { memoryTable } from "./channels-support"
-import { manualClock } from "./connectors-support"
 import { writeQueue } from "./support/storage"
 
 export const NOW = Date.parse("2026-11-23T10:00:00Z")

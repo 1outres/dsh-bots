@@ -3,21 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { confirmsDeletion, createBotDeletion } from "../src/client/bot-deletion"
 import { DeleteBotDialog } from "../src/client/DeleteBotDialog"
-import { ConnectionsSettings } from "../src/client/global-settings/ConnectionsSettings"
 import { createSerialSaves } from "../src/client/serial-saves"
 import type { BotsState } from "../src/client/session-classification"
-import {
-  accountsDetail,
-  connectorDetail,
-  connectorsPageOf,
-} from "../src/client/settings/connectors-pages"
 import { timeZoneChoices } from "../src/client/time-zones"
 import { ButtonRow, RowMenu, TextArea } from "../src/client/ui"
 import type { TextDraft } from "../src/client/ui/text-draft"
-import { providerProblem } from "../src/host/connections/providers"
-import type { ConnectionProviderView, OAuthClientView } from "../src/shared/connections"
 import { bot, t, value } from "./support/client"
-import { idleConnections } from "./support/connectors-client"
 
 describe("serial saves", () => {
   it("applies each edit over what the save before it stored, then reads the stored value again", async () => {
@@ -101,21 +92,6 @@ describe("bot deletion", () => {
   })
 })
 
-describe("connectors pages", () => {
-  it("names a connector's and a provider's page, and reads them back", () => {
-    expect(connectorsPageOf(null)).toEqual({ kind: "list" })
-    expect(connectorsPageOf(connectorDetail("gmail"))).toEqual({
-      kind: "connector",
-      connectorId: "gmail",
-    })
-    expect(connectorsPageOf(accountsDetail("google"))).toEqual({
-      kind: "accounts",
-      provider: "google",
-    })
-    expect(connectorsPageOf("elsewhere")).toEqual({ kind: "list" })
-  })
-})
-
 describe("time zones", () => {
   it("lists UTC first and the saved zone always", () => {
     const zones = timeZoneChoices("Asia/Tokyo")
@@ -123,102 +99,6 @@ describe("time zones", () => {
     expect(zones.filter((zone) => zone.value === "UTC")).toHaveLength(1)
     expect(zones.find((zone) => zone.value === "America/New_York")?.label).toBe("America/New York")
     expect(timeZoneChoices("Etc/Unknown")[0]?.value).toBe("Etc/Unknown")
-  })
-})
-
-describe("dsh-bots Accounts", () => {
-  const configured: OAuthClientView = {
-    kind: "configured",
-    clientId: "id",
-    secretSet: true,
-    configured: true,
-  }
-  const provider = (client: OAuthClientView): ConnectionProviderView => ({
-    id: "google",
-    name: "Google",
-    services: [],
-    method: { kind: "oauth", client, callbackPath: "/bot-core/oauth/callback" },
-    development: false,
-    guide: "https://example.com/guide",
-  })
-  const render = (client: OAuthClientView) =>
-    renderToStaticMarkup(
-      createElement(ConnectionsSettings, {
-        t,
-        page: { detail: null, open() {}, replace() {}, back() {} },
-        close: () => {},
-        confirm: async () => false,
-        text: (value) => value.en,
-        connections: {
-          ...idleConnections(),
-          getSnapshot: () => ({
-            status: "ready" as const,
-            snapshot: {
-              providers: [provider(client)],
-              connections: [],
-              attempts: [],
-              removals: [],
-            },
-          }),
-        },
-      }),
-    )
-
-  it("sets the OAuth client up in rows saved on their own, then lists the accounts", () => {
-    vi.stubGlobal("window", { location: { origin: "http://dsh" } })
-    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
-    const html = render(configured)
-    expect(html).toContain('data-dshb-oauth="google"')
-    expect(html).toContain("http://dsh/bot-core/oauth/callback")
-    expect(html).toContain("data-dshb-oauth-copy")
-    expect(html).toMatch(/<input[^>]*data-dshb-oauth-client=""[^>]*value="id"/)
-    expect(html).toContain('data-dshb-secret="set"')
-    expect(html).toContain('href="https://example.com/guide"')
-    expect(html).toContain('data-dshb-connections="google"')
-    expect(html).not.toContain("data-dshb-connections-add")
-    expect(html).not.toContain('type="submit"')
-    expect(render({ kind: "configured", secretSet: false, configured: false })).not.toContain(
-      "data-dshb-connections=",
-    )
-    vi.stubGlobal("navigator", {})
-    expect(render(configured)).not.toContain("data-dshb-oauth-copy")
-    vi.unstubAllGlobals()
-  })
-
-  it("shows that a provider registers its own client, with no client fields", () => {
-    vi.stubGlobal("window", { location: { origin: "http://dsh" } })
-    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } })
-    const registered = render({
-      kind: "registered",
-      clientId: "id",
-      secretSet: true,
-      configured: true,
-    })
-    expect(registered).toContain('data-dshb-oauth-registered="on"')
-    expect(registered).not.toContain("data-dshb-oauth-client")
-    expect(registered).not.toContain("data-dshb-oauth-secret")
-    expect(render({ kind: "registered", secretSet: false, configured: false })).toContain(
-      'data-dshb-oauth-registered="off"',
-    )
-    vi.unstubAllGlobals()
-  })
-})
-
-describe("providers", () => {
-  it("take a setup guide only at an https address", () => {
-    const base = {
-      kind: "oauth" as const,
-      id: "p",
-      name: "P",
-      oauth: {
-        authorizationEndpoint: "https://p.example/auth",
-        tokenEndpoint: "https://p.example/token",
-        identityScopes: ["openid"],
-      },
-      identify: async () => ({ subject: "s" }),
-    }
-    expect(providerProblem({ ...base, guide: "https://p.example/guide" })).toBeUndefined()
-    expect(providerProblem({ ...base, guide: "http://p.example/guide" })).toContain("guide")
   })
 })
 

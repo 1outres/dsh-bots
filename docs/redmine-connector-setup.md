@@ -4,7 +4,7 @@ With these steps, a bot can search and read the Redmine issues, projects, time e
 
 You need:
 
-- DSH with `@loutres/dsh-bot-core` and `@loutres/dsh-bots`, with the row `@loutres/dsh-bots/connector-redmine` (`bot-connector-redmine`) turned on.
+- DSH with `@loutres/dsh-bots`, with the connector platform rows `connector-redmine-provider` and `connector-redmine` turned on.
 - A Redmine 5.1 or later server. DSH must reach it from the machine it runs on.
 - A Redmine user made for the bot. Do not use your own account or an administrator.
 - The address you open Redmine at, such as `https://redmine.example.com`.
@@ -65,12 +65,12 @@ The key acts as the bot user. Keep it secret, like a password.
 
 ## 4. Connect the key in DSH
 
-1. In the DSH Web UI, open the gear next to **Bots** (**dsh-bots settings**) → **Accounts**, and choose **Add account** under **Redmine**. You can also do this in a bot's menu: **Settings… → Connectors**.
+1. Open a bot's menu, **Settings… → Connectors**, and open **Redmine**. Choose **Add account** under **Accounts**.
 2. **Redmine URL**: the address you open Redmine at, without `/issues` and without `.json` (for example `https://redmine.example.com`). If Redmine is under a subdirectory, keep it (for example `https://example.com/redmine`). If Redmine runs on plain `http`, turn on **Send the key without encryption** first; the account then shows **No encryption**.
 3. **API key**: paste the key.
 4. Optionally give the account a name. The default is the bot user's name with the server, such as `Bot User (redmine.example.com)`.
 5. Choose **Connect**. DSH checks the key with `GET /users/current.json` and keeps it in DSH's credential store on this machine. The key never goes to the bot's VM, and the bot never sees it.
-6. In the bot's **Connectors** settings, open **Redmine** under **Accounts** and turn on **Use … with this bot** for the account. Then turn on the **Redmine** switch in the list of connectors. Each switch takes effect at once; there is no Save button.
+6. In the Redmine entry, turn on the switch of the account you connected and turn on the **Redmine** connector. Each switch takes effect at once; there is no Save button.
 
 You can connect several accounts, also on several Redmine servers. The bot chooses one with the tool argument `account`: the name of the account, such as `Bot User (redmine.example.com)`. Redmine hides the email of a normal user, so an account made for a bot has no email address to use.
 

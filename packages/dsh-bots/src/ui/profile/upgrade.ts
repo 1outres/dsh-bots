@@ -1,4 +1,10 @@
-import { findLegacyRows, type LegacyRow, renameLegacyRows } from "./legacy-rows"
+import {
+  copyLegacyConnectorDisabled,
+  findLegacyRows,
+  type LegacyDisabledCopy,
+  type LegacyRow,
+  renameLegacyRows,
+} from "./legacy-rows"
 
 export interface PatchWriter {
   readonly patchPath: string
@@ -24,7 +30,17 @@ export interface UpgradeDeps {
 
 export type UpgradeOutcome =
   | { readonly kind: "none" }
-  | { readonly kind: "renamed"; readonly rows: readonly LegacyRow[]; readonly backup: string }
+  | {
+      readonly kind: "renamed"
+      readonly rows: readonly LegacyRow[]
+      readonly disabled: readonly LegacyDisabledCopy[]
+      readonly backup: string
+    }
+  | {
+      readonly kind: "disabled"
+      readonly disabled: readonly LegacyDisabledCopy[]
+      readonly backup: string
+    }
   | {
       readonly kind: "copied"
       readonly rows: readonly LegacyRow[]
@@ -41,14 +57,16 @@ export const backupPathOf = (patchPath: string, now: number) =>
     .replace(/\.\d+Z$/, "Z")}`
 
 const rowText = (row: LegacyRow) => `${row.id ?? "(no id)"}: ${row.from} -> ${row.to}`
+const disabledText = (row: LegacyDisabledCopy) => `${row.from} -> ${row.to.join(", ")}`
 
 async function rename(writer: PatchWriter, now: number): Promise<UpgradeOutcome> {
   let outcome: UpgradeOutcome = { kind: "none" }
   await writer.exclusive(async () => {
     const before = await writer.read(writer.patchPath)
     if (before === undefined) return
-    const { text, rows } = renameLegacyRows(before)
-    if (rows.length === 0) return
+    const { text: renamed, rows } = renameLegacyRows(before)
+    const { text, copied: disabled } = copyLegacyConnectorDisabled(renamed)
+    if (rows.length === 0 && disabled.length === 0) return
     const backup = backupPathOf(writer.patchPath, now)
     await writer.write(backup, before)
     await writer.write(writer.patchPath, text)
@@ -59,7 +77,8 @@ async function rename(writer: PatchWriter, now: number): Promise<UpgradeOutcome>
       await writer.reconcile().catch(() => {})
       throw error
     }
-    outcome = { kind: "renamed", rows, backup }
+    if (rows.length === 0) outcome = { kind: "disabled", disabled, backup }
+    else outcome = { kind: "renamed", rows, disabled, backup }
   })
   return outcome
 }
@@ -97,7 +116,12 @@ function report(deps: UpgradeDeps, outcome: UpgradeOutcome): void {
       return
     case "renamed":
       deps.info(
-        `dsh-bots: renamed rows of an older dsh-bots in ${deps.patchPath} (${outcome.rows.map(rowText).join("; ")}); the file before the change is ${outcome.backup}`,
+        `dsh-bots: renamed rows of an older dsh-bots in ${deps.patchPath} (${outcome.rows.map(rowText).join("; ")}${outcome.disabled.length === 0 ? "" : `; disabled ${outcome.disabled.map(disabledText).join("; ")}`}); the file before the change is ${outcome.backup}`,
+      )
+      return
+    case "disabled":
+      deps.info(
+        `dsh-bots: turned off the new connector rows of ${deps.patchPath} because the old rows were off (${outcome.disabled.map(disabledText).join("; ")}); the file before the change is ${outcome.backup}`,
       )
       return
     case "copied":

@@ -1,9 +1,9 @@
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
 import type {
   ConnectorActionStatus,
   ConnectorActionView,
   ConnectorDecisionRecord,
-  ConnectorJson,
-} from "../../shared/connectors"
+} from "../../shared/approvals"
 import { foldText } from "../text-fold"
 
 export interface ActionsView {
@@ -69,6 +69,8 @@ export function actionTone(status: ConnectorActionStatus): ActionTone {
     case "expired":
     case "cancelled":
       return "idle"
+    case "dropped":
+      return "danger"
   }
 }
 

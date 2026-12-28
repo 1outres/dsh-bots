@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest"
-import type { BotConnector } from "../src/connector-contract"
-import { connectorProblem, createConnectorCatalog } from "../src/host/connectors/catalog"
-import type { SettingsRecord, WorkspaceSettingsRecord } from "../src/host/connectors/domain"
-import { environmentNeeds } from "../src/host/connectors/needs"
-import { createConnectorSettings } from "../src/host/connectors/settings"
+import type { AdmissionRequest } from "@loutres/dsh-connectors/contract"
+import { describe, expect, it, vi } from "vitest"
 import type { EnvironmentSpecRecord } from "../src/host/environment-spec/domain"
 import { createEnvironmentSpecStore } from "../src/host/environment-spec/store"
-import { botSubject } from "../src/shared/connectors"
+import {
+  connectorMinimumNeeds,
+  createBotAdmission,
+  createConnectorMinimums,
+} from "../src/host/target/admission"
 import {
   DEFAULT_BOT_ENVIRONMENT_SPEC,
   environmentCapacityShortfallText,
@@ -15,40 +15,17 @@ import {
   parseEnvironmentSpec,
 } from "../src/shared/environment"
 import { memoryTable } from "./channels-support"
-import { mailConnector } from "./connectors-support"
 import { TEST_CAPACITY } from "./support/environment"
 import { writeQueue } from "./support/storage"
 
-const desk: BotConnector = {
-  ...mailConnector(),
-  id: "desk",
-  name: "Desk",
-  subjects: ["bot"],
-  sessions: "bot",
-  minimumSpec: { memoryMiB: 4096 },
-}
-
 function setup() {
-  const catalog = createConnectorCatalog()
-  catalog.register(desk)
-  catalog.register(mailConnector())
-  const queue = writeQueue()
   const specs = createEnvironmentSpecStore({
     records: memoryTable<EnvironmentSpecRecord>(),
-    queue,
-    needs: (botId) =>
-      environmentNeeds(catalog.list(), (id) => settings.enabled(botSubject(botId), id)),
+    queue: writeQueue(),
+    needs: () => [],
     now: () => 1,
   })
-  const settings = createConnectorSettings({
-    records: memoryTable<SettingsRecord>(),
-    workspaceSettings: memoryTable<WorkspaceSettingsRecord>(),
-    catalog,
-    queue,
-    spec: (botId) => specs.get(botId),
-    now: () => 1,
-  })
-  return { catalog, specs, settings }
+  return { specs }
 }
 
 describe("a bot's environment spec", () => {
@@ -65,48 +42,6 @@ describe("a bot's environment spec", () => {
     expect(specs.get("old")).toEqual(kept)
     await specs.adopt("vmless", { origin: "default", spec: DEFAULT_BOT_ENVIRONMENT_SPEC })
     expect(specs.get("vmless")).toEqual(DEFAULT_BOT_ENVIRONMENT_SPEC)
-  })
-
-  it("turns a connector on only while the spec gives it its minimum, and lowers no value below what one on needs", async () => {
-    const { specs, settings } = setup()
-    await specs.adopt("solo", {
-      origin: "inspected",
-      spec: { cpus: 2, memoryMiB: 3072, diskGiB: 10 },
-    })
-    await expect(
-      settings.configure(botSubject("solo"), desk, { enabled: true, values: {} }),
-    ).rejects.toThrow("Desk needs 4 GiB of memory or more: raise it on the bot's VM page first")
-    await specs.configure("solo", { cpus: 2, memoryMiB: 4096, diskGiB: 10 }, TEST_CAPACITY)
-    await settings.configure(botSubject("solo"), desk, { enabled: true, values: {} })
-    await expect(
-      specs.configure("solo", { cpus: 2, memoryMiB: 3584, diskGiB: 10 }, TEST_CAPACITY),
-    ).rejects.toThrow("Desk needs 4 GiB of memory or more")
-    await specs.configure("solo", { cpus: 1, memoryMiB: 4096, diskGiB: 12 }, TEST_CAPACITY)
-    await settings.configure(botSubject("solo"), desk, { enabled: false, values: {} })
-    await specs.configure("solo", { cpus: 1, memoryMiB: 2048, diskGiB: 12 }, TEST_CAPACITY)
-    expect(specs.get("solo")).toEqual({ cpus: 1, memoryMiB: 2048, diskGiB: 12 })
-  })
-
-  it("checks the connector switch and the spec in one queue, so neither slips past the other", async () => {
-    const { specs, settings } = setup()
-    await specs.adopt("b", { origin: "inspected", spec: { cpus: 2, memoryMiB: 4096, diskGiB: 10 } })
-    const results = await Promise.allSettled([
-      settings.configure(botSubject("b"), desk, { enabled: true, values: {} }),
-      specs.configure("b", { cpus: 2, memoryMiB: 2048, diskGiB: 10 }, TEST_CAPACITY),
-    ])
-    expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected"])
-    expect(specs.get("b")?.memoryMiB).toBe(4096)
-  })
-
-  it("refuses an unread spec's connector, and a spec change before the spec is read", async () => {
-    const { specs, settings } = setup()
-    await expect(
-      settings.configure(botSubject("x"), desk, { enabled: true, values: {} }),
-    ).rejects.toThrow("the bot's VM spec is read once its environment is ready")
-    await settings.configure(botSubject("x"), mailConnector(), { enabled: true, values: {} })
-    await expect(specs.configure("x", DEFAULT_BOT_ENVIRONMENT_SPEC, TEST_CAPACITY)).rejects.toThrow(
-      "not read yet",
-    )
   })
 
   it("checks only the keys that change: the range, its step, and a disk that only grows", () => {
@@ -179,13 +114,112 @@ describe("a bot's environment spec", () => {
     expect(() => parseEnvironmentSpec({ cpus: 0, memoryMiB: 6144, diskGiB: 20 })).toThrow("cpus")
     expect(() => parseEnvironmentSpec(null)).toThrow("object")
   })
+})
 
-  it("accepts a connector's minimumSpec only of known keys and positive integers", () => {
-    expect(connectorProblem(desk)).toBeUndefined()
-    expect(connectorProblem({ ...desk, minimumSpec: { gpu: 1 } } as never)).toMatch(
-      /minimumSpec key "gpu"/,
-    )
-    expect(connectorProblem({ ...desk, minimumSpec: { memoryMiB: 0 } })).toMatch(/positive integer/)
-    expect(connectorProblem({ ...desk, minimumSpec: [] } as never)).toMatch(/not an object/)
+describe("a bot's VM minimums of the connector platform", () => {
+  const request: AdmissionRequest = {
+    target: { kind: "bot", id: "solo" },
+    entry: {
+      id: "entry-1",
+      source: "catalog",
+      connector: "desktop",
+      scope: { kind: "target", target: { kind: "bot", id: "solo" } },
+    },
+    connector: "desktop",
+    capabilities: [],
+  }
+
+  it("keeps the minimum of each connector and forgets it when its row is gone", () => {
+    const minimums = createConnectorMinimums()
+    const changed = vi.fn()
+    minimums.subscribe(changed)
+    const dispose = minimums.register("desktop", { cpus: 2, memoryMiB: 4096 })
+    expect(minimums.get("desktop")).toEqual({ cpus: 2, memoryMiB: 4096 })
+    expect(
+      connectorMinimumNeeds(
+        minimums.list(),
+        (id) => id === "desktop",
+        () => "Desktop",
+      ),
+    ).toEqual([{ connector: "Desktop", minimum: { cpus: 2, memoryMiB: 4096 } }])
+    expect(
+      connectorMinimumNeeds(
+        minimums.list(),
+        () => false,
+        () => "Desktop",
+      ),
+    ).toEqual([])
+    expect(() => minimums.register("desktop", { cpus: 4 })).toThrow("already has a minimum")
+    dispose()
+    expect(minimums.get("desktop")).toBeUndefined()
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it("refuses to lower the VM below a minimum a connector needs", async () => {
+    const minimums = createConnectorMinimums()
+    minimums.register("desktop", { memoryMiB: 4096 })
+    const specs = createEnvironmentSpecStore({
+      records: memoryTable<EnvironmentSpecRecord>(),
+      queue: writeQueue(),
+      needs: () =>
+        connectorMinimumNeeds(
+          minimums.list(),
+          () => true,
+          () => "Desktop",
+        ),
+      now: () => 1,
+    })
+    await specs.adopt("solo", {
+      origin: "inspected",
+      spec: { cpus: 2, memoryMiB: 6144, diskGiB: 10 },
+    })
+    await expect(
+      specs.configure("solo", { cpus: 2, memoryMiB: 3072, diskGiB: 10 }, TEST_CAPACITY),
+    ).rejects.toThrow("Desktop needs 4 GiB of memory or more")
+    await expect(
+      specs.configure("solo", { cpus: 2, memoryMiB: 4096, diskGiB: 10 }, TEST_CAPACITY),
+    ).resolves.toEqual({ cpus: 2, memoryMiB: 4096, diskGiB: 10 })
+  })
+
+  it("admits a connector only when the VM spec gives it its minimum", async () => {
+    const minimums = createConnectorMinimums()
+    minimums.register("desktop", { memoryMiB: 4096 })
+    const admission = createBotAdmission({
+      minimums,
+      spec: () => ({ cpus: 2, memoryMiB: 3072, diskGiB: 10 }),
+      connectorName: () => "Desktop",
+    })
+    expect(admission(request)).toEqual({
+      admitted: false,
+      reason: {
+        en: "Desktop needs 4 GiB of memory or more: raise it on the bot's VM page first",
+      },
+    })
+    expect(
+      createBotAdmission({
+        minimums,
+        spec: () => ({ cpus: 2, memoryMiB: 4096, diskGiB: 10 }),
+        connectorName: () => "Desktop",
+      })(request),
+    ).toEqual({ admitted: true })
+    expect(
+      createBotAdmission({
+        minimums,
+        spec: () => undefined,
+        connectorName: () => "Desktop",
+      })(request),
+    ).toEqual({
+      admitted: false,
+      reason: {
+        en: "Desktop cannot be turned on yet: the bot's VM spec is read once its environment is ready",
+      },
+    })
+    expect(
+      createBotAdmission({
+        minimums,
+        spec: () => ({ cpus: 2, memoryMiB: 1024, diskGiB: 10 }),
+        connectorName: () => "Desktop",
+      })({ ...request, connector: "other" }),
+    ).toEqual({ admitted: true })
   })
 })

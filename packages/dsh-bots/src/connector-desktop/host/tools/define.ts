@@ -1,23 +1,31 @@
+import type { BotVaultAccess } from "@loutres/dsh-bot-core/capabilities"
 import type {
-  BotConnectorBotRun,
-  BotConnectorResult,
-  BotConnectorTool,
-  BotConnectorToolDefinition,
   ConnectorPreview,
-} from "@loutres/dsh-bot-core"
+  ConnectorRun,
+  ConnectorTool,
+  ParameterTool,
+  ToolResult,
+} from "@loutres/dsh-connectors/contract"
 import { AgentResponseError } from "../agent/check"
 import { AgentCallError, AgentUnavailableError } from "../agent/rpc"
 import type { DesktopControl, DesktopNotice } from "../control"
 import { ScreenshotRequiredError } from "../frame"
+import { type DesktopBotContext, desktopRunOf } from "../run"
 import type { DesktopSession } from "../session"
 
-export type Parameters = NonNullable<BotConnectorTool["parameters"]>
-export type ArgsOf<S extends Parameters> = Parameters_<
-  BotConnectorTool<S, DesktopRun>["execute"]
->[0]
+export type Parameters = NonNullable<ConnectorTool["parameters"]>
+type PlatformRun = ConnectorRun<unknown, DesktopSession>
 type Parameters_<F> = F extends (...args: infer P) => unknown ? P : never
+export type ArgsOf<S extends Parameters> = Parameters_<ParameterTool<S, PlatformRun>["execute"]>[0]
 
-export type DesktopRun = BotConnectorBotRun<DesktopSession>
+export type DesktopRun = DesktopBotContext & {
+  readonly trigger: import("@loutres/dsh-connectors/contract").ConnectorTrigger
+  readonly caller?: import("../run").DesktopCaller
+  readonly attachment: DesktopSession
+  readonly vault?: BotVaultAccess
+}
+
+export type DesktopToolDefinition = ConnectorTool<unknown, DesktopSession>
 
 export type ToolKind = "observe" | "operate"
 
@@ -30,7 +38,7 @@ export interface DesktopToolSpec<S extends Parameters> {
   readonly vault?: true
   readonly maxResultChars?: number
   preview(args: ArgsOf<S>): ConnectorPreview
-  run(args: ArgsOf<S>, run: DesktopRun): Promise<BotConnectorResult>
+  run(args: ArgsOf<S>, run: DesktopRun): Promise<ToolResult>
 }
 
 export interface DesktopToolDeps {
@@ -69,10 +77,7 @@ export function explain(error: unknown, session: DesktopSession): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-function withNotices(
-  result: BotConnectorResult,
-  notices: readonly DesktopNotice[],
-): BotConnectorResult {
+function withNotices(result: ToolResult, notices: readonly DesktopNotice[]): ToolResult {
   if (notices.length === 0) return result
   const lines = notices.map((notice) => NOTICES[notice])
   return {
@@ -93,31 +98,33 @@ export function argumentFields(args: object): ConnectorPreview["fields"] {
 export function desktopTool<const S extends Parameters>(
   spec: DesktopToolSpec<S>,
   deps: DesktopToolDeps,
-): BotConnectorToolDefinition<DesktopRun> {
-  const tool: BotConnectorTool<S, DesktopRun> = {
+): DesktopToolDefinition {
+  const tool: ConnectorTool<unknown, DesktopSession> = {
     name: spec.name,
     description: spec.description,
     parameters: spec.parameters,
-    permission: "allow",
+    permission: { default: "allow" },
     ...(spec.concurrent === true ? {} : { exclusive: EXCLUSIVE_DISPLAY }),
     ...(spec.maxResultChars === undefined ? {} : { maxResultChars: spec.maxResultChars }),
-    ...(spec.vault === undefined ? {} : { vault: spec.vault }),
-    preview: (args) => spec.preview(args),
+    ...(spec.vault === true ? { requires: ["bot.vault"] as const } : {}),
+    preview: (args) => spec.preview(args as ArgsOf<S>),
     async execute(args, run) {
-      const kind = typeof spec.kind === "function" ? spec.kind(args) : spec.kind
-      if (kind === "operate" && deps.control.view(run.subject.id).controller === "human") {
+      const typed = args as ArgsOf<S>
+      const kind = typeof spec.kind === "function" ? spec.kind(typed) : spec.kind
+      if (kind === "operate" && deps.control.view(run.target.id).controller === "human") {
         throw new Error(
           `${USER_IN_CONTROL}: a person is operating this desktop now. Do not retry in a loop; continue with other work or ask them to hand it back.`,
         )
       }
-      let result: BotConnectorResult
+      const desktopRun = desktopRunOf(run, spec.vault === true)
+      let result: ToolResult
       try {
-        result = await spec.run(args, run)
+        result = await spec.run(typed, desktopRun)
       } catch (error) {
-        throw explain(error, run.attachment)
+        throw explain(error, desktopRun.attachment)
       }
-      return withNotices(result, deps.control.takeNotices(run.subject.id))
+      return withNotices(result, deps.control.takeNotices(desktopRun.subject.id))
     },
   }
-  return tool as BotConnectorToolDefinition<DesktopRun>
+  return tool
 }

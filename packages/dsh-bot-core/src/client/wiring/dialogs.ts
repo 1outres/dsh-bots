@@ -1,6 +1,5 @@
 import type { BotCreationOffer } from "../../shared/bots"
 import type { BotChannelDefault } from "../../shared/channels"
-import { CONNECTION_SIGN_IN_SLOT } from "../accounts/sign-in-slot"
 import type { CreateBotFace } from "../CreateBotDialog"
 import type { CreationSources } from "../creation/use-creation-form"
 import { SLOT } from "../dsh/slots"
@@ -57,10 +56,6 @@ export function overlay(
     `bot-core: ${id} overlay`,
   )
 }
-
-export const SIGN_IN_CHILDREN = {
-  [CONNECTION_SIGN_IN_SLOT]: { kind: "keyed", scope: "root" },
-} as const
 
 export async function creationOptions(mount: Promise<RemoteMount>): Promise<BotCreationOffer> {
   const mounted = await mount

@@ -8,16 +8,21 @@ import type { Context } from "@deepseek-ai/cordis"
 import { installModelSelection } from "@deepseek-ai/dsh-agent"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
-import type { SandboxExecutionPolicy, SandboxProvider } from "@deepseek-ai/dsh-sandbox"
+import type { SandboxExecutionPolicy } from "@deepseek-ai/dsh-sandbox"
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy"
 import type { SessionEvent } from "@deepseek-ai/dsh-session"
-import type { SubprocessRuntime } from "@deepseek-ai/dsh-subprocess"
 import type { ToolExecution } from "@deepseek-ai/dsh-tools"
-import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval"
+import {
+  type ApprovalOutcome,
+  type ApprovalRequest,
+  setApprovalPolicy,
+} from "@deepseek-ai/dsh-user-approval"
 import z from "@deepseek-ai/schemastery"
 import manifest from "../package.json"
 import { agentTools } from "./agent-tools"
 import type { BotPresetChange } from "./contract"
+import { APPROVALS_DOMAIN } from "./host/approvals/domain"
+import { createApprovalWiring } from "./host/approvals/wiring"
 import { createAccountReconciler } from "./host/channels/accounts"
 import { createChannelCatalog } from "./host/channels/catalog"
 import { createCommandRunner } from "./host/channels/commands"
@@ -74,67 +79,6 @@ import {
   createSharedSecretVault,
 } from "./host/channels/vault"
 import { cleanupBotSessions } from "./host/cleanup"
-import { createConnectionAccess } from "./host/connections/access"
-import { createConnectorAccounts } from "./host/connections/accounts"
-import { CALLBACK_HEADERS, callbackPage } from "./host/connections/callback-page"
-import { createOAuthClients } from "./host/connections/clients"
-import { createSignInCompletion } from "./host/connections/complete-signin"
-import type { CredentialFetch } from "./host/connections/credential-http"
-import {
-  createCredentialRecords,
-  createSecretValueRecords,
-} from "./host/connections/credential-records"
-import { createCredentialSignIn } from "./host/connections/credential-signin"
-import {
-  type ClientRecord,
-  CONNECTIONS_DOMAIN,
-  type GrantRecord,
-  type RemovalRecord,
-  type StoredConnectionRecord,
-  type WorkspaceConnectionGrantRecord,
-} from "./host/connections/domain"
-import { createConnectionForget } from "./host/connections/forget"
-import { createManagedSignIns } from "./host/connections/managed-signin"
-import { createManagedStatus } from "./host/connections/managed-status"
-import type { OAuthFetch } from "./host/connections/oauth"
-import { createOAuthSignIn } from "./host/connections/oauth-signin"
-import { createConnectionOpener } from "./host/connections/open"
-import { createConnectionPanel } from "./host/connections/panel"
-import { createConnectionProviders } from "./host/connections/providers"
-import { createConnectionRemovals } from "./host/connections/removals"
-import { createSecretSignIn } from "./host/connections/secret-signin"
-import { createConnectionServices } from "./host/connections/services"
-import { openConnectionStore } from "./host/connections/store"
-import { createConnectionTokens } from "./host/connections/tokens"
-import { type ConnectionCredentialRecords, createConnectionVault } from "./host/connections/vault"
-import { createConnectorApprovals } from "./host/connectors/approvals"
-import { createConnectorAttachments } from "./host/connectors/attachments"
-import { type ConnectorCaller, createConnectorsBackend } from "./host/connectors/backend"
-import { createConnectorBroker } from "./host/connectors/broker"
-import { createConnectorCatalog } from "./host/connectors/catalog"
-import { createCreationConnectors } from "./host/connectors/creation"
-import { createDeadlines } from "./host/connectors/deadlines"
-import {
-  CONNECTORS_DOMAIN,
-  type PermissionRecord,
-  type SettingsRecord,
-  type WorkspacePermissionRecord,
-  type WorkspaceSettingsRecord,
-} from "./host/connectors/domain"
-import { type ConnectorSubprocess, createConnectorEnvironment } from "./host/connectors/environment"
-import { createExclusiveRuns } from "./host/connectors/exclusive"
-import { createRunImages, type ImageServices } from "./host/connectors/images"
-import { createConnectorLedger } from "./host/connectors/ledger"
-import { environmentNeeds } from "./host/connectors/needs"
-import { createConnectorPanel } from "./host/connectors/panel"
-import { createConnectorPermissions } from "./host/connectors/permissions"
-import { createConnectorReadiness, type EnvironmentState } from "./host/connectors/readiness"
-import { operatedRequirement } from "./host/connectors/requirements"
-import { createConnectorRuns } from "./host/connectors/runs"
-import { createConnectorSettings } from "./host/connectors/settings"
-import { createConnectorStatuses } from "./host/connectors/statuses"
-import { createConnectorStreams } from "./host/connectors/streams"
-import { connectorToolOffers, createConnectorToolSurface } from "./host/connectors/tools"
 import {
   CONVERSATION_TOOL_OFFERS,
   createBotConversations,
@@ -160,12 +104,6 @@ import {
 import { createInitialSpecs } from "./host/environment-spec/initial"
 import { createEnvironmentPanel } from "./host/environment-spec/panel"
 import { createEnvironmentSpecStore } from "./host/environment-spec/store"
-import { createEventDelivery } from "./host/events/delivery"
-import { type CursorRecord, EVENTS_DOMAIN, type EventRecord } from "./host/events/domain"
-import { createEventPoller } from "./host/events/poller"
-import { createEventStore } from "./host/events/store"
-import { createConnectorOwnTools } from "./host/events/tools"
-import { visibleEvents } from "./host/events/visibility"
 import { createFeedbackDesk } from "./host/feedback/desk"
 import { registerFeedbackDesk } from "./host/feedback/desk-tool"
 import {
@@ -192,6 +130,9 @@ import { HEARTBEAT_FILE, readHeartbeatFile } from "./host/heartbeat/file"
 import { createHeartbeats } from "./host/heartbeat/heartbeats"
 import { createHeartbeatPanel } from "./host/heartbeat/panel"
 import { createHeartbeatStore } from "./host/heartbeat/store"
+import { EVENTS_DOMAIN as INBOX_EVENTS_DOMAIN, type InboxEventRecord } from "./host/inbox/domain"
+import { createInboxWiring } from "./host/inbox/wiring"
+import { createInquiryWiring } from "./host/inquiries/wiring"
 import { createAnsweredQuestions } from "./host/interactions/answered"
 import { createApprovalAnswerer, createQuestionAnswerer } from "./host/interactions/answerers"
 import { createInteractionBoard, type InteractionPlace } from "./host/interactions/board"
@@ -262,7 +203,21 @@ import { turnsTracked } from "./host/managed/turn-origin"
 import { createManagedWaits } from "./host/managed/waits"
 import { createWorkspaceSessions } from "./host/managed/workspace-session"
 import { createWorkspacesPanel } from "./host/managed/workspaces-panel"
-import { createMcpServersProvider } from "./host/mcp-servers"
+import {
+  MIGRATION_DOMAIN,
+  type MigrationMarker,
+  type MigrationStepRecord,
+} from "./host/migration/domain"
+import {
+  LEGACY_CONNECTIONS_DOMAIN,
+  LEGACY_CONNECTORS_DOMAIN,
+  LEGACY_EVENTS_DOMAIN,
+  LEGACY_MCP_DOMAIN,
+  LEGACY_SENDERS_DOMAIN,
+} from "./host/migration/legacy/domains"
+import type { LegacyTableSet } from "./host/migration/legacy/read"
+import type { ReadTable } from "./host/migration/tables"
+import { createMigrationWiring } from "./host/migration/wiring"
 import { createModelCatalog, type LlmRegistry } from "./host/models/catalog"
 import { type BotModelsRecord, MODELS_DOMAIN } from "./host/models/domain"
 import { createMainModelApplier } from "./host/models/main"
@@ -280,6 +235,7 @@ import { createNoticeDelivery, type NoticeAgent, type NoticeMessage } from "./ho
 import { NOTICES_DOMAIN, type NoticeRecord } from "./host/notices/domain"
 import { createNoticeOutbox, type PeerNoticeOrigin } from "./host/notices/outbox"
 import { wireHostNotifyMute } from "./host/notify-mute"
+import { createWelcomeAccounts } from "./host/onboarding/accounts"
 import { createWelcomeChannels } from "./host/onboarding/channels"
 import { ONBOARDING_DOMAIN, type OnboardingRecord } from "./host/onboarding/domain"
 import { followWelcomeBot } from "./host/onboarding/follow"
@@ -335,9 +291,11 @@ import { createPlacementKeeper } from "./host/preset/placement"
 import { createPresetRealizer } from "./host/preset/realize"
 import { BotPresetNotReadyError, createBotSessions } from "./host/preset/session"
 import type { ComposedPreset, WebComposition } from "./host/preset/types"
+import { connectorStatusOf } from "./host/prompt/connector-status"
 import { createPromptFacts } from "./host/prompt/facts"
 import {
   createSessionCaller,
+  recordedKindOf,
   type SessionKindDeps,
   sessionKindOf,
 } from "./host/prompt/session-kind"
@@ -349,25 +307,20 @@ import {
 } from "./host/registry"
 import {
   BotChannelsRemoteService,
-  BotConnectionsRemoteService,
-  BotConnectorActionsRemoteService,
-  BotConnectorStreamsRemoteService,
-  BotConnectorsRemoteService,
   BotEnvironmentHostRemoteService,
   BotEnvironmentRemoteService,
   BotFeedbackRemoteService,
   BotFilesRemoteService,
   BotGroupsRemoteService,
   BotHeartbeatRemoteService,
+  BotInboxRemoteService,
   BotInteractionsRemoteService,
   BotMainInputRemoteService,
   BotMainsRemoteService,
   BotMainViewRemoteService,
   BotManagedSessionsRemoteService,
-  BotMcpServersRemoteService,
   BotNotesRemoteService,
   BotOnboardingRemoteService,
-  BotSendersRemoteService,
   BotSettingsRemoteService,
   BotSkillsRemoteService,
   BotSpacesRemoteService,
@@ -375,7 +328,6 @@ import {
   BotVaultsRemoteService,
   BotWebRemoteService,
   BotWorkspacesRemoteService,
-  WorkspaceConnectorsRemoteService,
 } from "./host/remote"
 import { registerRemoteContract, type TypertRegistry } from "./host/remote-contract"
 import { createCheckRunner } from "./host/schedule/check"
@@ -390,16 +342,6 @@ import {
   SCHEDULE_TOOL_OFFERS,
   type ScheduleCaller,
 } from "./host/schedule/tools"
-import { createSenderAnswers } from "./host/senders/answers"
-import {
-  SENDERS_DOMAIN,
-  type SenderInquiryRecord,
-  type SenderMigrationRecord,
-  type SenderPolicyRecord,
-} from "./host/senders/domain"
-import { createSenderPanel } from "./host/senders/panel"
-import { createSenderPolicies } from "./host/senders/policies"
-import { createSenderStore } from "./host/senders/store"
 import type { SessionLink } from "./host/session-root"
 import { createSettingsApprovals } from "./host/settings/approval"
 import { channelAreas } from "./host/settings/areas/channels"
@@ -475,6 +417,13 @@ import {
 import { WRAPPER_SCRIPT } from "./host/spaces/wrapper"
 import type { TranscriptMessage } from "./host/spoken-messages"
 import { createStorageLifetime, storageClosed, unexpectedFailures } from "./host/storage/lifetime"
+import { connectorMinimumNeeds, createConnectorMinimums } from "./host/target/admission"
+import { createCreationWiring } from "./host/target/creation"
+import { createBotImageCaller, type ImageServices } from "./host/target/images"
+import { connectorToolOffers } from "./host/target/offers"
+import { sessionClassOfSession } from "./host/target/sessions"
+import { createBotToolsBridge } from "./host/target/tools-bridge"
+import { createTargetEnvironmentWiring, registerBotTarget } from "./host/target/wiring"
 import { createToolViewKeeper } from "./host/tools/tool-views"
 import { createTurnParties, peerDerived } from "./host/turns/parties"
 import { createVaultAccess } from "./host/vaults/access"
@@ -488,6 +437,7 @@ import {
   type VaultIncidentRecord,
   type VaultUseRecord,
 } from "./host/vaults/domain"
+import { vaultFillersOf } from "./host/vaults/fillers"
 import { type GuardKeys, ROLLING_HASH_BYTES, rollingHashFrom } from "./host/vaults/fingerprints"
 import { createVaultGuard, incidentView } from "./host/vaults/guard"
 import { createVaultPanel } from "./host/vaults/panel"
@@ -505,17 +455,6 @@ import { openWebSettingsStore } from "./host/web/store"
 import { createWebTester } from "./host/web/tester"
 import { createWebSecretVault } from "./host/web/vault"
 import { createWorkingDirectoryAccess, type EnvironmentFs } from "./host/working-directory"
-import {
-  createWorkspaceApprovals,
-  type WorkspaceApprovalService,
-} from "./host/workspace-connectors/approval"
-import { createWorkspaceAsk } from "./host/workspace-connectors/ask"
-import { workspaceConnectorFiles } from "./host/workspace-connectors/files"
-import { createWorkspaceConnectorPanel } from "./host/workspace-connectors/panel"
-import { createWorkspaceConnectorRunner } from "./host/workspace-connectors/runner"
-import { createWorkspaceConnectorSurface } from "./host/workspace-connectors/surface"
-import { registerWorkspaceConnectorTools } from "./host/workspace-connectors/tools"
-import { createWorkspaceWriting, type WorkspaceShell } from "./host/workspace-connectors/write"
 import { createWorkspaceFiles, type WritableFileSystem } from "./host/workspace-files"
 import type {
   BotEnvironmentServices,
@@ -525,10 +464,9 @@ import type {
 } from "./internal"
 import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
+import type { ConnectorAction } from "./shared/approvals"
 import type { BotView } from "./shared/bots"
-import { CONNECTION_CALLBACK_PATH, connectionName, signInOriginOf } from "./shared/connections"
-import { botSubject, type ConnectorAction, type ConnectorSubject } from "./shared/connectors"
-import { sameEnvironmentSpec } from "./shared/environment"
+import type { ConnectorEventDelivery } from "./shared/inbox"
 import type { BotInteraction } from "./shared/interactions"
 import type { MainInputLimits } from "./shared/main-input"
 import type { MainNoticeDetail } from "./shared/main-view"
@@ -549,6 +487,7 @@ import { parseSpaceId, SPACE_ROUTE, SPACE_WS_PATH } from "./shared/spaces"
 import type { BotToolExecution } from "./shared/tool-execution"
 import type { BotWebSettings } from "./shared/web"
 import type { DshWorkspace } from "./shared/workspaces"
+import { checkTargetContract, connectorHubOf } from "./target-contract"
 
 export * from "./contract"
 export { BOT_COMMANDS } from "./host/channels/capabilities"
@@ -561,22 +500,6 @@ export type * from "./shared/avatar"
 export { BOT_CHARACTERS } from "./shared/avatar"
 export type * from "./shared/bots"
 export type * from "./shared/channels"
-export {
-  botSubject,
-  CONNECTOR_ACTION_STATES,
-  CONNECTOR_PERMISSIONS,
-  CONNECTOR_READINESS_STATES,
-  CONNECTOR_SESSIONS,
-  CONNECTOR_SUBJECT_KINDS,
-  CONNECTOR_TOOL_FILES,
-  connectorToolName,
-  isConnectorSubjectKind,
-  isTerminalActionState,
-  sameSubject,
-  subjectId,
-  TERMINAL_ACTION_STATES,
-  workspaceSubject,
-} from "./shared/connectors"
 export type * from "./shared/environment"
 export {
   BOT_ENVIRONMENT_SPEC_KEYS,
@@ -608,6 +531,7 @@ export type * from "./shared/prompt"
 export { BOT_PROMPT_EXCLUSIONS } from "./shared/prompt"
 export type * from "./shared/spaces"
 export { parsePublicBaseUrl, SPACE_LIMITS } from "./shared/spaces"
+export { CONNECTOR_SESSIONS } from "./shared/target"
 export type * from "./shared/tool-execution"
 export { BOT_TOOL_EXECUTIONS, DEFAULT_TOOL_EXECUTION } from "./shared/tool-execution"
 export type * from "./shared/vm-host-setup"
@@ -623,11 +547,12 @@ export {
   DEFAULT_WEB_BACKEND,
   DEFAULT_WEB_SETTINGS,
 } from "./shared/web"
-export type * from "./shared/workspace-connectors"
+export { checkTargetContract, TARGET_CONTRACT_RANGE } from "./target-contract"
 
 export const name = "bot-core"
 
 export const inject = [
+  "connectorHub",
   "typert",
   "storageDomain",
   "workspaceRegistry",
@@ -904,10 +829,6 @@ const EVENT_RETENTION_MS = 7 * 24 * 60 * 60_000
 const UNREAD_EVENT_RETENTION_MS = 30 * 24 * 60 * 60_000
 const EVENT_PRUNE_EVERY_MS = 60 * 60_000
 const PEER_MESSAGES_KEPT = 500
-const SENDER_HELD_EVENTS = 50
-const SENDER_CLOSED_RETENTION_MS = 7 * 24 * 60 * 60_000
-const SENDER_SWEEP_EVERY_MS = 60 * 60_000
-
 const CONNECTOR_RETENTION_MS = 7 * 24 * 60 * 60_000
 const NOTICE_READY_WAIT_MS = 15_000
 const NOTICE_RETRY = { initialMs: 5_000, maxMs: 10 * 60_000 } as const
@@ -926,12 +847,8 @@ interface BotsDomain {
   close(): Promise<void>
 }
 
-interface ConnectorsDomain {
+interface ApprovalsDomain {
   table(name: "actions"): BotTable<ConnectorAction>
-  table(name: "permissions"): BotTable<PermissionRecord>
-  table(name: "settings"): BotTable<SettingsRecord>
-  table(name: "workspace_settings"): BotTable<WorkspaceSettingsRecord>
-  table(name: "workspace_permissions"): BotTable<WorkspacePermissionRecord>
   close(): Promise<void>
 }
 
@@ -1023,22 +940,6 @@ function guardKeysOf(material: GuardKeyMaterial): GuardKeys {
   }
 }
 
-interface ConnectionsDomain {
-  table(name: "connections"): BotTable<StoredConnectionRecord>
-  table(name: "grants"): BotTable<GrantRecord>
-  table(name: "clients"): BotTable<ClientRecord>
-  table(name: "removals"): BotTable<RemovalRecord>
-  table(name: "workspace_grants"): BotTable<WorkspaceConnectionGrantRecord>
-  close(): Promise<void>
-}
-
-interface SendersDomain {
-  table(name: "policies"): BotTable<SenderPolicyRecord>
-  table(name: "inquiries"): BotTable<SenderInquiryRecord>
-  table(name: "migrations"): BotTable<SenderMigrationRecord>
-  close(): Promise<void>
-}
-
 interface PeersDomain {
   table(name: "groups"): BotTable<PeerGroupRecord>
   table(name: "members"): BotTable<PeerMemberRecord>
@@ -1046,9 +947,26 @@ interface PeersDomain {
   close(): Promise<void>
 }
 
-interface EventsDomain {
-  table(name: "events"): BotTable<EventRecord>
-  table(name: "cursors"): BotTable<CursorRecord>
+interface LegacyDomain {
+  table(name: string): ReadTable
+  close(): Promise<void>
+}
+
+interface InboxEventsDomain {
+  table(name: "events"): BotTable<InboxEventRecord>
+  table(name: "marks"): BotTable<number>
+  table(name: "deliveries"): BotTable<ConnectorEventDelivery>
+  close(): Promise<void>
+}
+
+interface MigrationDomain {
+  table(name: "steps"): BotTable<MigrationStepRecord>
+  table(name: "marker"): BotTable<MigrationMarker>
+  close(): Promise<void>
+}
+
+interface LegacyMcpDomain {
+  table(name: "servers"): BotTable<unknown>
   close(): Promise<void>
 }
 
@@ -1176,13 +1094,17 @@ interface HostServices {
     open(spec: typeof BOTS_DOMAIN): Promise<BotsDomain>
     open(spec: typeof CHANNELS_DOMAIN): Promise<ChannelsDomain>
     open(spec: typeof UNDELIVERED_DOMAIN): Promise<UndeliveredDomain>
-    open(spec: typeof CONNECTORS_DOMAIN): Promise<ConnectorsDomain>
+    open(spec: typeof APPROVALS_DOMAIN): Promise<ApprovalsDomain>
     open(spec: typeof NOTICES_DOMAIN): Promise<NoticesDomain>
     open(spec: typeof SCHEDULES_DOMAIN): Promise<SchedulesDomain>
-    open(spec: typeof CONNECTIONS_DOMAIN): Promise<ConnectionsDomain>
     open(spec: typeof VAULTS_DOMAIN): Promise<VaultsDomain>
-    open(spec: typeof EVENTS_DOMAIN): Promise<EventsDomain>
-    open(spec: typeof SENDERS_DOMAIN): Promise<SendersDomain>
+    open(spec: typeof INBOX_EVENTS_DOMAIN): Promise<InboxEventsDomain>
+    open(spec: typeof MIGRATION_DOMAIN): Promise<MigrationDomain>
+    open(spec: typeof LEGACY_MCP_DOMAIN): Promise<LegacyMcpDomain>
+    open(spec: typeof LEGACY_CONNECTIONS_DOMAIN): Promise<LegacyDomain>
+    open(spec: typeof LEGACY_CONNECTORS_DOMAIN): Promise<LegacyDomain>
+    open(spec: typeof LEGACY_EVENTS_DOMAIN): Promise<LegacyDomain>
+    open(spec: typeof LEGACY_SENDERS_DOMAIN): Promise<LegacyDomain>
     open(spec: typeof PEERS_DOMAIN): Promise<PeersDomain>
     open(spec: typeof WEB_DOMAIN): Promise<WebDomain>
     open(spec: typeof MAINS_DOMAIN): Promise<MainsDomain>
@@ -1229,7 +1151,9 @@ interface HostServices {
   workingDirectory: {
     get(session: LiveAgent["session"]): string
   }
-  approval: WorkspaceApprovalService & {
+  approval: {
+    request(request: ApprovalRequest): Promise<ApprovalOutcome>
+  } & {
     overrideOf(session: LiveAgent["session"]): ApprovalPolicy | undefined
   }
   sandboxPolicy: {
@@ -1426,6 +1350,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const host = ctx as unknown as PresetServices
   const events = ctx as unknown as HostEvents
   const warn = (message: string) => ctx.logger.warn(message)
+  const connectorHub = connectorHubOf(ctx)
+  checkTargetContract(connectorHub)
   const startedAt = Date.now()
 
   const storage = createStorageLifetime()
@@ -1476,13 +1402,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   const botIds = () => [...table.entries()].map(([id]) => id)
   await migrateToolExecutions(table)
   const workspacePlaces = (): WorkspacePlace[] => workspacePlacesOf(services.workspaceRegistry)
-  const workspaceExists = (workspaceId: string) =>
-    services.workspaceRegistry.list().some((workspace) => workspace.id === workspaceId)
-  const subjectExists = (subject: ConnectorSubject) =>
-    subject.kind === "bot"
-      ? table.get(subject.botId) !== undefined
-      : workspaceExists(subject.workspaceId)
-
   const modelsDomain = await storage.open(() => services.storageDomain.open(MODELS_DOMAIN))
   const modelStore = createBotModelStore({
     models: modelsDomain.table("models"),
@@ -1510,15 +1429,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   ctx.effect(() => () => webState.dispose(), "bot-core: web lookup state")
   const webComposition = (): WebComposition => webState.servable()
 
-  const connectorsDomain = await storage.open(() => services.storageDomain.open(CONNECTORS_DOMAIN))
-  const connectorCatalog = createConnectorCatalog()
-  const connectorPermissions = createConnectorPermissions({
-    queue: storage.queue(),
-    records: connectorsDomain.table("permissions"),
-    workspacePermissions: connectorsDomain.table("workspace_permissions"),
-    catalog: connectorCatalog,
-    now: Date.now,
-  })
+  const approvalsDomain = await storage.open(() => services.storageDomain.open(APPROVALS_DOMAIN))
   const specsDomain = await storage.open(() =>
     services.storageDomain.open(ENVIRONMENT_SPECS_DOMAIN),
   )
@@ -1529,31 +1440,24 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     needs: (botId) => connectorNeeds(botId),
     now: Date.now,
   })
-  const connectorSettings = createConnectorSettings({
-    records: connectorsDomain.table("settings"),
-    workspaceSettings: connectorsDomain.table("workspace_settings"),
-    catalog: connectorCatalog,
-    queue: botSettingsQueue,
-    spec: (botId) => specStore.get(botId),
-    now: Date.now,
-  })
-  await connectorSettings.migrateDeliveries()
-  const connectorNeeds = (botId: string) =>
-    environmentNeeds(connectorCatalog.list(), (connectorId) =>
-      connectorSettings.enabled(botSubject(botId), connectorId),
-    )
-  const connectionsDomain = await storage.open(() =>
-    services.storageDomain.open(CONNECTIONS_DOMAIN),
-  )
-  const connectionStore = await openConnectionStore({
-    queue: storage.queue(),
-    connections: connectionsDomain.table("connections"),
-    grants: connectionsDomain.table("grants"),
-    workspaceConnectionGrants: connectionsDomain.table("workspace_grants"),
-    clients: connectionsDomain.table("clients"),
-    pendingRemovals: connectionsDomain.table("removals"),
-    now: Date.now,
-  })
+  const connectorMinimums = createConnectorMinimums()
+  let targetKindRegistered = false
+  const connectorName = (connectorId: string) =>
+    connectorHub.catalog().find((item) => item.id === connectorId)?.name.en ?? connectorId
+  const connectorNeeds = (botId: string) => [
+    ...(targetKindRegistered
+      ? connectorMinimumNeeds(
+          connectorMinimums.list(),
+          (connectorId) =>
+            connectorHub.entries
+              .resolve({ kind: "bot", id: botId })
+              .entries.some(
+                (resolved) => resolved.active && resolved.entry.connector === connectorId,
+              ),
+          connectorName,
+        )
+      : []),
+  ]
   const onboardingDomain = await storage.open(() => services.storageDomain.open(ONBOARDING_DOMAIN))
   const releases = releaseSourceOf(manifest)
   const onboardingStore = await openOnboardingStore({
@@ -1562,7 +1466,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     prior: () => ({
       bots: botIds().length > 0,
       webSettings: webSettingsStoredBefore,
-      oauthClients: [...connectionsDomain.table("clients").entries()].length > 0,
+      oauthClients: connectorHub.accounts
+        .providers()
+        .some(
+          (provider) =>
+            provider.method.kind === "oauth" && provider.method.client.clientId !== undefined,
+        ),
     }),
     version: releases.version,
     now: Date.now,
@@ -1588,124 +1497,23 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     warn,
   })
   ctx.effect(() => () => releaseNotes.dispose(), "bot-core: release notes")
-  const connectionProviders = createConnectionProviders()
-  const connectionServices = createConnectionServices(connectorCatalog, connectionProviders)
-  const connectorAccounts = createConnectorAccounts({
-    store: connectionStore,
-    providers: connectionProviders,
-  })
-  let credentialRecords: ConnectionCredentialRecords | undefined
-  const credentials = (): ConnectionCredentialRecords => {
-    if (credentialRecords === undefined) {
-      throw new Error("DSH's credential store is not available, so no connection can be used")
-    }
-    return credentialRecords
-  }
-  const connectionVault = createConnectionVault({
-    readRecord: (key) => credentials().readRecord(key),
-    modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
-    deleteRecord: (key) => credentials().deleteRecord(key),
-  })
-  const credentialRecordStore = createCredentialRecords({
-    readRecord: (key) => credentials().readRecord(key),
-    modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
-    deleteRecord: (key) => credentials().deleteRecord(key),
-  })
-  const secretRecordStore = createSecretValueRecords({
-    readRecord: (key) => credentials().readRecord(key),
-    modifyRecord: (key, mutate) => credentials().modifyRecord(key, mutate),
-    deleteRecord: (key) => credentials().deleteRecord(key),
-  })
-  const credentialFetch: CredentialFetch = (url, init) => fetch(url, init)
-  const oauthClients = createOAuthClients({
-    store: connectionStore,
-    vault: connectionVault,
-    providers: connectionProviders,
-    warn,
-  })
-  const oauthFetch: OAuthFetch = (url, init) => fetch(url, init)
-  const connectionTokens = createConnectionTokens({
-    store: connectionStore,
-    vault: connectionVault,
-    providers: connectionProviders,
-    client: (provider) => oauthClients.credentials(provider),
-    fetch: oauthFetch,
-    now: Date.now,
-    deadline: (ms) => AbortSignal.timeout(ms),
-  })
-  const connectionOf = createConnectionAccess({
-    providers: connectionProviders,
-    store: connectionStore,
-    tokens: connectionTokens,
-    credentials: credentialRecordStore,
-    secrets: secretRecordStore,
-    fetch: credentialFetch,
-    deadline: (ms) => AbortSignal.timeout(ms),
-    warn,
-  })
-  const connectionOpen = createConnectionOpener({
-    store: connectionStore,
-    open: connectionOf,
-    deadline: (ms) => AbortSignal.timeout(ms),
-  })
-  const mcpServers = createMcpServersProvider(warn)
-  new BotMcpServersRemoteService(ctx, { provider: mcpServers })
-  const managedStatus = createManagedStatus({
-    providers: connectionProviders,
-    store: connectionStore,
-    warn,
-  })
-  ctx.effect(() => managedStatus.start(), "bot-core: managed connection status")
-  const connectionRemovals = createConnectionRemovals({
-    providers: connectionProviders,
-    store: connectionStore,
-    readiness: managedStatus,
-    deadline: (ms) => AbortSignal.timeout(ms),
-    now: Date.now,
-    warn,
-  })
-  ctx.effect(() => connectionRemovals.start(), "bot-core: pending account removals")
-  const loadOAuthClients = () => {
-    if (credentialRecords === undefined) return
-    for (const provider of connectionProviders.list()) {
-      if (provider.kind === "oauth") void oauthClients.load(provider.id)
-    }
-  }
+  let credentialRecords: CredentialRecords | undefined
   const accountName = (connectionId: string) => {
-    const record = connectionStore.get(connectionId)
-    return record === undefined ? connectionId : connectionName(record)
+    const connection = connectorHub.accounts
+      .connections()
+      .find((candidate) => candidate.id === connectionId)
+    return connection === undefined
+      ? connectionId
+      : (connection.account.email ?? connection.label ?? connectionId)
   }
-  const sendersDomain = await storage.open(() => services.storageDomain.open(SENDERS_DOMAIN))
-  const senderStore = createSenderStore({
-    queue: storage.queue(),
-    senderPolicies: sendersDomain.table("policies"),
-    senderInquiries: sendersDomain.table("inquiries"),
-    senderMigrations: sendersDomain.table("migrations"),
-    now: Date.now,
-  })
-  await senderStore.migrate(connectionStore.list().map((record) => record.id))
-  await senderStore.purge((connectionId) => connectionStore.get(connectionId) !== undefined)
-  const senderPolicies = createSenderPolicies({
-    lock: storage.lock(),
-    store: senderStore,
-    release: (release) => eventPoller.release(release),
-    account: accountName,
-    connectorName: (connectorId) => connectorCatalog.get(connectorId)?.name,
-    newId: () => `snd-${randomBytes(6).toString("hex")}`,
-    now: Date.now,
-    maxHeld: SENDER_HELD_EVENTS,
-    closedRetentionMs: SENDER_CLOSED_RETENTION_MS,
-  })
   ctx.inject(["credentials"], (credentialsCtx) => {
-    const records = (credentialsCtx as unknown as { credentials: ConnectionCredentialRecords })
-      .credentials
+    const records = (credentialsCtx as unknown as { credentials: CredentialRecords }).credentials
     credentialsCtx.effect(() => {
       credentialRecords = records
-      loadOAuthClients()
       return () => {
         credentialRecords = undefined
       }
-    }, "bot-core: connection credentials")
+    }, "bot-core: migration credentials")
   })
 
   const environments = createEnvironmentKeeper({
@@ -1844,9 +1652,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     throw new Error("bot-core is starting")
   }
 
-  const creationConnectors = createCreationConnectors({
-    catalog: connectorCatalog,
-    settings: connectorSettings,
+  const creationConnectors = createCreationWiring({
+    hub: connectorHub,
+    minimums: connectorMinimums,
   })
   const registry = createBotRegistry({
     queue: storage.queue(),
@@ -1859,12 +1667,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }
     },
     connectors: creationConnectors,
+    created: (id, input) => creationConnectors.created(id, input),
     specs: {
-      initial: (id, connectors) =>
-        initialSpecs.spec(
-          id,
-          environmentNeeds(connectors, () => true),
-        ),
+      initial: (id, needs) => initialSpecs.spec(id, needs),
       create: (id, spec) => specStore.create(id, spec),
       discard: (id) => specStore.discard(id),
     },
@@ -2056,8 +1861,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
   })
   const vaultProviders = createVaultProviders()
+  const credentialStore = (): CredentialRecords => {
+    if (credentialRecords === undefined) {
+      throw new Error("DSH's credential store is not available")
+    }
+    return credentialRecords
+  }
   const vaultRecords = createVaultRecords({
-    records: () => credentials(),
+    records: () => credentialStore(),
     random: (bytes) => randomBytes(bytes).toString("base64"),
   })
   const vaultSessions = createVaultSessions({
@@ -2111,12 +1922,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       access: vaultAccess,
       availability: vaultAvailability,
       guard: vaultGuard,
-      fillers: () =>
-        connectorCatalog
-          .list()
-          .filter((connector) => connector.tools.some((tool) => tool.vault === true))
-          .map((connector) => ({ id: connector.id, name: connector.name })),
-      onFillersChange: (listener) => connectorCatalog.subscribe(listener),
+      fillers: () => vaultFillersOf(connectorHub),
+      onFillersChange: (listener) => connectorHub.entries.subscribe(listener),
       exists: (botId) => table.get(botId) !== undefined,
       newId: (prefix) => `${prefix}-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
       now: Date.now,
@@ -2500,6 +2307,23 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     isStartedByMain: (botId, sessionId) =>
       registry.botOfSession(sessionId) === botId && registry.startedByMain(sessionId),
   }
+  const liveSessionKindOf = (botId: string, sessionId: string): BotSessionKind | undefined => {
+    const agent = host.agents.get(sessionId)
+    if (agent === undefined || sessionBotOf(agent) !== botId) return undefined
+    return recordedKindOf(sessionKinds, botId, agent)
+  }
+  const sessionClassLookup = {
+    records: {
+      isMain: (botId: string, sessionId: string) => table.get(botId)?.mainSessionId === sessionId,
+      pastMain: (sessionId: string) => registry.pastMain(sessionId),
+      isScheduleRun: (botId: string, sessionId: string) =>
+        scheduleStore.runOfSession(sessionId)?.botId === botId,
+      botOfSession: (sessionId: string) => registry.botOfSession(sessionId),
+    },
+    liveKind: liveSessionKindOf,
+  }
+  const sessionClassOfBotSession = (botId: string, sessionId: string) =>
+    sessionClassOfSession(sessionClassLookup, botId, sessionId)
   const sessionCaller = createSessionCaller<LiveAgent>({
     current: (botId, token) => realizer.registration(botId)?.revisionToken === token,
     agent: (agentId) => host.agents.get(agentId),
@@ -2828,7 +2652,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     refusal: mainSessionRefusal("stay_silent", STAY_SILENT_SESSIONS),
     silence: turnSilence,
   })
-  const noticesDomain = await storage.open(() => services.storageDomain.open(NOTICES_DOMAIN))
   let imageServices: () => ImageServices | undefined = () => undefined
   let imageReads: AttachmentReads["attachments"] | undefined
   ctx.inject(["attachments"], (readsCtx) => {
@@ -2849,147 +2672,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       }
     }, "bot-core: images of connector results")
   })
-  const environmentGenerations = new Map<string, number>()
-  const environmentState = (botId: string): EnvironmentState => {
-    const status = environments.status(botId)
-    if (!status.ready) return { ready: false, reason: status.problem }
-    const token = realizer.registration(botId)?.revisionToken
-    const ensured = environments.ensured(botId)
-    if (token === undefined || ensured === undefined || environmentOf(botId) === undefined) {
-      return { ready: false, reason: "the bot's preset is not registered yet" }
-    }
-    return {
-      ready: true,
-      generation: `${token}:${environmentGenerations.get(botId) ?? 0}`,
-    }
-  }
-  const botConnectorEnvironment = (botId: string) =>
-    createConnectorEnvironment({
-      access() {
-        const subprocess = environmentOf(botId)?.subprocess
-        const workspace = environments.current()?.workspace
-        return subprocess === undefined || workspace === undefined
-          ? undefined
-          : { subprocess: subprocess as ConnectorSubprocess, workspace }
-      },
-      workspace: environments.current()?.workspace ?? "",
-      deadline: (ms) => AbortSignal.timeout(ms),
-    })
-  const botOfRecord = (botId: string) => {
-    const record = table.get(botId)
-    return record === undefined ? undefined : { id: botId, name: record.name }
-  }
-  const attachments = createConnectorAttachments({ warn })
-  const statuses = createConnectorStatuses({
-    catalog: connectorCatalog,
-    settings: connectorSettings,
-    warn,
-  })
-  const connectorRuns = createConnectorRuns({
-    bot: botOfRecord,
-    workspace(workspaceId) {
-      const workspace = services.workspaceRegistry.list().find((entry) => entry.id === workspaceId)
-      return workspace === undefined ? undefined : { id: workspace.id, title: workspace.title }
-    },
-    settings: connectorSettings,
-    environment: botConnectorEnvironment,
-    workspaceFiles: (sessionId) =>
-      workspaceConnectorFiles(
-        {
-          fs: () => hostFs,
-          directory(agentId) {
-            const agent = host.agents.get(agentId)
-            if (agent === undefined) throw new Error(`the session "${agentId}" is not running`)
-            return services.workingDirectory.get(agent.session)
-          },
-          writing: () => workspaceWrites,
-        },
-        sessionId,
-      ),
-    attachments,
-    images: (sessionId, signal) =>
-      createRunImages(
-        {
-          services: () => imageServices(),
-          route(agentId) {
-            const current = host.agents.get(agentId)?.model.current()
-            return current === undefined
-              ? undefined
-              : { provider: current.provider, model: current.model }
-          },
-          newId: () => `img-${randomUUID().replaceAll("-", "").slice(0, 10)}`,
-        },
-        sessionId,
-        signal,
-      ),
-    connection: connectionOf,
-    senders: (connectionId) => senderPolicies.senders(connectionId),
-    vault: (context) => vaultAccess.forRun(context),
-  })
-  const readiness = createConnectorReadiness({
-    catalog: connectorCatalog,
-    settings: connectorSettings,
-    bots: botIds,
-    exists: (botId) => table.get(botId) !== undefined,
-    environment: environmentState,
-    accounts: (botId, connector) => connectorAccounts.problem(botSubject(botId), connector),
-    context: (botId, connector, signal) => connectorRuns.context(botId, connector, signal),
-    now: Date.now,
-    later: (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)),
-    warn,
-  })
-  const applySpec = (botId: string) => {
-    const spec = specStore.get(botId)
-    if (spec === undefined) return
-    const status = environments.status(botId)
-    if (!status.ready && status.pending !== true) {
-      environments.retry(botId)
-      return
-    }
-    const ensured = environments.ensured(botId)
-    if (ensured !== undefined && !sameEnvironmentSpec(ensured.spec, spec))
-      environments.reconcile(botId)
-  }
-  const connectorStreams = createConnectorStreams({
-    catalog: connectorCatalog,
-    readiness,
-    exists: (botId) => table.get(botId) !== undefined,
-    context: (botId, connector, signal) => connectorRuns.context(botId, connector, signal),
-  })
-  ctx.effect(() => {
-    const offs = [
-      environments.subscribe((botId) => {
-        if (environments.status(botId).ready) {
-          environmentGenerations.set(botId, (environmentGenerations.get(botId) ?? 0) + 1)
-          applySpec(botId)
-        }
-        readiness.sync(botId)
-      }),
-      environmentServices.subscribe((botId) => readiness.sync(botId)),
-      realizer.subscribe((botId) => readiness.sync(botId)),
-      connectorCatalog.subscribe(() => readiness.sync()),
-      connectorSettings.subscribe((subject) => {
-        if (subject.kind === "bot") readiness.sync(subject.botId)
-      }),
-      specStore.subscribe(applySpec),
-      readiness.subscribe((botId, connectorId) => {
-        if (readiness.state(botId, connectorId).state !== "ready") {
-          attachments.release(botId, connectorId)
-          connectorStreams.release(botId, connectorId)
-        }
-      }),
-      connectionStore.subscribe(() => readiness.sync()),
-      managedStatus.subscribeReadiness(() => readiness.sync()),
-    ]
-    return () => {
-      for (const off of offs) off()
-    }
-  }, "bot-core: connector readiness")
-  const ledger = createConnectorLedger({
-    actions: connectorsDomain.table("actions"),
-    queue: storage.queue(),
-    warn,
-  })
+  const noticesDomain = await storage.open(() => services.storageDomain.open(NOTICES_DOMAIN))
   const outbox = createNoticeOutbox({
     queue: storage.queue(),
     notices: noticesDomain.table("notices"),
@@ -2997,38 +2680,136 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     newId: () => randomUUID(),
     now: Date.now,
   })
-  const broker = createConnectorBroker({
-    catalog: connectorCatalog,
+  const inbox = await createInboxWiring({
+    ctx,
+    queue: storage.queue(),
+    hub: connectorHub,
+    async openTables() {
+      const eventsDomain = await storage.open(() =>
+        services.storageDomain.open(INBOX_EVENTS_DOMAIN),
+      )
+      return {
+        events: eventsDomain.table("events"),
+        marks: eventsDomain.table("marks"),
+        deliveries: eventsDomain.table("deliveries"),
+      }
+    },
+    newId: () => `evt-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+    newNonce: () => randomBytes(8).toString("hex"),
+    now: Date.now,
+    maxPerStream: EVENTS_PER_STREAM,
+    retentionMs: EVENT_RETENTION_MS,
+    unreadRetentionMs: UNREAD_EVENT_RETENTION_MS,
+    bots: {
+      list: botIds,
+      subscribe: (listener) => registry.subscribe(listener),
+    },
+    shield: (botId, events) => shieldContext(botId, events),
+    later: (ms, work) => later(work, ms),
+    warn,
+    enqueueEvent: async (botId, notice) => {
+      await outbox.enqueue(botId, "event", notice)
+    },
+    batchMs: EVENT_BATCH_MS,
+    pruneEveryMs: EVENT_PRUNE_EVERY_MS,
+  })
+  new BotInboxRemoteService(ctx, inbox.deliveries)
+  const runImagesFor = (sessionId: string, signal: AbortSignal) =>
+    createBotImageCaller(
+      {
+        services: () => imageServices(),
+        route(agentId) {
+          const current = host.agents.get(agentId)?.model.current()
+          return current === undefined
+            ? undefined
+            : { provider: current.provider, model: current.model }
+        },
+        newId: () => `img-${randomUUID().replaceAll("-", "").slice(0, 10)}`,
+      },
+      sessionId,
+      signal,
+    )
+  const targetEnvironment = createTargetEnvironmentWiring({
+    ctx,
+    table,
+    environments,
+    environmentOf,
+    realizer,
+    specStore,
+  })
+  const { environmentState, environment: botEnvironment } = targetEnvironment
+  const peerTurnMark = (sessionId: string) => {
+    if (!peerTurnOf(sessionId)) return undefined
+    return { peerName: peerNameOf(peerOriginOfAgent(sessionId)?.from) }
+  }
+  let targetKindHandle: ReturnType<typeof registerBotTarget>["handle"] | undefined
+  const approvalWiring = createApprovalWiring({
+    ctx,
+    actions: approvalsDomain.table("actions"),
+    queue: storage.queue(),
+    connectorName,
     shield: (botId, tool, value) => shieldContext(botId, value, tool),
-    permissions: connectorPermissions,
-    ledger,
-    deadlines: createDeadlines({
-      later: (ms, work) => later(work, ms),
-      now: Date.now,
-      maxDelayMs: MAX_TIMER_MS,
-    }),
-    readiness,
-    runs: connectorRuns,
-    accounts: connectorAccounts,
-    exclusive: createExclusiveRuns(),
-    operated: (botId, connector) =>
-      operatedRequirement(connector, {
-        get: (id) => connectorCatalog.get(id),
-        status: (required) => statuses.read(botId, required),
-      }),
-    async notify(botId, notice) {
+    notify: async (botId, notice) => {
       await outbox.enqueue(botId, "connector", notice)
     },
-    peerTurn(sessionId) {
-      if (!peerTurnOf(sessionId)) return undefined
-      return { peerName: peerNameOf(peerOriginOfAgent(sessionId)?.from) }
+    peerTurn: peerTurnMark,
+    account: accountName,
+    callerKind(botId, sessionId) {
+      const agent = host.agents.get(sessionId)
+      return agent === undefined ? undefined : sessionKindOf(sessionKinds, botId, agent)
+    },
+    platform: {
+      handle() {
+        if (targetKindHandle === undefined) {
+          throw new Error("bot-core: the bot target kind is not registered yet")
+        }
+        return targetKindHandle
+      },
+      readiness: connectorHub.readiness,
     },
     newId: () => `act-${randomUUID().replaceAll("-", "").slice(0, 10)}`,
     now: Date.now,
     later: (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)),
+    deadlineLater: (ms, work) => later(work, ms),
+    maxTimerMs: MAX_TIMER_MS,
     retentionMs: CONNECTOR_RETENTION_MS,
     warn,
+    exists: (botId) => table.get(botId) !== undefined,
+    outlets,
   })
+  const { ledger, broker, actions: connectorApprovals } = approvalWiring
+  const botTarget = registerBotTarget({
+    ctx,
+    hub: connectorHub,
+    table,
+    subscribeBots: (listener) => registry.subscribe(listener),
+    environments,
+    realizer,
+    environmentState,
+    environment: botEnvironment,
+    vault: vaultAccess,
+    identity(botId) {
+      const record = table.get(botId)
+      return record === undefined
+        ? undefined
+        : {
+            id: botId,
+            name: record.name,
+            ...(record.language === undefined ? {} : { language: record.language }),
+            timezone: registry.timezoneOf(botId),
+          }
+    },
+    minimums: connectorMinimums,
+    spec: (botId) => specStore.get(botId),
+    connectorName,
+    peerTurn: peerTurnMark,
+    broker: () => broker,
+    own: [inbox.tools, approvalWiring.tools],
+    warn,
+  })
+  targetKindHandle = botTarget.handle
+  targetKindRegistered = true
+  ctx.effect(() => () => botTarget.dispose(), "bot-core: bot target kind")
   const skillsDomain = await storage.open(() => services.storageDomain.open(SKILLS_DOMAIN))
   const skillStore = createSkillStore({
     queue: storage.queue(),
@@ -3387,229 +3168,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
     warn,
   })
-  ctx.effect(
-    () => async () => {
-      broker.dispose()
-      delivery.dispose()
-      readiness.dispose()
-      connectorStreams.dispose()
-      statuses.dispose()
-      await attachments.dispose()
-    },
-    "bot-core: connector actions and notices",
-  )
-
-  const eventsDomain = await storage.open(() => services.storageDomain.open(EVENTS_DOMAIN))
-  const eventStore = createEventStore({
-    queue: storage.queue(),
-    events: eventsDomain.table("events"),
-    cursors: eventsDomain.table("cursors"),
-    newId: () => `evt-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
-    now: Date.now,
-    maxPerStream: EVENTS_PER_STREAM,
-    retentionMs: EVENT_RETENTION_MS,
-    unreadRetentionMs: UNREAD_EVENT_RETENTION_MS,
-  })
-  const shownEvents = visibleEvents(eventStore, {
-    screened: (connectorId) => connectorCatalog.get(connectorId)?.senders !== undefined,
-    policy: (connectionId) => senderStore.policy(connectionId),
-  })
-  const eventSubscribers = (connectionId: string, connector: { readonly id: string }) =>
-    botIds().filter(
-      (botId) =>
-        connectionStore.isAssigned(botSubject(botId), connectionId) &&
-        connectorSettings.delivery(botId, connector.id) !== "off",
-    )
-  const eventPoller = createEventPoller({
-    catalog: connectorCatalog,
-    connections: connectionStore,
-    subscribers: eventSubscribers,
-    store: eventStore,
-    shield: (botId, events) => shieldContext(botId, events),
-    screen: async (connectionId, connectorId, events) =>
-      (await senderPolicies.screen(connectionId, connectorId, events)).deliver,
-    connection: connectionOf,
-    later: (ms, work) => later(work, Math.min(ms, MAX_TIMER_MS)),
-    deadline: (ms) => AbortSignal.timeout(ms),
-    now: Date.now,
-    warn,
-  })
-  const eventDelivery = createEventDelivery({
-    store: shownEvents,
-    delivery: (botId, connectorId) => connectorSettings.delivery(botId, connectorId),
-    connectors: () =>
-      connectorCatalog
-        .list()
-        .filter((connector) => connector.events !== undefined)
-        .map((connector) => ({ id: connector.id, name: connector.name })),
-    account: accountName,
-    async enqueue(botId, notice) {
-      await outbox.enqueue(botId, "event", notice)
-    },
-    newNonce: () => randomBytes(8).toString("hex"),
-    later: (ms, work) => later(work, ms),
-    batchMs: EVENT_BATCH_MS,
-    warn,
-  })
-  const pruneEvents = () =>
-    Promise.allSettled([
-      eventStore.prune(
-        (botId, connectorId, connectionId) =>
-          table.get(botId) !== undefined &&
-          connectionStore.isAssigned(botSubject(botId), connectionId) &&
-          (connectorCatalog.get(connectorId) === undefined ||
-            connectorSettings.delivery(botId, connectorId) !== "off"),
-      ),
-      eventStore.pruneCursors((connectionId) => connectionStore.get(connectionId) !== undefined),
-      connectorPermissions.purge(subjectExists, (subject, connectionId) =>
-        connectionStore.isAssigned(subject, connectionId),
-      ),
-    ]).then((results) => {
-      for (const error of unexpectedFailures(results)) {
-        warn(`bot-core: could not forget the events of removed accounts: ${String(error)}`)
-      }
-    })
-  const pruneEventsLater = (): void => {
-    later(() => {
-      void pruneEvents()
-      pruneEventsLater()
-    }, EVENT_PRUNE_EVERY_MS)
-  }
-  ctx.effect(() => {
-    const offs = [
-      connectorCatalog.subscribe(() => eventPoller.sync()),
-      connectionStore.subscribe(() => {
-        eventPoller.sync()
-        void pruneEvents()
-      }),
-      connectorSettings.subscribe((subject) => {
-        void pruneEvents()
-        if (subject.kind !== "bot") return
-        eventPoller.sync()
-        eventDelivery.sync(subject.botId)
-      }),
-      registry.subscribe(() => eventPoller.sync()),
-      senderStore.subscribe(() => {
-        for (const botId of botIds()) eventDelivery.sync(botId)
-      }),
-      connectionProviders.subscribe(loadOAuthClients),
-    ]
-    return () => {
-      for (const off of offs) off()
-      eventPoller.dispose()
-      eventDelivery.dispose()
-    }
-  }, "bot-core: connector events")
-  const signInRequests = {
-    providers: connectionProviders,
-    services: connectionServices,
-    store: connectionStore,
-    exists: subjectExists,
-  }
-  const completeSignIn = createSignInCompletion({
-    store: connectionStore,
-    senders: { start: (connectionId) => senderStore.start(connectionId, "connected") },
-    exists: subjectExists,
-    newConnectionId: () => `conn-${randomBytes(6).toString("hex")}`,
-    now: Date.now,
-  })
-  const newAttemptId = () => `att-${randomBytes(6).toString("hex")}`
-  const oauthSignIn = createOAuthSignIn({
-    ...signInRequests,
-    complete: completeSignIn,
-    vault: connectionVault,
-    tokens: connectionTokens,
-    clients: oauthClients,
-    client: (provider) => oauthClients.credentials(provider),
-    fetch: oauthFetch,
-    secret: () => randomBytes(32).toString("base64url"),
-    challenge: (verifier) => createHash("sha256").update(verifier).digest("base64url"),
-    newAttemptId,
-    now: Date.now,
-    later: (ms, work) => later(work, ms),
-    deadline: (ms) => AbortSignal.timeout(ms),
-  })
-  ctx.effect(() => () => oauthSignIn.dispose(), "bot-core: OAuth sign-in attempts")
-  const managedSignIns = createManagedSignIns({
-    ...signInRequests,
-    complete: completeSignIn,
-    newAttemptId,
-    now: Date.now,
-    later: (ms, work) => later(work, ms),
-    deadline: (ms) => AbortSignal.timeout(ms),
-    warn,
-  })
-  ctx.effect(() => () => managedSignIns.dispose(), "bot-core: managed sign-in attempts")
-  const credentialSignIn = createCredentialSignIn({
-    ...signInRequests,
-    complete: completeSignIn,
-    records: credentialRecordStore,
-    fetch: credentialFetch,
-    deadline: (ms) => AbortSignal.timeout(ms),
-    warn,
-  })
-  const secretSignIn = createSecretSignIn({
-    ...signInRequests,
-    complete: completeSignIn,
-    records: secretRecordStore,
-  })
-  const connectionForget = createConnectionForget({
-    store: connectionStore,
-    credentialRecords: credentialRecordStore,
-    secretRecords: secretRecordStore,
-    tokens: connectionTokens,
-    vault: connectionVault,
-    senders: { forget: (connectionId) => senderStore.forget(connectionId) },
-  })
-  new BotConnectionsRemoteService(
-    ctx,
-    createConnectionPanel({
-      providers: connectionProviders,
-      services: connectionServices,
-      store: connectionStore,
-      clients: oauthClients,
-      oauth: oauthSignIn,
-      managed: managedSignIns,
-      providerReadiness: managedStatus,
-      removals: connectionRemovals,
-      credential: credentialSignIn,
-      secret: secretSignIn,
-      credentialRecords: credentialRecordStore,
-      secretRecords: secretRecordStore,
-      vault: connectionVault,
-      tokens: connectionTokens,
-      fetch: oauthFetch,
-      deadline: (ms) => AbortSignal.timeout(ms),
-      exists: (botId) => table.get(botId) !== undefined,
-      senders: { forget: (connectionId) => senderStore.forget(connectionId) },
-    }),
-  )
-  ctx.inject(["webServer"], (webCtx) => {
-    const { webServer } = webCtx as unknown as WebServerServices
-    webCtx.effect(
-      () =>
-        webServer.register({
-          kind: "exact",
-          path: CONNECTION_CALLBACK_PATH,
-          async resource(request) {
-            if (request.method !== "GET")
-              return new Response(null, { status: 204, headers: CALLBACK_HEADERS })
-            const outcome = await oauthSignIn.callback(new URL(request.url).searchParams)
-            const page = outcome.ok
-              ? callbackPage(
-                  `${outcome.provider} account connected`,
-                  `${connectionName(outcome.connection)} is connected to DeepSeek Harness. You can close this tab.`,
-                )
-              : callbackPage("Sign-in failed", outcome.reason)
-            return new Response(page, {
-              status: outcome.ok ? 200 : outcome.status,
-              headers: CALLBACK_HEADERS,
-            })
-          },
-        }),
-      "bot-core: OAuth callback route",
-    )
-  })
+  ctx.effect(() => () => delivery.dispose(), "bot-core: notices")
 
   const schedulesDomain = await storage.open(() => services.storageDomain.open(SCHEDULES_DOMAIN))
   const scheduleStore = createScheduleStore({
@@ -4285,25 +3844,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       mains.maintenance(botId) === "idle"
     )
   }
-  const waitingEvents = (botId: string): HeartbeatWaiting[] =>
-    connectorCatalog
-      .list()
-      .filter(
-        (connector) =>
-          connector.events !== undefined &&
-          connectorSettings.delivery(botId, connector.id) === "queue",
-      )
-      .flatMap((connector) => {
-        const counts = new Map<string, number>()
-        for (const event of shownEvents.unread(botId, connector.id)) {
-          counts.set(event.connectionId, (counts.get(event.connectionId) ?? 0) + 1)
-        }
-        return [...counts].map(([connectionId, count]) => ({
-          connector: { id: connector.id, name: connector.name },
-          account: accountName(connectionId),
-          count,
-        }))
-      })
+  const waitingEvents = (botId: string): HeartbeatWaiting[] => inbox.waiting(botId)
   const readHeartbeat = async (botId: string): Promise<HeartbeatFileRead> => {
     const fs = environmentOf(botId)?.fs
     const workspace = environments.current()?.workspace
@@ -4370,11 +3911,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     const exists = (botId: string) => table.get(botId) !== undefined
     void Promise.allSettled([
       peerGroups.forgetBots(exists),
-      broker.prune(exists),
-      connectorPermissions.purge(subjectExists),
-      connectorSettings.purge(subjectExists),
+      approvalWiring.prune(exists),
       specStore.purge(exists),
-      connectionStore.purgeGrants(subjectExists),
       vaultStore.purgeBots(exists),
       outbox.purge(exists),
       answeredQuestions.purge(exists),
@@ -4395,80 +3933,83 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     })
   }
   ctx.effect(() => registry.subscribe(forgetDeleted), "bot-core: connector data of bots")
-  await broker.recover()
+  await approvalWiring.recover()
   await scheduleRunner.recover()
   forgetDeleted()
   await grants.reconcile()
-  readiness.sync()
   delivery.start()
   void registered.then(() => mains.pokeAll())
   scheduler.sync()
   heartbeats.sync()
   skillCuration.sync()
-  void pruneEvents()
-  pruneEventsLater()
-  eventDelivery.start()
-  eventPoller.sync()
-  const connectorCaller = (botId: string, token: string, agentId: string): ConnectorCaller =>
-    sessionCaller(botId, token, agentId, "a connector tool")
-  const connectorPanel = createConnectorPanel({
-    catalog: connectorCatalog,
-    settings: connectorSettings,
-    readiness,
-    permissions: connectorPermissions,
-    accounts: connectorAccounts,
-    waiting: (botId, connectorId) => shownEvents.unread(botId, connectorId).length,
-    subscribeAccounts(listener) {
-      const offs = [
-        connectionStore.subscribe(listener),
-        eventStore.subscribe(() => listener()),
-        senderStore.subscribe(listener),
-      ]
-      return () => {
-        for (const off of offs) off()
+  inbox.start()
+  const connectorTools = createBotToolsBridge({
+    surfaces: botTarget.surfaces,
+    caller: (botId, token, agentId) => sessionCaller(botId, token, agentId, "a connector tool"),
+    runImages: runImagesFor,
+    shield: (botId, tool, value) => shieldContext(botId, value, tool),
+    pendingActionId: approvalWiring.pendingActionId,
+  })
+  const migrationDomain = await storage.open(() => services.storageDomain.open(MIGRATION_DOMAIN))
+  let migrationMcp: Promise<ReadTable> | undefined
+  const openMigrationMcp = () => {
+    migrationMcp ??= storage
+      .open(() => services.storageDomain.open(LEGACY_MCP_DOMAIN))
+      .then((domain) => domain.table("servers"))
+    return migrationMcp
+  }
+  let migrationLegacy: Promise<LegacyTableSet> | undefined
+  const openMigrationLegacy = () => {
+    migrationLegacy ??= (async () => {
+      const connections = await storage.open(() =>
+        services.storageDomain.open(LEGACY_CONNECTIONS_DOMAIN),
+      )
+      const connectors = await storage.open(() =>
+        services.storageDomain.open(LEGACY_CONNECTORS_DOMAIN),
+      )
+      const senders = await storage.open(() => services.storageDomain.open(LEGACY_SENDERS_DOMAIN))
+      const events = await storage.open(() => services.storageDomain.open(LEGACY_EVENTS_DOMAIN))
+      return {
+        connections: connections.table("connections"),
+        grants: connections.table("grants"),
+        workspaceGrants: connections.table("workspace_grants"),
+        clients: connections.table("clients"),
+        removals: connections.table("removals"),
+        actions: connectors.table("actions"),
+        permissions: connectors.table("permissions"),
+        workspacePermissions: connectors.table("workspace_permissions"),
+        settings: connectors.table("settings"),
+        workspaceSettings: connectors.table("workspace_settings"),
+        senderPolicies: senders.table("policies"),
+        senderInquiries: senders.table("inquiries"),
+        events: events.table("events"),
       }
+    })()
+    return migrationLegacy
+  }
+  createMigrationWiring({
+    ctx,
+    hub: connectorHub,
+    openLegacy: openMigrationLegacy,
+    openMcp: openMigrationMcp,
+    migration: {
+      steps: migrationDomain.table("steps"),
+      marker: migrationDomain.table("marker"),
     },
-    statuses,
-    exists: (botId) => table.get(botId) !== undefined,
-    spec: (botId) => specStore.get(botId),
-    subscribeSpecs: (listener) => specStore.subscribe(listener),
-  })
-  const connectorSurface = createConnectorToolSurface({
-    catalog: connectorCatalog,
-    permissions: connectorPermissions,
-    settings: connectorSettings,
-    ledger,
-    usableAccounts: (botId, connector) =>
-      connectorAccounts.usable(botSubject(botId), connector).map((record) => record.id),
-    subscribeAccounts(listener) {
-      const offs = [connectionStore.subscribe(listener), managedStatus.subscribeReadiness(listener)]
-      return () => {
-        for (const off of offs) off()
-      }
+    inbox: {
+      events: inbox.tables.events,
+      deliveries: inbox.tables.deliveries,
     },
-  })
-  ctx.effect(() => () => connectorSurface.dispose(), "bot-core: connector tool surface")
-  const connectors = createConnectorsBackend({
-    catalog: connectorCatalog,
-    permissions: connectorPermissions,
-    settings: connectorSettings,
-    readiness,
-    statuses,
     ledger,
-    broker,
-    surface: connectorSurface,
-    panel: connectorPanel,
-    own: createConnectorOwnTools({
-      catalog: connectorCatalog,
-      accounts: connectorAccounts,
-      store: shownEvents,
-      account: accountName,
-      newNonce: () => randomBytes(8).toString("hex"),
-    }),
-    exists: (botId) => table.get(botId) !== undefined,
-    caller: connectorCaller,
+    bots: { exists: (botId) => table.get(botId) !== undefined },
+    sessionClass: sessionClassOfBotSession,
+    readCredential: () => {
+      const records = credentialRecords
+      return records === undefined ? undefined : (key) => records.readRecord(key)
+    },
+    warn,
+    now: Date.now,
   })
-  new BotConnectorsRemoteService(ctx, connectorPanel)
   const environmentPanel = createEnvironmentPanel({
     store: specStore,
     environment: environments,
@@ -4503,84 +4044,18 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       specStore.subscribe(() => listener()),
       environments.subscribe(() => listener()),
       environments.onActivity(() => listener()),
-      connectorSettings.subscribe(() => listener()),
-      connectorCatalog.subscribe(() => listener()),
       environmentPanel.subscribe(listener),
     ]
     return () => {
       for (const off of offs) off()
     }
   })
-  const connectorApprovals = createConnectorApprovals({
-    ledger,
-    broker,
-    catalog: connectorCatalog,
-    exists: (botId) => table.get(botId) !== undefined,
-    now: Date.now,
-  })
-  new BotConnectorActionsRemoteService(ctx, connectorApprovals)
-  const senderAnswers = createSenderAnswers({
-    policies: senderPolicies,
-    store: senderStore,
-    bots: botIds,
-    sees: (botId, record) =>
-      connectionStore.isAssigned(botSubject(botId), record.connectionId) &&
-      connectorSettings.enabled(botSubject(botId), record.connectorId),
-  })
-  new BotSendersRemoteService(
+  const inquiryWiring = createInquiryWiring({
     ctx,
-    {
-      panel: createSenderPanel({
-        policies: senderPolicies,
-        connections: connectionStore,
-        catalog: connectorCatalog,
-        account: accountName,
-        connection: connectionOf,
-        deadline: (ms) => AbortSignal.timeout(ms),
-      }),
-      answers: senderAnswers,
-    },
-    (listener) => {
-      const offs = [
-        senderStore.subscribe(listener),
-        connectionStore.subscribe(listener),
-        connectorSettings.subscribe(() => listener()),
-      ]
-      return () => {
-        for (const off of offs) off()
-      }
-    },
-  )
-  ctx.effect(
-    () =>
-      senderAnswers.subscribe((inquiry, bots) => {
-        for (const botId of bots) outlets.publish(botId, { kind: "sender-inquiry", inquiry })
-      }),
-    "bot-core: sender inquiries in channels",
-  )
-  const sweepSenders = (): void => {
-    senderPolicies.sweep().catch((error: unknown) => {
-      if (storageClosed(error)) return
-      warn(`bot-core: could not expire sender inquiries: ${String(error)}`)
-    })
-  }
-  const sweepSendersLater = (): void => {
-    later(() => {
-      sweepSenders()
-      sweepSendersLater()
-    }, SENDER_SWEEP_EVERY_MS)
-  }
-  sweepSenders()
-  sweepSendersLater()
-  new BotConnectorStreamsRemoteService(ctx, connectorStreams)
-  ctx.effect(
-    () =>
-      connectorApprovals.subscribe((action) =>
-        outlets.publish(action.botId, { kind: "connector-action", action }),
-      ),
-    "bot-core: connector actions in channels",
-  )
-
+    hub: connectorHub,
+    bots: () => registry.list(),
+    outlets,
+  })
   const settingsCatalog = createSettingsCatalog()
   settingsCatalog.include(100, () => [
     createGeneralArea({
@@ -4599,7 +4074,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
   ])
   settingsCatalog.include(
     300,
-    connectorAreas({ connectors: () => connectorCatalog.list(), panel: connectorPanel }),
+    connectorAreas({
+      hub: connectorHub,
+      bots: botIds,
+      deliveries: inbox.deliveries,
+    }),
   )
   settingsCatalog.include(400, () => [
     createSkillsArea({
@@ -4723,7 +4202,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
     route: (agentId) => host.agents.get(agentId)?.session.requestHeader()?.config,
     botName: (botId) => table.get(botId)?.name,
-    connector: (connectorId) => connectorCatalog.get(connectorId) !== undefined,
+    connector: (connectorId) => connectorHub.catalog().some((item) => item.id === connectorId),
     store: feedbackStore,
     version: manifest.version,
     dshVersion: dshManifest.version,
@@ -4778,138 +4257,6 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       mounted.dispose()
     }
   }, "bot-core: bot_feedback tool")
-  const forgetConnectorWorkspaces = () => {
-    void Promise.allSettled([
-      connectorSettings.purge(subjectExists),
-      connectorPermissions.purge(subjectExists),
-      connectionStore.purgeGrants(subjectExists),
-    ]).then((results) => {
-      for (const error of unexpectedFailures(results)) {
-        warn(`bot-core: could not forget the connectors of removed Workspaces: ${String(error)}`)
-      }
-    })
-  }
-  ctx.effect(
-    () => onWorkspaces(forgetConnectorWorkspaces),
-    "bot-core: connector settings of Workspaces",
-  )
-  forgetConnectorWorkspaces()
-  const writeWatchers = new Set<() => void>()
-  const writesChanged = () => {
-    for (const listener of writeWatchers) listener()
-  }
-  let dshSandbox: SandboxProvider | undefined
-  ctx.inject(["sandbox"], (sandboxCtx) => {
-    const { sandbox } = sandboxCtx
-    sandboxCtx.effect(() => {
-      dshSandbox = sandbox
-      writesChanged()
-      return () => {
-        dshSandbox = undefined
-        writesChanged()
-      }
-    }, "bot-core: the file sandbox of Workspace connector writes")
-  })
-  let dshProcesses: SubprocessRuntime | undefined
-  let dshShell: WorkspaceShell | undefined
-  ctx.inject(["subprocess"], (processCtx) => {
-    const { subprocess } = processCtx
-    processCtx.effect(() => {
-      dshProcesses = subprocess
-      writesChanged()
-      let live = true
-      void subprocess.terminalEnvironment().then(
-        (environment) => {
-          if (!live) return
-          dshShell = environment.platform
-          writesChanged()
-        },
-        (error) => {
-          if (live) {
-            warn(`bot-core: could not read the shell of the subprocess service: ${String(error)}`)
-          }
-        },
-      )
-      return () => {
-        live = false
-        dshProcesses = undefined
-        dshShell = undefined
-        writesChanged()
-      }
-    }, "bot-core: the processes of Workspace connector writes")
-  })
-  const workspaceWrites = createWorkspaceWriting({
-    sandbox: () => dshSandbox,
-    processes: () => dshProcesses,
-    shell: () => dshShell,
-    policy(sessionId) {
-      const agent = host.agents.get(sessionId)
-      if (agent === undefined) throw new Error(`the session "${sessionId}" is not running`)
-      return services.sandboxPolicy.resolve({ session: agent.session })
-    },
-    deadline: (ms) => AbortSignal.timeout(ms),
-  })
-  const workspaceConnectorSurface = createWorkspaceConnectorSurface({
-    catalog: connectorCatalog,
-    settings: connectorSettings,
-    permissions: connectorPermissions,
-    usableAccounts: (subject, connector) =>
-      connectorAccounts.usable(subject, connector).map((record) => record.id),
-    workspaces: () => services.workspaceRegistry.list().map((workspace) => workspace.id),
-    canWriteFiles: () => workspaceWrites.available(),
-    subscribeWrites(listener) {
-      writeWatchers.add(listener)
-      return () => {
-        writeWatchers.delete(listener)
-      }
-    },
-    subscribeAccounts: (listener) => connectionStore.subscribe(listener),
-  })
-  const workspaceConnectorAsk = createWorkspaceAsk({
-    approvals: createWorkspaceApprovals(services.approval),
-    runs: connectorRuns,
-    newId: () => randomUUID(),
-    now: Date.now,
-    log: (message) => ctx.logger.info(message),
-  })
-  const workspaceConnectorRunner = createWorkspaceConnectorRunner({
-    session: sessionLink,
-    workspaceOf: workspaceOfSession,
-    maxDepth: MAX_DELEGATION_DEPTH,
-    surface: workspaceConnectorSurface,
-    catalog: connectorCatalog,
-    permissions: connectorPermissions,
-    accounts: connectorAccounts,
-    runs: connectorRuns,
-    exclusive: createExclusiveRuns(),
-    ask: workspaceConnectorAsk,
-  })
-  ctx.effect(() => {
-    const mounted = agentTools(ctx, undefined, () => true)
-    const off = registerWorkspaceConnectorTools(
-      mounted.tools,
-      workspaceConnectorSurface,
-      workspaceConnectorRunner,
-    )
-    return () => {
-      off()
-      mounted.dispose()
-    }
-  }, "bot-core: connector tools of Workspaces")
-  new WorkspaceConnectorsRemoteService(
-    ctx,
-    createWorkspaceConnectorPanel({
-      surface: workspaceConnectorSurface,
-      catalog: connectorCatalog,
-      settings: connectorSettings,
-      permissions: connectorPermissions,
-      accounts: connectorAccounts,
-      store: connectionStore,
-      workspaces: workspacePlaces,
-      onWorkspaces,
-    }),
-  )
-
   const describePrompt = createPromptFacts<LiveAgent>({
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
     agent: (agentId) => host.agents.get(agentId),
@@ -4927,7 +4274,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         ...(channel.formatHint === undefined ? {} : { formatHint: channel.formatHint }),
       })),
     channelStatus: (botId) => channelStatus(botId),
-    connectors: (botId) => connectors.states(botId),
+    connectors: (botId) => connectorStatusOf(connectorHub, botId),
     web: () => webState.status(),
     logins: (botId) => vaultStore.grants(botId).length > 0,
     feedback: (botId) => feedbackActive(feedbackStore, botId),
@@ -4939,7 +4286,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       ...SKILL_TOOL_OFFERS,
       ...CONVERSATION_TOOL_OFFERS,
       ...(botSpaces === undefined ? [] : SPACE_TOOL_OFFERS),
-      ...connectorToolOffers(connectorSurface.tools(botId)),
+      ...connectorToolOffers(connectorHub, botTarget.surfaces, botId),
     ],
     peers: {
       membership: (botId) => peerGroups.membership(botId),
@@ -5315,50 +4662,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       pinned: (botId, token, agentId) => botNotes.pinned(botId, token, agentId),
     },
     connectors: {
-      ...connectors,
+      ...connectorTools,
       toolAvailable: (botId, token, agentId, name) =>
-        connectors.toolAvailable(botId, token, shownAs(agentId), name),
+        connectorTools.toolAvailable(botId, token, shownAs(agentId), name),
     },
-    connectionProviders: connectionProviders,
-    connectionForget: { forgetProvider: (providerId) => connectionForget.provider(providerId) },
-    mcpServers: { register: (backend) => mcpServers.register(backend) },
-    connectionClient: (providerId) => oauthClients.view(providerId),
-    registerConnectionClient: (providerId, origin) =>
-      oauthClients.register(
-        providerId,
-        `${signInOriginOf(origin)}${CONNECTION_CALLBACK_PATH}`,
-        AbortSignal.timeout(30_000),
-      ),
-    forgetConnectionClient: (providerId) => oauthClients.forget(providerId),
-    connectionOpen,
-    connectorEnvironment(botId) {
-      if (table.get(botId) === undefined) throw new Error(`bot "${botId}" does not exist`)
-      const state = environmentState(botId)
-      if (!state.ready) throw new Error(`the bot's environment is not ready: ${state.reason}`)
-      return botConnectorEnvironment(botId)
-    },
-    connectorConnections(botId, connectorId, providerId) {
-      if (table.get(botId) === undefined) throw new Error(`bot "${botId}" does not exist`)
-      const connector = connectorCatalog.get(connectorId)
-      if (connector !== undefined) {
-        return connectorAccounts
-          .usable(botSubject(botId), connector)
-          .map((record) => ({ connectionId: record.id, label: record.label }))
-      }
-      if (providerId === undefined) {
-        throw new Error(`connector "${connectorId}" is not registered`)
-      }
-      return connectionStore
-        .assigned(botSubject(botId))
-        .filter(
-          (record) =>
-            record.provider === providerId &&
-            record.authority.kind === "secret" &&
-            record.services.includes(connectorId) &&
-            record.status === "active",
-        )
-        .map((record) => ({ connectionId: record.id, label: record.label }))
-    },
+    connectorActions: (botId) => ledger.list(botId),
+    onConnectorActionChange: (listener) => ledger.subscribe(listener),
     vaults: {
       register: (provider) => vaultProviders.register(provider),
       list: () => vaultProviders.list(),
@@ -5407,6 +4716,8 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       subscribe: (listener) => modelStore.subscribe(listener),
     },
     environments,
+    registerConnectorMinimum: (connectorId, minimum) =>
+      connectorMinimums.register(connectorId, minimum),
     web: {
       register: (backend) => webBackends.register(backend),
       list: () => webBackends.list(),
@@ -5451,6 +4762,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       version: releases.version,
       notes: releaseNotes,
       channels: welcomeChannels,
+      accounts: createWelcomeAccounts(connectorHub.accounts),
       create: (input) => lifecycle.create(input),
       discard: (botId) => lifecycle.discardCreate(botId),
       now: Date.now,
@@ -5727,7 +5039,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       outlets,
       interactions,
       approvals: connectorApprovals,
-      senders: senderAnswers,
+      inquiries: inquiryWiring.answers,
       incidents: {
         open: (botId) =>
           vaultStore

@@ -6,25 +6,23 @@ import { createChannelQueries } from "./channel-queries"
 import { createChannelsHub } from "./channels-hub"
 import { createChannelsModel } from "./channels-model"
 import { createSharedChannelsFeed } from "./channels-shared/model"
-import { createConnectionsFeed, createConnectionsModel } from "./connections-model"
-import { createConnectorsHub } from "./connectors-hub"
-import { createConnectorsModel } from "./connectors-model"
+import { createConnectorPanelsHub, createConnectorPanelsModel } from "./connector-panels/model"
 import { createEnvironmentClient } from "./environment/client"
 import { createFeedbackFeed } from "./feedback/model"
 import { createGroupsFeed } from "./groups/model"
 import { createHeartbeatClient } from "./heartbeat/client"
 import { en, ja } from "./i18n"
+import { wireInboxTarget } from "./inbox/wire"
+import { createInquiriesHub, createInquiriesModel } from "./inquiries/model"
+import { watchInquiryWaiting } from "./inquiries/waiting"
 import { createMainsClient } from "./mains/client"
 import { watchManagedSessions } from "./managed-sessions"
-import { createMcpServersFeed } from "./mcp-servers/feed"
-import { followLoadBots } from "./mcp-servers/load-bots"
 import { createBotMenuOpener, registerBotMenu } from "./menu"
 import { registerMenuIcons } from "./menu-icons"
+import { createMigrationClient } from "./migration/client"
 import { createModelsHub, createModelsModel, modelCatalogReader } from "./models/feed"
 import { createNoticeStore } from "./notices"
 import { derive } from "./observable"
-import { createInquiriesHub, createInquiriesModel, watchSenderWaiting } from "./senders/inquiries"
-import { createSendersFeed, createSendersModel } from "./senders/model"
 import { createSessionArchive } from "./session-archive"
 import { snapshotOf } from "./session-classification"
 import { createSessionMenuOpener } from "./session-menu"
@@ -36,7 +34,6 @@ import type { ClientContext } from "./types"
 import { createBotVaultsHub, createVaultsFeed, openIncidentsOf } from "./vaults/model"
 import { createVmHostClient } from "./vm-host/client"
 import { createWebLookupFeed } from "./web/feed"
-import { wireApprovalDetail } from "./wiring/approval-detail"
 import { wireArchive } from "./wiring/archive"
 import { createBotActions, createBotsFace, wireBotsSection } from "./wiring/bots-face"
 import { wireSharedChannels } from "./wiring/channels-shared"
@@ -59,8 +56,8 @@ import { wireMainComposer } from "./wiring/main-composer"
 import { wireMainView } from "./wiring/main-view"
 import { wireMains } from "./wiring/mains"
 import { wireManagedWaits } from "./wiring/managed-waits"
-import { wireMcpServers } from "./wiring/mcp-servers"
 import { wireMessageOrigin } from "./wiring/message-origin"
+import { wireMigration } from "./wiring/migration"
 import { wireNotes } from "./wiring/notes"
 import { wireNotifyMute } from "./wiring/notify"
 import { wireOnboarding } from "./wiring/onboarding"
@@ -70,19 +67,13 @@ import { wireQueueDock } from "./wiring/queue-dock"
 import { wireRightbar } from "./wiring/rightbar"
 import { createSettingsScreens } from "./wiring/screens"
 import { wireSettingChanges } from "./wiring/setting-changes"
-import { CONNECTIONS_SECTION, wireSettings } from "./wiring/settings"
+import { wireSettings } from "./wiring/settings"
 import { wireShell } from "./wiring/shell"
 import { wireSkills } from "./wiring/skills"
 import { wireSpaces } from "./wiring/spaces"
 import { wireStyles } from "./wiring/styles"
 import { wireVmHost } from "./wiring/vm-host"
 import { wireWebLookup } from "./wiring/web"
-import { wireWorkspaceConnectors } from "./wiring/workspace-connectors"
-import {
-  createWorkspaceConnectorsHub,
-  createWorkspaceConnectorsModel,
-} from "./workspace-connectors/model"
-import { watchWorkspaceConnectorTools } from "./workspace-connectors/tools"
 import { registerWorkspaceManagedMark, registerWorkspaceSessionMenu } from "./workspace-sessions"
 import { watchWorkspaces } from "./workspaces"
 
@@ -109,23 +100,23 @@ export function apply(ctx: ClientContext): void {
   wireNotifyMute(ctx, bots)
   const actionWaiting = watchWaiting(remote, ctx.connection.generation)
   ctx.effect(() => () => actionWaiting.dispose(), "bot-core: waiting connector actions")
-  const senderWaiting = watchSenderWaiting(remote, ctx.connection.generation)
-  ctx.effect(() => () => senderWaiting.dispose(), "bot-core: waiting sender inquiries")
-  const waiting = derive([actionWaiting, senderWaiting], (actions, senders) => {
+  const inquiryWaiting = watchInquiryWaiting(remote, ctx.connection.generation)
+  ctx.effect(() => () => inquiryWaiting.dispose(), "bot-core: waiting inquiries")
+  const waiting = derive([actionWaiting, inquiryWaiting], (actions, inquiries) => {
     const total: Record<string, number> = { ...actions }
-    for (const [botId, count] of Object.entries(senders)) total[botId] = (total[botId] ?? 0) + count
+    for (const [botId, count] of Object.entries(inquiries))
+      total[botId] = (total[botId] ?? 0) + count
     return total
   })
   const inquiries = createInquiriesHub((botId) =>
     createInquiriesModel({ mount: remote, generation: ctx.connection.generation }, botId),
   )
-  const senders = createSendersFeed(() => createSendersModel(remote))
   const approvals = createActionsHub((botId) =>
     createActionsModel({ mount: remote, generation: ctx.connection.generation }, botId),
   )
 
-  const connectors = createConnectorsHub((botId) =>
-    createConnectorsModel({ mount: remote, generation: ctx.connection.generation }, botId),
+  const connectorPanels = createConnectorPanelsHub((botId) =>
+    createConnectorPanelsModel({ mount: remote, generation: ctx.connection.generation }, botId),
   )
   const vaultDeps = { mount: remote, generation: ctx.connection.generation }
   const vaults = createVaultsFeed(vaultDeps)
@@ -134,6 +125,12 @@ export function apply(ctx: ClientContext): void {
   const incidents = derive([vaults], openIncidentsOf)
   const progress = createProgressView()
   const classification = wireClassification(ctx, bots, progress)
+  const migration = createMigrationClient({
+    mount: remote,
+    generation: ctx.connection.generation,
+    origin: window.location.origin,
+  })
+  ctx.effect(() => () => migration.dispose(), "bot-core: migration status")
   const notices = createNoticeStore()
   wireLifecycle(ctx, { bots, binding: classification.binding, progress, notices })
   const menu = createBotMenuOpener(ctx.contextMenus)
@@ -144,6 +141,7 @@ export function apply(ctx: ClientContext): void {
   const managed = watchManagedSessions(remote, ctx.connection.generation, actions.status)
   ctx.effect(() => () => managed.dispose(), "bot-core: managed sessions")
   wireInbox(ctx, { bots, managed, t: ctx.locale.bind(NAMESPACE) })
+  wireInboxTarget(ctx, remote)
   const workspaces = watchWorkspaces(remote, ctx.connection.generation)
   ctx.effect(() => () => workspaces.dispose(), "bot-core: Workspace grants")
   const workspaceSessions = { bots, workspaces: ctx.workspaces.list, grants: workspaces, managed }
@@ -182,7 +180,7 @@ export function apply(ctx: ClientContext): void {
     remote,
     bots,
     binding: classification.binding,
-    connectors,
+    connectors: connectorPanels,
   })
   const managedWaits = wireManagedWaits(ctx, {
     bots,
@@ -206,7 +204,7 @@ export function apply(ctx: ClientContext): void {
     panels: surfaces.panels,
     popovers: surfaces.popovers,
     settingsStack: screens.stack,
-    connectorPanels: wireConnectorPanels(ctx, { remote, connectors, surfaces }),
+    connectorPanels: wireConnectorPanels(ctx, { remote, panels: connectorPanels, surfaces }),
     incidents,
     mainView,
     managedWaits: managedWaits.face,
@@ -254,7 +252,6 @@ export function apply(ctx: ClientContext): void {
     channelDefaults: () => channelDefaults(remote),
   }
   wireDialogs(ctx, { dialogs, actions, creation })
-  const connections = createConnectionsFeed(() => createConnectionsModel(remote))
   const webLookup = createWebLookupFeed(remote)
   const channelQueries = createChannelQueries(remote)
   const sharedChannels = createSharedChannelsFeed({
@@ -266,9 +263,6 @@ export function apply(ctx: ClientContext): void {
     bots,
     screens,
     channels: createChannelsHub((botId) => createChannelsModel(remote, botId), channelQueries),
-    connectors,
-    connections,
-    senders,
     vaults,
     logins,
     groups,
@@ -297,34 +291,9 @@ export function apply(ctx: ClientContext): void {
   const vmHost = createVmHostClient(remote)
   wireVmHost(ctx, vmHost, screens)
   wireGroups(ctx, { groups, bots }, screens)
-  wireWorkspaceConnectors(
-    ctx,
-    {
-      workspaces,
-      connectors: createWorkspaceConnectorsHub((workspaceId) =>
-        createWorkspaceConnectorsModel(vaultDeps, workspaceId),
-      ),
-      connections,
-      openConnectionSettings: () => screens.openGlobalSettings(CONNECTIONS_SECTION),
-      text: (text) => ctx.locale.resolveText({ ...text }),
-    },
-    screens,
-  )
-  const workspaceTools = watchWorkspaceConnectorTools(remote, ctx.connection.generation)
-  ctx.effect(() => () => workspaceTools.dispose(), "bot-core: Workspace connector tools")
-  wireApprovalDetail(ctx, workspaceTools)
   const feedback = createFeedbackFeed(vaultDeps)
   wireFeedback(ctx, feedback, screens)
-  wireMcpServers(
-    ctx,
-    {
-      mcpServers: createMcpServersFeed(vaultDeps),
-      loadBots: followLoadBots(bots, environment),
-      connections,
-      text: (text) => ctx.locale.resolveText({ ...text }),
-    },
-    screens,
-  )
+  wireMigration(ctx, migration, screens, notices)
   const onboarding = wireOnboarding(ctx, {
     remote,
     bots,
@@ -332,7 +301,6 @@ export function apply(ctx: ClientContext): void {
     pending: actions.pending,
     creation,
     web: webLookup,
-    connections,
     channelQueries,
     sharedChannels,
     vmHost,

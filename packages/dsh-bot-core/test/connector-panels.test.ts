@@ -1,18 +1,19 @@
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { ConnectorRequests, requestsOf } from "../src/client/connector-panels/ConnectorRequests"
 import { connectorEntries } from "../src/client/connector-panels/entries"
-import { CONNECTOR_PANEL_GLYPHS } from "../src/client/connector-panels/icons"
+import { panelGlyph } from "../src/client/connector-panels/icons"
 import { connectorPanelPlaces } from "../src/client/connector-panels/places"
 import { openConnectorStream } from "../src/client/connector-panels/stream"
+import { IconConnectors, IconScreen } from "../src/client/icons"
 import type { RemoteMount } from "../src/client/remote"
 import { connectorPopover, createShellPopovers } from "../src/client/shell/popovers"
 import { ACTIONS_PANEL, connectorPanel, createSidePanels } from "../src/client/shell/side-panels"
 import { createViewer } from "../src/client/viewer"
-import type { BotConnectorView, ConnectorJson } from "../src/shared/connectors"
 import { bot, idlePlaces, t } from "./support/client"
-import { probeView } from "./support/connectors-client"
+import { desktopPanel, readyPanels } from "./support/panels"
 
 describe("side panels", () => {
   it("show one side panel per session: Actions or a connector's closes the files, the files close it", () => {
@@ -36,37 +37,23 @@ describe("side panels", () => {
     panels.dispose()
   })
 
-  it("give a menu bar button, with its own glyph, to each connector on with a panel, with a dot while it requests", () => {
+  it("give a menu bar button, with its own glyph, to each ready panel, with a dot while it requests", () => {
     const viewer = createViewer()
     const panels = createSidePanels(viewer)
     const popovers = createShellPopovers({ panels, viewer })
     const places = connectorPanelPlaces({ panels, popovers })
-    const plain = probeView()
-    const screen: BotConnectorView = {
-      ...plain,
-      connector: {
-        ...plain.connector,
-        id: "desktop",
-        panel: {
-          title: { en: "Desktop" },
-          icon: "desktop",
-          presentation: "popover",
-          streams: ["screen"],
-        },
+    const screen = desktopPanel({
+      status: {
+        text: { en: "Waiting" },
+        tone: "warning",
+        request: { id: "r", reason: "log in", since: 1 },
       },
-      readiness: { state: "ready", since: 1 },
-      status: { request: { id: "r", reason: "log in", since: 1 } },
-    }
-    const off: BotConnectorView = {
-      ...screen,
-      connector: { ...screen.connector, id: "browser" },
-      readiness: { state: "disabled" },
-    }
-    const entries = connectorEntries([plain, screen, off], places, (text) => text.en)
+    })
+    const entries = connectorEntries([screen], places, (text) => text.en)
     expect(entries.map((entry) => entry.id)).toEqual(["connector:desktop"])
     const [entry] = entries
     if (entry === undefined) throw new Error("no entry")
-    expect(entry.icon).toBe(CONNECTOR_PANEL_GLYPHS.desktop)
+    expect(entry.icon).toBe(IconScreen)
     const context = { bot: bot("x", "m1"), sessionId: "m1" }
     expect(entry.label(t, context.bot)).toBe("shell.connector(Desktop,Bot x)")
     expect(entry.attention?.(context).getSnapshot()).toBe(true)
@@ -148,18 +135,18 @@ describe("openConnectorStream", () => {
       status: "mounted",
       remote: { botConnectorStreams: { open } },
     } as unknown as RemoteMount)
-    const stream = openConnectorStream(mount, "b1", "desktop", "screen")
+    const stream = openConnectorStream(mount, "b1", "entry-desktop", "screen")
     stream.send({ type: "take" })
     const items: ConnectorJson[] = []
     for await (const item of stream) items.push(item)
-    expect(open).toHaveBeenCalledWith("b1", "desktop", "screen")
+    expect(open).toHaveBeenCalledWith("b1", "entry-desktop", "screen")
     expect(sent).toEqual([{ type: "take" }])
     expect(items).toEqual([{ hello: true }])
     stream.dispose()
     expect(handle.dispose).toHaveBeenCalled()
     expect(() => stream.send({})).toThrow(/closed/)
 
-    const early = openConnectorStream(mount, "b1", "desktop", "screen")
+    const early = openConnectorStream(mount, "b1", "entry-desktop", "screen")
     early.dispose()
     await mount
     await Promise.resolve()
@@ -167,34 +154,30 @@ describe("openConnectorStream", () => {
   })
 })
 
+describe("panel glyphs", () => {
+  it("draw a known builtin icon with bot-core's glyph, an image as an image, and others as a connector", () => {
+    expect(panelGlyph({ kind: "builtin", name: "desktop" })).toBe(IconScreen)
+    expect(panelGlyph({ kind: "builtin", name: "unknown" })).toBe(IconConnectors)
+    const Image = panelGlyph({ kind: "image", url: "data:image/svg+xml,x" })
+    expect(renderToStaticMarkup(createElement(Image, { size: 16 }))).toContain(
+      'src="data:image/svg+xml,x"',
+    )
+  })
+})
+
 describe("connector requests", () => {
   it("list what a connector asks of a person, its reason as text, with a button that opens its panel", () => {
-    const plain = probeView()
-    const asking: BotConnectorView = {
-      ...plain,
-      connector: {
-        ...plain.connector,
-        id: "desktop",
-        panel: {
-          title: { en: "Desktop" },
-          icon: "desktop",
-          presentation: "popover",
-          streams: ["screen"],
-        },
-      },
-      status: { request: { id: "r1", reason: "<b>log in</b>", since: 1 } },
-    }
-    const requests = requestsOf(
-      { status: "ready", snapshot: { botId: "x", connectors: [plain, asking] } },
-      (text) => text.en,
-    )
+    const request = { id: "r1", reason: "<b>log in</b>", since: 1 }
+    const quiet = desktopPanel({ connector: "screen", entryId: "entry-screen" })
+    const asking = desktopPanel({ status: { text: { en: "Waiting" }, tone: "warning", request } })
+    const requests = requestsOf(readyPanels([quiet, asking]), (text) => text.en)
     expect(requests).toEqual([
       {
-        connectorId: "desktop",
+        connector: "desktop",
         title: "Desktop",
-        icon: "desktop",
+        icon: { kind: "builtin", name: "desktop" },
         presentation: "popover",
-        request: asking.status.request,
+        request,
       },
     ])
     expect(requestsOf({ status: "loading" }, (text) => text.en)).toEqual([])

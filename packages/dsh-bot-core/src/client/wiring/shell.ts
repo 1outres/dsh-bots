@@ -5,11 +5,11 @@ import { SLOT } from "../dsh/slots"
 import type { EnvironmentClient } from "../environment/client"
 import type { FilesFace } from "../files/files-face"
 import { ACTIONS_PANEL_WIDTH, createPanelWidth } from "../files/panel-width"
+import type { InquiriesHub } from "../inquiries/model"
 import { MANAGED_WAIT_CARD_SLOT, type ManagedWaitFace } from "../managed-waits/face"
 import type { NotesFace } from "../notes/face"
 import { createStore, type Observable } from "../observable"
 import { retryNow } from "../retry-now"
-import type { InquiriesHub } from "../senders/inquiries"
 import type { BotsState, RegistrationStatus } from "../session-classification"
 import type { ShellFace } from "../shell/face"
 import { createNoticeDismissal } from "../shell/notice-dismissal"
@@ -58,7 +58,7 @@ export function wireShell(
       panels: sources.panels,
       approvals: sources.approvals,
       inquiries: sources.inquiries,
-      connectors: sources.connectorPanels.connectors,
+      connectorPanels: sources.connectorPanels.panels,
     }).map((entry) => menu.register(entry))
     return () => {
       for (const dispose of disposers) dispose()

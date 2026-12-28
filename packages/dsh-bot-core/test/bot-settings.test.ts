@@ -1,4 +1,5 @@
 import { Context, Service } from "@deepseek-ai/cordis"
+import { connectorTools, defineConnector, type TargetRef } from "@loutres/dsh-connectors/contract"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -16,6 +17,7 @@ import { describeArea } from "../src/host/settings/describe"
 import { createSettingsPanel } from "../src/host/settings/panel"
 import { createSettingChangeStore } from "../src/host/settings/store"
 import { createSettingsTool, parseSettingsArgs } from "../src/host/settings/tool"
+import { createBotTargetKind } from "../src/host/target/kind"
 import { createTurnParties, inputPartyOf } from "../src/host/turns/parties"
 import {
   AGENT_BELONGS_TO_BOT,
@@ -32,7 +34,6 @@ import {
   type BotChannelView,
   checkChannelDescriptor,
 } from "../src/shared/channels"
-import { connectorSettingsProblem } from "../src/shared/connectors"
 import { DEFAULT_BOT_MODELS } from "../src/shared/models"
 import {
   type BotSettingChange,
@@ -46,6 +47,7 @@ import {
   shownSettingValue,
 } from "../src/shared/settings"
 import { bot, t, value } from "./support/client"
+import { connectorHubFixture } from "./support/connector-hub"
 import { memoryTable } from "./support/skills-fs"
 import { operationLock, writeQueue } from "./support/storage"
 import { agentRunning, TestAgents, TestTools } from "./support/tools"
@@ -116,11 +118,6 @@ describe("setting values and rules", () => {
         fields: [field as unknown as BotChannelField],
       }),
     ).toThrow("agent is missing")
-    expect(
-      connectorSettingsProblem([
-        { key: "big", kind: "toggle", label: { en: "Big" }, default: false },
-      ]),
-    ).toMatch("agent is missing")
   })
 })
 
@@ -676,69 +673,275 @@ describe("channel areas", () => {
 })
 
 describe("connector areas", () => {
-  it("lets the bot tighten a tool's permission freely and loosen it only with approval", async () => {
-    const permissions: unknown[] = []
-    const [area] = connectorAreas({
-      connectors: () => [{ id: "mail", name: "Mail", subjects: ["bot"] }],
-      panel: {
-        views: () => [
+  const setup = async () => {
+    const platform = await connectorHubFixture()
+    const botTarget: TargetRef = { kind: "bot", id: "b1" }
+    platform.hub.registerTargetKind(
+      createBotTargetKind({
+        targets: {
+          list: () => [{ ...botTarget, title: "Bot" }],
+          subscribe: () => () => {},
+        },
+        capabilities: () => ({
+          keys: [],
+          open: () => {
+            throw new Error("no capability")
+          },
+        }),
+        environmentState: () => ({ ready: true, generation: "g1" }),
+        admit: () => ({ admitted: true }),
+        escalate: (request) => request.permission,
+        broker: { submit: async () => ({ kind: "refused", reason: "not asked" }) },
+      }),
+    )
+    const { tool } = connectorTools<unknown, undefined>()
+    platform.hub.registerConnector(
+      defineConnector({
+        id: "mail",
+        name: { en: "Mail", ja: "メール" },
+        description: { en: "Mail" },
+        icon: { kind: "builtin", name: "mail" },
+        settings: [
           {
-            connector: {
-              id: "mail",
-              name: "Mail",
-              subjects: ["bot"],
-              sessions: "main",
-              settings: [],
-              minimumSpec: {},
-              requires: [],
-              tools: [{ name: "send", toolName: "mail_send", description: "", permission: "ask" }],
-            },
-            enabled: true,
-            values: {},
-            readiness: { state: "disabled" },
-            permissions: [{ connectorId: "mail", tool: "send", default: "ask", effective: "ask" }],
-            status: {},
+            key: "signature",
+            kind: "text",
+            label: { en: "Signature" },
+            maxLength: 40,
+            default: "",
+            agent: { note: "The line under each message you send.", change: "free" },
+          },
+          {
+            key: "folder",
+            kind: "choice",
+            label: { en: "Folder" },
+            options: [
+              { value: "inbox", label: { en: "Inbox" } },
+              { value: "all", label: { en: "All mail" } },
+            ],
+            default: "inbox",
+            agent: { note: "Which mail you read.", change: "never" },
           },
         ],
-        configure: async () => {
-          throw new Error("not configured")
+        events: {
+          kinds: [{ kind: "mail.item", label: { en: "New mail" } }],
+          urgency: "batched",
+          intervalMs: 60_000,
+          poll: async () => ({ events: [], cursor: 1 }),
         },
-        async setPermission(_botId, change) {
-          permissions.push(change)
-          return {} as never
-        },
-      },
-    })()
-    if (area === undefined) throw new Error("no area")
-    const entries = await area.entries("b1", new AbortController().signal)
-    const tool = entries.find((entry) => entry.key === "tool.send")
-    if (tool === undefined) throw new Error("no tool entry")
-    expect(tool.value.raw).toBe("default")
-    expect(changeRuleOf(tool.change, "default", "disallow")).toBe("free")
-    expect(changeRuleOf(tool.change, "default", "allow")).toBe("approve")
-    expect(await area.apply("b1", [{ key: "tool.send", value: "disallow" }])).toEqual({
-      applied: true,
+        tools: [
+          tool({
+            name: "send",
+            description: "Send a message.",
+            parameters: {},
+            permission: { default: "ask" },
+            preview: () => ({ title: "Send", fields: [] }),
+            execute: async () => ({ text: "sent" }),
+          }),
+        ],
+      }),
+    )
+    platform.hub.registerConnector(
+      defineConnector({
+        id: "notes",
+        name: { en: "Notes" },
+        description: { en: "Notes" },
+        icon: { kind: "builtin", name: "note" },
+        tools: [],
+      }),
+    )
+    const added = await platform.hub.entries.add({
+      source: { id: "catalog", input: { connector: "mail" } },
+      scope: { kind: "global" },
+      base: { accounts: [], settings: {}, permissions: {} },
+      initially: { bot: true },
     })
-    expect(permissions).toEqual([{ connectorId: "mail", tool: "send", permission: "disallow" }])
+    if (!added.ok) throw new Error("could not add the mail entry")
+    const delivery = new Map<string, "off" | "notify" | "queue">()
+    const deliveries = {
+      of: async (_botId: string, entryId: string) => delivery.get(entryId) ?? ("queue" as const),
+      async set(_botId: string, entryId: string, value: "off" | "notify" | "queue") {
+        delivery.set(entryId, value)
+      },
+    }
+    const areas = connectorAreas({
+      hub: platform.hub,
+      bots: () => ["b1"],
+      deliveries,
+    })()
+    return { platform, areas, delivery, entryId: added.entry.id }
+  }
+
+  it("lets the bot switch a connector and choose how its events reach it", async () => {
+    const { platform, areas, delivery, entryId } = await setup()
+    try {
+      const area = areas.find((candidate) => candidate.id === "connectors.mail")
+      if (area === undefined) throw new Error("no area")
+      const entries = await area.entries("b1", new AbortController().signal)
+      expect(entries.map((entry) => entry.key)).toEqual([
+        "enabled",
+        "signature",
+        "folder",
+        "events",
+        "tool.send",
+      ])
+      expect(entries.find((entry) => entry.key === "events")).toMatchObject({
+        value: { raw: "queue" },
+        change: "approve",
+      })
+      expect(await area.apply("b1", [{ key: "enabled", value: false }])).toEqual({
+        applied: true,
+      })
+      expect(
+        platform.hub.entries
+          .resolve({ kind: "bot", id: "b1" })
+          .entries.find((item) => item.entry.id === entryId)?.switch.on,
+      ).toBe(false)
+      expect(await area.apply("b1", [{ key: "events", value: "notify" }])).toEqual({
+        applied: true,
+      })
+      expect(delivery.get(entryId)).toBe("notify")
+      expect(await area.apply("b1", [{ key: "unknown", value: true }])).toEqual({
+        applied: false,
+        reason: { en: '"unknown" is not a setting of connector "mail" here' },
+      })
+    } finally {
+      await platform.dispose()
+    }
   })
 
-  it("offers no area for a connector that only Workspaces use", () => {
-    const areas = connectorAreas({
-      connectors: () => [
-        { id: "mail", name: "Mail", subjects: ["bot"] },
-        { id: "notes", name: "Notes", subjects: ["workspace"] },
-      ],
-      panel: {
-        views: () => [],
-        configure: async () => {
-          throw new Error("not configured")
+  it("offers the connector's setting fields with their agent rules", async () => {
+    const { platform, areas, entryId } = await setup()
+    try {
+      const area = areas.find((candidate) => candidate.id === "connectors.mail")
+      if (area === undefined) throw new Error("no area")
+      expect(area.label).toEqual({ en: "Mail", ja: "メール" })
+      const entries = await area.entries("b1", new AbortController().signal)
+      expect(entries.find((entry) => entry.key === "signature")).toMatchObject({
+        label: { en: "Signature" },
+        agentNote: "The line under each message you send.",
+        value: { raw: "" },
+        accepts: { kind: "text", maxLength: 40 },
+        change: "free",
+      })
+      expect(entries.find((entry) => entry.key === "folder")).toMatchObject({
+        value: { raw: "inbox" },
+        accepts: { kind: "choice" },
+        change: "never",
+      })
+      expect(await area.apply("b1", [{ key: "signature", value: "Bot" }])).toEqual({
+        applied: true,
+      })
+      expect(platform.hub.entries.override({ kind: "bot", id: "b1" }, entryId)).toEqual({
+        settings: { signature: "Bot" },
+      })
+      const again = await area.entries("b1", new AbortController().signal)
+      expect(again.find((entry) => entry.key === "signature")?.value.raw).toBe("Bot")
+    } finally {
+      await platform.dispose()
+    }
+  })
+
+  it("offers each tool's permission, stricter for free and looser with approval", async () => {
+    const { platform, areas, entryId } = await setup()
+    try {
+      const area = areas.find((candidate) => candidate.id === "connectors.mail")
+      if (area === undefined) throw new Error("no area")
+      const entries = await area.entries("b1", new AbortController().signal)
+      expect(entries.find((entry) => entry.key === "tool.send")).toMatchObject({
+        label: { en: "send" },
+        value: { raw: "ask" },
+        accepts: {
+          kind: "choice",
+          choices: [{ value: "allow" }, { value: "ask" }, { value: "disallow" }],
         },
-        async setPermission() {
-          return {} as never
+        change: {
+          kind: "directional",
+          strictness: { allow: 0, ask: 1, disallow: 2 },
+          tighten: "free",
+          loosen: "approve",
         },
-      },
-    })()
-    expect(areas.map((area) => area.id)).toEqual(["connectors.mail"])
+      })
+      expect(
+        await area.apply("b1", [
+          { key: "tool.send", value: "disallow" },
+          { key: "signature", value: "Bot" },
+        ]),
+      ).toEqual({ applied: true })
+      expect(platform.hub.entries.override({ kind: "bot", id: "b1" }, entryId)).toEqual({
+        settings: { signature: "Bot" },
+        permissions: { send: { permission: "disallow" } },
+      })
+      const again = await area.entries("b1", new AbortController().signal)
+      expect(again.find((entry) => entry.key === "tool.send")?.value.raw).toBe("disallow")
+      expect(await area.apply("b1", [{ key: "tool.missing", value: "allow" }])).toEqual({
+        applied: false,
+        reason: { en: '"tool.missing" is not a setting of connector "mail" here' },
+      })
+      expect(await area.apply("b1", [{ key: "tool.send", value: "maybe" }])).toEqual({
+        applied: false,
+        reason: { en: '"tool.send" must be one of allow, ask, disallow' },
+      })
+    } finally {
+      await platform.dispose()
+    }
+  })
+
+  it("changes an entry added for the bot itself, as the desktop is", async () => {
+    const { platform } = await setup()
+    try {
+      platform.hub.registerConnector(
+        defineConnector({
+          id: "screen",
+          name: { en: "Screen" },
+          description: { en: "Screen" },
+          icon: { kind: "builtin", name: "desktop" },
+          settings: [
+            {
+              key: "scale",
+              kind: "integer",
+              label: { en: "Scale" },
+              min: 1,
+              max: 4,
+              default: 1,
+              agent: { note: "How large the screen is drawn.", change: "free" },
+            },
+          ],
+          tools: [],
+        }),
+      )
+      const added = await platform.hub.entries.add({
+        source: { id: "catalog", input: { connector: "screen" } },
+        scope: { kind: "target", target: { kind: "bot", id: "b1" } },
+        base: { accounts: [], settings: { scale: 2 }, permissions: {} },
+      })
+      if (!added.ok) throw new Error("could not add the screen entry")
+      const area = connectorAreas({
+        hub: platform.hub,
+        bots: () => ["b1"],
+        deliveries: { of: async () => "off", set: async () => {} },
+      })().find((candidate) => candidate.id === "connectors.screen")
+      if (area === undefined) throw new Error("no area")
+      const entries = await area.entries("b1", new AbortController().signal)
+      expect(entries.find((entry) => entry.key === "scale")?.value.raw).toBe(2)
+      expect(await area.apply("b1", [{ key: "scale", value: 3 }])).toEqual({ applied: true })
+      const again = await area.entries("b1", new AbortController().signal)
+      expect(again.find((entry) => entry.key === "scale")?.value.raw).toBe(3)
+      expect(await area.apply("b1", [{ key: "scale", value: 9 }])).toEqual({
+        applied: false,
+        reason: { en: '"scale" must be an integer from 1 to 4' },
+      })
+    } finally {
+      await platform.dispose()
+    }
+  })
+
+  it("offers no area for a connector that is not visible to a bot", async () => {
+    const { platform, areas } = await setup()
+    try {
+      expect(areas.map((area) => area.id)).toEqual(["connectors.mail"])
+    } finally {
+      await platform.dispose()
+    }
   })
 })
 

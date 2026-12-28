@@ -6,7 +6,7 @@ A fake password manager for bot-core's vaults (docs/specs/bot-vaults.md §14). N
 - In the dsh-bots settings, **Password managers** > Fake vault: any token; leave **Items file** empty for `items.example.json` (three items: one with a password and a TOTP seed, one for the local test site with a passkey, one whose password is too short for the leak guard), or give the path of a JSON file of the same shape on the Host.
 - Passkeys are made each time an account's session opens. With `FAKE_VAULT_PASSKEYS=<file>` in DSH's environment, their public halves are written there for the test pages.
 
-- It also registers the connector `vaultprobe` (off until enabled per bot) with one tool, `vaultprobe_fill`, which takes one field of a login for a page origin through `run.vault` and only reports how many bytes it got: give a login to "Vault probe" to try the checks and the use history without a browser.
+- It also registers the connector platform connector `vaultprobe` (off until added to a bot) with one tool, `vaultprobe_fill`, which takes one field of a login for a page origin through the bot's `bot.vault` capability and only reports how many bytes it got: give a login to "Vault probe" and add it to a bot to try the checks and the use history without a browser.
 
 ## Test pages
 

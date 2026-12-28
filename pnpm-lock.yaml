@@ -274,12 +274,6 @@ importers:
       '@deepseek-ai/dsh-working-directory':
         specifier: 0.4.0-rc.1
         version: 0.4.0-rc.1(c17894094d87b22fcaa539d15dbc0732)
-      '@grpc/grpc-js':
-        specifier: ^1.14.7
-        version: 1.14.7
-      '@grpc/proto-loader':
-        specifier: ^0.8.1
-        version: 0.8.1
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -325,12 +319,21 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: ~3.21.0
         version: 3.21.0
+      '@loutres/dsh-connectors':
+        specifier: ^0.2.0
+        version: 0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)
+      '@loutres/dsh-connectors-default':
+        specifier: ^0.2.0
+        version: 0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)
       markdown-it:
         specifier: ^15.0.3
         version: 15.0.3
       react:
         specifier: ^19.3.1
         version: 19.3.1
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@24.19.2)
@@ -410,48 +413,21 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: ~3.21.0
         version: 3.21.0
-      '@googleapis/calendar':
-        specifier: ^20.2.0
-        version: 20.2.0
-      '@googleapis/drive':
-        specifier: ^27.1.0
-        version: 27.1.0
-      '@googleapis/gmail':
-        specifier: ^22.1.0
-        version: 22.1.0
-      '@googleapis/sheets':
-        specifier: ^18.1.3
-        version: 18.1.3
-      '@grpc/grpc-js':
-        specifier: 1.14.7
-        version: 1.14.7
-      '@grpc/proto-loader':
-        specifier: 0.8.1
-        version: 0.8.1
       '@loutres/dsh-bot-core':
         specifier: workspace:*
         version: link:../dsh-bot-core
+      '@loutres/dsh-connectors':
+        specifier: ^0.2.0
+        version: 0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)
+      '@loutres/dsh-connectors-default':
+        specifier: ^0.2.0
+        version: 0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)
       discord.js:
         specifier: ^14.28.1
         version: 14.28.1
-      google-auth-library:
-        specifier: ^11.3.4
-        version: 11.3.4
-      imapflow:
-        specifier: ^2.12.2
-        version: 2.12.2
       markdown-it:
         specifier: ^15.0.3
         version: 15.0.3
-      nodemailer:
-        specifier: ^10.6.1
-        version: 10.6.1
-      openpgp:
-        specifier: 6.3.3
-        version: 6.3.3
-      postal-mime:
-        specifier: ^4.2.1
-        version: 4.2.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1943,6 +1919,23 @@ packages:
     resolution: {integrity: sha512-KqHPmvj6QILhNyI/To8QSihHsijeVGIYYPBOUnXEpcnH2LuLbargY4Hd6dDeTN3Z90uUUxN+1FWz1UnhVzFOiA==}
     cpu: [x64]
     os: [win32]
+
+  '@loutres/dsh-connectors-default@0.2.0':
+    resolution: {integrity: sha512-B17Pq+XpZDmCD5PRkTFrtsVJjNYlh4traAkQLKO0gCnmxnmEzdA4vs9exAgU8qHmG2xhgihpC9X4nilrqRmvAQ==}
+    engines: {dsh: '>=0.3.0-rc.1 <0.5.0-0', node: ^24.22.3}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.3.0
+      '@deepseek-ai/dsh-typert-protocol': 0.4.0-rc.1
+      react: ^19.3.1
+
+  '@loutres/dsh-connectors@0.2.0':
+    resolution: {integrity: sha512-P+4uM/sZzaNX6WeBrHYPfk3I/GcXTuyUezzEe97BriZNwgC7CaSNn3fcEJDMeOssd1oCcXwf90tz9Vh7cCLibQ==}
+    engines: {dsh: '>=0.3.0-rc.1 <0.5.0-0', node: ^24.22.3}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.3.0
+      '@deepseek-ai/dsh-tools': 0.4.0-rc.1
+      '@deepseek-ai/dsh-typert-protocol': 0.4.0-rc.1
+      react: ^19.3.1
 
   '@napi-rs/wasm-runtime@1.2.6':
     resolution: {integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==}
@@ -4708,6 +4701,40 @@ snapshots:
 
   '@koromix/koffi-win32-x64@3.1.1':
     optional: true
+
+  '@loutres/dsh-connectors-default@0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
+      '@deepseek-ai/dsh-home-paths': 0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)
+      '@deepseek-ai/dsh-typert-protocol': 0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0))
+      '@deepseek-ai/schemastery': 3.21.0
+      '@googleapis/calendar': 20.2.0
+      '@googleapis/drive': 27.1.0
+      '@googleapis/gmail': 22.1.0
+      '@googleapis/sheets': 18.1.3
+      '@grpc/grpc-js': 1.14.7
+      '@grpc/proto-loader': 0.8.1
+      '@loutres/dsh-connectors': 0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)
+      google-auth-library: 11.3.4
+      imapflow: 2.12.2
+      nodemailer: 10.6.1
+      openpgp: 6.3.3
+      postal-mime: 4.2.1
+      react: 19.3.1
+      zod: 4.4.3
+    transitivePeerDependencies:
+      - '@deepseek-ai/dsh-tools'
+      - '@openpgp/web-stream-tools'
+      - supports-color
+
+  '@loutres/dsh-connectors@0.2.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))(@deepseek-ai/dsh-typert-protocol@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)))(react@19.3.1)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
+      '@deepseek-ai/dsh-tools': 0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f)
+      '@deepseek-ai/dsh-typert-protocol': 0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.1(@deepseek-ai/cordis@4.3.0))
+      '@deepseek-ai/schemastery': 3.21.0
+      react: 19.3.1
+      zod: 4.4.3
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:

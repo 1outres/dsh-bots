@@ -1,15 +1,13 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
-import { createSignInSeats } from "../src/client/accounts/sign-in-slot"
+import { describe, expect, it, vi } from "vitest"
 import { createChannelsHub } from "../src/client/channels-hub"
 import type { ChannelsModel } from "../src/client/channels-model"
-import { createConnectorsHub } from "../src/client/connectors-hub"
-import type { ConnectorsModel } from "../src/client/connectors-model"
 import { createModelsHub } from "../src/client/models/feed"
 import { createStore } from "../src/client/observable"
 import type { BotsState } from "../src/client/session-classification"
 import { builtinSettingsSections, SETTINGS_SECTION } from "../src/client/settings/builtin"
+import { ConnectorsSection } from "../src/client/settings/ConnectorsSection"
 import { createSettingsFlow, type SettingsTarget } from "../src/client/settings/flow"
 import { GeneralSection } from "../src/client/settings/GeneralSection"
 import { SettingsScreen } from "../src/client/settings/SettingsScreen"
@@ -19,7 +17,11 @@ import type { SettingsScreenId } from "../src/client/wiring/screens"
 import type { BotView } from "../src/shared/bots"
 import { idleQueries } from "./channels-support"
 import { bot, t, value } from "./support/client"
-import { idleConnections, idleSenders } from "./support/connectors-client"
+
+vi.mock(
+  "@loutres/dsh-connectors/client",
+  async () => (await import("./support/platform-client")).PLATFORM_CLIENT,
+)
 
 const target = bot("x", "m1")
 const LANGUAGES = [
@@ -44,13 +46,6 @@ function screen(extra: SettingsSection[] = []) {
     },
     dispose() {},
   } satisfies ChannelsModel
-  const connectors = {
-    ...value({ status: "loading" as const }),
-    configure: unused,
-    setPermission: unused,
-    retry: unused,
-    dispose() {},
-  } satisfies ConnectorsModel
   for (const section of builtinSettingsSections({
     saveBot: async () => {},
     setToolExecution: async () => {},
@@ -60,9 +55,6 @@ function screen(extra: SettingsSection[] = []) {
     groups: value({ status: "loading" as const }),
     openGroups: () => {},
     channels: createChannelsHub(() => model, idleQueries),
-    connectors: createConnectorsHub(() => connectors),
-    connections: idleConnections(),
-    senders: idleSenders(),
     models: createModelsHub(() => ({
       ...value({ status: "loading" as const }),
       configure: unused,
@@ -78,7 +70,6 @@ function screen(extra: SettingsSection[] = []) {
       dispose() {},
     },
     readCatalog: unused,
-    openConnectionSettings: () => {},
     text: (text) => text.en,
   })) {
     sections.register(section)
@@ -90,7 +81,6 @@ function screen(extra: SettingsSection[] = []) {
     renderToStaticMarkup(
       createElement(SettingsScreen, {
         t,
-        signInSeats: createSignInSeats(),
         bots: value(READY),
         flow,
         sections,
@@ -276,5 +266,31 @@ describe("sections", () => {
     const queue = general({ busyDelivery: "queue" })
     expect(queue).toContain('<option value="steer">form.busyDelivery.steer</option>')
     expect(queue).toContain('<option value="queue" selected="">form.busyDelivery.queue</option>')
+  })
+})
+
+describe("the Connectors section", () => {
+  const props = {
+    t,
+    bot: target,
+    page: { detail: null, open() {}, replace() {}, back() {} },
+    close: () => {},
+    confirm: async () => false,
+  }
+
+  it("draws the connector platform's page for the bot, and says where the shared accounts are", () => {
+    const html = renderToStaticMarkup(createElement(ConnectorsSection, props))
+    expect(html).toContain('data-dshb-bot-connectors="x"')
+    expect(html).toContain('data-platform-target-page="bot/x"')
+    expect(html).toMatch(/data-dshb-bot-connectors-accounts="">connectors.sharedAccounts</)
+  })
+
+  it("is a section of every bot without a badge", () => {
+    const { flow, render } = screen()
+    flow.open("x", SETTINGS_SECTION.connectors)
+    const html = render()
+    expect(html).toContain(`data-dshb-settings-section="${SETTINGS_SECTION.connectors}"`)
+    expect(html).not.toMatch(/data-dshb-settings-tab="bot-core.connectors"[^>]*data-tone/)
+    expect(html).toContain('data-dshb-bot-connectors="x"')
   })
 })

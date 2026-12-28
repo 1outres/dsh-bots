@@ -5,7 +5,7 @@ import {
   isFeedbackStatus,
   isOpenFeedback,
 } from "../../shared/feedback"
-import type { RemoteCaller } from "../connectors/approvals"
+import type { RemoteCaller } from "../approvals/approvals"
 import type { FeedbackReportRecord } from "./domain"
 import type { FeedbackStore } from "./store"
 import { unknownReportText } from "./texts"

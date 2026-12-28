@@ -6,6 +6,7 @@ import type { MainConversationSlotProps } from "../dsh/conversation"
 import type { PendingActions } from "../face"
 import type { FilesFace } from "../files/files-face"
 import type { PanelWidth } from "../files/panel-width"
+import type { InquiriesHub } from "../inquiries/model"
 import type { MainViewFace } from "../main-view/face"
 import type {
   ManagedWaitFace,
@@ -15,7 +16,6 @@ import type {
 import type { NotesFace } from "../notes/face"
 import type { Observable } from "../observable"
 import type { FeedState } from "../remote-feed"
-import type { InquiriesHub } from "../senders/inquiries"
 import type { BotsState, RegistrationStatus, SessionClass } from "../session-classification"
 import type { ShellMenu } from "../shell-menu"
 import type { BotStatus } from "../status"

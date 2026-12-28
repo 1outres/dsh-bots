@@ -1,4 +1,4 @@
-import type { ConnectorActionView } from "../../shared/connectors"
+import type { ConnectorActionView } from "../../shared/approvals"
 import {
   MAIN_TIMELINE_PAGE,
   type MainAnswerAuthor,

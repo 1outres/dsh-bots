@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { SessionLog } from "../src/host/conversations/history"
 import { createMainView, type MainViewDeps } from "../src/host/main-view/panel"
 import type { BotMainRecord } from "../src/host/registry"
-import type { ConnectorActionView } from "../src/shared/connectors"
+import type { ConnectorActionView } from "../src/shared/approvals"
 import type {
   MainAnswerAuthor,
   MainTimelineFrame,

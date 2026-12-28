@@ -1,5 +1,5 @@
 import type { BotChannelDescriptor } from "../../shared/channels"
-import type { BotOnboardingView, BotWelcomeView } from "../../shared/onboarding"
+import type { BotOnboardingView, BotWelcomeAccounts, BotWelcomeView } from "../../shared/onboarding"
 import type { ReleaseNote } from "../../shared/release-notes"
 
 export type ShownWelcome = Exclude<BotWelcomeView, { readonly status: "done" }>
@@ -9,6 +9,7 @@ export type OnboardingOverlay =
       readonly kind: "welcome"
       readonly welcome: ShownWelcome
       readonly channels: readonly BotChannelDescriptor[]
+      readonly accounts: BotWelcomeAccounts
     }
   | { readonly kind: "release-notes"; readonly notes: readonly ReleaseNote[] }
   | null
@@ -16,7 +17,12 @@ export type OnboardingOverlay =
 export function onboardingOverlay(view: BotOnboardingView | undefined): OnboardingOverlay {
   if (view === undefined) return null
   if (view.welcome.status !== "done") {
-    return { kind: "welcome", welcome: view.welcome, channels: view.channels }
+    return {
+      kind: "welcome",
+      welcome: view.welcome,
+      channels: view.channels,
+      accounts: view.accounts,
+    }
   }
   return view.releaseNotes.length > 0 ? { kind: "release-notes", notes: view.releaseNotes } : null
 }

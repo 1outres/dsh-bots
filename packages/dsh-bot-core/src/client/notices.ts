@@ -8,6 +8,7 @@ export type BotNotice =
   | { readonly kind: "archived-not-openable" }
   | { readonly kind: "main-started"; readonly name: string }
   | { readonly kind: "main-unchanged"; readonly name: string }
+  | { readonly kind: "migration"; readonly waiting: number; readonly skipped: number }
 
 export type NoticeTone = "success" | "info" | "warning" | "error"
 
@@ -22,6 +23,7 @@ const TONES: { readonly [Kind in BotNotice["kind"]]: NoticeTone } = {
   "archived-not-openable": "warning",
   "main-started": "success",
   "main-unchanged": "info",
+  migration: "warning",
 }
 
 export const noticeTone = (notice: BotNotice): NoticeTone => TONES[notice.kind]

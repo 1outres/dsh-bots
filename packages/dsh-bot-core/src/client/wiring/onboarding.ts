@@ -2,7 +2,6 @@ import type { BotsSnapshot } from "../../shared/bots"
 import type { BotWelcomeView } from "../../shared/onboarding"
 import type { ChannelQueries } from "../channel-queries"
 import type { SharedChannelsFeed } from "../channels-shared/model"
-import type { ConnectionsFeed } from "../connections-model"
 import type { CreationSources } from "../creation/use-creation-form"
 import type { PendingActions } from "../face"
 import { lazyOn } from "../lazy"
@@ -32,7 +31,6 @@ export interface OnboardingSources {
   readonly pending: PendingActions
   readonly creation: CreationSources
   readonly web: WebLookupFeed
-  readonly connections: ConnectionsFeed
   readonly channelQueries: ChannelQueries
   readonly sharedChannels: SharedChannelsFeed
   readonly vmHost: VmHostClient
@@ -78,7 +76,6 @@ export function wireOnboarding(
         creation: sources.creation,
         web: sources.web,
         text,
-        connections: sources.connections,
         channelQueries: sources.channelQueries,
         sharedChannels: sources.sharedChannels,
         vmHost: sources.vmHost,

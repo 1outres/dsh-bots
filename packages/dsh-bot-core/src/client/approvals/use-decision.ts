@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { ConnectorDecision, ConnectorDecisionResult } from "../../shared/connectors"
+import type { ConnectorDecision, ConnectorDecisionResult } from "../../shared/approvals"
 import type { Translate } from "../types"
 import type { DecisionOutcome } from "./actions-model"
 

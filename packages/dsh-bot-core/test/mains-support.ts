@@ -6,8 +6,8 @@ import {
 import { createMainPreparations } from "../src/host/mains/preparations"
 import { openMainStore } from "../src/host/mains/store"
 import type { MainTurnPrompt, MainTurnResult } from "../src/mains-contract"
+import { manualClock } from "./approvals-support"
 import { memoryTable } from "./channels-support"
-import { manualClock } from "./connectors-support"
 import { writeQueue } from "./support/storage"
 
 export const MINUTE = 60_000

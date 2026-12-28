@@ -1,15 +1,9 @@
-import type {
-  BotConnectorBotRun,
-  BotConnectorTool,
-  BotConnectorToolDefinition,
-  BotCredential,
-  BotVaultAccess,
-  ConnectorPreview,
-  SecretBytes,
-  VaultKit,
-} from "@loutres/dsh-bot-core"
+import type { BotCredential, SecretBytes, VaultKit } from "@loutres/dsh-bot-core"
+import type { BotVaultAccess } from "@loutres/dsh-bot-core/capabilities"
+import type { ConnectorPreview } from "@loutres/dsh-connectors/contract"
 import type { BrowserConnections } from "../connections"
-import type { BrowserAttachment } from "../session"
+import type { BrowserRun } from "../run"
+import { type BrowserToolDefinition, browserTool } from "../tool"
 import { evaluateInPage, withReconnection } from "../tools"
 import { CDP_HOST_PORT, FILL_HELPER } from "../vm/layout"
 import { HelperFailureError } from "./failures"
@@ -31,12 +25,7 @@ export interface VaultToolDeps {
   deadline(ms: number): AbortSignal
 }
 
-type Run = BotConnectorBotRun<BrowserAttachment>
-type Parameters = NonNullable<BotConnectorTool["parameters"]>
-
-const tool = <const S extends Parameters>(
-  definition: BotConnectorTool<S, Run>,
-): BotConnectorToolDefinition<Run> => definition as BotConnectorToolDefinition<Run>
+type Run = BrowserRun
 
 function vaultOf(run: Run): BotVaultAccess {
   if (run.vault === undefined) throw new Error("this run has no access to the bot's logins")
@@ -108,9 +97,9 @@ async function fill(
   }
 }
 
-export function vaultTools(deps: VaultToolDeps): readonly BotConnectorToolDefinition<Run>[] {
+export function vaultTools(deps: VaultToolDeps): readonly BrowserToolDefinition[] {
   return [
-    tool({
+    browserTool({
       name: "fill_credential",
       description:
         "Type one field (username, password or otp, a current one-time code) of one of your logins into a field of the page, by its ref from browser_snapshot, without you seeing the value. The field's frame must be one of the login's sites; a password goes only into a password field. Set submit to press Enter afterwards. List your logins with credentials_list first.",
@@ -144,7 +133,7 @@ export function vaultTools(deps: VaultToolDeps): readonly BotConnectorToolDefini
         return withReconnection({ text }, deps.connections, run.subject.id)
       },
     }),
-    tool({
+    browserTool({
       name: "use_passkey",
       description: `Offer the passkey of one of your logins to the current tab for ${PASSKEY_SECONDS} seconds, without you seeing it: right after this, press the site's sign-in with a passkey. It is used once at most and only while the tab stays on the same site. List your logins with credentials_list first.`,
       parameters: {

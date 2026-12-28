@@ -1,32 +1,28 @@
-import type { BotConnectorView, ConnectorText } from "../../shared/connectors"
+import type { ConnectorText, PanelView } from "@loutres/dsh-connectors/contract"
 import { constant } from "../observable"
 import type { ShellMenuEntry } from "../shell-menu"
-import { CONNECTOR_PANEL_GLYPHS } from "./icons"
+import { panelGlyph } from "./icons"
 import type { ConnectorPanelPlaces } from "./places"
 
 const FIRST_ORDER = 200
 
 export function connectorEntries(
-  views: readonly BotConnectorView[],
+  panels: readonly PanelView[],
   places: ConnectorPanelPlaces,
   text: (value: ConnectorText) => string,
 ): ShellMenuEntry[] {
-  return views.flatMap((view, index) => {
-    const panel = view.connector.panel
-    if (panel === undefined || view.readiness.state === "disabled") return []
-    const connectorId = view.connector.id
+  return panels.map((panel, index) => {
     const place = places[panel.presentation]
-    const waiting = constant(view.status.request !== undefined)
-    const entry: ShellMenuEntry = {
-      id: `connector:${connectorId}`,
+    const waiting = constant(panel.status?.request !== undefined)
+    return {
+      id: `connector:${panel.connector}`,
       order: FIRST_ORDER + index,
       label: (t, bot) => t("shell.connector", { title: text(panel.title), name: bot.name }),
       title: () => text(panel.title),
-      icon: CONNECTOR_PANEL_GLYPHS[panel.icon],
-      pressed: ({ sessionId }) => place.shows(sessionId, connectorId),
+      icon: panelGlyph(panel.icon),
+      pressed: ({ sessionId }) => place.shows(sessionId, panel.connector),
       attention: () => waiting,
-      run: ({ sessionId }) => place.toggle(sessionId, connectorId),
+      run: ({ sessionId }) => place.toggle(sessionId, panel.connector),
     }
-    return [entry]
   })
 }

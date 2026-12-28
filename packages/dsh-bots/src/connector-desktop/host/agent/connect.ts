@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment } from "@loutres/dsh-bot-core"
+import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
 import { agentSocket, type VmUser } from "../vm/layout"
 import { createDesktopAgent, type DesktopAgent } from "./client"
 import { createRpcClient, type RpcClientDeps } from "./rpc"
@@ -12,7 +12,7 @@ export interface AgentConnection {
 }
 
 export async function connectAgent(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   user: VmUser,
   signal: AbortSignal,
   deps: RpcClientDeps,

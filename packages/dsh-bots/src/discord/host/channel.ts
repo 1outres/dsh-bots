@@ -13,12 +13,12 @@ import { DISCORD_FIELDS, DISCORD_SETTINGS_VERSION } from "./fields"
 import { gatewayModeOf, homeOf } from "./home"
 import type { IncidentNoticeRecord } from "./incidents/domain"
 import { adoptIncidentNotices, openIncidentNotices } from "./incidents/records"
+import type { InquiryCardRecord } from "./inquiries/domain"
+import { adoptInquiryCards, openInquiryCards } from "./inquiries/records"
 import { createPresence, ownerNames } from "./people"
 import type { Scheduler } from "./ports"
 import type { ProfileRecord } from "./profile/domain"
 import { openProfileRecords } from "./profile/records"
-import type { InquiryCardRecord } from "./senders/domain"
-import { adoptInquiryCards, openInquiryCards } from "./senders/records"
 import { createDiscordSettingsQueries } from "./settings/queries"
 import { upgradeDiscordSettings } from "./upgrade"
 
@@ -43,7 +43,7 @@ export const DISCORD_CAPABILITIES = {
   connectorActions: true,
   credentialIncidents: true,
   profile: { name: true, avatar: true },
-  senderInquiries: true,
+  inquiries: true,
 } as const satisfies BotChannelCapabilities
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))

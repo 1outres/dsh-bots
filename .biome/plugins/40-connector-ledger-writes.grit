@@ -3,6 +3,6 @@ JsCallExpression(callee = $callee) as $call where {
   $receiver <: or { `actions`, `$_.actions`, `$_?.actions` },
   register_diagnostic(
     span = $call,
-    message = "Design rule 40: do not write the connector actions table here; go through the ledger (host/connectors/ledger.ts), which checks every transition against the state machine before storing it."
+    message = "Design rule 40: do not write the connector actions table here; go through the ledger (host/approvals/ledger.ts), which checks every transition against the state machine before storing it."
   )
 }

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest"
-import type { CatalogConnector } from "../src/host/connectors/catalog"
 import type { BotRecord, BotSessionRecord } from "../src/host/domain"
 import { type BotTable, createBotRegistry, migrateToolExecutions } from "../src/host/registry"
 import { createStorageLifetime, storageClosed, type WriteQueue } from "../src/host/storage/lifetime"
-import type { BotEnvironmentSpec } from "../src/shared/environment"
+import type { BotEnvironmentNeed, BotEnvironmentSpec } from "../src/shared/environment"
 import { DEFAULT_BOT_MODELS } from "../src/shared/models"
 import { operationLock, writeQueue } from "./support/storage"
 
@@ -23,8 +22,6 @@ function registry(
     failMain?: boolean | ((id: string) => boolean)
     failRename?: boolean
     refuse?: boolean
-    failEnable?: boolean
-    noWorkstation?: boolean
     failSpec?: boolean
     rows?: Map<string, BotRecord>
     sessions?: Map<string, BotSessionRecord>
@@ -39,9 +36,7 @@ function registry(
   const renamed: [string, string][] = []
   const warnings: string[] = []
   const opened: { sessionId: string; main: string | undefined }[] = []
-  const enabled: { botId: string; ids: string[]; announced: boolean }[] = []
-  let announced = new Set<string>()
-  const initialFor: { botId: string; connectors: string[] }[] = []
+  const initialFor: { botId: string; needs: readonly BotEnvironmentNeed[] }[] = []
   const storedSpecs: { botId: string; spec: BotEnvironmentSpec }[] = []
   const rows = options.rows ?? new Map<string, BotRecord>()
   const sessions = options.sessions ?? new Map<string, BotSessionRecord>()
@@ -54,25 +49,14 @@ function registry(
       if (options.refuse === true) throw new Error("no environment")
     },
     connectors: {
-      select(input) {
-        if (!(input as { workstation: boolean }).workstation) return []
-        if (options.noWorkstation === true) {
-          throw new Error("no registered connector offers the workstation option")
-        }
-        return ["desktop", "browser"].map((id) => ({ id }) as unknown as CatalogConnector)
-      },
-      async enable(botId, connectors) {
-        if (options.failEnable === true) throw new Error("storage refused")
-        enabled.push({
-          botId,
-          ids: connectors.map((connector) => connector.id),
-          announced: announced.has(botId),
-        })
-      },
+      needs: (input) =>
+        (input as { readonly workstation?: boolean }).workstation === true
+          ? [{ connector: "Desktop", minimum: { cpus: 2, memoryMiB: 4096 } }]
+          : [],
     },
     specs: {
-      initial: async (botId, connectors) => {
-        initialFor.push({ botId, connectors: connectors.map((connector) => connector.id) })
+      initial: async (botId, needs) => {
+        initialFor.push({ botId, needs })
         if (options.failSpec === true) throw new Error("this Host cannot give a bot's VM 1 GiB")
         return { cpus: 2, memoryMiB: 2048, diskGiB: 10 }
       },
@@ -113,12 +97,6 @@ function registry(
     newId: () => `b${++id}`,
     now: () => ++clock,
   })
-  bots.subscribe(() => {
-    announced = new Set([
-      ...bots.creating().map((bot) => bot.id),
-      ...bots.list().map((bot) => bot.id),
-    ])
-  })
   return {
     bots,
     rows,
@@ -127,7 +105,6 @@ function registry(
     opened,
     renamed,
     warnings,
-    enabled,
     initialFor,
     storedSpecs,
   }
@@ -200,29 +177,6 @@ describe("bot registry", () => {
     expect(rows.get("b1")?.mainOnBotPreset).toBe(true)
   })
 
-  it("enables the connectors of a new bot's creation options before it is announced", async () => {
-    const { bots, enabled } = registry()
-    const id = await bots.create({
-      name: "Desk",
-      avatar,
-      workstation: true,
-      language: "en",
-      timezone: "Asia/Tokyo",
-      channels: [],
-    })
-    expect(enabled).toEqual([{ botId: id, ids: ["desktop", "browser"], announced: false }])
-    expect(bots.creating().map((bot) => bot.id)).toEqual([id])
-    await bots.create({
-      name: "Plain",
-      avatar,
-      workstation: false,
-      language: "en",
-      timezone: "Asia/Tokyo",
-      channels: [],
-    })
-    expect(enabled.at(-1)).toMatchObject({ ids: [] })
-  })
-
   it("stores the zone the creation names and the spec made for its connectors from the environment", async () => {
     const { bots, rows, initialFor, storedSpecs } = registry()
     const id = await bots.create({
@@ -234,7 +188,12 @@ describe("bot registry", () => {
       channels: [],
     })
     expect(rows.get(id)?.timezone).toBe("Europe/Paris")
-    expect(initialFor).toEqual([{ botId: id, connectors: ["desktop", "browser"] }])
+    expect(initialFor).toEqual([
+      {
+        botId: id,
+        needs: [{ connector: "Desktop", minimum: { cpus: 2, memoryMiB: 4096 } }],
+      },
+    ])
     expect(storedSpecs).toEqual([{ botId: id, spec: { cpus: 2, memoryMiB: 2048, diskGiB: 10 } }])
   })
 
@@ -267,40 +226,6 @@ describe("bot registry", () => {
     expect(rows.size).toBe(0)
     expect(short.rows.size).toBe(0)
     expect(short.storedSpecs).toEqual([])
-  })
-
-  it("refuses an option no connector offers before storing anything", async () => {
-    const { bots, rows, enabled } = registry({ noWorkstation: true })
-    await expect(
-      bots.create({
-        name: "Desk",
-        avatar,
-        workstation: true,
-        language: "en",
-        timezone: "Asia/Tokyo",
-        channels: [],
-      }),
-    ).rejects.toThrow("no registered connector offers the workstation option")
-    expect(rows.size).toBe(0)
-    expect(enabled).toEqual([])
-  })
-
-  it("stores nothing when the connectors cannot be enabled", async () => {
-    const { bots, rows } = registry({ failEnable: true })
-    let changes = 0
-    bots.subscribe(() => changes++)
-    await expect(
-      bots.create({
-        name: "Desk",
-        avatar,
-        workstation: true,
-        language: "en",
-        timezone: "Asia/Tokyo",
-        channels: [],
-      }),
-    ).rejects.toThrow("storage refused")
-    expect(rows.size).toBe(0)
-    expect(changes).toBe(0)
   })
 
   it("reports that a Main is starting, with the sessions recorded meanwhile", async () => {

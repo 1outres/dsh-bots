@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { SCOPE, workspaceManifests } from "./workspace.mjs"
+import { workspaceManifests } from "./workspace.mjs"
 
 const PUBLISHED_FIELDS = ["dependencies", "peerDependencies", "optionalDependencies"]
 
@@ -10,7 +10,7 @@ function expectedRange(field, version) {
   return field === "peerDependencies" ? `^${version}` : version
 }
 
-export function packedManifestProblems(manifest, version) {
+export function packedManifestProblems(manifest, version, workspaceNames) {
   const problems = []
   if (manifest.version !== version) {
     problems.push(`${manifest.name} packs version ${manifest.version}, not ${version}`)
@@ -19,7 +19,7 @@ export function packedManifestProblems(manifest, version) {
     for (const [name, range] of Object.entries(manifest[field] ?? {})) {
       if (range.startsWith("workspace:")) {
         problems.push(`${manifest.name}: ${field}.${name} is still ${range} in the tarball`)
-      } else if (PUBLISHED_FIELDS.includes(field) && name.startsWith(`${SCOPE}/`)) {
+      } else if (PUBLISHED_FIELDS.includes(field) && workspaceNames.has(name)) {
         const expected = expectedRange(field, version)
         if (range !== expected) {
           problems.push(`${manifest.name}: ${field}.${name} is ${range}, not ${expected}`)
@@ -55,10 +55,11 @@ export function packWorkspace(root) {
 export function packedProblems(root, version) {
   const packed = packWorkspace(root)
   const expected = workspaceManifests(root).map(({ manifest }) => manifest.name)
+  const workspaceNames = new Set(expected)
   const names = packed.map((manifest) => manifest.name)
   const unpacked = expected.filter((name) => !names.includes(name))
   return [
     ...unpacked.map((name) => `${name} was not packed`),
-    ...packed.flatMap((manifest) => packedManifestProblems(manifest, version)),
+    ...packed.flatMap((manifest) => packedManifestProblems(manifest, version, workspaceNames)),
   ]
 }

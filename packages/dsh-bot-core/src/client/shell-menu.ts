@@ -2,10 +2,10 @@ import type { ComponentType } from "react"
 import type { BotView } from "../shared/bots"
 import type { ActionsHub } from "./approvals/hub"
 import { pendingCount } from "./approvals/view"
-import type { ConnectorsHub } from "./connectors-hub"
+import type { ConnectorPanelsHub } from "./connector-panels/model"
 import { IconActions, IconFolder, IconNotes, IconSessionLog } from "./icons"
+import type { InquiriesHub } from "./inquiries/model"
 import { createStore, derive, type Observable } from "./observable"
-import type { InquiriesHub } from "./senders/inquiries"
 import {
   ACTIONS_PANEL,
   NOTES_PANEL,
@@ -77,11 +77,11 @@ export interface BuiltinEntrySources {
   readonly panels: Pick<SidePanels, "toggle" | "getSnapshot" | "subscribe">
   readonly approvals: ActionsHub
   readonly inquiries: InquiriesHub
-  readonly connectors: ConnectorsHub
+  readonly connectorPanels: ConnectorPanelsHub
 }
 
 export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntry[] {
-  const { viewer, panels, approvals, inquiries, connectors } = sources
+  const { viewer, panels, approvals, inquiries } = sources
   return [
     {
       id: FILES_ENTRY_ID,
@@ -116,17 +116,15 @@ export function builtinShellEntries(sources: BuiltinEntrySources): ShellMenuEntr
           (state, asked) =>
             (state.status === "ready" ? pendingCount(state.actions) : 0) +
             (asked.status === "ready"
-              ? asked.inquiries.filter((inquiry) => inquiry.status.state === "pending").length
+              ? asked.inquiries.filter((inquiry) => inquiry.status.state === "open").length
               : 0),
         ),
       attention: ({ bot }) =>
         derive(
-          [connectors.feed(bot.id)],
+          [sources.connectorPanels.feed(bot.id)],
           (state) =>
             state.status === "ready" &&
-            state.snapshot.connectors.some(
-              (view) => view.connector.panel !== undefined && view.status.request !== undefined,
-            ),
+            state.snapshot.panels.some((panel) => panel.status?.request !== undefined),
         ),
       run: ({ sessionId }) => panels.toggle(sessionId, ACTIONS_PANEL),
     },

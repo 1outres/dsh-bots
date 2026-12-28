@@ -1,14 +1,18 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import type { AgentParams } from "../agent/protocol"
 import { regionToScreen, type ScreenFrame, toModel } from "../frame"
 import { checkScreenshot } from "../image"
 import { between, elementId } from "./arguments"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 
 export const SCREENSHOT_LIMITS = { maxBytes: 12 << 20, maxSide: 8192 } as const
 const MAX_ZOOM = 4
 
-export function screenTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function screenTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

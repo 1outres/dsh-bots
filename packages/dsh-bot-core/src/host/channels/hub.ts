@@ -6,9 +6,9 @@ import type {
 } from "../../contract"
 import type { BotChannelConnectionState, BotChannelField } from "../../shared/channels"
 import type { VaultIncidentView } from "../../shared/vaults"
-import type { ConnectorApprovals } from "../connectors/approvals"
+import type { ConnectorApprovals } from "../approvals/approvals"
+import type { InquiryAnswers } from "../inquiries/answers"
 import type { InteractionBoard } from "../interactions/board"
-import type { SenderAnswers } from "../senders/answers"
 import { commandsOf } from "./capabilities"
 import { type ConversationDeps, openMainConversation } from "./conversation"
 import { channelRecordKey } from "./domain"
@@ -34,7 +34,7 @@ export interface ChannelHubDeps {
   approvals: Pick<ConnectorApprovals, "open" | "pending" | "fromChannel" | "pendingFor" | "find">
   incidents: { open(botId: string): readonly VaultIncidentView[] }
   profiles: Pick<ProfileSync, "attached" | "reported">
-  senders: Pick<SenderAnswers, "open" | "fromChannel" | "pendingFor" | "find">
+  inquiries: Pick<InquiryAnswers, "open" | "fromChannel" | "pendingFor" | "find">
   warn(message: string): void
 }
 
@@ -118,7 +118,7 @@ export function createChannelHub(deps: ChannelHubDeps): ChannelHub {
         const answering = {
           id: channel.id,
           name: channel.name,
-          approvers: capabilities.senderInquiries === true ? owners : new Set<string>(),
+          approvers: capabilities.inquiries === true ? owners : new Set<string>(),
           signal,
         }
         const conversation = openMainConversation(
@@ -145,15 +145,12 @@ export function createChannelHub(deps: ChannelHubDeps): ChannelHub {
             capabilities.connectorActions !== true
               ? undefined
               : deps.approvals.find(bot.id, actionId),
-          answerSender: (inquiryId, choice, person) =>
-            deps.senders.fromChannel(bot.id, answering, person, inquiryId, choice),
-          pendingSenderInquiries: (person) => deps.senders.pendingFor(bot.id, answering, person),
-          openSenderInquiries: () =>
-            capabilities.senderInquiries === true ? deps.senders.open(bot.id) : [],
-          senderInquiry: (inquiryId) =>
-            capabilities.senderInquiries !== true
-              ? undefined
-              : deps.senders.find(bot.id, inquiryId),
+          answerInquiry: (inquiryId, choice, person) =>
+            deps.inquiries.fromChannel(bot.id, answering, person, inquiryId, choice),
+          pendingInquiries: (person) => deps.inquiries.pendingFor(bot.id, answering, person),
+          openInquiries: () => (capabilities.inquiries === true ? deps.inquiries.open(bot.id) : []),
+          inquiry: (inquiryId) =>
+            capabilities.inquiries !== true ? undefined : deps.inquiries.find(bot.id, inquiryId),
           activity: () => conversation.activity(),
           report(state) {
             if (signal.aborted) return
@@ -172,8 +169,8 @@ export function createChannelHub(deps: ChannelHubDeps): ChannelHub {
         for (const action of deps.approvals.open(bot.id)) {
           deps.outlets.publishTo(bot.id, channel.id, { kind: "connector-action", action })
         }
-        for (const inquiry of deps.senders.open(bot.id)) {
-          deps.outlets.publishTo(bot.id, channel.id, { kind: "sender-inquiry", inquiry })
+        for (const inquiry of deps.inquiries.open(bot.id)) {
+          deps.outlets.publishTo(bot.id, channel.id, { kind: "inquiry", inquiry })
         }
         for (const incident of deps.incidents.open(bot.id)) {
           deps.outlets.publishTo(bot.id, channel.id, { kind: "credential-incident", incident })

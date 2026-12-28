@@ -1,4 +1,3 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import {
   type AgentInput,
   type AgentResult,
@@ -8,7 +7,13 @@ import {
 } from "../agent/protocol"
 import { toModel } from "../frame"
 import { between, expectation, pointParameters, resolvePoint } from "./arguments"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopRun,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 
 const COORDINATES =
   "Give x and y in the latest desktop_screenshot's image, or an element id (its centre); prefer desktop_act on elements from desktop_tree where it works."
@@ -41,7 +46,7 @@ export function inputData(run: DesktopRun, result: AgentResult<"input">) {
   }
 }
 
-export function pointerTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function pointerTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   const preview = (title: string) => (args: object) => ({ title, fields: argumentFields(args) })
   return [
     desktopTool(

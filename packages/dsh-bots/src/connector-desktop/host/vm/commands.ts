@@ -1,4 +1,7 @@
-import type { BotConnectorEnvironment, BotEnvironmentCommandResult } from "@loutres/dsh-bot-core"
+import type {
+  BotEnvironment,
+  BotEnvironmentCommandResult,
+} from "@loutres/dsh-bot-core/capabilities"
 import type { VmUser } from "./layout"
 
 export interface CommandOptions {
@@ -24,7 +27,7 @@ export class CommandError extends Error {
 }
 
 export async function run(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   argv: readonly string[],
   options: CommandOptions,
 ): Promise<{ readonly exitCode: number; readonly stdout: string }> {
@@ -47,7 +50,7 @@ export async function run(
 const ACCOUNT = 'id -u; id -un; printf "%s\\n" "$HOME"'
 
 export async function readVmUser(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   signal: AbortSignal,
 ): Promise<VmUser> {
   const { stdout } = await run(environment, ["sh", "-c", ACCOUNT], { signal, timeoutMs: 30_000 })

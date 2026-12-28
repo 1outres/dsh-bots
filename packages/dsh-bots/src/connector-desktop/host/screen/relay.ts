@@ -1,4 +1,4 @@
-import type { BotEnvironmentProcess } from "@loutres/dsh-bot-core"
+import type { BotEnvironmentProcess } from "@loutres/dsh-bot-core/capabilities"
 import type { ScreenDown, ScreenUp } from "../../shared/screen"
 import type { DesktopControl, ViewerId } from "../control"
 import { RfbClientFilter } from "./rfb-filter"

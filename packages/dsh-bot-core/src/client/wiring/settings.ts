@@ -2,17 +2,14 @@ import { createElement } from "react"
 import type { BotModelCatalog } from "../../shared/models"
 import type { BotDeletion } from "../bot-deletion"
 import type { ChannelsHub } from "../channels-hub"
-import type { ConnectionsFeed } from "../connections-model"
-import type { ConnectorsHub } from "../connectors-hub"
 import type { DeleteBotFace } from "../DeleteBotDialog"
 import type { GroupsFeed } from "../groups/model"
 import { GROUPS_SECTION } from "../groups/sections"
-import { IconConnectors, IconKey } from "../icons"
+import { IconKey } from "../icons"
 import { lazyComponent, lazyOn } from "../lazy"
 import { localeFormat } from "../locale-format"
 import type { ModelsHub } from "../models/feed"
 import { derive, type Observable } from "../observable"
-import type { SendersFeed } from "../senders/model"
 import type { BotsState } from "../session-classification"
 import { snapshotOf } from "../session-classification"
 import { builtinSettingsSections } from "../settings/builtin"
@@ -32,9 +29,6 @@ export interface SettingsSources {
   readonly bots: Observable<BotsState>
   readonly screens: SettingsScreens
   readonly channels: ChannelsHub
-  readonly connectors: ConnectorsHub
-  readonly connections: ConnectionsFeed
-  readonly senders: SendersFeed
   readonly vaults: VaultsFeed
   readonly logins: BotVaultsHub
   readonly groups: GroupsFeed
@@ -45,11 +39,6 @@ export interface SettingsSources {
   readonly deletion: BotDeletion
 }
 
-export const CONNECTIONS_SECTION = "bot-core.connections"
-
-const LazyConnectionsSettings = lazyComponent(() =>
-  import("../global-settings/ConnectionsSettings").then((module) => module.ConnectionsSettings),
-)
 const LazyVaultsSettings = lazyComponent(() =>
   import("../vaults/VaultsSettings").then((module) => module.VaultsSettings),
 )
@@ -68,7 +57,7 @@ const LazyDeleteBotDialog = lazyOn(
 )
 
 export function wireSettings(ctx: ClientContext, sources: SettingsSources): void {
-  const { bots, screens, channels, connectors, connections, actions, deletion } = sources
+  const { bots, screens, channels, actions, deletion } = sources
   const { flow, sections } = screens.bot
   ctx.effect(() => {
     const disposers = builtinSettingsSections({
@@ -79,13 +68,9 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
       groups: sources.groups,
       openGroups: () => screens.openGlobalSettings(GROUPS_SECTION),
       channels,
-      connectors,
-      connections,
-      senders: sources.senders,
       models: sources.models,
       workspaces: sources.workspaces,
       readCatalog: sources.readCatalog,
-      openConnectionSettings: () => screens.openGlobalSettings(CONNECTIONS_SECTION),
       openShared: (channelId) => screens.openGlobalSettings(sharedChannelSection(channelId)),
       text: (text) => ctx.locale.resolveText({ ...text }),
     }).map((section) => sections.register(section))
@@ -93,22 +78,6 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
       for (const dispose of disposers) dispose()
     }
   }, "bot-core: settings sections")
-  ctx.effect(
-    () =>
-      screens.global.sections.register({
-        id: CONNECTIONS_SECTION,
-        order: 200,
-        label: (t) => t("global.connections"),
-        icon: IconConnectors,
-        component: (props) =>
-          createElement(LazyConnectionsSettings, {
-            ...props,
-            connections,
-            text: (value) => ctx.locale.resolveText({ ...value }),
-          }),
-      }),
-    "bot-core: connections settings",
-  )
   const text = (value: { readonly en: string; readonly ja?: string }) =>
     ctx.locale.resolveText({ ...value })
   ctx.effect(
@@ -136,6 +105,7 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
             logins: sources.logins,
             vaults: sources.vaults,
             openVaultSettings: () => screens.openGlobalSettings(VAULTS_SECTION),
+            text,
           }),
         badge: (botId) =>
           derive([sources.vaults], (state) => {
@@ -164,7 +134,6 @@ export function wireSettings(ctx: ClientContext, sources: SettingsSources): void
         flow,
         sections,
         stack: screens.stack,
-        signInSeats: screens.signInSeats,
       }) satisfies SettingsScreenFace,
     LazySettingsScreen,
   )

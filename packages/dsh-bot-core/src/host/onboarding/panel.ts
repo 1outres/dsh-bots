@@ -7,6 +7,7 @@ import type {
 } from "../../shared/onboarding"
 import { isVersion } from "../../shared/release-notes"
 import type { OperationLock } from "../storage/lifetime"
+import type { WelcomeAccounts } from "./accounts"
 import type { WelcomeChannelSetup, WelcomeChannels } from "./channels"
 import type { ReleaseNotesKeeper } from "./notes"
 import type { OnboardingStore } from "./store"
@@ -29,6 +30,7 @@ export interface OnboardingPanelDeps {
   readonly version: string
   readonly notes: Pick<ReleaseNotesKeeper, "notes" | "subscribe">
   readonly channels: Pick<WelcomeChannels, "descriptors" | "parse" | "apply" | "subscribe">
+  readonly accounts: WelcomeAccounts
   create(input: BotCreateInput): Promise<string>
   discard(botId: string): Promise<void>
   readonly lock: OperationLock
@@ -42,7 +44,14 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 export function createOnboardingPanel(deps: OnboardingPanelDeps): OnboardingPanel {
   const { store, version, notes, channels } = deps
-  const view = () => onboardingView(store.current(), notes.notes(), version, channels.descriptors())
+  const view = () =>
+    onboardingView(
+      store.current(),
+      notes.notes(),
+      version,
+      channels.descriptors(),
+      deps.accounts.current(),
+    )
   const parseSetups = (input: unknown): readonly WelcomeChannelSetup[] => {
     try {
       return channels.parse(input)
@@ -95,6 +104,7 @@ export function createOnboardingPanel(deps: OnboardingPanelDeps): OnboardingPane
         store.subscribe(listener),
         notes.subscribe(listener),
         channels.subscribe(listener),
+        deps.accounts.subscribe(listener),
       ]
       return () => {
         for (const off of offs) off()

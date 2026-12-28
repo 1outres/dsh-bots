@@ -7,11 +7,17 @@ export type BotWelcomeView =
   | { readonly status: "creating"; readonly botId: string }
   | { readonly status: "done"; readonly botId?: string }
 
+export interface BotWelcomeAccounts {
+  readonly offered: boolean
+  readonly connected: boolean
+}
+
 export interface BotOnboardingView {
   readonly version: string
   readonly welcome: BotWelcomeView
   readonly releaseNotes: readonly ReleaseNote[]
   readonly channels: readonly BotChannelDescriptor[]
+  readonly accounts: BotWelcomeAccounts
 }
 
 export interface BotWelcomeChannelSetup {

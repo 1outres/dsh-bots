@@ -1,4 +1,4 @@
-import type { ConnectorsHub } from "../connectors-hub"
+import type { ConnectorPanelsHub } from "../connector-panels/model"
 import { createBotFilesClient } from "../files"
 import { createPanelWidth, SESSION_LOG_PANEL_WIDTH } from "../files/panel-width"
 import { createMainInputClient } from "../main-input/client"
@@ -20,7 +20,7 @@ export interface MainViewSources {
   readonly remote: Promise<RemoteMount>
   readonly bots: Observable<BotsState>
   readonly binding: Observable<MainBinding>
-  readonly connectors: ConnectorsHub
+  readonly connectors: ConnectorPanelsHub
 }
 
 export function wireMainView(ctx: ClientContext, sources: MainViewSources): MainViewFace {
@@ -61,6 +61,7 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     seats: createElementSeats(),
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
     connectors: sources.connectors,
+    connectorText: (value) => ctx.locale.resolveText({ ...value }),
     unread: createUnreadStore(),
     seenRequestIds: createSeenRequestIds(timelines),
     pending: {

@@ -5,7 +5,13 @@ import { build } from "esbuild"
 import { parse } from "yaml"
 // @ts-expect-error
 import { hostBuildOptions } from "../../scripts/build-options.mjs"
-import { ROWS_DIRECTORY, rowIdOf, SCOPE, UI_ROW } from "../../scripts/package-kinds.mjs"
+import {
+  isPlatformRow,
+  ROWS_DIRECTORY,
+  rowIdOf,
+  SCOPE,
+  UI_ROW,
+} from "../../scripts/package-kinds.mjs"
 import {
   expectedPatchRows,
   expectedRowsExports,
@@ -155,9 +161,15 @@ export function commonManifestProblems(
 export function corePatchProblems(directory: string, rowId: string): string[] {
   const manifest = readManifest(directory)
   const rows = patchRows(directory)
-  return JSON.stringify(rows) === JSON.stringify([{ id: rowId, name: manifest.name }])
-    ? []
-    : [`cordis.patch.yml inserts ${JSON.stringify(rows)}, not only its own row ${rowId}`]
+  const own = rows.filter((row) => !isPlatformRow(row))
+  const platform = rows.filter(isPlatformRow)
+  const platformFirst = rows.slice(0, platform.length).every(isPlatformRow)
+  const problems: string[] = []
+  if (JSON.stringify(own) !== JSON.stringify([{ id: rowId, name: manifest.name }])) {
+    problems.push(`cordis.patch.yml inserts ${JSON.stringify(own)}, not only its own row ${rowId}`)
+  }
+  if (!platformFirst) problems.push("cordis.patch.yml puts platform rows after its own row")
+  return problems
 }
 
 export function patchRows(directory: string): unknown[] {
@@ -189,7 +201,12 @@ export function rowsManifestProblems(root: string): string[] {
   const rows = patchRows(directory) as { id?: unknown; name?: unknown }[]
   const want = expectedPatchRows(root)
   const key = (row: { id?: unknown; name?: unknown }) => `${String(row.id)} ${String(row.name)}`
-  const have = rows.map(key)
+  const platform = rows.filter(isPlatformRow)
+  const own = rows.filter((row) => !isPlatformRow(row))
+  if (rows.slice(0, platform.length).some((row) => !isPlatformRow(row))) {
+    problems.push("cordis.patch.yml puts platform rows after its own rows")
+  }
+  const have = own.map(key)
   if (JSON.stringify([...have].sort()) !== JSON.stringify(want.map(key).sort())) {
     problems.push(
       `cordis.patch.yml inserts ${have.join(", ")}; expected ${want.map(key).join(", ")}`,

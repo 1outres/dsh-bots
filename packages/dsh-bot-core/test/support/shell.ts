@@ -48,7 +48,8 @@ export function mainViewFace(): MainViewFace {
     presentedImages: { load: () => new Promise(() => {}), dispose() {} },
     seats: createElementSeats(),
     width: { ...value(640), resize: () => {} },
-    connectors: idleConnectorPanels.connectors,
+    connectors: idleConnectorPanels.panels,
+    connectorText: (value) => value.en,
     unread: createUnreadStore(),
     seenRequestIds: () => ({
       getSnapshot: () => new Set<string>(),
@@ -101,7 +102,7 @@ export function menuOf(viewer: Viewer, panels: SidePanels = createSidePanels(vie
     panels,
     approvals: idleApprovals,
     inquiries: idleInquiries,
-    connectors: idleConnectorPanels.connectors,
+    connectorPanels: idleConnectorPanels.panels,
   })) {
     menu.register(item)
   }

@@ -13,7 +13,7 @@ import {
   validateLanguage,
   validateName,
 } from "../shared/bots"
-import type { BotEnvironmentSpec } from "../shared/environment"
+import type { BotEnvironmentNeed, BotEnvironmentSpec } from "../shared/environment"
 import type { MainRotationReason } from "../shared/mains"
 import type { BotModelSettings } from "../shared/models"
 import type { BotOverlay } from "../shared/preset"
@@ -21,8 +21,6 @@ import { botPresetId } from "../shared/preset"
 import { type BotToolExecution, DEFAULT_TOOL_EXECUTION } from "../shared/tool-execution"
 import { avatarOfRecord, isLegacyAvatar } from "./avatar-migration"
 import type { BotSessions } from "./cleanup"
-import type { CatalogConnector } from "./connectors/catalog"
-import type { CreationConnectors } from "./connectors/creation"
 import type {
   BotRecord,
   BotSessionRecord,
@@ -31,6 +29,7 @@ import type {
   WorkspaceFilesVersion,
 } from "./domain"
 import { type OperationLock, storageClosed, type WriteQueue } from "./storage/lifetime"
+import type { CreationConnectors } from "./target/creation"
 
 export interface BotTable<V = BotRecord> {
   get(key: string): V | undefined
@@ -43,9 +42,10 @@ export interface BotRegistryDeps {
   table: BotTable
   sessions: BotTable<BotSessionRecord>
   admit(): void
-  connectors: Pick<CreationConnectors, "select" | "enable">
+  connectors: Pick<CreationConnectors, "needs">
+  created?(id: string, input: BotCreateInput): Promise<void>
   specs: {
-    initial(id: string, connectors: readonly CatalogConnector[]): Promise<BotEnvironmentSpec>
+    initial(id: string, needs: readonly BotEnvironmentNeed[]): Promise<BotEnvironmentSpec>
     create(id: string, spec: BotEnvironmentSpec): Promise<void>
     discard(id: string): Promise<void>
   }
@@ -321,14 +321,14 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
     async create(input) {
       const name = validateName(input.name)
       const avatar = validateAvatar(input.avatar)
-      const connectors = deps.connectors.select(input)
+      const needs = deps.connectors.needs(input)
       const language = validateLanguage(input.language)
       const timezone = deps.canonicalTimezone(input.timezone)
       const models = await deps.models.initial(input.models)
       deps.admit()
       const id = deps.newId()
-      const spec = await deps.specs.initial(id, connectors)
-      return lock.run(async () => {
+      const spec = await deps.specs.initial(id, needs)
+      const created = await lock.run(async () => {
         const now = deps.now()
         await queue.run(() =>
           deps.table.put(id, {
@@ -345,7 +345,6 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
         try {
           await deps.models.store(id, models)
           await deps.specs.create(id, spec)
-          await deps.connectors.enable(id, connectors)
         } catch (error) {
           await deps.specs.discard(id)
           await deps.models.discard(id)
@@ -355,6 +354,8 @@ export function createBotRegistry(deps: BotRegistryDeps): BotRegistry {
         publish()
         return id
       })
+      await deps.created?.(created, input)
+      return created
     },
     async update(id, input) {
       const name = input.name === undefined ? undefined : validateName(input.name)

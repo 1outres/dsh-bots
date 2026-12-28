@@ -4,7 +4,7 @@ With these steps, a bot can search, read and write in your Outline wiki as your 
 
 You need:
 
-- DSH with `@loutres/dsh-bot-core` and `@loutres/dsh-bots`, with the row `@loutres/dsh-bots/connector-outline` (`bot-connector-outline`) turned on.
+- DSH with `@loutres/dsh-bots`, with the connector platform rows `connector-outline-provider` and `connector-outline` turned on.
 - An Outline account that can create documents (not a guest or a viewer).
 - The address you open Outline at, such as `https://wiki.example.com`. DSH must reach it from the machine it runs on.
 
@@ -26,12 +26,12 @@ The key acts as your Outline user: the bot can read everything you can read. Out
 
 ## 2. Connect the key in DSH
 
-1. In the DSH Web UI, open the gear next to **Bots** (**dsh-bots settings**) → **Accounts**, and choose **Add account** under **Outline**. You can also do this in a bot's menu: **Settings… → Connectors**, in the Outline accounts.
+1. Open a bot's menu, **Settings… → Connectors**, and open **Outline**. Choose **Add account** under **Accounts**.
 2. **Outline URL**: the address you open Outline at, without `/api` (for example `https://wiki.example.com`). If Outline runs on plain `http`, turn on **Send the key without encryption** first; the account then shows **No encryption**.
 3. **API key**: paste the key.
 4. Optionally give the account a name. The default is your Outline name with the server, such as `Taro (wiki.example.com)`.
 5. Choose **Connect**. DSH checks the key with Outline and keeps it in DSH's credential store on this machine. The key never goes to the bot's VM, and the bot never sees it.
-6. In the bot's **Connectors** settings, open **Outline** under **Accounts** and turn on **Use … with this bot** for the account. Then go back and turn on the **Outline** switch in the list of connectors. Each switch takes effect at once; there is no Save button.
+6. In the Outline entry, turn on the switch of the account you connected and turn on the **Outline** connector. Each switch takes effect at once; there is no Save button.
 
 You can connect several accounts, also on several Outline servers. The bot chooses one with the tool argument `account` (the email or the name of the account).
 

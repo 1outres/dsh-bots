@@ -1,218 +1,86 @@
+import type {
+  ConnectorHub,
+  ConnectorText,
+  ResolvedEntry,
+  SwitchRefusal,
+} from "@loutres/dsh-connectors/contract"
 import type { BotSettingsArea } from "../../../settings-contract"
 import type { BotChannelText } from "../../../shared/channels"
-import { CONNECTOR_EVENT_DELIVERIES } from "../../../shared/connections"
-import {
-  type BotConnectorChange,
-  type BotConnectorView,
-  CONNECTOR_PERMISSIONS,
-  type ConnectorPermission,
-  type ConnectorSettingField,
-  type ConnectorSubjectKind,
-  type ConnectorToolPermission,
-} from "../../../shared/connectors"
-import {
-  type BotSettingEntry,
-  type BotSettingValueShape,
-  settingValue,
-} from "../../../shared/settings"
-import { servesBots } from "../../connectors/catalog"
-import type { ConnectorPanel } from "../../connectors/panel"
+import type { BotSettingEntry } from "../../../shared/settings"
+import type { InboxDeliveries } from "../../inbox/deliveries"
 import type { SettingsAreaSource } from "../catalog"
 import { APPLIED, BOT_SETTINGS_PLACE, placeIn, refused } from "./common"
+import { nextOverride, overrideChanged, planConnectorChanges } from "./connector-changes"
+import { enabledEntry, eventsEntry, fieldEntry, toolEntry } from "./connector-entries"
 
 export interface ConnectorAreasDeps {
-  connectors(): readonly {
-    readonly id: string
-    readonly name: string
-    readonly subjects: readonly ConnectorSubjectKind[]
-  }[]
-  panel: Pick<ConnectorPanel, "views" | "configure" | "setPermission">
+  readonly hub: Pick<ConnectorHub, "entries">
+  readonly bots: () => readonly string[]
+  readonly deliveries: Pick<InboxDeliveries, "of" | "set">
 }
 
 const CONNECTORS: BotChannelText = { en: "Connectors", ja: "コネクター" }
 
-const ENABLED = "enabled"
-const EVENTS = "events"
-const TOOL = "tool."
-const DEFAULT = "default"
+const targetOf = (botId: string) => ({ kind: "bot", id: botId }) as const
 
-const STRICTNESS: Readonly<Record<ConnectorPermission, number>> = {
-  allow: 0,
-  ask: 1,
-  disallow: 2,
-}
-
-const PERMISSION_LABEL: Readonly<Record<ConnectorPermission, BotChannelText>> = {
-  allow: { en: "Allow", ja: "許可" },
-  ask: { en: "Ask", ja: "確認" },
-  disallow: { en: "Disallow", ja: "禁止" },
-}
-
-export const DELIVERY_LABEL = {
-  off: { en: "Off", ja: "オフ" },
-  notify: { en: "Tell the Main session", ja: "Main セッションに伝える" },
-  queue: { en: "Keep for the bot to fetch", ja: "ボットが取りに来るまで保つ" },
-} as const satisfies Readonly<Record<(typeof CONNECTOR_EVENT_DELIVERIES)[number], BotChannelText>>
-
-function fieldShape(field: ConnectorSettingField): BotSettingValueShape {
-  switch (field.kind) {
-    case "toggle":
-      return { kind: "toggle" }
-    case "choice":
-      return { kind: "choice", choices: field.options }
-    case "integer":
-      return { kind: "integer", min: field.min, max: field.max }
-    case "text":
-      return {
-        kind: "text",
-        maxLength: field.maxLength,
-        ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
-      }
+function refusalText(refusal: SwitchRefusal): string {
+  switch (refusal.kind) {
+    case "invalid-values":
+      return refusal.problem.en
+    case "blocked":
+      return `the connector cannot be switched on now: ${JSON.stringify(refusal.blocks)}`
+    case "required":
+      return `the connector is needed by: ${refusal.connectors.join(", ")}`
+    case "not-found":
+    case "not-visible":
+      return `the connector entry "${refusal.entry}" is not available here (${refusal.kind})`
   }
-}
-
-function permissionEntry(
-  view: BotConnectorView,
-  permission: ConnectorToolPermission,
-): BotSettingEntry {
-  const tool = view.connector.tools.find((known) => known.name === permission.tool)
-  const accepts: BotSettingValueShape = {
-    kind: "choice",
-    choices: [
-      {
-        value: DEFAULT,
-        label: {
-          en: `Default (${PERMISSION_LABEL[permission.default].en})`,
-          ja: `既定（${PERMISSION_LABEL[permission.default].ja}）`,
-        },
-      },
-      ...CONNECTOR_PERMISSIONS.map((value) => ({ value, label: PERMISSION_LABEL[value] })),
-    ],
-  }
-  return {
-    key: `${TOOL}${permission.tool}`,
-    label: { en: tool?.toolName ?? permission.tool },
-    agentNote: `Whether ${tool?.toolName ?? permission.tool} runs at once (allow), waits for your owner's approval (ask) or is not offered to you (disallow); default is the connector's own (${permission.default}).`,
-    value: settingValue(accepts, permission.override ?? DEFAULT),
-    accepts,
-    change: {
-      kind: "directional",
-      strictness: { ...STRICTNESS, [DEFAULT]: STRICTNESS[permission.default] },
-      tighten: "free",
-      loosen: "approve",
-    },
-  }
-}
-
-function entriesOf(view: BotConnectorView): readonly BotSettingEntry[] {
-  const { connector } = view
-  const events = view.events
-  return [
-    {
-      key: ENABLED,
-      label: { en: "On", ja: "オン" },
-      agentNote: `Whether you can use ${connector.name} (its tools${connector.events === undefined ? "" : " and events"}).`,
-      value: settingValue({ kind: "toggle" }, view.enabled),
-      accepts: { kind: "toggle" },
-      change: "approve",
-    },
-    ...connector.settings.map((field): BotSettingEntry => {
-      const accepts = fieldShape(field)
-      return {
-        key: field.key,
-        label: field.label,
-        ...(field.description === undefined ? {} : { description: field.description }),
-        agentNote: field.agent.note,
-        value: settingValue(accepts, view.values[field.key] ?? field.default),
-        accepts,
-        change: field.agent.change,
-      }
-    }),
-    ...(events === undefined
-      ? []
-      : [
-          ((): BotSettingEntry => {
-            const accepts: BotSettingValueShape = {
-              kind: "choice",
-              choices: CONNECTOR_EVENT_DELIVERIES.map((value) => ({
-                value,
-                label: DELIVERY_LABEL[value],
-              })),
-            }
-            return {
-              key: EVENTS,
-              label: { en: "Events", ja: "イベント" },
-              agentNote: `How events of ${connector.name} reach you: off, notify (each one reaches your Main session as a notice) or queue (they wait until you fetch them).`,
-              value: settingValue(accepts, events.delivery),
-              accepts,
-              change: "approve",
-            }
-          })(),
-        ]),
-    ...view.permissions.map((permission) => permissionEntry(view, permission)),
-  ]
 }
 
 function connectorArea(
-  connector: { readonly id: string; readonly name: string },
+  connector: string,
+  name: ConnectorText,
   deps: ConnectorAreasDeps,
 ): BotSettingsArea {
-  const name: BotChannelText = { en: connector.name }
-  const viewOf = (botId: string) => {
-    const view = deps.panel.views(botId).find((item) => item.connector.id === connector.id)
-    if (view === undefined) throw new Error(`connector "${connector.id}" is not registered`)
-    return view
+  const itemOf = (botId: string): ResolvedEntry => {
+    const resolved = deps.hub.entries.resolve(targetOf(botId))
+    const item = resolved.entries.find((candidate) => candidate.entry.connector === connector)
+    if (item === undefined) {
+      throw new Error(`connector "${connector}" is not available to bot "${botId}"`)
+    }
+    return item
   }
   return {
-    id: `connectors.${connector.id}`,
+    id: `connectors.${connector}`,
     label: name,
     location: placeIn(BOT_SETTINGS_PLACE, CONNECTORS, name),
-    entries: async (botId) => entriesOf(viewOf(botId)),
+    entries: async (botId) => {
+      const item = itemOf(botId)
+      const list: BotSettingEntry[] = [enabledEntry(item, name)]
+      for (const field of item.details?.settings ?? []) list.push(fieldEntry(field, item))
+      if (item.events !== undefined) {
+        list.push(eventsEntry(name, await deps.deliveries.of(botId, item.entry.id)))
+      }
+      for (const tool of item.details?.tools ?? []) list.push(toolEntry(tool))
+      return list
+    },
     implied: () => [],
     async apply(botId, changes) {
       try {
-        const view = viewOf(botId)
-        const values: Record<string, string | number | boolean> = { ...view.values }
-        let enabled = view.enabled
-        let events = view.events?.delivery
-        let configured = false
-        const permissions: {
-          readonly tool: string
-          readonly permission: ConnectorPermission | null
-        }[] = []
-        for (const { key, value } of changes) {
-          const field = view.connector.settings.find((known) => known.key === key)
-          if (key === ENABLED && typeof value === "boolean") {
-            enabled = value
-            configured = true
-          } else if (key === EVENTS && events !== undefined && typeof value === "string") {
-            events = value as typeof events
-            configured = true
-          } else if (key.startsWith(TOOL) && typeof value === "string") {
-            permissions.push({
-              tool: key.slice(TOOL.length),
-              permission: value === DEFAULT ? null : (value as ConnectorPermission),
-            })
-          } else if (
-            field !== undefined &&
-            (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
-          ) {
-            values[key] = value
-            configured = true
-          } else {
-            throw new Error(`"${key}" cannot take ${JSON.stringify(value)}`)
-          }
+        const item = itemOf(botId)
+        const plan = planConnectorChanges(connector, item, changes)
+        if (overrideChanged(plan)) {
+          const target = targetOf(botId)
+          const current = deps.hub.entries.override(target, item.entry.id)
+          const result = await deps.hub.entries.setOverride(
+            target,
+            item.entry.id,
+            nextOverride(current, plan),
+          )
+          if (!result.ok) throw new Error(refusalText(result.refusal))
         }
-        if (configured) {
-          const change: BotConnectorChange = {
-            enabled,
-            values,
-            ...(events === undefined ? {} : { events }),
-          }
-          await deps.panel.configure(botId, connector.id, change)
-        }
-        for (const { tool, permission } of permissions) {
-          await deps.panel.setPermission(botId, { connectorId: connector.id, tool, permission })
+        if (plan.events !== undefined) {
+          await deps.deliveries.set(botId, item.entry.id, plan.events)
         }
         return APPLIED
       } catch (error) {
@@ -222,10 +90,19 @@ function connectorArea(
   }
 }
 
+function namedConnectors(deps: ConnectorAreasDeps): ReadonlyMap<string, ConnectorText> {
+  const named = new Map<string, ConnectorText>()
+  for (const botId of deps.bots()) {
+    for (const item of deps.hub.entries.resolve(targetOf(botId)).entries) {
+      const connector = item.entry.connector
+      if (connector === undefined || item.name === undefined || named.has(connector)) continue
+      named.set(connector, item.name)
+    }
+  }
+  return named
+}
+
 export function connectorAreas(deps: ConnectorAreasDeps): SettingsAreaSource {
   return () =>
-    deps
-      .connectors()
-      .filter(servesBots)
-      .map((connector) => connectorArea(connector, deps))
+    [...namedConnectors(deps)].map(([connector, name]) => connectorArea(connector, name, deps))
 }

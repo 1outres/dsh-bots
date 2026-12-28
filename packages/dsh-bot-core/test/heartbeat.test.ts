@@ -1,7 +1,5 @@
+import type { ConnectorEvent } from "@loutres/dsh-connectors/contract"
 import { describe, expect, it } from "vitest"
-import type { CatalogConnector } from "../src/host/connectors/catalog"
-import type { SettingsRecord, WorkspaceSettingsRecord } from "../src/host/connectors/domain"
-import { createConnectorSettings } from "../src/host/connectors/settings"
 import type { EnvironmentFileSystem } from "../src/host/files"
 import {
   decideBeat,
@@ -16,18 +14,20 @@ import { createHeartbeatStore } from "../src/host/heartbeat/store"
 import { hasHeartbeatTasks } from "../src/host/heartbeat/tasks"
 import { heartbeatNotice } from "../src/host/heartbeat/texts"
 import { nextBeatAt, withinActiveHours } from "../src/host/heartbeat/timing"
+import { createInboxStore } from "../src/host/inbox/store"
+import { waitingEvents } from "../src/host/inbox/waiting"
 import { workspaceAuthorityOf } from "../src/host/managed/authority"
 import { createHeartbeatArea } from "../src/host/settings/areas/heartbeat"
 import { settingsTurnOf } from "../src/host/settings/authority"
 import { inputPartyOf } from "../src/host/turns/parties"
 import { HEARTBEAT_MD } from "../src/host/workspace-files"
-import { botSubject } from "../src/shared/connectors"
 import {
   DEFAULT_HEARTBEAT,
   type HeartbeatSettings,
   parseActiveHours,
   parseHeartbeatSettings,
 } from "../src/shared/heartbeat"
+import type { ConnectorEventDelivery } from "../src/shared/inbox"
 import { memoryTable } from "./channels-support"
 import { writeQueue } from "./support/storage"
 
@@ -539,60 +539,81 @@ describe("the outside inputs", () => {
   })
 })
 
-describe("connector event deliveries", () => {
-  const withEvents = {
-    id: "mail",
-    name: "Mail",
-    subjects: ["bot"],
-    events: { kinds: [], delivery: "queue", intervalMs: 60_000 },
-  } as unknown as CatalogConnector
-  const plain = { id: "desk", name: "Desk", subjects: ["bot"] } as unknown as CatalogConnector
-  const setup = () => {
-    const records = memoryTable<SettingsRecord>()
-    const settings = createConnectorSettings({
-      records,
-      workspaceSettings: memoryTable<WorkspaceSettingsRecord>(),
-      catalog: {
-        get: (id) => [withEvents, plain].find((connector) => connector.id === id),
-        list: () => [withEvents, plain],
-      },
+describe("the heartbeat waiting events from the connector inbox", () => {
+  it("counts only the unread events the bot keeps for itself, grouped by connector and account", async () => {
+    let nextId = 0
+    const store = createInboxStore({
       queue: writeQueue(),
-      spec: () => undefined,
-      now: () => 1,
+      events: memoryTable(),
+      marks: memoryTable(),
+      deliveries: memoryTable<ConnectorEventDelivery>(),
+      newId: () => `evt-${++nextId}`,
+      now: () => 10_000,
+      maxPerStream: 500,
+      retentionMs: 7 * 24 * 60 * 60_000,
+      unreadRetentionMs: 30 * 24 * 60 * 60_000,
     })
-    return { records, settings }
-  }
-
-  it("start a connector at its own delivery, and store one with every change", async () => {
-    const { records, settings } = setup()
-    expect(settings.view(botSubject("a"), withEvents).events).toBe("queue")
-    await settings.configure(botSubject("a"), withEvents, { enabled: true, values: {} })
-    expect(records.rows.get("a:mail")?.events).toBe("queue")
-    expect(settings.delivery("a", "mail")).toBe("queue")
-    await settings.configure(botSubject("a"), plain, { enabled: true, values: {} })
-    expect(records.rows.get("a:desk")?.events).toBe("off")
-  })
-
-  it("keep a bot stored before deliveries had a default off, once", async () => {
-    const { records, settings } = setup()
-    await records.put("a:mail", {
-      botId: "a",
-      connectorId: "mail",
-      enabled: true,
-      values: {},
-      updatedAt: 0,
+    await store.setDelivery("b1", "e1", "notify")
+    await store.setDelivery("b1", "e2", "queue")
+    const event = (n: number): ConnectorEvent => ({
+      key: `m${n}`,
+      kind: "mail.item",
+      occurredAt: 1_000 + n,
+      summary: `Item ${n}`,
+      ref: { id: n },
     })
-    await records.put("b:mail", {
-      botId: "b",
-      connectorId: "mail",
-      enabled: true,
-      values: {},
-      events: "notify",
-      updatedAt: 0,
+    await store.receive({
+      botId: "b1",
+      entryId: "e1",
+      connectionId: "c1",
+      connector: "feed",
+      records: [{ seq: 1, event: event(1), receivedAt: 2_001 }],
+      mark: 1,
     })
-    await settings.migrateDeliveries()
-    expect(settings.delivery("a", "mail")).toBe("off")
-    expect(settings.view(botSubject("a"), withEvents).events).toBe("off")
-    expect(settings.delivery("b", "mail")).toBe("notify")
+    await store.receive({
+      botId: "b1",
+      entryId: "e2",
+      connectionId: "c1",
+      connector: "mail",
+      records: [
+        { seq: 1, event: event(1), receivedAt: 2_002 },
+        { seq: 2, event: event(2), receivedAt: 2_003 },
+      ],
+      mark: 2,
+    })
+    const hub = {
+      catalog: () => [
+        {
+          id: "mail",
+          name: { en: "Mail", ja: "メール" },
+          description: { en: "Mail" },
+          icon: { kind: "builtin", name: "mail" },
+          capabilities: [],
+        },
+      ],
+      accounts: {
+        connections: () => [
+          {
+            id: "c1",
+            provider: "acme",
+            method: "oauth",
+            services: ["mail"],
+            label: "ann@acme.test",
+            account: { subject: "c1", email: "ann@acme.test" },
+            status: "active",
+            createdAt: 1,
+            authorizedAt: 1,
+            grantedScopes: ["mail.read"],
+          },
+        ],
+      },
+    }
+    expect(waitingEvents({ hub: hub as never, store }, "b1")).toEqual([
+      {
+        connector: { id: "mail", name: "Mail" },
+        account: "ann@acme.test",
+        count: 2,
+      },
+    ])
   })
 })

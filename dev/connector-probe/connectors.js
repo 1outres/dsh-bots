@@ -3,6 +3,7 @@ const MARKER = ".cache/dsh-connector-probe/prepared"
 const text = (bytes) => new TextDecoder().decode(bytes)
 const utf8 = (value) => new TextEncoder().encode(value)
 const home = (environment) => environment.workspace.replace(/\/workspace$/, "")
+const ICON = { kind: "builtin", name: "wrench" }
 
 async function run(environment, argv, options = {}) {
   const result = await environment.exec({
@@ -37,14 +38,16 @@ const sleep = (ms, signal) =>
     )
   })
 
-const probe = (record, minMemoryMiB) => ({
+const probe = (record) => ({
   id: "probe",
-  name: "Probe",
+  name: { en: "Probe", ja: "プローブ" },
   description: {
     en: "Verification connector that drives the bot's VM.",
     ja: "VM を操作する検証用コネクター",
   },
-  sessions: "bot",
+  icon: ICON,
+  requires: { capabilities: ["bot.environment"], targetKinds: ["bot"] },
+  sessions: { bot: "bot" },
   settings: [
     {
       key: "greeting",
@@ -69,39 +72,37 @@ const probe = (record, minMemoryMiB) => ({
       agent: { note: "Whether the probe's preparation fails on purpose.", change: "approve" },
     },
   ],
-  ...(minMemoryMiB === undefined ? {} : { minimumSpec: { memoryMiB: minMemoryMiB } }),
   preparation: {
     async prepare(context, progress) {
+      const environment = context.capability("bot.environment")
       progress("writing the marker")
-      record({ op: "prepare", botId: context.bot.id, settings: context.settings })
+      record({ op: "prepare", botId: context.target.id, settings: context.settings })
       if (context.settings.slow) {
         progress("waiting (slow)")
         await sleep(8_000, context.signal)
       }
       if (context.settings.fail) throw new Error("the probe was told to fail its preparation")
-      await run(context.environment, [
-        "mkdir",
-        "-p",
-        `${home(context.environment)}/.cache/dsh-connector-probe`,
-      ])
-      await context.environment.writeFile(
-        `${home(context.environment)}/${MARKER}`,
+      await run(environment, ["mkdir", "-p", `${home(environment)}/.cache/dsh-connector-probe`])
+      await environment.writeFile(
+        `${home(environment)}/${MARKER}`,
         utf8(`prepared ${new Date().toISOString()} greeting=${context.settings.greeting}\n`),
         { mode: 0o600 },
       )
       progress("checking")
-      await run(context.environment, ["test", "-s", `${home(context.environment)}/${MARKER}`])
+      await run(environment, ["test", "-s", `${home(environment)}/${MARKER}`])
     },
     async unprepare(context) {
-      record({ op: "unprepare", botId: context.bot.id })
-      await run(context.environment, ["rm", "-f", `${home(context.environment)}/${MARKER}`])
+      const environment = context.capability("bot.environment")
+      record({ op: "unprepare", botId: context.target.id })
+      await run(environment, ["rm", "-f", `${home(environment)}/${MARKER}`])
     },
   },
   attachment: {
     async open(context) {
-      const process = await context.environment.spawn({ argv: ["cat"], signal: context.signal })
+      const environment = context.capability("bot.environment")
+      const process = await environment.spawn({ argv: ["cat"], signal: context.signal })
       const reader = process.stdout[Symbol.asyncIterator]()
-      record({ op: "attach", botId: context.bot.id })
+      record({ op: "attach", botId: context.target.id })
       return {
         value: {
           async roundtrip(value) {
@@ -112,7 +113,7 @@ const probe = (record, minMemoryMiB) => ({
         },
         ended: process.done,
         async dispose() {
-          record({ op: "detach", botId: context.bot.id })
+          record({ op: "detach", botId: context.target.id })
           process.terminate()
         },
       }
@@ -123,17 +124,17 @@ const probe = (record, minMemoryMiB) => ({
       name: "echo",
       description: "Echo a text back (verification tool).",
       parameters: { text: { type: "string", required: true } },
-      permission: "allow",
+      permission: { default: "allow" },
       preview: (args) => ({ title: `Echo "${args.text}"?`, fields: [] }),
-      async execute(args, run) {
+      async execute(args, context) {
         record({
           op: "executed",
           tool: "echo",
           args,
-          trigger: run.trigger,
-          caller: run.caller?.sessionId,
+          trigger: context.trigger,
+          caller: context.caller?.sessionId,
         })
-        return { text: `${run.settings.greeting}: ${args.text}` }
+        return { text: `${context.settings.greeting}: ${args.text}` }
       },
     },
     {
@@ -141,11 +142,12 @@ const probe = (record, minMemoryMiB) => ({
       description:
         "Run uname, id and read the preparation marker in the bot's VM (verification tool).",
       parameters: {},
-      permission: "allow",
+      permission: { default: "allow" },
       exclusive: "vm",
       preview: () => ({ title: "Run a command in the VM?", fields: [] }),
       async execute(_args, context) {
-        const result = await run(context.environment, [
+        const environment = context.capability("bot.environment")
+        const result = await run(environment, [
           "sh",
           "-c",
           `uname -a; id -un; cat "$HOME/${MARKER}"; sleep 2`,
@@ -158,11 +160,12 @@ const probe = (record, minMemoryMiB) => ({
       name: "screenshot",
       description: "Draw a 320x200 test image in the bot's VM and show it (verification tool).",
       parameters: {},
-      permission: "allow",
+      permission: { default: "allow" },
       preview: () => ({ title: "Draw a test image?", fields: [] }),
       async execute(_args, context) {
-        const result = await run(context.environment, ["python3", "-I", "-c", PNG])
-        const admitted = await context.caller?.images.admit({
+        const environment = context.capability("bot.environment")
+        const result = await run(environment, ["python3", "-I", "-c", PNG])
+        const admitted = await context.caller?.admitImage({
           mediaType: "image/png",
           data: result.stdout,
           name: "probe.png",
@@ -193,7 +196,7 @@ const probe = (record, minMemoryMiB) => ({
         required: ["text"],
         additionalProperties: false,
       },
-      permission: "allow",
+      permission: { default: "allow" },
       preview: (args) => ({ title: `Relay "${args.text}"?`, fields: [] }),
       async execute(args, context) {
         return { data: { echoed: await context.attachment.roundtrip(args.text) } }
@@ -203,7 +206,7 @@ const probe = (record, minMemoryMiB) => ({
       name: "hidden",
       description: "Must never be visible (verification tool).",
       parameters: {},
-      permission: "disallow",
+      permission: { default: "disallow" },
       preview: () => ({ title: "Hidden?", fields: [] }),
       async execute() {
         record({ op: "executed", tool: "hidden" })
@@ -215,8 +218,14 @@ const probe = (record, minMemoryMiB) => ({
 
 const probemail = (record) => ({
   id: "probemail",
-  name: "Probe mail",
-  sessions: "main",
+  name: { en: "Probe mail", ja: "プローブメール" },
+  description: {
+    en: "Verification connector that asks before it records a message.",
+    ja: "メッセージを記録する前に確認を求める検証用コネクター",
+  },
+  icon: ICON,
+  requires: { capabilities: ["bot.environment"], targetKinds: ["bot"] },
+  sessions: { bot: "main" },
   tools: [
     {
       name: "send",
@@ -225,10 +234,11 @@ const probemail = (record) => ({
         to: { type: "string", required: true },
         message: { type: "string", required: true },
       },
-      permission: "ask",
+      permission: { default: "ask" },
       ask: { waitMs: 20_000, ttlMs: 5 * 60_000 },
       async snapshot(_args, run) {
-        const host = await run.environment.exec({
+        const environment = run.capability("bot.environment")
+        const host = await environment.exec({
           argv: ["hostname"],
           timeoutMs: 10_000,
           maxOutputBytes: 256,
@@ -243,13 +253,13 @@ const probemail = (record) => ({
         ],
         body: args.message,
       }),
-      async execute(args, run) {
+      async execute(args, context) {
         record({
           op: "executed",
           tool: "send",
           args,
-          trigger: run.trigger,
-          caller: run.caller?.sessionId,
+          trigger: context.trigger,
+          caller: context.caller?.sessionId,
         })
         return { data: { sent: true, to: args.to } }
       },
@@ -292,12 +302,14 @@ const WIDE_TOOLS = [
 
 const probewide = (record) => ({
   id: "probewide",
-  name: "Probe wide",
+  name: { en: "Probe wide", ja: "ワイドプローブ" },
   description: {
     en: "Verification connector with many tools.",
     ja: "ツールの多い検証用コネクター",
   },
-  sessions: "bot",
+  icon: ICON,
+  requires: { targetKinds: ["bot"] },
+  sessions: { bot: "bot" },
   settings: [
     {
       key: "engine",
@@ -325,12 +337,14 @@ const probewide = (record) => ({
     name,
     description: `Verification tool "${name}": records the call and does nothing else. It stands for the browser connector's tool of the same name, so that a long list of tools can be read in the settings.`,
     parameters: {},
-    permission:
-      name === "run_code_unsafe"
-        ? "disallow"
-        : name.startsWith("send_") || name.startsWith("post_")
-          ? "ask"
-          : "allow",
+    permission: {
+      default:
+        name === "run_code_unsafe"
+          ? "disallow"
+          : name.startsWith("send_") || name.startsWith("post_")
+            ? "ask"
+            : "allow",
+    },
     preview: () => ({ title: `Run ${name}?`, fields: [] }),
     async execute() {
       record({ op: "executed", tool: name })
@@ -339,8 +353,8 @@ const probewide = (record) => ({
   })),
 })
 
-export const probeConnectors = ({ record, minMemoryMiB, manyTools }) => [
-  probe(record, minMemoryMiB),
+export const probeConnectors = ({ record, manyTools }) => [
+  probe(record),
   probemail(record),
   ...(manyTools ? [probewide(record)] : []),
 ]

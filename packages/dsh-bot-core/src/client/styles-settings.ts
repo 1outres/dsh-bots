@@ -104,4 +104,5 @@ export const SETTINGS_CSS = `
   .dshb-general-identity[data-kind="block"] { flex-direction: column; }
   .dshb-general-fields { align-self: stretch; }
 }
+.dshb-bot-connectors { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 `

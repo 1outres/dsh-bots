@@ -1,9 +1,5 @@
-import type {
-  BotConnectorEnvironment,
-  BotEnvironmentProcess,
-  SecretBytes,
-  VaultKit,
-} from "@loutres/dsh-bot-core"
+import type { SecretBytes, VaultKit } from "@loutres/dsh-bot-core"
+import type { BotEnvironment, BotEnvironmentProcess } from "@loutres/dsh-bot-core/capabilities"
 import { HelperProtocolError } from "./protocol"
 
 const MAX_LINE_BYTES = 4096
@@ -88,7 +84,7 @@ export function secretHelperRun(process: BotEnvironmentProcess, kit: VaultKit): 
 }
 
 export async function startHelper(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   script: string,
   signal: AbortSignal,
 ): Promise<HelperRun> {
@@ -96,7 +92,7 @@ export async function startHelper(
 }
 
 export async function startSecretHelper(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   script: string,
   signal: AbortSignal,
   kit: VaultKit,

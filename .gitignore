@@ -16,3 +16,5 @@ core.*
 .pnpm-store/
 /dist/
 __pycache__/
+
+.pnpmfile.mjs

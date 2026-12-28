@@ -1,9 +1,5 @@
-import type {
-  BotConnectorBotRun,
-  BotEnvironmentProcess,
-  BotEnvironmentSpawn,
-} from "@loutres/dsh-bot-core"
 import { VAULT_KIT } from "@loutres/dsh-bot-core"
+import type { BotEnvironmentProcess, BotEnvironmentSpawn } from "@loutres/dsh-bot-core/capabilities"
 import { describe, expect, it } from "vitest"
 import { BrowserConnections } from "../../src/connector-browser/host/connections"
 import { HelperProtocolError } from "../../src/connector-browser/host/helper/protocol"
@@ -11,13 +7,14 @@ import { keysTools } from "../../src/connector-browser/host/keys/tools"
 import type { McpServer } from "../../src/connector-browser/host/mcp/server"
 import type { BrowserAttachment } from "../../src/connector-browser/host/session"
 import { passkeySlot } from "../../src/connector-browser/host/vault/passkeys"
-import { deadline, fakeEnvironment } from "./support"
+import { browserRun, deadline, fakeEnvironment } from "./support"
 
 const MARK = "fedcba9876543210fedcba9876543210"
 const ORIGIN = "https://example.com"
 const decoder = new TextDecoder()
 
 type Lines = readonly Record<string, unknown>[]
+type Run = ReturnType<typeof browserRun>
 
 function fakeHelper(reply: (lines: Lines) => object | undefined) {
   const writes: Uint8Array[] = []
@@ -106,15 +103,7 @@ function setup(helper: ReturnType<typeof fakeHelper>) {
       deadline,
     }),
   }
-  const run: BotConnectorBotRun<BrowserAttachment> = {
-    subject: { kind: "bot", id: "b1", name: "Bot" },
-    settings: {},
-    files: machine.environment,
-    environment: machine.environment,
-    signal: new AbortController().signal,
-    trigger: { kind: "call" },
-    attachment,
-  }
+  const run = browserRun(machine.environment, attachment)
   const tools = keysTools({
     connections: new BrowserConnections(),
     mark: () => MARK,
@@ -125,7 +114,7 @@ function setup(helper: ReturnType<typeof fakeHelper>) {
     if (found === undefined) throw new Error(`no ${name}`)
     return found as unknown as {
       preview(args: object, snapshot: undefined): object
-      execute(args: object, run: BotConnectorBotRun<BrowserAttachment>): Promise<{ text?: string }>
+      execute(args: object, run: Run): Promise<{ text?: string }>
     }
   }
   return { run, spawned, calls: server.calls, tool, tools }
@@ -145,8 +134,8 @@ describe("browser_press_keys", () => {
     expect(
       tools.map((entry) => [entry.name, entry.permission, entry.readOnly, entry.exclusive]),
     ).toEqual([
-      ["press_keys", "allow", undefined, "page"],
-      ["type_keys", "allow", undefined, "page"],
+      ["press_keys", { default: "allow" }, undefined, "page"],
+      ["type_keys", { default: "allow" }, undefined, "page"],
     ])
     expect(
       tool("press_keys").preview({ layout: "jis", keys: ["Shift+IntlRo", "Enter"] }, undefined),

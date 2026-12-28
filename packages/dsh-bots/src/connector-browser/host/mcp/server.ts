@@ -1,4 +1,4 @@
-import type { BotConnectorEnvironment } from "@loutres/dsh-bot-core"
+import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
 import {
   createStdioTransport,
   type McpCallResult,
@@ -6,7 +6,7 @@ import {
   type McpSession,
   type McpTool,
   openMcpSession,
-} from "@loutres/dsh-bot-core/mcp"
+} from "@loutres/dsh-connectors/mcp"
 import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir, type VmUser } from "../vm/layout"
 import { mcpErrorText } from "./errors"
 
@@ -45,7 +45,7 @@ export function serverArgv(user: VmUser, toolArguments: readonly string[]): read
 }
 
 export async function startServer(
-  environment: BotConnectorEnvironment,
+  environment: BotEnvironment,
   user: VmUser,
   toolArguments: readonly string[],
   signal: AbortSignal,

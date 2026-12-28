@@ -3,9 +3,7 @@ import { ACTIONS_CSS } from "./styles-actions"
 import { APPROVALS_CSS } from "./styles-approvals"
 import { CHANNELS_CSS } from "./styles-channels"
 import { CHAT_CSS } from "./styles-chat"
-import { CONNECTIONS_CSS } from "./styles-connections"
 import { CONNECTOR_PANELS_CSS } from "./styles-connector-panels"
-import { CONNECTORS_CSS } from "./styles-connectors"
 import { DIALOG_CSS } from "./styles-dialog"
 import { FEEDBACK_CSS } from "./styles-feedback"
 import { FILES_CSS } from "./styles-files"
@@ -15,6 +13,7 @@ import { LIFECYCLE_CSS } from "./styles-lifecycle"
 import { MAIN_COMPOSER_CSS } from "./styles-main-composer"
 import { MAIN_VIEW_CSS } from "./styles-main-view"
 import { MARKDOWN_CSS } from "./styles-markdown"
+import { MIGRATION_CSS } from "./styles-migration"
 import { NOTES_CSS } from "./styles-notes"
 import { ONBOARDING_CSS } from "./styles-onboarding"
 import { OVERLAY_CSS } from "./styles-overlay"
@@ -41,8 +40,6 @@ export const BOTS_CSS =
   NOTES_CSS +
   CONNECTOR_PANELS_CSS +
   CHANNELS_CSS +
-  CONNECTORS_CSS +
-  CONNECTIONS_CSS +
   INTERACTIONS_CSS +
   CHAT_CSS +
   APPROVALS_CSS +
@@ -55,4 +52,5 @@ export const BOTS_CSS =
   ONBOARDING_CSS +
   VM_HOST_CSS +
   SPACES_CSS +
-  FEEDBACK_CSS
+  FEEDBACK_CSS +
+  MIGRATION_CSS

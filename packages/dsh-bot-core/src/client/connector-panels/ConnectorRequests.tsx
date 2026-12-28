@@ -1,36 +1,30 @@
-import type {
-  ConnectorPanelIcon,
-  ConnectorPanelPresentation,
-  ConnectorRequest,
-  ConnectorText,
-} from "../../shared/connectors"
-import type { ConnectorsState } from "../connectors-model"
+import type { ConnectorText, PanelView } from "@loutres/dsh-connectors/contract"
 import type { Translate } from "../types"
 import { Button, Group, Row } from "../ui"
-import { CONNECTOR_PANEL_GLYPHS } from "./icons"
+import { panelGlyph } from "./icons"
+import type { ConnectorPanelsState } from "./model"
 import type { ConnectorPanelPlaces } from "./places"
 
 export interface OpenRequest {
-  readonly connectorId: string
+  readonly connector: string
   readonly title: string
-  readonly icon: ConnectorPanelIcon
-  readonly presentation: ConnectorPanelPresentation
-  readonly request: ConnectorRequest
+  readonly icon: PanelView["icon"]
+  readonly presentation: PanelView["presentation"]
+  readonly request: NonNullable<NonNullable<PanelView["status"]>["request"]>
 }
 
 export function requestsOf(
-  state: ConnectorsState,
+  state: ConnectorPanelsState,
   text: (value: ConnectorText) => string,
 ): readonly OpenRequest[] {
   if (state.status !== "ready") return []
-  return state.snapshot.connectors.flatMap((view) => {
-    const { request } = view.status
-    const panel = view.connector.panel
-    return request === undefined || panel === undefined
+  return state.snapshot.panels.flatMap((panel) => {
+    const request = panel.status?.request
+    return request === undefined
       ? []
       : [
           {
-            connectorId: view.connector.id,
+            connector: panel.connector,
             title: text(panel.title),
             icon: panel.icon,
             presentation: panel.presentation,
@@ -50,8 +44,8 @@ export function ConnectorRequests(props: {
   if (requests.length === 0) return null
   return (
     <Group marks={{ "data-dshb-connector-requests": "" }}>
-      {requests.map(({ connectorId, title, icon, presentation, request }) => {
-        const Glyph = CONNECTOR_PANEL_GLYPHS[icon]
+      {requests.map(({ connector, title, icon, presentation, request }) => {
+        const Glyph = panelGlyph(icon)
         return (
           <Row
             key={request.id}
@@ -62,8 +56,8 @@ export function ConnectorRequests(props: {
             trailing={
               <Button
                 variant="row"
-                marks={{ "data-dshb-connector-request-open": connectorId }}
-                onClick={() => places[presentation].open(sessionId, connectorId)}
+                marks={{ "data-dshb-connector-request-open": connector }}
+                onClick={() => places[presentation].open(sessionId, connector)}
               >
                 {t("connectorRequest.open", { title })}
               </Button>

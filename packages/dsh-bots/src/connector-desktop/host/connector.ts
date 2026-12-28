@@ -1,4 +1,5 @@
-import type { BotConnector } from "@loutres/dsh-bot-core"
+import type { BotEnvironmentMinimum } from "@loutres/dsh-bot-core"
+import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
 import { DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import type { RpcClientDeps } from "./agent/rpc"
 import type { DesktopControl } from "./control"
@@ -11,23 +12,36 @@ import { createDesktopPreparation } from "./vm/preparation"
 
 export { DESKTOP_CONNECTOR_ID }
 
+export const DESKTOP_MINIMUM_SPEC: BotEnvironmentMinimum = {
+  cpus: 2,
+  memoryMiB: 4096,
+}
+
+const DESKTOP_PANEL_ICON: ConnectorIcon = { kind: "builtin", name: "desktop" }
+
 export interface DesktopConnectorDeps extends RpcClientDeps {
   readonly sources: readonly VmSourceFile[]
   readonly control: DesktopControl
+  readonly icon: ConnectorIcon
   now(): number
 }
 
-export function createDesktopConnector(deps: DesktopConnectorDeps): BotConnector<DesktopSession> {
+export function createDesktopConnector(
+  deps: DesktopConnectorDeps,
+): ConnectorDefinition<unknown, DesktopSession> {
   return {
     id: DESKTOP_CONNECTOR_ID,
-    name: "Desktop",
+    name: { en: "Desktop", ja: "デスクトップ" },
     description: {
       en: "A desktop in the bot's VM (LibreOffice, Google Chrome, a terminal) that the bot reads through accessibility and operates with input.",
       ja: "ボットの VM のデスクトップ（LibreOffice、Google Chrome、端末）。ボットは画面要素ツリーで読み、入力で操作します。",
     },
-    subjects: ["bot"],
-    sessions: "bot",
-    creationOption: "workstation",
+    icon: deps.icon,
+    requires: {
+      capabilities: ["bot.environment", "bot.vault"],
+      targetKinds: ["bot"],
+    },
+    sessions: { bot: "bot" },
     settings: DESKTOP_SETTINGS,
     preparation: {
       ...createDesktopPreparation({
@@ -48,13 +62,14 @@ export function createDesktopConnector(deps: DesktopConnectorDeps): BotConnector
     tools: desktopTools({ control: deps.control, deadline: deps.deadline, now: deps.now }),
     panel: {
       title: { en: "Desktop", ja: "デスクトップ" },
-      icon: "desktop",
+      icon: DESKTOP_PANEL_ICON,
       presentation: "popover",
       streams: [screenStream(deps.control)],
     },
     status: {
-      read: (botId) => deps.control.status(botId),
-      subscribe: (listener) => deps.control.subscribe((botId) => listener(botId)),
+      read: (target) => deps.control.status(target.id),
+      subscribe: (listener) =>
+        deps.control.subscribe((botId) => listener({ kind: "bot", id: botId })),
     },
   }
 }

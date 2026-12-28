@@ -9,7 +9,6 @@ import type {
   BotStatusConnector,
   BotToolOffer,
 } from "../../internal"
-import type { BotConnectorView } from "../../shared/connectors"
 import { offersFeedback } from "../../shared/feedback"
 import type { BotWebStatus } from "../../shared/web"
 import type { PeerBot, PeerMembership } from "../peers/groups"
@@ -34,19 +33,12 @@ export interface PromptFactsDeps<A extends KindAgent> {
   language(botId: string): string | undefined
   channels(): readonly BotPromptChannel[]
   channelStatus(botId: string): readonly BotStatusChannel[]
-  connectors(botId: string): readonly BotConnectorView[]
+  connectors(botId: string): readonly BotStatusConnector[]
   web(): BotWebStatus
   logins(botId: string): boolean
   feedback(botId: string): boolean
   toolOffers(botId: string): readonly BotToolOffer[]
   peers: PromptPeerDeps
-}
-
-function connectorOf(view: BotConnectorView): BotStatusConnector {
-  const accounts = (view.accounts ?? [])
-    .filter((account) => account.status === "active" && account.granted)
-    .map((account) => account.email ?? account.label)
-  return { name: view.connector.name, readiness: view.readiness, accounts }
 }
 
 export function peerFactsOf(deps: PromptPeerDeps, botId: string): BotPeerFacts | undefined {
@@ -109,10 +101,7 @@ export function createPromptFacts<A extends KindAgent>(deps: PromptFactsDeps<A>)
       feedback: offersFeedback(deps.feedback(botId), session),
       status: {
         channels: deps.channelStatus(botId),
-        connectors: deps
-          .connectors(botId)
-          .filter((view) => view.enabled)
-          .map(connectorOf),
+        connectors: deps.connectors(botId),
         web: deps.web(),
       },
     }

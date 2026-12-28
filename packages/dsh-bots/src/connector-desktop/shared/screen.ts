@@ -10,6 +10,7 @@ export type ScreenRequest = {
 
 export type ScreenDown =
   | { readonly type: "rfb"; readonly data: string }
+  | { readonly type: "size"; readonly width: number; readonly height: number }
   | {
       readonly type: "control"
       readonly holder: ScreenHolder
@@ -47,6 +48,19 @@ export function parseScreenDown(value: unknown): ScreenDown {
     Record<string, unknown>
   >
   if (item.type === "rfb" && typeof item.data === "string") return { type: "rfb", data: item.data }
+  if (
+    item.type === "size" &&
+    typeof item.width === "number" &&
+    typeof item.height === "number" &&
+    Number.isSafeInteger(item.width) &&
+    Number.isSafeInteger(item.height) &&
+    item.width > 0 &&
+    item.height > 0 &&
+    item.width <= 16384 &&
+    item.height <= 16384
+  ) {
+    return { type: "size", width: item.width, height: item.height }
+  }
   if (item.type === "control" && HOLDERS.includes(item.holder as ScreenHolder)) {
     return {
       type: "control",

@@ -3,6 +3,6 @@ JsCallExpression(callee = $callee) as $call where {
   $receiver <: or { `events`, `$_.events`, `$_?.events`, `cursors`, `$_.cursors`, `$_?.cursors` },
   register_diagnostic(
     span = $call,
-    message = "Design rule 49: do not write the events tables here; go through the event store (host/events/store.ts), which stores events before their cursor moves."
+    message = "Design rule 49: do not write the inbox tables here; go through the inbox store (host/inbox/store.ts), which stores every event before it marks or delivers it."
   )
 }

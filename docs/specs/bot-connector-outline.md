@@ -1,5 +1,7 @@
 # Outline コネクターと credential 型の接続 仕様
 
+> この文書が扱うコネクターと接続の仕組みは、コネクター基盤（`@loutres/dsh-connectors`）に移りました。現在の設計は [connector-platform.md](https://github.com/1outres/dsh-connectors/blob/main/docs/specs/connector-platform.md) を参照してください。この文書は経緯を残すために置いています。
+
 状態: 2 段目まで実装した（2.12、3.6）。bot-core の credential 型の接続（`feat/connector-outline` の 1 段目）→ `@loutres/dsh-bots/connector-outline`（2 段目）の順に入れる。
 調査の記録: `dsh-bots-wt/_notes/core-credential-analysis.md`（bot-core の分かれ目の洗い出し）、`dsh-bots-wt/_notes/outline-api.md`（Outline v1.13.0 と main の API）。
 

@@ -4,12 +4,12 @@ import { afterAll, describe, expect, it } from "vitest"
 import { ActionCard } from "../src/client/approvals/ActionCard"
 import type { DecisionOutcome } from "../src/client/approvals/actions-model"
 import { en, ja } from "../src/client/i18n"
+import { InquiryCard } from "../src/client/inquiries/InquiryCard"
+import type { AnswerOutcome } from "../src/client/inquiries/model"
 import { FORMAT_LOCALE_KEY, localeFormat } from "../src/client/locale-format"
-import { InquiryCard } from "../src/client/senders/InquiryCard"
-import type { AnswerOutcome } from "../src/client/senders/inquiries"
 import { grantUseText } from "../src/client/vaults/text"
-import type { ConnectorActionView } from "../src/shared/connectors"
-import { SENDER_INQUIRY_TTL_MS, type SenderInquiryView } from "../src/shared/senders"
+import type { ConnectorActionView } from "../src/shared/approvals"
+import type { ChannelInquiryView } from "../src/shared/inquiries"
 import { translateWith } from "./support/client"
 
 const AT = Date.UTC(2026, 10, 23, 12, 28, 18)
@@ -89,8 +89,8 @@ describe("localeFormat", () => {
   })
 
   it("words counts by the plural rules of the messages' language", () => {
-    expect(english.count("connections.count", 1)).toBe("1 account")
-    expect(english.count("connections.count", 2)).toBe("2 accounts")
+    expect(english.count("skills.uses", 1)).toBe("Used 1 time")
+    expect(english.count("skills.uses", 2)).toBe("Used 2 times")
     expect(english.count("files.search.count", 0)).toBe("0 files")
     expect(english.count("files.search.count", 1200)).toBe("1,200 files")
     expect(english.count("bot.waiting", 1)).toBe("1 connector action waits for your decision")
@@ -101,7 +101,7 @@ describe("localeFormat", () => {
     expect(english.count("archive.confirm.jobs", 1, { names: "build" })).toBe(
       "1 background job: build",
     )
-    expect(japanese.count("connections.count", 1)).toBe("1 個のアカウント")
+    expect(japanese.count("skills.uses", 1)).toBe("1 回使用")
     expect(japanese.count("sessions.expand", 3)).toBe("さらに3件のセッションを表示")
   })
 })
@@ -200,21 +200,21 @@ describe("approval card times", () => {
   })
 })
 
-describe("sender inquiry card times", () => {
-  const inquiry: SenderInquiryView = {
+describe("inquiry card times", () => {
+  const inquiry: ChannelInquiryView = {
     id: "i1",
-    connectionId: "c1",
+    title: "Mail from bob@example.org",
+    body: "",
+    choices: [
+      { id: "allow-address", label: "Allow bob@example.org", tone: "allow" },
+      { id: "deny-address", label: "Deny bob@example.org", tone: "deny" },
+    ],
+    connector: "Mail",
     account: "ann@example.com",
-    connector: { id: "mail", name: "Mail" },
-    address: "bob@example.org",
-    domain: "example.org",
-    choices: ["allow-address", "deny-address"],
-    waiting: 1,
-    samples: [],
     createdAt: AT - 6 * SECOND,
     updatedAt: AT - 6 * SECOND,
-    expiresAt: AT - 6 * SECOND + SENDER_INQUIRY_TTL_MS,
-    status: { state: "pending" },
+    expiresAt: AT - 6 * SECOND + 30 * DAY,
+    status: { state: "open" },
   }
   const render = (dictionary: Readonly<Record<string, string>>) =>
     spaced(
@@ -230,7 +230,7 @@ describe("sender inquiry card times", () => {
 
   it("rounds the time left down and says just now for a new inquiry", () => {
     const html = render(en)
-    expect(html).toContain('data-dshb-sender-inquiry-expiry="">expires in 29 days<')
+    expect(html).toContain('data-dshb-inquiry-expiry="">expires in 29 days<')
     expect(html).toContain(">Mail · ann@example.com · just now<")
     expect(render(ja)).toContain(">Mail · ann@example.com · たった今<")
   })

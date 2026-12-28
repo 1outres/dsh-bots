@@ -10,7 +10,6 @@ import { renderStatus } from "../src/host/prompt/status"
 import type { WritableFileSystem } from "../src/host/workspace-files"
 import { AGENTS_MD, createWorkspaceFiles, HEARTBEAT_MD, SOUL_MD } from "../src/host/workspace-files"
 import type { BotPeerFacts, BotPromptFacts } from "../src/internal"
-import type { BotConnectorView } from "../src/shared/connectors"
 
 const agent = (id: string, parentSession?: string) => ({
   id,
@@ -50,19 +49,6 @@ describe("sessionKindOf", () => {
     expect(() => sessionKindOf(records, "b", agent("main"))).toThrow("not recorded")
   })
 })
-
-const connector = (
-  name: string,
-  enabled: boolean,
-  readiness: BotConnectorView["readiness"],
-  accounts?: BotConnectorView["accounts"],
-): BotConnectorView =>
-  ({
-    connector: { name },
-    enabled,
-    readiness,
-    ...(accounts === undefined ? {} : { accounts }),
-  }) as unknown as BotConnectorView
 
 const RESEARCH: PeerMembership = {
   groupId: "grp-1",
@@ -105,26 +91,11 @@ describe("createPromptFacts", () => {
     feedback: (botId) => botId === "a",
     channelStatus: () => [{ name: "Discord", status: { state: "connected" }, owners: [] }],
     connectors: () => [
-      connector("Gmail", true, { state: "ready", since: 1 }, [
-        {
-          connectionId: "c1",
-          label: "Work",
-          email: "w@example.com",
-          method: "oauth",
-          status: "active",
-          granted: true,
-        },
-        {
-          connectionId: "c2",
-          label: "Old",
-          method: "oauth",
-          status: "needs-reauth",
-          granted: true,
-        },
-        { connectionId: "c3", label: "Narrow", method: "oauth", status: "active", granted: false },
-        { connectionId: "c4", label: "Home", method: "oauth", status: "active", granted: true },
-      ]),
-      connector("Desktop", false, { state: "disabled" }),
+      {
+        name: "Gmail",
+        readiness: { state: "ready", since: 1 },
+        accounts: ["w@example.com", "Home"],
+      },
     ],
     web: () => ({ search: { state: "disabled" }, fetch: { state: "disabled" } }),
     toolOffers: (botId) =>
@@ -140,7 +111,7 @@ describe("createPromptFacts", () => {
         : [],
   })
 
-  it("tells the bot's name, the session's kind and the enabled connectors with their usable accounts", () => {
+  it("tells the bot's name, the session's kind and the status of its connectors", () => {
     expect(facts("a", "t", "side")).toEqual({
       botName: "Mia",
       language: "ja",

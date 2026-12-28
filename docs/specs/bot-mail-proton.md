@@ -1,5 +1,7 @@
 # Proton Mail コネクターと managed 型の接続 仕様
 
+> この文書が扱うコネクターと接続の仕組みは、コネクター基盤（`@loutres/dsh-connectors`）に移りました。現在の設計は [connector-platform.md](https://github.com/1outres/dsh-connectors/blob/main/docs/specs/connector-platform.md) を参照してください。この文書は経緯を残すために置いています。
+
 状態: 3 段目まで実装した。bot-core の managed 型の接続（`feat/proton-mail` の 1 段目）→ `@loutres/dsh-bots/mail`（2 段目）→ `@loutres/dsh-bots/connector-proton`（3 段目）の順に入れる。
 調査の記録: `dsh-bots-wt/_notes/proton-bridge-spike.md`（Bridge 3.27.2 の検証）、`dsh-bots-wt/_notes/core-connections-analysis.md`（bot-core の OAuth 前提の洗い出し）。
 

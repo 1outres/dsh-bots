@@ -1,11 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Writable } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { Context, type Fiber, Service } from "@deepseek-ai/cordis"
 import dshManifest from "@deepseek-ai/dsh-agent/package.json" with { type: "json" }
-import type { SubprocessSpawnSpec } from "@deepseek-ai/dsh-subprocess"
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import manifest from "../package.json"
@@ -23,8 +21,6 @@ import { releaseSourceOf } from "../src/host/onboarding/source"
 import type { BotsBackend } from "../src/host/remote"
 import { HOST_REMOTE_CONTRIBUTION, type HostRemoteContribution } from "../src/host/remote-contract"
 import type { SkillPanel } from "../src/host/skills/panel"
-import type { WorkspaceConnectorPanel } from "../src/host/workspace-connectors/panel"
-import { writeFileArgv } from "../src/host/workspace-connectors/write"
 import * as core from "../src/index"
 import {
   ATTACH_ENVIRONMENT_SERVICES,
@@ -55,14 +51,9 @@ import {
   DEFAULT_BOT_ENVIRONMENT_SPEC,
 } from "../src/shared/environment"
 import type { BotFilesApi } from "../src/shared/files-api"
+import { emptyMigrationCounts } from "../src/shared/migration"
 import { TEST_ALLOWANCE, TEST_CAPACITY } from "./support/environment"
 import { memoryNotesFs } from "./support/notes-fs"
-import {
-  connection,
-  deskConnector,
-  type WikiCall,
-  wikiConnector,
-} from "./support/workspace-connectors"
 
 const remotes = vi.hoisted(() => [] as BotsBackend[])
 const fileRemotes = vi.hoisted(() => [] as BotFilesApi[])
@@ -73,7 +64,6 @@ const environmentHostPanels = vi.hoisted(() => [] as EnvironmentHostPanel[])
 const skillPanels = vi.hoisted(() => [] as SkillPanel[])
 const notesPanels = vi.hoisted(() => [] as NotesPanel[])
 const feedbackPanels = vi.hoisted(() => [] as FeedbackPanel[])
-const workspaceConnectorPanels = vi.hoisted(() => [] as WorkspaceConnectorPanel[])
 const channelRemotes = vi.hoisted(() => [] as unknown[])
 const starters = vi.hoisted(() => [] as ((botId: string) => Promise<{ sessionId: string }>)[])
 const interactionPanels = vi.hoisted(() => [] as InteractionPanel[])
@@ -99,6 +89,7 @@ vi.mock("../src/host/remote", () => ({
   BotConnectorActionsRemoteService: class {},
   BotConnectionsRemoteService: class {},
   BotMcpServersRemoteService: class {},
+  BotMigrationRemoteService: class {},
   BotConnectorStreamsRemoteService: class {},
   BotWebRemoteService: class {},
   BotManagedSessionsRemoteService: class {},
@@ -106,6 +97,7 @@ vi.mock("../src/host/remote", () => ({
   BotVaultsRemoteService: class {},
   BotGroupsRemoteService: class {},
   BotSendersRemoteService: class {},
+  BotInquiriesRemoteService: class {},
   BotMainViewRemoteService: class {},
   BotMainInputRemoteService: class {},
   BotMainsRemoteService: class {
@@ -115,15 +107,11 @@ vi.mock("../src/host/remote", () => ({
   },
   BotSettingsRemoteService: class {},
   BotHeartbeatRemoteService: class {},
+  BotInboxRemoteService: class {},
   BotSpacesRemoteService: class {},
   BotFeedbackRemoteService: class {
     constructor(_ctx: unknown, panel: FeedbackPanel) {
       feedbackPanels.push(panel)
-    }
-  },
-  WorkspaceConnectorsRemoteService: class {
-    constructor(_ctx: unknown, panel: WorkspaceConnectorPanel) {
-      workspaceConnectorPanels.push(panel)
     }
   },
   BotChannelsRemoteService: class {
@@ -512,7 +500,70 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const invocations: { action: string; principal: unknown; request: unknown }[] = []
   const access = { invalidated: 0 }
   const gatewayFork: { run?: (sessionId: string) => Promise<string> } = {}
+  const targetKinds: unknown[] = []
   const services = {
+    connectorHub: {
+      contract: "0.2.0",
+      catalog: () => [],
+      inquiries: {
+        open: () => [],
+        get: () => undefined,
+        answer: async () => ({ ok: false, reason: "not-found" }),
+        subscribe: () => () => {},
+        registerOwner: () => {
+          throw new Error("unused")
+        },
+      },
+      entries: {
+        resolve: (target: { kind: string; id: string }) => ({
+          target: { ...target, title: target.id },
+          entries: [],
+        }),
+        subscribe: () => () => {},
+        override: () => undefined,
+        setOverride: async () => ({ ok: true, override: undefined }),
+      },
+      events: {
+        subscribe: () => () => {},
+        interestsChanged: () => {},
+        read: () => ({ records: [], next: 0, gap: false }),
+        streams: () => [],
+        subscribeHealth: () => () => {},
+      },
+      accounts: {
+        providers: () => [],
+        connections: () => [],
+        subscribe: () => () => {},
+      },
+      panels: {
+        list: () => [],
+        open: () => {
+          throw new Error("unused")
+        },
+        subscribe: () => () => {},
+      },
+      targets: () => [],
+      registerTargetKind: (kind: unknown) => {
+        targetKinds.push(kind)
+        return {
+          changed: () => {},
+          removed: async () => {},
+          surface: () => ({
+            tools: () => [],
+            call: async () => ({ kind: "refused", reason: "no connector tool is available here" }),
+            subscribe: () => () => {},
+          }),
+          runApproved: async () => ({ kind: "refused", reason: "no approved call is stored here" }),
+          withdraw: async () => {},
+          dispose: () => {},
+        }
+      },
+      readiness: {
+        readiness: () => ({ state: "ready", since: 0 }),
+        retry: async () => {},
+        subscribe: () => () => {},
+      },
+    },
     connection: {
       createPeer: (options: { principal: unknown; interactions: string }) => {
         const lifetime = new AbortController()
@@ -794,6 +845,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   }
   return {
     services,
+    targetKinds,
     toolView,
     peers,
     invocations,
@@ -1082,6 +1134,47 @@ describe("bot-core apply", () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("registers the bot target kind after the bots are loaded, with the loaded bots", async () => {
+    const h = await start(new Map([["a", bot()]]))
+    expect(h.targetKinds).toHaveLength(1)
+    const kind = h.targetKinds[0] as {
+      readonly id: string
+      list(): readonly { readonly kind: string; readonly id: string }[]
+    }
+    expect(kind.id).toBe("bot")
+    expect(kind.list().map((target) => target.id)).toEqual(["a"])
+  })
+
+  it("stops before wiring when the hub contract is not the one bot-core asks for", async () => {
+    let captured: ReturnType<typeof host> | undefined
+    const starting = start(new Map(), [], {
+      before(h) {
+        captured = h
+        ;(h.services.connectorHub as { contract: string }).contract = "0.1.0"
+      },
+    })
+    await expect(starting).rejects.toThrow(
+      "connector-hub の契約 0.1.0 は bot-core が求める ^0.2.0 に合いません",
+    )
+    expect(captured?.targetKinds).toEqual([])
+  })
+
+  it("does not register the bot target kind when the bots cannot be read", async () => {
+    let captured: ReturnType<typeof host> | undefined
+    const starting = start(new Map(), [], {
+      before(h) {
+        captured = h
+        const open = h.services.storageDomain.open
+        h.services.storageDomain.open = async (spec: { readonly name: string }) => {
+          if (spec.name === "dsh_bots") throw new Error("the bots could not be read")
+          return open(spec)
+        }
+      },
+    })
+    await expect(starting).rejects.toThrow("the bots could not be read")
+    expect(captured?.targetKinds).toEqual([])
   })
 
   it("opens the welcome guide on a new installation and finishes it once the guide's bot is listed", async () => {
@@ -2298,296 +2391,6 @@ describe("bot-core apply", () => {
     offFeedback()
   })
 
-  it("registers Workspace connector tools as Host tools for the Workspaces that turned them on, hidden from bots (real wiring)", async () => {
-    const h = await start(new Map([["a", bot()]]), [], {
-      before: (harness) => {
-        harness.seed("dsh_bot_connections", "connections", "conn-a", connection("conn-a", "ann"))
-      },
-    })
-    await flush()
-    const calls: WikiCall[] = []
-    const rows = (domain: string, table: string) => [
-      ...(h.otherTables.get(`${domain}:${table}`)?.keys() ?? []),
-    ]
-    botOf(h.ctx).registerConnectionProvider({
-      kind: "oauth",
-      id: "acme",
-      name: "Acme",
-      oauth: {
-        authorizationEndpoint: "https://oauth.acme.test/authorize",
-        tokenEndpoint: "https://oauth.acme.test/token",
-        identityScopes: [],
-      },
-      identify: async () => ({ subject: "ann", email: "ann@acme.test" }),
-    })
-    botOf(h.ctx).registerConnector(wikiConnector(calls))
-    botOf(h.ctx).registerConnector(deskConnector())
-    expect([...h.hostTools.keys()].filter((name) => name.includes("_"))).toEqual(
-      expect.arrayContaining(["wiki_search", "wiki_edit", "wiki_purge", "wiki_accounts"]),
-    )
-    expect(h.hostTools.has("wiki_save")).toBe(false)
-    expect(h.hostTools.has("desk_look")).toBe(false)
-    const search = h.hostTools.get("wiki_search")
-    const when = (agentId: string) => h.offered("wiki_search", agentId)
-    h.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: ["dev"] })
-    h.dshWorkspaces.push({ id: "w2", title: "Code", path: "/src/code", sessionIds: [] })
-    const dev = await h.announce(h.agent("dev", "standard", "standard"))
-    await h.announce(
-      h.agent("kid", "standard", "standard", ["read"], {
-        origin: "subagent",
-        parentSession: "dev",
-      }),
-    )
-    const managed = await h.services.sessionController.create({
-      workspaceId: "w1",
-      agentPreset: "standard",
-    })
-    const panel = workspaceConnectorPanels.at(-1) as WorkspaceConnectorPanel
-    const owner = { kind: "owner" }
-    expect(when("dev")).toBe(false)
-    await panel.configure(owner, "w1", "wiki", { enabled: true, values: {} })
-    await panel.setGrant(owner, "w1", "conn-a", true)
-    await panel.setPermission(owner, "w1", {
-      connectorId: "wiki",
-      tool: "edit",
-      permission: "allow",
-      connectionId: "conn-a",
-    })
-    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual(["w1:wiki:edit:conn-a"])
-    expect(when("dev")).toBe(true)
-    expect(when("kid")).toBe(true)
-    expect(when(managed.sessionId)).toBe(true)
-    expect(when("m")).toBe(false)
-    expect(when("nobody")).toBe(false)
-    const signal = new AbortController().signal
-    const reply = await search?.execute({ account: "ann@acme.test", query: "x" }, {
-      agent: dev,
-      signal,
-    } as never)
-    expect(reply?.text).toBe("search ran")
-    expect(calls).toEqual([
-      {
-        tool: "search",
-        subject: "workspace:w1",
-        account: "ann@acme.test",
-        workspace: "/home/me",
-        trigger: "call",
-        snapshot: undefined,
-      },
-    ])
-    expect(rows("dsh_bot_connectors", "actions")).toEqual([])
-    expect(rows("dsh_bot_notices", "notices")).toEqual([])
-    await panel.setPermission(owner, "w1", {
-      connectorId: "wiki",
-      tool: "edit",
-      permission: "ask",
-      connectionId: "conn-a",
-    })
-    h.approvalRequests.length = 0
-    const edit = h.hostTools.get("wiki_edit")
-    const allowed = await edit?.execute({ account: "ann@acme.test", page: "p" }, {
-      agent: dev,
-      callId: "call-1",
-      signal,
-    } as never)
-    expect(allowed?.text).toBe("edit ran")
-    expect(h.approvalRequests).toEqual([
-      {
-        agent: dev,
-        toolName: "wiki_edit",
-        callId: "call-1",
-        reason: "Wiki as ann@acme.test: Edit p at revision 7?",
-        displayReason: {
-          en: "Wiki as ann@acme.test: Edit p at revision 7?",
-          ja: "Wiki（ann@acme.test として）: Edit p at revision 7?",
-        },
-        signal,
-      },
-    ])
-    expect(calls.filter((call) => call.tool === "edit")).toEqual([
-      {
-        tool: "edit",
-        subject: "workspace:w1",
-        account: "ann@acme.test",
-        workspace: "/home/me",
-        trigger: "approval",
-        actionId: expect.any(String),
-        snapshot: { page: "p", revision: 7 },
-      },
-    ])
-    h.setApprovalOutcome("rejected")
-    const refused = await edit?.execute({ account: "ann@acme.test", page: "p" }, {
-      agent: dev,
-      callId: "call-2",
-      signal,
-    } as never)
-    expect(refused?.text).toBe(
-      "wiki_edit did not run: it needs the user's approval, and the user did not give it. Approval prompts may be turned off in this session.",
-    )
-    expect(calls.filter((call) => call.tool === "edit").length).toBe(1)
-    expect(rows("dsh_bot_connectors", "actions")).toEqual([])
-    expect(rows("dsh_bot_notices", "notices")).toEqual([])
-    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual(["w1:wiki"])
-    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual(["w1:conn-a"])
-    h.globals.push("wiki_search")
-    h.ctx.emit("tools/change" as never)
-    const main = await h.announce(h.agent("m", "bot-a", "bot-a"))
-    expect(when("m")).toBe(false)
-    expect(h.visible(main)).not.toContain("wiki_search")
-    expect(h.denial("wiki_search", main)).toMatch(/Host tool/)
-    const mailer = await h.announce(h.agent("m2", "bot-a", "bot-a", ["read", "wiki_search"]))
-    expect(h.visible(mailer)).toContain("wiki_search")
-    expect(h.denial("wiki_search", mailer)).toBeUndefined()
-    h.dshWorkspaces.splice(0, 1)
-    h.ctx.emit("domain/changed" as never, { domain: "workspace" } as never)
-    await flush()
-    expect(when("dev")).toBe(false)
-    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual([])
-    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual([])
-    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual([])
-  })
-
-  it("writes a Workspace connector's file through the sandbox and hides the tool when it goes (real wiring)", async () => {
-    const spawned: SubprocessSpawnSpec[] = []
-    const inputs: Uint8Array[] = []
-    const sandbox = {
-      async confine(argv: readonly string[]) {
-        return {
-          argv: ["/usr/bin/bwrap", "--", ...argv],
-          enforcement: "full",
-          denialSignatures: [],
-          runnerFailureRules: [],
-        }
-      },
-    }
-    const h = await start(new Map([["a", bot()]]), [], {
-      before: (harness) => {
-        harness.seed("dsh_bot_connections", "connections", "conn-a", connection("conn-a", "ann"))
-        Object.assign(harness.services, {
-          fs: {
-            resolve: async (path: string, options?: { cwd?: string }) => ({
-              path: path.startsWith("/") ? path : `${options?.cwd}/${path}`,
-            }),
-            processPath: (target: { path: string }) => target.path,
-            readBytes: async () => new Uint8Array(),
-          },
-          sandbox,
-          subprocess: {
-            terminalEnvironment: async () => ({ platform: "posix" }),
-            spawn(spec: SubprocessSpawnSpec) {
-              spawned.push(spec)
-              const stdin = new Writable({
-                write(chunk: Uint8Array, _encoding, callback) {
-                  inputs.push(new Uint8Array(chunk))
-                  callback()
-                },
-              })
-              return {
-                stdin,
-                collected: {},
-                done: new Promise((resolve) => {
-                  stdin.on("finish", () => resolve({ exitCode: 0, signal: null }))
-                }),
-                terminate() {},
-              }
-            },
-          },
-        })
-        Object.assign(harness.services.sandboxPolicy, {
-          resolve: () => ({ mode: "workspace-write", workspaceRoot: "/home/me" }),
-        })
-      },
-    })
-    await flush()
-    expect(h.hostTools.has("wiki_save")).toBe(false)
-    botOf(h.ctx).registerConnector(wikiConnector([]))
-    h.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: ["dev"] })
-    const dev = await h.announce(h.agent("dev", "standard", "standard"))
-    const panel = workspaceConnectorPanels.at(-1) as WorkspaceConnectorPanel
-    const owner = { kind: "owner" }
-    await panel.configure(owner, "w1", "wiki", { enabled: true, values: {} })
-    await panel.setGrant(owner, "w1", "conn-a", true)
-    const save = h.hostTools.get("wiki_save")
-    const reply = await save?.execute({ account: "ann@acme.test", page: "p" }, {
-      agent: dev,
-      signal: new AbortController().signal,
-    } as never)
-    expect(reply?.text).toBe("save ran")
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0]?.cwd).toBe("/home/me")
-    expect(spawned[0]?.argv.slice(0, 2)).toEqual(["/usr/bin/bwrap", "--"])
-    expect(spawned[0]?.argv.slice(2)).toEqual(writeFileArgv("/home/me/saved.txt", undefined))
-    expect(inputs).toEqual([new Uint8Array([1, 2, 3])])
-    await h.serviceFibers.get("sandbox")?.dispose()
-    await flush()
-    expect(h.hostTools.has("wiki_save")).toBe(false)
-    await h.ctx.plugin(fake("sandbox", sandbox))
-    await flush()
-    expect(h.hostTools.has("wiki_save")).toBe(true)
-  })
-
-  it("does not offer a Workspace connector tool that writes files when the host has no sh (real wiring)", async () => {
-    const h = await start(new Map([["a", bot()]]), [], {
-      before: (harness) => {
-        Object.assign(harness.services, {
-          sandbox: {
-            async confine(argv: readonly string[]) {
-              return { argv, enforcement: "full", denialSignatures: [], runnerFailureRules: [] }
-            },
-          },
-          subprocess: {
-            terminalEnvironment: async () => ({ platform: "windows" }),
-          },
-        })
-      },
-    })
-    await flush()
-    botOf(h.ctx).registerConnector(wikiConnector([]))
-    expect(h.hostTools.has("wiki_search")).toBe(true)
-    expect(h.hostTools.has("wiki_save")).toBe(false)
-  })
-
-  it("forgets the connector records of Workspaces that are gone at start (real wiring)", async () => {
-    const h = await start(new Map([["a", bot()]]), [], {
-      before: (harness) => {
-        harness.dshWorkspaces.push({ id: "w1", title: "Notes", path: "/src/notes", sessionIds: [] })
-        harness.seed("dsh_bot_connectors", "workspace_settings", "w1:wiki", {
-          workspaceId: "w1",
-          connectorId: "wiki",
-          enabled: true,
-          values: {},
-          updatedAt: 1,
-        })
-        harness.seed("dsh_bot_connectors", "workspace_settings", "gone:wiki", {
-          workspaceId: "gone",
-          connectorId: "wiki",
-          enabled: true,
-          values: {},
-          updatedAt: 1,
-        })
-        harness.seed("dsh_bot_connectors", "workspace_permissions", "gone:wiki:edit", {
-          workspaceId: "gone",
-          connectorId: "wiki",
-          tool: "edit",
-          permission: "allow",
-          updatedAt: 1,
-        })
-        harness.seed("dsh_bot_connections", "workspace_grants", "gone:conn-a", {
-          workspaceId: "gone",
-          connectionId: "conn-a",
-          assignedAt: 1,
-        })
-      },
-    })
-    await flush()
-    const rows = (domain: string, table: string) => [
-      ...(h.otherTables.get(`${domain}:${table}`)?.keys() ?? []),
-    ]
-    expect(rows("dsh_bot_connectors", "workspace_settings")).toEqual(["w1:wiki"])
-    expect(rows("dsh_bot_connectors", "workspace_permissions")).toEqual([])
-    expect(rows("dsh_bot_connections", "workspace_grants")).toEqual([])
-  })
-
   it("isolates an Agent with own-scope tools without failing its mask", async () => {
     const rows = new Map([["a", bot()]])
     const h = await start(rows)
@@ -2701,6 +2504,28 @@ describe("bot-core apply", () => {
   })
 
   describe("storage domains", () => {
+    it("does not open the old connector domains after the migration marker exists", async () => {
+      const h = await start(new Map([["a", bot()]]), [], {
+        before: (harness) =>
+          harness.seed("dsh_bot_platform_migration", "marker", "done", {
+            version: 1,
+            at: 1,
+            counts: { byKind: emptyMigrationCounts(), removals: 0, heldMails: 0 },
+          }),
+      })
+      await flush()
+      const oldDomains = [
+        "dsh_bot_connections",
+        "dsh_bot_connectors",
+        "dsh_bot_connector_events",
+        "dsh_bot_senders",
+        "dsh_bot_mcp",
+      ]
+      expect(
+        h.storage.log.filter((entry) => oldDomains.includes(entry.replace("open ", ""))),
+      ).toEqual([])
+    })
+
     it("reloads right after a write that was still pending, without already-open", async () => {
       const rows = new Map([["a", bot()]])
       const h = await start(rows)
@@ -3098,31 +2923,7 @@ describe("bot-core apply", () => {
         diskGiB: { min: 10, max: 15, step: 1, growOnly: true },
       }
       h.env.state.allowance = { status: "ready", capacity: small }
-      botOf(h.ctx).registerConnector({
-        id: "desk",
-        name: "Desk",
-        subjects: ["bot"],
-        sessions: "bot",
-        creationOption: "workstation",
-        minimumSpec: { memoryMiB: 4096 },
-        tools: [
-          {
-            name: "noop",
-            description: "Nothing.",
-            parameters: {},
-            permission: "allow",
-            preview: () => ({ title: "Nothing?", fields: [] }),
-            async execute() {
-              return {}
-            },
-          },
-        ],
-      })
       const input = { name: "Small", avatar, language: "en", timezone: "Asia/Tokyo", channels: [] }
-      await expect(h.backend().lifecycle.create({ ...input, workstation: true })).rejects.toThrow(
-        "Desk needs 4 GiB of memory, but this Host can give a bot's VM at most 3 GiB",
-      )
-      expect(rows.size).toBe(0)
       const id = await h.backend().lifecycle.create({ ...input, workstation: false })
       await vi.waitFor(() =>
         expect(h.env.targets.find((target) => target.id === id)?.spec).toEqual({
@@ -3161,28 +2962,6 @@ describe("bot-core apply", () => {
         needs: [],
         application: { state: "applied" },
       })
-      botOf(h.ctx).registerConnector({
-        id: "big",
-        name: "Big",
-        subjects: ["bot"],
-        sessions: "bot",
-        minimumSpec: { memoryMiB: 8192 },
-        tools: [
-          {
-            name: "noop",
-            description: "Nothing.",
-            parameters: {},
-            permission: "allow",
-            preview: () => ({ title: "Nothing?", fields: [] }),
-            async execute() {
-              return {}
-            },
-          },
-        ],
-      })
-      await expect(
-        botOf(h.ctx).configureConnector(view.id, "big", { enabled: true, values: {} }),
-      ).rejects.toThrow("Big needs 8 GiB of memory or more")
       h.env.state.hold = true
       const larger = { ...DEFAULT_BOT_ENVIRONMENT_SPEC, memoryMiB: 8192, diskGiB: 30 }
       await panel.configure(view.id, larger)
@@ -3191,13 +2970,6 @@ describe("bot-core apply", () => {
       expect(panel.view(view.id).application.state).toBe("applying")
       h.env.release(view.id)
       await vi.waitFor(() => expect(panel.view(view.id).application).toEqual({ state: "applied" }))
-      await botOf(h.ctx).configureConnector(view.id, "big", { enabled: true, values: {} })
-      expect(panel.view(view.id).needs).toEqual([
-        { connector: "Big", minimum: { memoryMiB: 8192 } },
-      ])
-      await expect(panel.configure(view.id, { ...larger, memoryMiB: 6144 })).rejects.toThrow(
-        "Big needs 8 GiB of memory or more",
-      )
       await expect(panel.configure(view.id, { ...larger, diskGiB: 20 })).rejects.toThrow(
         "the workspace disk cannot be made smaller than 30 GiB",
       )
@@ -3285,89 +3057,6 @@ describe("bot-core apply", () => {
       await flush()
       expect(h.env.inspections).toEqual(["a"])
       expect(h.env.targets.map((target) => target.spec)).toEqual([kept, kept])
-    })
-
-    it("creates a bot with the workstation option on the default spec, its option's connectors enabled", async () => {
-      const rows = new Map<string, BotRecord>()
-      const h = await start(rows, [], {})
-      const connector = (id: string, workstation: boolean, memoryMiB: number) => ({
-        id,
-        name: id,
-        subjects: ["bot"] as const,
-        sessions: "bot" as const,
-        minimumSpec: { memoryMiB },
-        ...(workstation ? { creationOption: "workstation" as const } : {}),
-        preparation: {
-          async prepare() {},
-        },
-        tools: [
-          {
-            name: "noop",
-            description: "Nothing.",
-            parameters: {},
-            permission: "allow" as const,
-            preview: () => ({ title: "Nothing?", fields: [] }),
-            async execute() {
-              return {}
-            },
-          },
-        ],
-      })
-      expect(await h.backend().creationOptions()).toEqual({
-        options: [],
-        capacity: { status: "ready", capacity: TEST_CAPACITY },
-      })
-      await expect(
-        h.backend().lifecycle.create({
-          name: "New",
-          avatar,
-          workstation: true,
-          language: "en",
-          timezone: "Asia/Tokyo",
-          channels: [],
-        }),
-      ).rejects.toThrow("no registered connector offers the workstation option")
-      expect(rows.size).toBe(0)
-      botOf(h.ctx).registerConnector(connector("big", true, 4096))
-      botOf(h.ctx).registerConnector(connector("other", false, 8192))
-      expect((await h.backend().creationOptions()).options).toEqual([
-        { option: "workstation", needs: [{ connector: "big", minimum: { memoryMiB: 4096 } }] },
-      ])
-      h.env.state.hold = true
-      const id = await h.backend().lifecycle.create({
-        name: "New",
-        avatar,
-        workstation: true,
-        language: "en",
-        timezone: "Asia/Tokyo",
-        channels: [],
-      })
-      await flush()
-      expect(h.env.targets.map((target) => target.spec)).toEqual([DEFAULT_BOT_ENVIRONMENT_SPEC])
-      const states = () => botOf(h.ctx).connectorStates(id)
-      expect(states().map((view) => [view.connector.id, view.enabled])).toEqual([
-        ["big", true],
-        ["other", false],
-      ])
-      expect(states()[1]?.readiness).toEqual({ state: "disabled" })
-      h.env.state.hold = false
-      h.env.release(id)
-      await flush()
-      expect(states()[0]?.readiness.state).not.toBe("disabled")
-      expect(h.env.targets).toHaveLength(1)
-      const plain = await h.backend().lifecycle.create({
-        name: "Plain",
-        avatar,
-        workstation: false,
-        language: "en",
-        timezone: "Asia/Tokyo",
-        channels: [],
-      })
-      expect(
-        botOf(h.ctx)
-          .connectorStates(plain)
-          .map((view) => view.enabled),
-      ).toEqual([false, false])
     })
 
     it("stops a creation whose environment fails at the step it reached, holds it, and retries it", async () => {

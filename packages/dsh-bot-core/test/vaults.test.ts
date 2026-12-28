@@ -665,7 +665,7 @@ describe("vault panel", () => {
     }
     expect(JSON.stringify([...h.tables.vaultAccounts.rows.values()])).not.toContain("t0ken")
     expect(JSON.stringify([...h.credentials.records.values()])).toContain("t0ken")
-    expect(h.panel.snapshot(OWNER).fillers).toEqual([{ id: "browser", name: "Browser" }])
+    expect(h.panel.snapshot(OWNER).fillers).toEqual([{ id: "browser", name: { en: "Browser" } }])
   })
 
   it("names a new account after the account the provider reports when the owner gives no name", async () => {

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { BotAvatar } from "../../shared/avatar"
-import type { BotCreationChoices, BotCreationOffer } from "../../shared/bots"
+import type { BotCreationChoices, BotCreationOffer, BotCreationOption } from "../../shared/bots"
 import type { BotChannelDefault } from "../../shared/channels"
-import type { BotCreationOption } from "../../shared/connectors"
 import {
   type BotModelCatalog,
   type BotModelChoice,

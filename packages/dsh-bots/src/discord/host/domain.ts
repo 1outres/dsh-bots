@@ -1,7 +1,7 @@
 import { cardRecordSchema, digestRecordSchema } from "./actions/domain"
 import { incidentNoticeSchema } from "./incidents/domain"
+import { inquiryCardSchema } from "./inquiries/domain"
 import { profileRecordSchema } from "./profile/domain"
-import { inquiryCardSchema } from "./senders/domain"
 
 export const DISCORD_DOMAIN = {
   name: "dsh_bot_discord",

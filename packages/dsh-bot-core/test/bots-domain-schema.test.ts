@@ -2,23 +2,28 @@ import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
+import { APPROVALS_DOMAIN } from "../src/host/approvals/domain"
 import { CHANNELS_DOMAIN } from "../src/host/channels/domain"
 import { UNDELIVERED_DOMAIN } from "../src/host/channels/undelivered"
-import { CONNECTIONS_DOMAIN } from "../src/host/connections/domain"
-import { CONNECTORS_DOMAIN } from "../src/host/connectors/domain"
 import { BOTS_DOMAIN } from "../src/host/domain"
-import { EVENTS_DOMAIN } from "../src/host/events/domain"
 import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
+import { EVENTS_DOMAIN as INBOX_EVENTS_DOMAIN } from "../src/host/inbox/domain"
 import { ANSWERS_DOMAIN } from "../src/host/interactions/domain"
 import { MAINS_DOMAIN } from "../src/host/mains/domain"
 import { MANAGED_SESSIONS_DOMAIN } from "../src/host/managed/domain"
+import {
+  LEGACY_CONNECTIONS_DOMAIN,
+  LEGACY_CONNECTORS_DOMAIN,
+  LEGACY_EVENTS_DOMAIN,
+  LEGACY_MCP_DOMAIN,
+  LEGACY_SENDERS_DOMAIN,
+} from "../src/host/migration/legacy/domains"
 import { MODELS_DOMAIN } from "../src/host/models/domain"
 import { NOTICES_DOMAIN } from "../src/host/notices/domain"
 import { ONBOARDING_DOMAIN } from "../src/host/onboarding/domain"
 import { PEERS_DOMAIN } from "../src/host/peers/domain"
 import { SCHEDULES_DOMAIN } from "../src/host/schedule/domain"
-import { SENDERS_DOMAIN } from "../src/host/senders/domain"
 import { SETTINGS_DOMAIN } from "../src/host/settings/domain"
 import { SKILLS_DOMAIN } from "../src/host/skills/domain"
 import { SPACES_DOMAIN } from "../src/host/spaces/domain"
@@ -42,28 +47,16 @@ const DOMAINS = [
     file: "undelivered-domain",
   },
   {
-    label: "CONNECTORS_DOMAIN",
-    source: "src/host/connectors/domain.ts",
-    domain: CONNECTORS_DOMAIN,
-    file: "connectors-domain",
+    label: "APPROVALS_DOMAIN",
+    source: "src/host/approvals/domain.ts",
+    domain: APPROVALS_DOMAIN,
+    file: "approvals-domain",
   },
   {
-    label: "CONNECTIONS_DOMAIN",
-    source: "src/host/connections/domain.ts",
-    domain: CONNECTIONS_DOMAIN,
-    file: "connections-domain",
-  },
-  {
-    label: "EVENTS_DOMAIN",
-    source: "src/host/events/domain.ts",
-    domain: EVENTS_DOMAIN,
-    file: "events-domain",
-  },
-  {
-    label: "SENDERS_DOMAIN",
-    source: "src/host/senders/domain.ts",
-    domain: SENDERS_DOMAIN,
-    file: "senders-domain",
+    label: "INBOX_EVENTS_DOMAIN",
+    source: "src/host/inbox/domain.ts",
+    domain: INBOX_EVENTS_DOMAIN,
+    file: "inbox-events-domain",
   },
   {
     label: "PEERS_DOMAIN",
@@ -312,6 +305,49 @@ describe.each(DOMAINS)("$label schema (design rule 27)", ({ label, source, domai
     await expect(
       `${JSON.stringify(current, null, 2)}\n`,
       `The ${label} schema differs from its snapshot. If the change is compatible (e.g. a new optional field) or the version was raised, update the snapshot: ${UPDATE}`,
+    ).toMatchFileSnapshot(snapshot)
+  })
+})
+
+const LEGACY_DOMAINS = [
+  { label: "LEGACY_CONNECTIONS_DOMAIN", domain: LEGACY_CONNECTIONS_DOMAIN },
+  { label: "LEGACY_CONNECTORS_DOMAIN", domain: LEGACY_CONNECTORS_DOMAIN },
+  { label: "LEGACY_EVENTS_DOMAIN", domain: LEGACY_EVENTS_DOMAIN },
+  { label: "LEGACY_SENDERS_DOMAIN", domain: LEGACY_SENDERS_DOMAIN },
+  { label: "LEGACY_MCP_DOMAIN", domain: LEGACY_MCP_DOMAIN },
+] as const
+
+describe("the legacy connector domain schemas (design rule 27)", () => {
+  const snapshot = fileURLToPath(
+    new URL("./__snapshots__/migration-legacy-domains.schema.snap", import.meta.url),
+  )
+  const current = Object.fromEntries(
+    LEGACY_DOMAINS.map(({ label, domain }) => [label, snapshotOf(domain)]),
+  )
+  const saved = existsSync(snapshot)
+    ? (JSON.parse(readFileSync(snapshot, "utf8")) as Record<string, DomainSnapshot>)
+    : undefined
+  const problems =
+    saved === undefined
+      ? []
+      : LEGACY_DOMAINS.flatMap(({ label }) =>
+          breakingChanges(
+            saved[label] ?? { name: "", version: 0, tables: {} },
+            current[label] ?? { name: "", version: 0, tables: {} },
+          ),
+        )
+
+  it("bumps the version for every change that breaks stored records", () => {
+    expect(
+      problems,
+      `These changes break records stored under the legacy versions. Raise the version in src/host/migration/legacy/domains.ts, then update the snapshot: ${UPDATE}`,
+    ).toEqual([])
+  })
+
+  it.skipIf(problems.length > 0)("matches the saved schema snapshot", async () => {
+    await expect(
+      `${JSON.stringify(current, null, 2)}\n`,
+      `The legacy connector domain schemas differ from their snapshot. Update the snapshot: ${UPDATE}`,
     ).toMatchFileSnapshot(snapshot)
   })
 })

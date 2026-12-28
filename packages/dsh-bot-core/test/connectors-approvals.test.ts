@@ -6,19 +6,19 @@ import { ActionsPanel } from "../src/client/approvals/ActionsPanel"
 import { type DecisionOutcome, decideThrough } from "../src/client/approvals/actions-model"
 import type { ActionsFeed } from "../src/client/approvals/hub"
 import { actionsViewOf, deciderOf, foldBody } from "../src/client/approvals/view"
-import type { ConnectorsFeed } from "../src/client/connectors-hub"
+import type { ConnectorPanelsFeed } from "../src/client/connector-panels/model"
 import { en } from "../src/client/i18n"
+import type { InquiriesFeed } from "../src/client/inquiries/model"
 import type { BotConnectorActionsRemote } from "../src/client/remote"
-import type { InquiriesFeed } from "../src/client/senders/inquiries"
 import type { Translate } from "../src/client/types"
+import { createConnectorApprovals } from "../src/host/approvals/approvals"
 import { checkChannelCapabilities } from "../src/host/channels/capabilities"
 import { ownersOf } from "../src/host/channels/owners"
-import { createConnectorApprovals } from "../src/host/connectors/approvals"
+import type { ConnectorAction, ConnectorActionView } from "../src/shared/approvals"
 import { checkChannelDescriptor } from "../src/shared/channels"
-import type { ConnectorAction, ConnectorActionView } from "../src/shared/connectors"
-import type { SenderInquiryView } from "../src/shared/senders"
+import type { ChannelInquiryView } from "../src/shared/inquiries"
+import { brokerSetup } from "./approvals-support"
 import { CAPABILITIES, DECIDING, FIELDS } from "./channels-support"
-import { brokerSetup } from "./connectors-support"
 import { idleInquiries, idlePlaces, t, translateWith } from "./support/client"
 
 const base = (id: string, botId = "b1"): ConnectorAction => ({
@@ -40,11 +40,10 @@ const base = (id: string, botId = "b1"): ConnectorAction => ({
 
 function setup(actions: ConnectorAction[] = [base("act-1"), base("act-2"), base("act-3", "b2")]) {
   const connectors = brokerSetup({ actions: new Map(actions.map((action) => [action.id, action])) })
-  connectors.catalog.register(connectors.connector)
   const approvals = createConnectorApprovals({
     ledger: connectors.ledger,
     broker: connectors.broker,
-    catalog: connectors.catalog,
+    connectorName: (id) => (id === "mail" ? "Mail" : id),
     exists: (botId) => connectors.bots.has(botId),
     now: () => 0,
   })
@@ -157,6 +156,7 @@ describe("connector approvals: who may decide", () => {
     const action = base("act-1")
     let calls = 0
     const approvals = createConnectorApprovals({
+      connectorName: () => "Mail",
       ledger: {
         get: () => undefined,
         list: () => [],
@@ -376,12 +376,9 @@ describe("actions panel", () => {
     subscribe: () => () => {},
     decide: unreachable,
   })
-  const connectors: ConnectorsFeed = {
+  const connectors: ConnectorPanelsFeed = {
     getSnapshot: () => ({ status: "loading" }),
     subscribe: () => () => {},
-    configure: () => Promise.reject(new Error("idle")),
-    setPermission: () => Promise.reject(new Error("idle")),
-    retry: () => Promise.reject(new Error("idle")),
   }
   const panel = (
     feed: ActionsFeed,
@@ -441,20 +438,17 @@ describe("actions panel", () => {
     }
   })
 
-  it("says how long ago a closed sender inquiry changed, rounding down", () => {
+  it("says how long ago a closed question changed, rounding down", () => {
     const now = 100_000_000
     vi.useFakeTimers({ now, toFake: ["Date"] })
     try {
-      const inquiry: SenderInquiryView = {
+      const inquiry: ChannelInquiryView = {
         id: "i1",
-        connectionId: "c1",
-        account: "ann@example.com",
-        connector: { id: "mail", name: "Mail" },
-        address: "bob@example.org",
-        domain: "example.org",
+        title: "Allow mail from bob@example.org?",
+        body: "1 message waits.",
         choices: [],
-        waiting: 0,
-        samples: [],
+        connector: "Mail",
+        account: "ann@example.com",
         createdAt: now - 60 * 60_000,
         updatedAt: now - 6_000,
         expiresAt: now + 60 * 60_000,
@@ -466,7 +460,7 @@ describe("actions panel", () => {
         answer: async () => ({ kind: "unreachable", message: "x" }),
       }
       const html = panel(feedOf([]), translateWith(en), inquiries)
-      expect(html).toContain('data-dshb-sender-inquiry="i1"')
+      expect(html).toContain('data-dshb-inquiry="i1"')
       expect(html).toContain(" · just now<")
     } finally {
       vi.useRealTimers()

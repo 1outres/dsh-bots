@@ -1,17 +1,16 @@
 import type {
-  BotConnectorBotRun,
-  BotConnectorJsonArgs,
-  BotConnectorResult,
-  BotConnectorSchemaTool,
-  BotConnectorToolDefinition,
+  ConnectorJsonObject,
   ConnectorPreview,
-} from "@loutres/dsh-bot-core"
-import { McpCallError, toolSchema } from "@loutres/dsh-bot-core/mcp"
+  ToolResult,
+} from "@loutres/dsh-connectors/contract"
+import { McpCallError, toolSchema } from "@loutres/dsh-connectors/mcp"
 import type { OfferedTool } from "./catalog"
 import type { BrowserConnections } from "./connections"
 import { mcpErrorText } from "./mcp/errors"
 import { resultOf } from "./result"
+import type { BrowserRun } from "./run"
 import type { BrowserAttachment } from "./session"
+import { type BrowserToolDefinition, browserSchemaTool } from "./tool"
 
 export const MAX_RESULT_CHARS = 128_000
 export const CALL_TIMEOUT_MS = 180_000
@@ -20,7 +19,7 @@ export const EXCLUSIVE_PAGE = "page"
 const RECONNECTED =
   "Note: the connection to the browser was opened again since your last call (the tabs and the page stay as they were). Element refs of earlier snapshots no longer work: take a new browser_snapshot. The previous call was not repeated."
 
-export function previewOf(name: string, args: BotConnectorJsonArgs): ConnectorPreview {
+export function previewOf(name: string, args: ConnectorJsonObject): ConnectorPreview {
   return {
     title: `Run browser_${name} in the bot's browser?`,
     fields: Object.entries(args).map(([label, value]) => {
@@ -45,10 +44,7 @@ export type PageEvaluation =
   | { readonly function: string }
   | { readonly function: string; readonly target: string; readonly element: string }
 
-export async function evaluateInPage(
-  run: BotConnectorBotRun<BrowserAttachment>,
-  page: PageEvaluation,
-): Promise<void> {
+export async function evaluateInPage(run: BrowserRun, page: PageEvaluation): Promise<void> {
   let result: Awaited<ReturnType<BrowserAttachment["mcp"]["callTool"]>>
   try {
     result = await run.attachment.mcp.callTool(
@@ -70,10 +66,10 @@ export async function evaluateInPage(
 }
 
 export function withReconnection(
-  result: BotConnectorResult,
+  result: ToolResult,
   connections: BrowserConnections,
   botId: string,
-): BotConnectorResult {
+): ToolResult {
   if (!connections.takeReconnected(botId)) return result
   return {
     ...result,
@@ -84,9 +80,9 @@ export function withReconnection(
 export function browserTools(
   offered: readonly OfferedTool[],
   connections: BrowserConnections,
-): readonly BotConnectorToolDefinition<BotConnectorBotRun<BrowserAttachment>>[] {
-  return offered.map((entry): BotConnectorToolDefinition<BotConnectorBotRun<BrowserAttachment>> => {
-    const tool: BotConnectorSchemaTool<BotConnectorBotRun<BrowserAttachment>> = {
+): readonly BrowserToolDefinition[] {
+  return offered.map((entry): BrowserToolDefinition => {
+    return browserSchemaTool({
       name: entry.name,
       description: entry.upstream.description,
       inputSchema: toolSchema(entry.upstream.inputSchema, entry.upstream.name),
@@ -96,7 +92,7 @@ export function browserTools(
       maxResultChars: MAX_RESULT_CHARS,
       preview: (args) => previewOf(entry.name, args),
       async execute(args, run) {
-        let result: BotConnectorResult
+        let result: ToolResult
         try {
           result = await resultOf(
             await run.attachment.mcp.callTool(entry.upstream.name, args, {
@@ -110,7 +106,6 @@ export function browserTools(
         }
         return withReconnection(result, connections, run.subject.id)
       },
-    }
-    return tool
+    })
   })
 }

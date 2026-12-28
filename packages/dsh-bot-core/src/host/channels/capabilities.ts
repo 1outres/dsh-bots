@@ -64,7 +64,7 @@ function checkDistinct(values: unknown, known: ReadonlySet<string>, what: string
 }
 
 function checkOwnersOutput(
-  name: "connectorActions" | "credentialIncidents" | "senderInquiries",
+  name: "connectorActions" | "credentialIncidents" | "inquiries",
   value: unknown,
   owners: string | undefined,
   what: string,
@@ -120,7 +120,7 @@ export function checkChannelCapabilities(
   checkOwnersOutput("connectorActions", value.connectorActions, channel.owners, what)
   checkOwnersOutput("credentialIncidents", value.credentialIncidents, channel.owners, what)
   checkProfile(value.profile, what)
-  checkOwnersOutput("senderInquiries", value.senderInquiries, channel.owners, what)
+  checkOwnersOutput("inquiries", value.inquiries, channel.owners, what)
 }
 
 export function commandsOf(capabilities: BotChannelCapabilities): readonly BotCommandSpec[] {
@@ -153,7 +153,7 @@ export function carries(capabilities: BotChannelCapabilities, output: BotChannel
       return capabilities.credentialIncidents === true
     case "profile":
       return capabilities.profile !== undefined
-    case "sender-inquiry":
-      return capabilities.senderInquiries === true
+    case "inquiry":
+      return capabilities.inquiries === true
   }
 }

@@ -30,6 +30,7 @@ export const MATRIX_CAPABILITIES = {
   connectorActions: true,
   credentialIncidents: true,
   profile: { name: true, avatar: true },
+  inquiries: true,
 } as const satisfies BotChannelCapabilities
 
 export function createMatrixChannel(

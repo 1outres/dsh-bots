@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import type { BotChannel, BotChannelCapabilities, BotChannelOutput } from "../src/contract"
+import { createConnectorApprovals } from "../src/host/approvals/approvals"
 import { createAccountReconciler } from "../src/host/channels/accounts"
 import type { ConversationDeps } from "../src/host/channels/conversation"
 import type { ChannelRecord } from "../src/host/channels/domain"
@@ -12,11 +13,13 @@ import { createChannelPanel } from "../src/host/channels/panel"
 import { createProfileRenderer } from "../src/host/channels/profile/render"
 import { createProfileSync } from "../src/host/channels/profile/sync"
 import { createChannelSettings } from "../src/host/channels/settings"
-import { createConnectorApprovals } from "../src/host/connectors/approvals"
+import type { InquiryAnswers } from "../src/host/inquiries/answers"
 import { createInteractionBoard } from "../src/host/interactions/board"
+import type { ConnectorAction } from "../src/shared/approvals"
 import type { BotAvatar } from "../src/shared/avatar"
-import type { ConnectorAction } from "../src/shared/connectors"
+import type { ChannelInquiryView } from "../src/shared/inquiries"
 import type { VaultIncidentView } from "../src/shared/vaults"
+import { brokerSetup } from "./approvals-support"
 import {
   CAPABILITIES,
   DECIDING,
@@ -28,7 +31,6 @@ import {
   sharedChannels,
   silentOutlets,
 } from "./channels-support"
-import { brokerSetup } from "./connectors-support"
 import { operationLock, writeQueue } from "./support/storage"
 
 const pendingAction: ConnectorAction = {
@@ -63,7 +65,27 @@ const openIncident: VaultIncidentView = {
   outcome: "redacted",
 }
 
-function setup() {
+const openQuestion: ChannelInquiryView = {
+  id: "inq-1",
+  title: "Allow mail from cy@gmail.com?",
+  body: "2 message(s) are waiting.",
+  choices: [
+    { id: "allow-address", label: "Allow address", tone: "allow" },
+    { id: "deny-address", label: "Deny address", tone: "deny" },
+  ],
+  connector: "Gmail",
+  account: "alice@example.com",
+  createdAt: 1,
+  updatedAt: 1,
+  expiresAt: 10_000_000,
+  status: { state: "open" },
+}
+
+function setup(
+  options: {
+    readonly inquiries?: Pick<InquiryAnswers, "open" | "find" | "pendingFor" | "fromChannel">
+  } = {},
+) {
   const records = memoryTable<ChannelRecord>()
   const vault = memoryVault()
   const settings = createChannelSettings({
@@ -122,7 +144,7 @@ function setup() {
   const approvals = createConnectorApprovals({
     ledger: connectors.ledger,
     broker: connectors.broker,
-    catalog: connectors.catalog,
+    connectorName: (id) => id,
     exists: (botId) => stored.has(botId),
     now: () => 0,
   })
@@ -156,7 +178,7 @@ function setup() {
     outlets,
     interactions,
     approvals,
-    senders: {
+    inquiries: options.inquiries ?? {
       open: () => [],
       find: () => undefined,
       pendingFor: () => ({ ok: true, inquiries: [] }),
@@ -254,6 +276,86 @@ describe("channel hub", () => {
     await panel.configure("a", "chat", { ...enable, enabled: false, secrets: {} })
     await settle()
     expect(link?.pendingActions("1")).toEqual({ ok: false, reason: "closed" })
+  })
+
+  it("sends open questions to channels that take them, and takes an answer only from their owners", async () => {
+    const view = openQuestion
+    const answering: (typeof openQuestion)[] = []
+    const inquiries: Pick<InquiryAnswers, "open" | "find" | "pendingFor" | "fromChannel"> = {
+      open: () => [view],
+      find: (botId, inquiryId) => (botId === "a" && inquiryId === view.id ? view : undefined),
+      pendingFor: (botId, channel, person) =>
+        channel.signal.aborted
+          ? { ok: false, reason: "closed" }
+          : channel.approvers.has(person)
+            ? { ok: true, inquiries: botId === "a" ? [view] : [] }
+            : { ok: false, reason: "not-approver" },
+      async fromChannel(_botId, channel, person, _inquiryId, choice) {
+        answering.push(view)
+        if (!channel.signal.aborted && !channel.approvers.has(person))
+          return { accepted: false, reason: "not-approver" }
+        return {
+          accepted: true,
+          inquiry: {
+            ...view,
+            status: {
+              state: "answered",
+              choice: String(choice),
+              origin: { surface: channel.id, who: person },
+              at: 2,
+            },
+          },
+        }
+      },
+    }
+    const { panel, channels } = setup({ inquiries })
+    const chat = recordingChannel("chat", { ...CAPABILITIES, inquiries: true }, "users")
+    channels.push(chat.channel)
+    await panel.configure("a", "chat", enable)
+    await settle()
+    expect(chat.outputs).toContainEqual({ kind: "inquiry", inquiry: view })
+    const link = chat.links[0]
+    expect(link?.openInquiries()).toEqual([view])
+    expect(link?.inquiry(view.id)).toEqual(view)
+    expect(link?.pendingInquiries("2")).toEqual({ ok: false, reason: "not-approver" })
+    expect(link?.pendingInquiries("1")).toEqual({ ok: true, inquiries: [view] })
+    expect(await link?.answerInquiry(view.id, "deny-address", "2")).toEqual({
+      accepted: false,
+      reason: "not-approver",
+    })
+    expect(await link?.answerInquiry(view.id, "deny-address", "1")).toMatchObject({
+      accepted: true,
+      inquiry: { id: view.id, status: { state: "answered", choice: "deny-address" } },
+    })
+    expect(answering).toHaveLength(2)
+  })
+
+  it("sends no questions to a channel without the capability, and lets nobody answer there", async () => {
+    const view = openQuestion
+    const { panel, channels } = setup({
+      inquiries: {
+        open: () => [view],
+        find: () => view,
+        pendingFor: (_botId, channel, person) =>
+          channel.approvers.has(person)
+            ? { ok: true, inquiries: [view] }
+            : { ok: false, reason: "not-approver" },
+        fromChannel: async () => ({ accepted: false, reason: "not-approver" }),
+      },
+    })
+    const chat = recordingChannel()
+    channels.push(chat.channel)
+    await panel.configure("a", "chat", enable)
+    await settle()
+    expect(chat.outputs).toEqual([])
+    const link = chat.links[0]
+    expect(link?.openInquiries()).toEqual([])
+    expect(link?.inquiry(view.id)).toBeUndefined()
+    expect(link?.pendingInquiries("1")).toEqual({ ok: false, reason: "not-approver" })
+    expect(await link?.answerInquiry(view.id, "allow-address", "1")).toEqual({
+      accepted: false,
+      reason: "not-approver",
+    })
   })
 
   it("sends a channel telling owners of incidents the unacknowledged ones when it connects", async () => {

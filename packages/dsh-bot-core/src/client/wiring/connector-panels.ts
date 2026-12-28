@@ -1,7 +1,7 @@
 import type { ConnectorPanelsFace } from "../connector-panels/face"
+import type { ConnectorPanelsHub } from "../connector-panels/model"
 import { connectorPanelPlaces } from "../connector-panels/places"
 import { openConnectorStream } from "../connector-panels/stream"
-import type { ConnectorsHub } from "../connectors-hub"
 import { CONNECTOR_PANEL_WIDTH, createPanelWidth } from "../files/panel-width"
 import type { RemoteMount } from "../remote"
 import type { ClientContext } from "../types"
@@ -9,7 +9,7 @@ import type { ShellPanels } from "./panels"
 
 export interface ConnectorPanelsSources {
   readonly remote: Promise<RemoteMount>
-  readonly connectors: ConnectorsHub
+  readonly panels: ConnectorPanelsHub
   readonly surfaces: ShellPanels
 }
 
@@ -18,11 +18,10 @@ export function wireConnectorPanels(
   sources: ConnectorPanelsSources,
 ): ConnectorPanelsFace {
   return {
-    connectors: sources.connectors,
+    panels: sources.panels,
     places: connectorPanelPlaces(sources.surfaces),
     width: createPanelWidth(CONNECTOR_PANEL_WIDTH),
     text: (value) => ctx.locale.resolveText({ ...value }),
-    openStream: (botId, connectorId, name) =>
-      openConnectorStream(sources.remote, botId, connectorId, name),
+    openStream: (botId, entryId, name) => openConnectorStream(sources.remote, botId, entryId, name),
   }
 }

@@ -1,4 +1,4 @@
-import type { ConnectorText } from "./connectors"
+import type { ConnectorText } from "@loutres/dsh-connectors/contract"
 
 export type VaultSecretKind = "password" | "otp" | "passkey"
 
@@ -59,7 +59,7 @@ export interface VaultAccountView {
 
 export interface VaultFillerView {
   readonly id: string
-  readonly name: string
+  readonly name: ConnectorText
 }
 
 export interface BotVaultsSnapshot {

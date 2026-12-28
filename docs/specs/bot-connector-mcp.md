@@ -1,5 +1,7 @@
 # MCP コネクター 仕様
 
+> この文書が扱うコネクターと接続の仕組みは、コネクター基盤（`@loutres/dsh-connectors`）に移りました。現在の設計は [connector-platform.md](https://github.com/1outres/dsh-connectors/blob/main/docs/specs/connector-platform.md) を参照してください。この文書は経緯を残すために置いています。
+
 状態: 設計段階。`feat/connector-mcp` で入れる。
 
 ## 目的

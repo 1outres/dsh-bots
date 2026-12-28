@@ -15,13 +15,14 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "new-plugin": "node scripts/new-plugin.mjs",
+    "link-platform": "node scripts/link-platform.mjs",
+    "unlink-platform": "node scripts/link-platform.mjs --remove",
     "link-profile": "node scripts/link-profile.mjs"
   },
   "//": [
     "@deepseek-ai/dsh-working-directory is a root devDependency only for packages/dsh-bot-core/test/working-directory.test.ts, which runs bot-core's working-directory/access listener against DSH's real service. bot-core itself never imports it (the Host provides workingDirectory), so it is not a dependency of any published package.",
     "@deepseek-ai/dsh-session-projection and @deepseek-ai/dsh-session-data-persisted are root devDependencies only for packages/dsh-bot-core/test/support/prompt.ts, which mounts DSH's real system prompt with the session projections it requires. bot-core itself never imports them (the Host provides them), so no published package depends on them.",
     "The @deepseek-ai/dsh-api-*, dsh-client-* and dsh-util-workspace-path root devDependencies are the DSH packages whose sources packages/dsh-bot-core/src/client/upstream.ts lists, pinned at UPSTREAM_DSH_VERSION: packages/dsh-bot-core/test/shell-upstream.test.ts reads them from here. No published package depends on them.",
-    "@grpc/grpc-js and @grpc/proto-loader are root devDependencies only for dev/fake-proton-bridge, the fake Proton Mail Bridge the Proton connector's tests start as a separate Node process (dev/ is not a workspace package). @loutres/dsh-bots lists them in its own dependencies for the Proton row.",
     "@deepseek-ai/dsh-storage is a root devDependency only for the storage-names tests of bot-core, Discord and Matrix, which check every storage domain and table name against the name rule of DSH storage (UNIT_NAME_RE). No published package depends on it.",
     "@deepseek-ai/dsh-storage-domain is a root devDependency only for bot-core tests that run its storage lifetime and stores against DSH's real domain facility (packages/dsh-bot-core/test/support/storage-facility.ts), so a test sees the same already-open and closed rules as DSH. bot-core itself never imports it (the Host provides storageDomain), so no published package depends on it.",
     "@deepseek-ai/dsh-tools and @deepseek-ai/dsh-tool-registry-ptc are root devDependencies only for packages/dsh-bots/test/vm/ptc-image-order.test.ts, which runs DSH's real tool pipeline and PTC registry to check that tools/post-execute finishes before PTC maps a nested call's images. The Host provides both packages to dsh-bots; no published package depends on dsh-tool-registry-ptc."
@@ -63,8 +64,6 @@
     "@deepseek-ai/dsh-tools": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-workspace-path": "0.4.0-rc.1",
     "@deepseek-ai/dsh-working-directory": "0.4.0-rc.1",
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1",
     "@types/node": "^24.19.2",
     "@types/react": "~19.3.2",
     "@types/react-dom": "~19.3.0",

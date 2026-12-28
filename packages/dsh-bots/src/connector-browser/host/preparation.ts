@@ -1,7 +1,8 @@
-import type { BotConnectorBotContext, BotConnectorPreparation } from "@loutres/dsh-bot-core"
-import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
+import type { ConnectorPreparation } from "@loutres/dsh-connectors/contract"
+import type { McpClientDeps } from "@loutres/dsh-connectors/mcp"
 import { type GeneratedServer, toolDifferences } from "./catalog"
 import { startServer } from "./mcp/server"
+import { type BrowserBotContext, botContextOf } from "./run"
 import { readVmUser, run } from "./vm/commands"
 import {
   CDP_ENDPOINT,
@@ -52,10 +53,10 @@ export function chromeVersion(answer: string): string {
   return browser
 }
 
-export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConnectorPreparation {
+export function createBrowserPreparation(deps: BrowserPreparationDeps): ConnectorPreparation {
   const decoder = new TextDecoder()
 
-  const install = async (context: BotConnectorBotContext, user: VmUser) => {
+  const install = async (context: BrowserBotContext, user: VmUser) => {
     const stage = stagingDir(user)
     const { signal, environment } = context
     await run(environment, ["rm", "-rf", "--", stage], { signal })
@@ -75,7 +76,7 @@ export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConne
     await run(environment, ["rm", "-rf", "--", stage], { signal })
   }
 
-  const installed = async (context: BotConnectorBotContext) => {
+  const installed = async (context: BrowserBotContext) => {
     const current = await run(context.environment, ["cat", "--", MCP_SHRINKWRAP], {
       signal: context.signal,
       accept: [0, 1],
@@ -86,7 +87,7 @@ export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConne
     )
   }
 
-  const helperInstalled = async (context: BotConnectorBotContext) => {
+  const helperInstalled = async (context: BrowserBotContext) => {
     for (const file of deps.installation.helper.files) {
       const current = await run(context.environment, ["cat", "--", `${HELPER_DIR}/${file.name}`], {
         signal: context.signal,
@@ -98,7 +99,7 @@ export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConne
     return true
   }
 
-  const installHelper = async (context: BotConnectorBotContext, user: VmUser) => {
+  const installHelper = async (context: BrowserBotContext, user: VmUser) => {
     const stage = helperStagingDir(user)
     const { signal, environment } = context
     await run(environment, ["rm", "-rf", "--", stage], { signal })
@@ -118,7 +119,7 @@ export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConne
     await run(environment, ["rm", "-rf", "--", stage], { signal })
   }
 
-  const checkTools = async (context: BotConnectorBotContext, user: VmUser) => {
+  const checkTools = async (context: BrowserBotContext, user: VmUser) => {
     const server = await startServer(
       context.environment,
       user,
@@ -142,7 +143,8 @@ export function createBrowserPreparation(deps: BrowserPreparationDeps): BotConne
   }
 
   return {
-    async prepare(context, progress) {
+    async prepare(raw, progress) {
+      const context = botContextOf(raw)
       progress("reading the bot's account")
       const user = await readVmUser(context.environment, context.signal)
       progress("checking Playwright MCP")

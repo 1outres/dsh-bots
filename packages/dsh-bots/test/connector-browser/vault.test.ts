@@ -1,25 +1,23 @@
+import type { BotCredential, CredentialTarget, SecretBytes } from "@loutres/dsh-bot-core"
+import { VAULT_KIT } from "@loutres/dsh-bot-core"
 import type {
-  BotConnectorBotRun,
-  BotCredential,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
   BotVaultAccess,
-  CredentialTarget,
-  SecretBytes,
-} from "@loutres/dsh-bot-core"
-import { VAULT_KIT } from "@loutres/dsh-bot-core"
+} from "@loutres/dsh-bot-core/capabilities"
 import { describe, expect, it } from "vitest"
 import { BrowserConnections } from "../../src/connector-browser/host/connections"
 import type { McpServer } from "../../src/connector-browser/host/mcp/server"
 import type { BrowserAttachment } from "../../src/connector-browser/host/session"
 import { type PasskeySlot, passkeySlot } from "../../src/connector-browser/host/vault/passkeys"
 import { vaultTools } from "../../src/connector-browser/host/vault/tools"
-import { deadline, fakeEnvironment } from "./support"
+import { browserRun, deadline, fakeEnvironment } from "./support"
 
 const MARK = "fedcba9876543210fedcba9876543210"
 const VALUE = "s3cret-Pässword!"
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
+type Run = ReturnType<typeof browserRun>
 
 const LOGIN: BotCredential = {
   handle: "cred-1",
@@ -161,16 +159,7 @@ function setup(
         deadline,
       }),
   }
-  const run: BotConnectorBotRun<BrowserAttachment> = {
-    subject: { kind: "bot", id: "b1", name: "Bot" },
-    settings: {},
-    files: machine.environment,
-    environment: machine.environment,
-    signal: new AbortController().signal,
-    trigger: { kind: "call" },
-    attachment,
-    vault,
-  }
+  const run = browserRun(machine.environment, attachment, { vault })
   const tools = vaultTools({
     connections: new BrowserConnections(),
     kit: VAULT_KIT,
@@ -181,7 +170,7 @@ function setup(
     const found = tools.find((entry) => entry.name === name)
     if (found === undefined) throw new Error(`no ${name}`)
     return found as unknown as {
-      execute(args: object, run: BotConnectorBotRun<BrowserAttachment>): Promise<{ text?: string }>
+      execute(args: object, run: Run): Promise<{ text?: string }>
     }
   }
   return { run, spawned, calls: server.calls, tool }
@@ -202,9 +191,16 @@ describe("browser_fill_credential", () => {
       mark: () => MARK,
       deadline,
     })
-    expect(tools.map((tool) => [tool.name, tool.permission, tool.exclusive, tool.vault])).toEqual([
-      ["fill_credential", "allow", "page", true],
-      ["use_passkey", "allow", "page", true],
+    expect(
+      tools.map((tool) => [
+        tool.name,
+        tool.permission,
+        tool.exclusive,
+        tool.requires?.includes("bot.vault"),
+      ]),
+    ).toEqual([
+      ["fill_credential", { default: "allow" }, "page", true],
+      ["use_passkey", { default: "allow" }, "page", true],
     ])
   })
 

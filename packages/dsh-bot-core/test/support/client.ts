@@ -4,9 +4,9 @@ import type {
   ConnectorPanelPlace,
   ConnectorPanelPlaces,
 } from "../../src/client/connector-panels/places"
+import type { InquiriesHub } from "../../src/client/inquiries/model"
 import { FORMAT_LOCALE_KEY } from "../../src/client/locale-format"
 import { constant } from "../../src/client/observable"
-import type { InquiriesHub } from "../../src/client/senders/inquiries"
 import type { Observable, Translate } from "../../src/client/types"
 import type { BotView, CreationPhase, PendingBotView } from "../../src/shared/bots"
 
@@ -77,13 +77,10 @@ const idlePlace: ConnectorPanelPlace = {
 export const idlePlaces: ConnectorPanelPlaces = { side: idlePlace, popover: idlePlace }
 
 export const idleConnectorPanels: ConnectorPanelsFace = {
-  connectors: {
+  panels: {
     feed: () => ({
       getSnapshot: () => ({ status: "loading" }),
       subscribe: () => () => {},
-      configure: () => Promise.reject(new Error("idle")),
-      setPermission: () => Promise.reject(new Error("idle")),
-      retry: () => Promise.reject(new Error("idle")),
     }),
   },
   places: idlePlaces,

@@ -12,7 +12,7 @@ import {
   WATCH_TOOL_AVAILABILITY,
 } from "../src/internal"
 import BotScheduleTools, { MODE_RULE, SCHEDULE_DESCRIPTION } from "../src/plugins/schedule"
-import { settle } from "./connectors-support"
+import { settle } from "./approvals-support"
 import { DEEP, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
 import { expectLosslessJson } from "./support/lossless"
 import { agentRunning, TestAgents, TestTools } from "./support/tools"

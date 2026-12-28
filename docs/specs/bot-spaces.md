@@ -630,7 +630,7 @@ interface BotSpacesView {
 
 - `dsh-host-webserver` は **サーバ全体の認証も Origin の検査も持たない**（README の Known Limitations: "No server-wide authentication or origin policy — route owners such as `dsh-client-connection` enforce their own request policy"）。照合は exact → 最長の prefix → fallback で、各ルートの持ち主が自分で決める。
 - 認証は `dsh-client-connection` が持つ: `/api` と `connection.rpc.handle` で登録したチャネルは `HostConnectionService.admit`（Host/Origin の fence `isTrustedApiRequest` と `BrowserAuth` の署名付きクッキー）、`/connect` は launch token。SPA の index は `dsh-host-frontend-static` が `connection.authorizeIndex` で守る。
-- よって **`webServer.register` で登録したプラグインのルートは認証を通らない（バイパスする）**。bot-core の OAuth のコールバック（`/bot-core/oauth/callback`）もクッキーを見ず、一回限りの `state` で受け入れている。認証が要るルートは自分で `ctx.connection.requestRejection(request)` か `admit(request)` を呼ぶ。
+- よって **`webServer.register` で登録したプラグインのルートは認証を通らない（バイパスする）**。コネクター基盤の OAuth のコールバック（`/connector-hub/oauth/callback`）もクッキーを見ず、一回限りの `state` で受け入れている。認証が要るルートは自分で `ctx.connection.requestRejection(request)` か `admit(request)` を呼ぶ。
 - Spaces はこれを利用し、未ログインの人（公開ページの訪問者、チャネルのリンクを受け取った人）にもトークンだけで配信する。DSH のクッキーに頼る道は無い（下の 2: sandbox の中のサブリソースにはクッキーが付かない）。
 - クッキーは `dsh-auth-<sha256(authority)>`、`HttpOnly; SameSite=Strict; Path=/`（https のリスナーなら `Secure`）。fence は `Origin: null`（sandbox の iframe、`file:`）を拒否する。
 - `webServer.getOrigin()` は bind のアドレスとポート。DSH の `publicUrl`（`--public-url`）は `webApp.getAdvertisedUrl()` で読めるが、未設定なら bind の origin を返し、区別できない（7.4）。

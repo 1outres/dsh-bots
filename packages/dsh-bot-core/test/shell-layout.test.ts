@@ -1,7 +1,6 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ConnectorPreparing } from "../src/client/connector-preparing"
 import { MIN_WIDTH } from "../src/client/files/panel-width"
 import { CHAT_MIN_WIDTH, MENU_BAR_WIDTH, panelPlacement } from "../src/client/shell/panel-layout"
 import { ShellMenuButton } from "../src/client/shell/ShellMenuBar"
@@ -107,7 +106,7 @@ describe("folded menu bar", () => {
         panels: createSidePanels(viewer),
         approvals: idleApprovals,
         inquiries: idleInquiries,
-        connectors: idleConnectorPanels.connectors,
+        connectorPanels: idleConnectorPanels.panels,
       }),
     )
     const html = renderToStaticMarkup(
@@ -117,30 +116,6 @@ describe("folded menu bar", () => {
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('data-dshb-shell-menu-button=""')
     expect(html).not.toContain('role="menu"')
-  })
-})
-
-describe("connector preparation", () => {
-  it("is one compact row: the stage, the elapsed time as meta, a busy pill and the hint as tooltip", () => {
-    const html = renderToStaticMarkup(
-      createElement(ConnectorPreparing, {
-        t,
-        text: (text) => text.en,
-        readiness: {
-          state: "preparing",
-          since: 0,
-          stage: { kind: "running", step: "installing packages", since: 0 },
-        },
-        hint: { en: "It can take minutes" },
-      }),
-    )
-    expect(html).toMatch(/^<div class="dshb-ui-row" data-kind="plain" data-density="compact"/)
-    expect(html).toContain('title="It can take minutes"')
-    expect(html).toContain('data-dshb-preparing-stage="running"')
-    expect(html).toContain("installing packages")
-    expect(html).toContain("connectors.preparing.elapsed(")
-    expect(html).toContain('data-tone="busy"')
-    expect(html).not.toContain("<p")
   })
 })
 

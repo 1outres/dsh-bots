@@ -2,6 +2,8 @@ import type {
   BotChannelConnectionState,
   BotChannelLink,
   BotInboundMessage,
+  ChannelInquiryView,
+  InquiryAnswerResult,
 } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import { createMatrixBridge } from "../../src/matrix/host/bridge"
@@ -42,6 +44,12 @@ function harness(cursor?: {
   const delivered: BotInboundMessage[] = []
   const states: BotChannelConnectionState[] = []
   const answers: unknown[] = []
+  const inquiryAnswers: { inquiryId: string; choice: string; person: string }[] = []
+  let answerInquiry: (inquiryId: string, choice: string) => InquiryAnswerResult = () => ({
+    accepted: false,
+    reason: "not-found",
+  })
+  let shownInquiry: ChannelInquiryView | undefined
   const runs: string[] = []
   const controller = new AbortController()
   const link: BotChannelLink<MatrixSettings, MatrixShared> = {
@@ -79,10 +87,13 @@ function harness(cursor?: {
     pendingActions: () => ({ ok: true, actions: [] }),
     openActions: () => [],
     connectorAction: () => undefined,
-    answerSender: async () => ({ accepted: false, reason: "closed" }),
-    pendingSenderInquiries: () => ({ ok: true, inquiries: [] }),
-    openSenderInquiries: () => [],
-    senderInquiry: () => undefined,
+    answerInquiry: async (inquiryId, choice, person) => {
+      inquiryAnswers.push({ inquiryId, choice, person })
+      return answerInquiry(inquiryId, choice)
+    },
+    pendingInquiries: () => ({ ok: true, inquiries: [] }),
+    openInquiries: () => [],
+    inquiry: (inquiryId) => (shownInquiry?.id === inquiryId ? shownInquiry : undefined),
     activity: () => "idle",
     report: (state) => void states.push(state),
     reportProfile: () => {},
@@ -118,7 +129,24 @@ function harness(cursor?: {
     scheduler: immediate,
     warn: () => {},
   })
-  return { api, connection, push, delivered, states, answers, runs, controller, tables }
+  return {
+    api,
+    connection,
+    push,
+    delivered,
+    states,
+    answers,
+    inquiryAnswers,
+    runs,
+    controller,
+    tables,
+    answerInquiryWith(next: (inquiryId: string, choice: string) => InquiryAnswerResult) {
+      answerInquiry = next
+    },
+    keepInquiry(next: ChannelInquiryView | undefined) {
+      shownInquiry = next
+    },
+  }
 }
 
 const sends = (api: ReturnType<typeof fakeApi>) =>
@@ -204,6 +232,78 @@ describe("Matrix bridge", () => {
     await settle()
     expect(h.answers).toEqual([{ kind: "question", answers: [{ id: "q", selected: ["B"] }] }])
     expect(h.delivered).toEqual([])
+    h.controller.abort()
+  })
+
+  it("shows a question as a numbered card and takes a reaction or !answer as its answer", async () => {
+    const h = harness()
+    await settle()
+    const open = {
+      id: "inq-1",
+      title: "Allow mail from cy@gmail.com?",
+      body: "2 message(s) are waiting.",
+      choices: [
+        { id: "allow-address", label: "Allow address", tone: "allow" as const },
+        { id: "deny-address", label: "Deny address", tone: "deny" as const },
+      ],
+      connector: "Gmail",
+      account: "alice@example.com",
+      createdAt: 1,
+      updatedAt: 1,
+      expiresAt: 2_000_000,
+      status: { state: "open" as const },
+    } satisfies ChannelInquiryView
+    const closed = {
+      ...open,
+      updatedAt: 3,
+      status: {
+        state: "answered" as const,
+        choice: "allow-address",
+        origin: { surface: "matrix", who: "@alice:example.org" },
+        at: 3,
+      },
+    }
+    h.answerInquiryWith(() => ({ accepted: true, inquiry: closed }))
+    h.keepInquiry(open)
+    await h.connection.receive({ kind: "inquiry", inquiry: open })
+    await settle()
+    const cardIndex = h.api.calls.findIndex(
+      (call) =>
+        call.method === "send" &&
+        String((call.args[2] as Record<string, unknown>).body).includes("Allow mail"),
+    )
+    expect(cardIndex).toBeGreaterThanOrEqual(0)
+    const sent = h.api.calls[cardIndex]
+    if (sent === undefined) throw new Error("no card was sent")
+    const cardBody = String((sent.args[2] as Record<string, unknown>).body)
+    expect(cardBody).toContain("1️⃣ **Allow address**")
+    expect(cardBody).toContain("2️⃣ **Deny address**")
+    const cardId = `$sent${h.api.calls.slice(0, cardIndex + 1).filter((call) => call.method === "send").length}`
+    h.push(
+      event({
+        eventId: "$r",
+        type: "m.reaction",
+        content: { "m.relates_to": { rel_type: "m.annotation", event_id: cardId, key: "2️⃣" } },
+      }),
+    )
+    await settle()
+    expect(h.inquiryAnswers).toEqual([
+      { inquiryId: "inq-1", choice: "deny-address", person: "@alice:example.org" },
+    ])
+    const second = { ...open, id: "inq-2" }
+    h.keepInquiry(second)
+    h.answerInquiryWith(() => ({
+      accepted: true,
+      inquiry: { ...closed, id: "inq-2", choice: "allow-address" },
+    }))
+    await h.connection.receive({ kind: "inquiry", inquiry: second })
+    await settle()
+    h.push(event({ eventId: "$a", content: { msgtype: "m.text", body: "!answer 1" } }))
+    await settle()
+    expect(h.inquiryAnswers).toEqual([
+      { inquiryId: "inq-1", choice: "deny-address", person: "@alice:example.org" },
+      { inquiryId: "inq-2", choice: "allow-address", person: "@alice:example.org" },
+    ])
     h.controller.abort()
   })
 })

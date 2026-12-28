@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Gmail, calendar and Drive for bots",
-    "description": "Lets each bot read and act in the Google accounts you assign it: Gmail, Google Calendar and Google Drive tools, sending and changes others see only after you approve, and new mail and calendar changes as events. Connect accounts in the bot's Connectors settings."
-  }
-}

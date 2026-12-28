@@ -1,4 +1,4 @@
-import type { BotEnvironmentCommand } from "@loutres/dsh-bot-core"
+import type { BotEnvironmentCommand } from "@loutres/dsh-bot-core/capabilities"
 import { describe, expect, it } from "vitest"
 import { DESKTOP_PACKAGES } from "../../src/connector-desktop/host/vm/packages"
 import {
@@ -7,7 +7,7 @@ import {
   missingPackages,
 } from "../../src/connector-desktop/host/vm/preparation"
 import { readVmSources } from "../../src/connector-desktop/index"
-import { recordingEnvironment, VAULT_KIT } from "./support"
+import { contextOf, recordingEnvironment, VAULT_KIT } from "./support"
 
 const ACCOUNT = "1001\nbot\n/home/bot\n"
 const sourceText = async (path: string) =>
@@ -52,11 +52,7 @@ function vm(options: {
 }
 
 const context = (environment: ReturnType<typeof vm>["environment"], resolution = "1280x1024") => ({
-  subject: { kind: "bot" as const, id: "b1", name: "Bot" },
-  settings: { resolution },
-  files: environment,
-  environment,
-  signal: new AbortController().signal,
+  ...contextOf(environment, { resolution }),
 })
 
 describe("what the VM reports", () => {

@@ -1,7 +1,6 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import { createSignInSeats } from "../src/client/accounts/sign-in-slot"
 import type { FeedbackState } from "../src/client/feedback/model"
 import {
   changeFeedbackFeature,
@@ -42,7 +41,6 @@ function setup() {
         flow,
         sections,
         stack: value(stack),
-        signInSeats: createSignInSeats(),
       }),
     )
   let stack: readonly SettingsScreenId[] = ["global"]

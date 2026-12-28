@@ -127,3 +127,26 @@ describe("upgrading the rows of an older dsh-bots in the profile", () => {
     expect(f.copied.map((row) => row.id)).toEqual(["bot-vm"])
   })
 })
+
+describe("turning off the new connector rows of an older profile", () => {
+  it("writes the disabled rows once and leaves the old row in place", async () => {
+    const old = `- id: bot-connector-proton
+  disabled: true
+`
+    const f = fakes(old)
+    const outcome = await upgradeLegacyRows(f.deps)
+    expect(outcome).toMatchObject({
+      kind: "disabled",
+      backup: BACKUP,
+      disabled: [
+        { from: "bot-connector-proton", to: ["connector-proton-provider", "connector-proton"] },
+      ],
+    })
+    expect(f.steps).toEqual(["lock", `write ${BACKUP}`, `write ${PATCH}`, "reconcile", "unlock"])
+    expect(f.files.get(BACKUP)).toBe(old)
+    expect(f.files.get(PATCH)).toContain("connector-proton-provider")
+    expect(f.files.get(PATCH)).toContain("disabled: true")
+    expect(f.files.get(PATCH)).toContain("bot-connector-proton")
+    expect(await upgradeLegacyRows(f.deps)).toEqual({ kind: "none" })
+  })
+})

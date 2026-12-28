@@ -1,4 +1,3 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import {
   MAX_SHEET_WRITE_CELLS,
   parseAddress,
@@ -6,12 +5,17 @@ import {
   planSheetWrite,
   renderSheet,
 } from "../sheet"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 
 const FOCUS_TIMEOUT_MS = 2_000
 const STEP_SETTLE_MS = 40
 
-export function sheetTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function sheetTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

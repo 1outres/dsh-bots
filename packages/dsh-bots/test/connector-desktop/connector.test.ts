@@ -1,7 +1,13 @@
+import { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
+import type { AnyConnectorDefinition, ConnectorHub } from "@loutres/dsh-connectors/contract"
 import { describe, expect, it } from "vitest"
-import { createDesktopConnector } from "../../src/connector-desktop/host/connector"
+import {
+  createDesktopConnector,
+  DESKTOP_MINIMUM_SPEC,
+} from "../../src/connector-desktop/host/connector"
 import { DesktopControl } from "../../src/connector-desktop/host/control"
-import { readVmSources } from "../../src/connector-desktop/index"
+import { apply, readDesktopIcon, readVmSources } from "../../src/connector-desktop/index"
 import { VAULT_KIT } from "./support"
 
 const SPEC_TOOLS = [
@@ -30,10 +36,11 @@ const SPEC_TOOLS = [
   "type_credential",
 ]
 
-async function connector() {
+async function connector(control = new DesktopControl(() => 0)) {
   return createDesktopConnector({
     sources: await readVmSources(),
-    control: new DesktopControl(() => 0),
+    control,
+    icon: await readDesktopIcon(),
     deadline: (ms) => AbortSignal.timeout(ms),
     vaultKit: VAULT_KIT,
     now: () => 0,
@@ -44,33 +51,74 @@ describe("the desktop connector", () => {
   it("has the spec's tools, every one allowed and serialized on the display but the handoff", async () => {
     const { tools } = await connector()
     expect(tools.map((tool) => tool.name).sort()).toEqual([...SPEC_TOOLS].sort())
-    expect(tools.filter((tool) => tool.vault === true).map((tool) => tool.name)).toEqual([
-      "type_credential",
-    ])
-    expect(tools.every((tool) => tool.permission === "allow")).toBe(true)
+    expect(
+      tools
+        .filter((tool) => tool.requires?.includes("bot.vault") === true)
+        .map((tool) => tool.name),
+    ).toEqual(["type_credential"])
+    expect(tools.every((tool) => tool.permission.default === "allow")).toBe(true)
     expect(tools.filter((tool) => tool.exclusive !== "display").map((tool) => tool.name)).toEqual([
       "request_handoff",
     ])
   })
 
-  it("has a Desktop panel with the screen stream, and the control's status", async () => {
-    const desktop = await connector()
-    expect(desktop.panel?.title.en).toBe("Desktop")
-    expect(desktop.panel?.streams.map((stream) => stream.name)).toEqual(["screen"])
-    expect(desktop.status?.read("b1")).toEqual({})
-  })
-
-  it("runs in every session of the bot and needs no minimum VM spec", async () => {
+  it("requires the bot target and its capabilities, and runs in every session of the bot", async () => {
     const desktop = await connector()
     expect(desktop.id).toBe("desktop")
-    expect(desktop.sessions).toBe("bot")
-    expect(desktop.minimumSpec).toBeUndefined()
+    expect(desktop.sessions).toEqual({ bot: "bot" })
+    expect(desktop.requires).toEqual({
+      capabilities: ["bot.environment", "bot.vault"],
+      targetKinds: ["bot"],
+    })
+  })
+
+  it("declares the minimum VM spec the desktop needs below the default VM spec", () => {
+    expect(DESKTOP_MINIMUM_SPEC).toEqual({ cpus: 2, memoryMiB: 4096 })
+  })
+
+  it("has a Desktop panel with the screen stream, and the control's status", async () => {
+    const control = new DesktopControl(() => 1)
+    const desktop = await connector(control)
+    expect(desktop.panel?.title.en).toBe("Desktop")
+    expect(desktop.panel?.icon).toEqual({ kind: "builtin", name: "desktop" })
+    expect(desktop.panel?.streams.map((stream) => stream.name)).toEqual(["screen"])
+    expect(desktop.status?.read({ kind: "bot", id: "b1" })).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/bot is operating/) }),
+      tone: "neutral",
+    })
+    const request = control.request("b1", "log in")
+    expect(desktop.status?.read({ kind: "bot", id: "b1" })).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/waits for a person/) }),
+      tone: "warning",
+      request,
+    })
+    control.take("b1", Symbol("viewer"))
+    expect(desktop.status?.read({ kind: "bot", id: "b1" })).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/person is operating/) }),
+      tone: "busy",
+      operatedBy: "person",
+      request,
+    })
+  })
+
+  it("needs logins for a vault tool and keeps no snapshot for it", async () => {
+    const { tools } = await connector()
+    const vaultTools = tools.filter((tool) => tool.requires?.includes("bot.vault") === true)
+    expect(vaultTools.length).toBeGreaterThan(0)
+    expect(
+      vaultTools.filter((tool) => tool.snapshot !== undefined).map((tool) => tool.name),
+    ).toEqual([])
+  })
+
+  it("has the configured settings and an image icon", async () => {
+    const desktop = await connector()
     const field = desktop.settings?.[0]
     expect(field?.default).toBe("1280x1024")
     expect(field?.kind === "choice" && field.options.map((option) => option.value)).toEqual([
       "1280x1024",
       "1280x800",
     ])
+    expect(desktop.icon).toMatchObject({ kind: "image" })
   })
 
   it("previews every tool from its arguments alone", async () => {
@@ -90,5 +138,42 @@ describe("the desktop connector", () => {
       tools.find((tool) => tool.name === name)?.description ?? ""
     expect(description("tree")).toMatch(/before any screenshot/)
     expect(description("screenshot")).toMatch(/Prefer desktop_tree/)
+  })
+})
+
+describe("the desktop row", () => {
+  function mount(contract = "0.2.0") {
+    const ctx = new Context()
+    const registered: AnyConnectorDefinition[] = []
+    const minimums: { readonly id: string; readonly minimum: unknown }[] = []
+    ctx.provide("bot", {
+      vaultKit: () => VAULT_KIT,
+      registerConnectorMinimum: (id: string, minimum: unknown) => {
+        minimums.push({ id, minimum })
+        return () => {}
+      },
+    } as unknown as Bot)
+    ctx.provide("connectorHub", {
+      contract,
+      registerConnector: (definition: AnyConnectorDefinition) => {
+        registered.push(definition)
+        return () => {}
+      },
+    } as unknown as ConnectorHub)
+    return { ctx, registered, minimums }
+  }
+
+  it("registers the connector with connectorHub and its minimum VM spec", async () => {
+    const row = mount()
+    await apply(row.ctx)
+    expect(row.registered.map((definition) => definition.id)).toEqual(["desktop"])
+    expect(row.minimums).toEqual([{ id: "desktop", minimum: { cpus: 2, memoryMiB: 4096 } }])
+  })
+
+  it("refuses a connectorHub of another contract and registers nothing", async () => {
+    const row = mount("0.1.0")
+    await expect(apply(row.ctx)).rejects.toThrow(/^connector-hub の契約 0\.1\.0/)
+    expect(row.registered).toEqual([])
+    expect(row.minimums).toEqual([])
   })
 })

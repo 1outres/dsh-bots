@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 import type { BotChannelDescriptor } from "../../shared/channels"
+import type { BotWelcomeAccounts } from "../../shared/onboarding"
 import type { ChannelQueries } from "../channel-queries"
 import type { SharedChannelsFeed } from "../channels-shared/model"
-import type { ConnectionsFeed } from "../connections-model"
 import type { CreationSources } from "../creation/use-creation-form"
 import type { PendingActions } from "../face"
 import type { MessageKey } from "../i18n"
@@ -22,7 +22,6 @@ export interface WelcomeSources {
   readonly pending: PendingActions
   readonly creation: CreationSources
   readonly web: WebLookupFeed
-  readonly connections: ConnectionsFeed
   readonly channelQueries: ChannelQueries
   readonly sharedChannels: SharedChannelsFeed
   readonly vmHost: VmHostClient
@@ -35,6 +34,7 @@ export interface StepProps extends WelcomeSources {
   readonly titleId: string
   readonly channels: readonly BotChannelDescriptor[]
   readonly drafts: ChannelDrafts
+  readonly accounts: BotWelcomeAccounts
   next(): void
   readonly back: (() => void) | undefined
   confirm(request: FrameConfirmation): Promise<boolean>

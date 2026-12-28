@@ -1,15 +1,10 @@
 import { createElement } from "react"
 import type { ChannelsHub } from "../channels-hub"
-import type { ConnectionsFeed } from "../connections-model"
-import type { ConnectorsHub } from "../connectors-hub"
 import { IconChannels, IconCode, IconConnectors, IconFolder, IconModel, IconUser } from "../icons"
 import { lazyComponent } from "../lazy"
 import { derive } from "../observable"
-import type { SendersFeed } from "../senders/model"
 import type { ChannelsSectionDeps } from "./ChannelsSection"
-import type { ConnectorsSectionDeps } from "./ConnectorsSection"
 import { channelsBadge } from "./channels-badge"
-import { connectorsBadge } from "./connectors-badge"
 import type { GeneralSectionDeps } from "./GeneralSection"
 import type { ModelsSectionDeps } from "./ModelsSection"
 import type { SettingsSection, SettingsSectionProps } from "./sections"
@@ -50,12 +45,8 @@ export interface BuiltinSectionDeps
     ToolsSectionDeps,
     Pick<WorkspacesSectionDeps, "workspaces"> {
   readonly channels: ChannelsHub
-  readonly connectors: ConnectorsHub
-  readonly connections: ConnectionsFeed
-  readonly senders: SendersFeed
-  openConnectionSettings(): void
   openShared(channelId: string): void
-  readonly text: ChannelsSectionDeps["text"] & ConnectorsSectionDeps["text"]
+  readonly text: ChannelsSectionDeps["text"]
 }
 
 export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSection[] {
@@ -89,15 +80,7 @@ export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSecti
       text: deps.text,
       openShared: deps.openShared,
     })
-  const connectors = (props: SettingsSectionProps) =>
-    createElement(LazyConnectorsSection, {
-      ...props,
-      connectors: deps.connectors,
-      connections: deps.connections,
-      senders: deps.senders,
-      openConnectionSettings: deps.openConnectionSettings,
-      text: deps.text,
-    })
+  const connectors = (props: SettingsSectionProps) => createElement(LazyConnectorsSection, props)
   return [
     {
       id: SETTINGS_SECTION.general,
@@ -141,7 +124,6 @@ export function builtinSettingsSections(deps: BuiltinSectionDeps): SettingsSecti
       label: (t) => t("settings.connectors"),
       icon: IconConnectors,
       component: connectors,
-      badge: (botId) => derive([deps.connectors.feed(botId)], connectorsBadge),
     },
   ]
 }

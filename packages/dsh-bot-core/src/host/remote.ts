@@ -1,5 +1,13 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { Remote, type RemoteStream, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol"
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
+import type {
+  BotConnectorActionsApi,
+  BotConnectorActionsSnapshot,
+  ConnectorDecision,
+  ConnectorDecisionResult,
+  ConnectorWaitingSnapshot,
+} from "../shared/approvals"
 import type {
   BotAccepted,
   BotCreateInput,
@@ -23,37 +31,6 @@ import type {
   BotChannelsApi,
   BotChannelsSnapshot,
 } from "../shared/channels"
-import type {
-  BotConnectionsApi,
-  BotConnectionsSnapshot,
-  ConnectionAttemptDetail,
-  ConnectionAttemptView,
-  ConnectionAuthorization,
-  ConnectionAuthorizeRequest,
-  ConnectionBeginRequest,
-  ConnectionProviderView,
-  ConnectionRemoval,
-  ConnectionStepAnswer,
-  ConnectionView,
-  CredentialConnectRequest,
-  CredentialConnectResult,
-  OAuthClientChange,
-} from "../shared/connections"
-import type {
-  BotConnectorActionsApi,
-  BotConnectorActionsSnapshot,
-  BotConnectorChange,
-  BotConnectorStreamsApi,
-  BotConnectorsApi,
-  BotConnectorsSnapshot,
-  BotConnectorView,
-  ConnectorDecision,
-  ConnectorDecisionResult,
-  ConnectorJson,
-  ConnectorPermission,
-  ConnectorPermissionChange,
-  ConnectorWaitingSnapshot,
-} from "../shared/connectors"
 import type {
   BotEnvironmentApi,
   BotEnvironmentSpec,
@@ -85,6 +62,13 @@ import type {
 } from "../shared/files"
 import type { BotFilesApi } from "../shared/files-api"
 import type { BotHeartbeatApi, BotHeartbeatView, HeartbeatSettings } from "../shared/heartbeat"
+import type { BotInboxApi, ConnectorEventDelivery } from "../shared/inbox"
+import type {
+  BotInquiriesApi,
+  BotInquiriesSnapshot,
+  InquiryAnswerResult,
+  InquiryWaitingSnapshot,
+} from "../shared/inquiries"
 import type {
   BotAnswerResult,
   BotInteractionAnswer,
@@ -122,17 +106,7 @@ import type {
   BotManagedSessionsApi,
   BotManagedSessionsSnapshot,
 } from "../shared/managed-sessions"
-import type {
-  BotMcpServersApi,
-  McpServerChange,
-  McpServerCreate,
-  McpServersBackend,
-  McpServersSnapshot,
-  McpServerView,
-  McpToolLoadSource,
-  McpToolPermissions,
-} from "../shared/mcp-servers"
-import { NO_MCP_SERVERS_PROBLEM } from "../shared/mcp-servers"
+import type { BotMigrationApi, BotMigrationView } from "../shared/migration"
 import type { BotModelCatalog, BotModelsChange, BotModelsView } from "../shared/models"
 import type {
   BotNotesApi,
@@ -148,6 +122,7 @@ import type {
   BotOnboardingView,
   BotWelcomeChannelSetup,
 } from "../shared/onboarding"
+import type { BotConnectorPanelsSnapshot, BotConnectorStreamsApi } from "../shared/panels"
 import type {
   BotGroupChange,
   BotGroupInput,
@@ -158,19 +133,6 @@ import type {
   BotPeerMessagePage,
 } from "../shared/peers"
 import type { RemoteNamespace } from "../shared/remote-contract"
-import type {
-  BotSenderInquiriesSnapshot,
-  BotSendersApi,
-  BotSendersSnapshot,
-  SenderAnswerResult,
-  SenderChoice,
-  SenderMatch,
-  SenderPolicyView,
-  SenderRecipientsView,
-  SenderRuleChange,
-  SenderUnknown,
-  SenderWaitingSnapshot,
-} from "../shared/senders"
 import type {
   BotSettingRevertResult,
   BotSettingsApi,
@@ -219,13 +181,6 @@ import type {
   BotWebView,
 } from "../shared/web"
 import type {
-  WorkspaceConnectorChange,
-  WorkspaceConnectorsApi,
-  WorkspaceConnectorsSnapshot,
-  WorkspaceConnectorToolsSnapshot,
-  WorkspaceConnectorView,
-} from "../shared/workspace-connectors"
-import type {
   BotWorkspaceGrant,
   BotWorkspaceOptions,
   BotWorkspaceSettings,
@@ -233,17 +188,16 @@ import type {
   BotWorkspacesApi,
   BotWorkspacesSnapshot,
 } from "../shared/workspaces"
+import type { ConnectorApprovals } from "./approvals/approvals"
 import type { ChannelPanel } from "./channels/panel"
 import type { SharedChannelPanel } from "./channels/shared-panel"
-import type { ConnectionPanel } from "./connections/panel"
-import type { ConnectorApprovals, RemoteCaller } from "./connectors/approvals"
-import type { ConnectorPanel } from "./connectors/panel"
-import type { ConnectorStreams } from "./connectors/streams"
 import type { EnvironmentHostPanel } from "./environment-host/panel"
 import type { EnvironmentPanel } from "./environment-spec/panel"
 import type { FeedbackPanel } from "./feedback/panel"
 import type { BotFiles } from "./files"
 import type { HeartbeatPanel } from "./heartbeat/panel"
+import type { InboxDeliveries } from "./inbox/deliveries"
+import type { InquiryAnswers } from "./inquiries/answers"
 import type { InteractionPanel } from "./interactions/panel"
 import type { BotLifecycle } from "./lifecycle"
 import type { MainInputPanel } from "./main-input/panel"
@@ -251,22 +205,20 @@ import type { MainView } from "./main-view/panel"
 import type { MainPanel } from "./mains/panel"
 import type { ManagedPanel } from "./managed/panel"
 import type { WorkspacesPanel } from "./managed/workspaces-panel"
-import type { McpServersProvider } from "./mcp-servers"
+import type { MigrationService } from "./migration/service"
 import { type ModelPanel, remoteModelsError } from "./models/panel"
 import type { NotesPanel } from "./notes/panel"
 import type { OnboardingPanel } from "./onboarding/panel"
 import type { PeerPanel } from "./peers/panel"
 import { remoteToolExecutionError } from "./preset/panel"
 import type { BotRegistry } from "./registry"
-import type { SenderAnswers } from "./senders/answers"
-import type { SenderPanel } from "./senders/panel"
 import type { SettingsPanel } from "./settings/panel"
 import type { SkillPanel } from "./skills/panel"
 import type { SpacesPanel } from "./spaces/panel"
-import { snapshotDigest, watchStream } from "./stream"
+import { watchStream } from "./stream"
+import type { BotConnectorPanels } from "./target/panels"
 import type { VaultPanel } from "./vaults/panel"
 import type { WebPanel } from "./web/panel"
-import type { WorkspaceConnectorPanel } from "./workspace-connectors/panel"
 
 export const BOTS_REMOTE = "bots" satisfies RemoteNamespace
 
@@ -574,61 +526,6 @@ export class BotInteractionsRemoteService
   }
 }
 
-export const BOT_CONNECTORS_REMOTE = "botConnectors" satisfies RemoteNamespace
-
-const CONNECTORS = Symbol("botConnectorPanel")
-
-const connectorSnapshotVersion = (snapshot: BotConnectorsSnapshot): string =>
-  snapshotDigest(JSON.stringify(snapshot))
-
-export class BotConnectorsRemoteService extends TypertRemoteService implements BotConnectorsApi {
-  [CONNECTORS]: ConnectorPanel
-
-  constructor(ctx: Context, panel: ConnectorPanel) {
-    super(ctx, BOT_CONNECTORS_REMOTE)
-    this[CONNECTORS] = panel
-  }
-
-  @Remote({ mode: "stream" })
-  async *watch(
-    botId: string,
-    cursor?: string,
-    signal?: AbortSignal,
-  ): AsyncIterable<BotConnectorsSnapshot> {
-    const panel = this[CONNECTORS]
-    panel.snapshot(botId)
-    yield* watchStream(
-      () => panel.snapshot(botId),
-      (listener) => panel.subscribe(listener),
-      signal,
-      {
-        cursor,
-        versionOf: connectorSnapshotVersion,
-        withVersion: (snapshot, version) => ({ ...snapshot, version }),
-      },
-    )
-  }
-
-  @Remote
-  configure(
-    botId: string,
-    connectorId: string,
-    change: BotConnectorChange,
-  ): Promise<BotConnectorView> {
-    return this[CONNECTORS].configure(botId, connectorId, change)
-  }
-
-  @Remote
-  setPermission(botId: string, change: ConnectorPermissionChange): Promise<BotConnectorView> {
-    return this[CONNECTORS].setPermission(botId, change)
-  }
-
-  @Remote
-  async retry(botId: string, connectorId: string): Promise<BotConnectorView> {
-    return this[CONNECTORS].retry(botId, connectorId)
-  }
-}
-
 export const BOT_CONNECTOR_ACTIONS_REMOTE = "botConnectorActions" satisfies RemoteNamespace
 
 const APPROVALS = Symbol("botConnectorApprovals")
@@ -682,188 +579,6 @@ export class BotConnectorActionsRemoteService
   }
 }
 
-export const BOT_CONNECTIONS_REMOTE = "botConnections" satisfies RemoteNamespace
-
-const CONNECTIONS = Symbol("botConnectionPanel")
-
-export class BotConnectionsRemoteService extends TypertRemoteService implements BotConnectionsApi {
-  [CONNECTIONS]: ConnectionPanel
-
-  constructor(ctx: Context, panel: ConnectionPanel) {
-    super(ctx, BOT_CONNECTIONS_REMOTE)
-    this[CONNECTIONS] = panel
-  }
-
-  @Remote({ mode: "stream" })
-  async *watch(signal?: AbortSignal): AsyncIterable<BotConnectionsSnapshot> {
-    const panel = this[CONNECTIONS]
-    yield* watchStream(
-      () => panel.snapshot(),
-      (listener) => panel.subscribe(listener),
-      signal,
-    )
-  }
-
-  @Remote
-  configureClient(provider: string, change: OAuthClientChange): Promise<ConnectionProviderView> {
-    return this[CONNECTIONS].configureClient(this.ctx.invocation?.peer.principal, provider, change)
-  }
-
-  @Remote
-  authorize(request: ConnectionAuthorizeRequest): Promise<ConnectionAuthorization> {
-    return this[CONNECTIONS].authorize(this.ctx.invocation?.peer.principal, request)
-  }
-
-  @Remote
-  begin(request: ConnectionBeginRequest): Promise<ConnectionAttemptView> {
-    return this[CONNECTIONS].begin(this.ctx.invocation?.peer.principal, request)
-  }
-
-  @Remote
-  submit(
-    attemptId: string,
-    stepId: string,
-    answer: ConnectionStepAnswer,
-  ): Promise<ConnectionAttemptView> {
-    return this[CONNECTIONS].submit(this.ctx.invocation?.peer.principal, attemptId, stepId, answer)
-  }
-
-  @Remote
-  cancel(attemptId: string): Promise<ConnectionAttemptView> {
-    return this[CONNECTIONS].cancel(this.ctx.invocation?.peer.principal, attemptId)
-  }
-
-  @Remote({ mode: "stream" })
-  async *watchAttempt(
-    attemptId: string,
-    signal?: AbortSignal,
-  ): AsyncIterable<ConnectionAttemptDetail> {
-    const panel = this[CONNECTIONS]
-    const caller = this.ctx.invocation?.peer.principal
-    panel.attempt(caller, attemptId)
-    yield* watchStream(
-      () => panel.attempt(caller, attemptId),
-      (listener) => panel.subscribe(listener),
-      signal,
-    )
-  }
-
-  @Remote
-  connectCredential(request: CredentialConnectRequest): Promise<CredentialConnectResult> {
-    return this[CONNECTIONS].connectCredential(this.ctx.invocation?.peer.principal, request)
-  }
-
-  @Remote
-  rename(connectionId: string, label: string): Promise<ConnectionView> {
-    return this[CONNECTIONS].rename(this.ctx.invocation?.peer.principal, connectionId, label)
-  }
-
-  @Remote
-  assign(botId: string, connectionId: string, assigned: boolean): Promise<ConnectionView> {
-    return this[CONNECTIONS].assign(
-      this.ctx.invocation?.peer.principal,
-      botId,
-      connectionId,
-      assigned,
-    )
-  }
-
-  @Remote
-  disconnect(connectionId: string): Promise<ConnectionRemoval> {
-    return this[CONNECTIONS].disconnect(this.ctx.invocation?.peer.principal, connectionId)
-  }
-}
-
-export const BOT_MCP_SERVERS_REMOTE = "botMcpServers" satisfies RemoteNamespace
-
-const MCP_SERVERS = Symbol("botMcpServers")
-
-export interface McpServersRemoteDeps {
-  readonly provider: Pick<McpServersProvider, "current" | "subscribe">
-}
-
-function requireMcpServersOwner(caller: RemoteCaller | undefined): void {
-  if (caller?.kind !== "owner") throw new Error("only the owner of this DSH manages MCP servers")
-}
-
-function mcpServersBackend(deps: McpServersRemoteDeps): McpServersBackend {
-  const backend = deps.provider.current()
-  if (backend === undefined) throw new Error(NO_MCP_SERVERS_PROBLEM)
-  return backend
-}
-
-export class BotMcpServersRemoteService extends TypertRemoteService implements BotMcpServersApi {
-  [MCP_SERVERS]: McpServersRemoteDeps
-
-  constructor(ctx: Context, deps: McpServersRemoteDeps) {
-    super(ctx, BOT_MCP_SERVERS_REMOTE)
-    this[MCP_SERVERS] = deps
-  }
-
-  @Remote({ mode: "stream" })
-  async *watch(signal?: AbortSignal): AsyncIterable<McpServersSnapshot> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    const { provider } = this[MCP_SERVERS]
-    yield* watchStream(
-      () => provider.current()?.snapshot() ?? { available: false, servers: [] },
-      (listener) => provider.subscribe(listener),
-      signal,
-    )
-  }
-
-  @Remote
-  async create(draft: McpServerCreate): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).create(draft)
-  }
-
-  @Remote
-  async update(id: string, change: McpServerChange): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).update(id, change)
-  }
-
-  @Remote
-  async deleteServer(id: string): Promise<McpServersSnapshot> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).deleteServer(id)
-  }
-
-  @Remote
-  async discover(id: string): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).discover(id)
-  }
-
-  @Remote
-  async registerClient(id: string, origin: string): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).registerClient(id, origin)
-  }
-
-  @Remote
-  async loadTools(id: string, source: McpToolLoadSource): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).loadTools(id, source)
-  }
-
-  @Remote
-  async pin(id: string, permissions: McpToolPermissions): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).pin(id, permissions)
-  }
-
-  @Remote
-  async setDefaultPermission(
-    id: string,
-    mcpName: string,
-    permission: ConnectorPermission,
-  ): Promise<McpServerView> {
-    requireMcpServersOwner(this.ctx.invocation?.peer.principal)
-    return mcpServersBackend(this[MCP_SERVERS]).setDefaultPermission(id, mcpName, permission)
-  }
-}
-
 export const BOT_CONNECTOR_STREAMS_REMOTE = "botConnectorStreams" satisfies RemoteNamespace
 
 const STREAMS = Symbol("botConnectorStreams")
@@ -872,17 +587,28 @@ export class BotConnectorStreamsRemoteService
   extends TypertRemoteService
   implements BotConnectorStreamsApi
 {
-  [STREAMS]: ConnectorStreams
+  [STREAMS]: BotConnectorPanels
 
-  constructor(ctx: Context, streams: ConnectorStreams) {
+  constructor(ctx: Context, panels: BotConnectorPanels) {
     super(ctx, BOT_CONNECTOR_STREAMS_REMOTE)
-    this[STREAMS] = streams
+    this[STREAMS] = panels
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(botId: string, signal?: AbortSignal): AsyncIterable<BotConnectorPanelsSnapshot> {
+    const panels = this[STREAMS]
+    panels.snapshot(botId)
+    yield* watchStream(
+      () => panels.snapshot(botId),
+      (listener) => panels.subscribe(botId, listener),
+      signal,
+    )
   }
 
   @Remote({ mode: "stream" })
   async *open(
     botId: string,
-    connectorId: string,
+    entryId: string,
     stream: string,
     signal?: AbortSignal,
   ): RemoteStream<ConnectorJson, ConnectorJson> {
@@ -892,7 +618,7 @@ export class BotConnectorStreamsRemoteService
     yield* this[STREAMS].open({
       caller: invocation.peer.principal,
       botId,
-      connectorId,
+      entryId,
       stream,
       uplink: invocation.uplink(),
       signal: signal ?? invocation.signal,
@@ -1113,6 +839,34 @@ export class BotHeartbeatRemoteService extends TypertRemoteService implements Bo
   @Remote
   configure(botId: string, settings: HeartbeatSettings): Promise<BotHeartbeatView> {
     return this[HEARTBEAT].configure(botId, settings)
+  }
+}
+
+export const BOT_INBOX_REMOTE = "botInbox" satisfies RemoteNamespace
+
+const INBOX = Symbol("botInboxDeliveries")
+
+export class BotInboxRemoteService extends TypertRemoteService implements BotInboxApi {
+  [INBOX]: InboxDeliveries
+
+  constructor(ctx: Context, deliveries: InboxDeliveries) {
+    super(ctx, BOT_INBOX_REMOTE)
+    this[INBOX] = deliveries
+  }
+
+  @Remote
+  delivery(botId: string, entryId: string): Promise<ConnectorEventDelivery | undefined> {
+    return this[INBOX].find(botId, entryId)
+  }
+
+  @Remote
+  async setDelivery(
+    botId: string,
+    entryId: string,
+    delivery: ConnectorEventDelivery,
+  ): Promise<ConnectorEventDelivery> {
+    await this[INBOX].set(botId, entryId, delivery)
+    return this[INBOX].of(botId, entryId)
   }
 }
 
@@ -1654,97 +1408,41 @@ export class BotVaultsRemoteService extends TypertRemoteService implements BotVa
   }
 }
 
-export const BOT_SENDERS_REMOTE = "botSenders" satisfies RemoteNamespace
+export const BOT_INQUIRIES_REMOTE = "botInquiries" satisfies RemoteNamespace
 
-const SENDERS = Symbol("botSenders")
-const SENDER_CHANGES = Symbol("botSenderChanges")
+const INQUIRIES = Symbol("botInquiries")
 
-export interface SendersBackend {
-  readonly panel: SenderPanel
-  readonly answers: SenderAnswers
-}
+export class BotInquiriesRemoteService extends TypertRemoteService implements BotInquiriesApi {
+  [INQUIRIES]: InquiryAnswers
 
-export class BotSendersRemoteService extends TypertRemoteService implements BotSendersApi {
-  [SENDERS]: SendersBackend;
-  [SENDER_CHANGES]: (listener: () => void) => () => void
-
-  constructor(
-    ctx: Context,
-    backend: SendersBackend,
-    subscribe: (listener: () => void) => () => void,
-  ) {
-    super(ctx, BOT_SENDERS_REMOTE)
-    this[SENDERS] = backend
-    this[SENDER_CHANGES] = subscribe
+  constructor(ctx: Context, answers: InquiryAnswers) {
+    super(ctx, BOT_INQUIRIES_REMOTE)
+    this[INQUIRIES] = answers
   }
 
   @Remote({ mode: "stream" })
-  async *watch(signal?: AbortSignal): AsyncIterable<BotSendersSnapshot> {
-    const { panel } = this[SENDERS]
-    yield* watchStream(() => panel.snapshot(), this[SENDER_CHANGES], signal)
-  }
-
-  @Remote
-  setUnknown(connectionId: string, unknown: SenderUnknown): Promise<SenderPolicyView> {
-    return this[SENDERS].panel.setUnknown(
-      this.ctx.invocation?.peer.principal,
-      connectionId,
-      unknown,
-    )
-  }
-
-  @Remote
-  putRules(connectionId: string, rules: readonly SenderRuleChange[]): Promise<SenderPolicyView> {
-    return this[SENDERS].panel.putRules(this.ctx.invocation?.peer.principal, connectionId, rules)
-  }
-
-  @Remote
-  removeRule(connectionId: string, match: SenderMatch): Promise<SenderPolicyView> {
-    return this[SENDERS].panel.removeRule(this.ctx.invocation?.peer.principal, connectionId, match)
-  }
-
-  @Remote
-  copy(fromConnectionId: string, toConnectionId: string): Promise<SenderPolicyView> {
-    return this[SENDERS].panel.copy(
-      this.ctx.invocation?.peer.principal,
-      fromConnectionId,
-      toConnectionId,
-    )
-  }
-
-  @Remote
-  recipients(
-    connectorId: string,
-    connectionId: string,
-    signal?: AbortSignal,
-  ): Promise<SenderRecipientsView> {
-    return this[SENDERS].panel.recipients(
-      this.ctx.invocation?.peer.principal,
-      connectorId,
-      connectionId,
-      signal,
-    )
-  }
-
-  @Remote({ mode: "stream" })
-  async *watchBot(botId: string, signal?: AbortSignal): AsyncIterable<BotSenderInquiriesSnapshot> {
-    const { answers } = this[SENDERS]
+  async *watch(botId: string, signal?: AbortSignal): AsyncIterable<BotInquiriesSnapshot> {
+    const answers = this[INQUIRIES]
     yield* watchStream(
       () => ({ botId, inquiries: answers.views(botId) }),
-      this[SENDER_CHANGES],
+      (listener) => answers.changes(listener),
       signal,
     )
   }
 
   @Remote({ mode: "stream" })
-  async *watchWaiting(signal?: AbortSignal): AsyncIterable<SenderWaitingSnapshot> {
-    const { answers } = this[SENDERS]
-    yield* watchStream(() => ({ waiting: answers.waiting() }), this[SENDER_CHANGES], signal)
+  async *watchWaiting(signal?: AbortSignal): AsyncIterable<InquiryWaitingSnapshot> {
+    const answers = this[INQUIRIES]
+    yield* watchStream(
+      () => ({ waiting: answers.waiting() }),
+      (listener) => answers.changes(listener),
+      signal,
+    )
   }
 
   @Remote
-  answer(inquiryId: string, choice: SenderChoice): Promise<SenderAnswerResult> {
-    return this[SENDERS].answers.fromWeb(this.ctx.invocation?.peer.principal, inquiryId, choice)
+  answer(botId: string, inquiryId: string, choice: string): Promise<InquiryAnswerResult> {
+    return this[INQUIRIES].fromWeb(this.ctx.invocation?.peer.principal, botId, inquiryId, choice)
   }
 }
 
@@ -1946,85 +1644,27 @@ export class BotFeedbackRemoteService extends TypertRemoteService implements Bot
   }
 }
 
-export const WORKSPACE_CONNECTORS_REMOTE = "workspaceConnectors" satisfies RemoteNamespace
+export const BOT_MIGRATION_REMOTE = "botMigration" satisfies RemoteNamespace
 
-const WORKSPACE_CONNECTORS = Symbol("workspaceConnectorPanel")
+export class BotMigrationRemoteService extends TypertRemoteService implements BotMigrationApi {
+  readonly migration: MigrationService
 
-export class WorkspaceConnectorsRemoteService
-  extends TypertRemoteService
-  implements WorkspaceConnectorsApi
-{
-  [WORKSPACE_CONNECTORS]: WorkspaceConnectorPanel
+  constructor(ctx: Context, migration: MigrationService) {
+    super(ctx, BOT_MIGRATION_REMOTE)
+    this.migration = migration
+  }
 
-  constructor(ctx: Context, panel: WorkspaceConnectorPanel) {
-    super(ctx, WORKSPACE_CONNECTORS_REMOTE)
-    this[WORKSPACE_CONNECTORS] = panel
+  @Remote
+  async status(origin: string): Promise<BotMigrationView> {
+    return this.migration.view(origin)
   }
 
   @Remote({ mode: "stream" })
-  async *watch(
-    workspaceId: string,
-    signal?: AbortSignal,
-  ): AsyncIterable<WorkspaceConnectorsSnapshot> {
-    const panel = this[WORKSPACE_CONNECTORS]
-    const caller = this.ctx.invocation?.peer.principal
-    panel.snapshot(caller, workspaceId)
+  async *watch(origin: string, signal?: AbortSignal): AsyncIterable<BotMigrationView> {
     yield* watchStream(
-      () => panel.snapshot(caller, workspaceId),
-      (listener) => panel.subscribe(listener),
+      () => this.migration.view(origin),
+      (listener) => this.migration.subscribe(listener),
       signal,
-    )
-  }
-
-  @Remote({ mode: "stream" })
-  async *watchTools(signal?: AbortSignal): AsyncIterable<WorkspaceConnectorToolsSnapshot> {
-    const panel = this[WORKSPACE_CONNECTORS]
-    const caller = this.ctx.invocation?.peer.principal
-    panel.tools(caller)
-    yield* watchStream(
-      () => panel.tools(caller),
-      (listener) => panel.subscribeTools(listener),
-      signal,
-    )
-  }
-
-  @Remote
-  configure(
-    workspaceId: string,
-    connectorId: string,
-    change: WorkspaceConnectorChange,
-  ): Promise<WorkspaceConnectorView> {
-    return this[WORKSPACE_CONNECTORS].configure(
-      this.ctx.invocation?.peer.principal,
-      workspaceId,
-      connectorId,
-      change,
-    )
-  }
-
-  @Remote
-  setPermission(
-    workspaceId: string,
-    change: ConnectorPermissionChange,
-  ): Promise<WorkspaceConnectorView> {
-    return this[WORKSPACE_CONNECTORS].setPermission(
-      this.ctx.invocation?.peer.principal,
-      workspaceId,
-      change,
-    )
-  }
-
-  @Remote
-  setGrant(
-    workspaceId: string,
-    connectionId: string,
-    granted: boolean,
-  ): Promise<WorkspaceConnectorsSnapshot> {
-    return this[WORKSPACE_CONNECTORS].setGrant(
-      this.ctx.invocation?.peer.principal,
-      workspaceId,
-      connectionId,
-      granted,
     )
   }
 }
@@ -2034,16 +1674,15 @@ export const REMOTE_SERVICES = {
   botFiles: BotFilesRemoteService,
   botChannels: BotChannelsRemoteService,
   botInteractions: BotInteractionsRemoteService,
-  botConnectors: BotConnectorsRemoteService,
   botConnectorActions: BotConnectorActionsRemoteService,
-  botConnections: BotConnectionsRemoteService,
-  botMcpServers: BotMcpServersRemoteService,
+  botMigration: BotMigrationRemoteService,
   botConnectorStreams: BotConnectorStreamsRemoteService,
   botWeb: BotWebRemoteService,
   botManagedSessions: BotManagedSessionsRemoteService,
   botWorkspaces: BotWorkspacesRemoteService,
   botMains: BotMainsRemoteService,
   botHeartbeat: BotHeartbeatRemoteService,
+  botInbox: BotInboxRemoteService,
   botMainView: BotMainViewRemoteService,
   botMainInput: BotMainInputRemoteService,
   botSkills: BotSkillsRemoteService,
@@ -2053,11 +1692,10 @@ export const REMOTE_SERVICES = {
   botEnvironmentHost: BotEnvironmentHostRemoteService,
   botOnboarding: BotOnboardingRemoteService,
   botVaults: BotVaultsRemoteService,
-  botSenders: BotSendersRemoteService,
+  botInquiries: BotInquiriesRemoteService,
   botGroups: BotGroupsRemoteService,
   botSpaces: BotSpacesRemoteService,
   botFeedback: BotFeedbackRemoteService,
-  workspaceConnectors: WorkspaceConnectorsRemoteService,
 } as const satisfies {
   readonly [Namespace in RemoteNamespace]: new (
     ...args: never[]

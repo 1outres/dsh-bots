@@ -1,4 +1,6 @@
-import type { ConnectorRequest, ConnectorStatus } from "@loutres/dsh-bot-core"
+import type { ConnectorStatus, ConnectorText } from "@loutres/dsh-connectors/contract"
+
+export type ConnectorRequest = NonNullable<ConnectorStatus["request"]>
 
 export type DesktopController = "agent" | "human"
 
@@ -33,9 +35,19 @@ interface BotDesktop {
   request: ConnectorRequest | undefined
 }
 
-const OPERATING: ConnectorStatus["note"] = {
+const OPERATING: ConnectorText = {
   en: "A person is operating this desktop",
   ja: "人がこのデスクトップを操作しています",
+}
+
+const WAITING: ConnectorText = {
+  en: "The bot waits for a person to take over this desktop",
+  ja: "ボットは人がこのデスクトップを引き継ぐのを待っています",
+}
+
+const IDLE: ConnectorText = {
+  en: "The bot is operating this desktop",
+  ja: "ボットがこのデスクトップを操作しています",
 }
 
 export class DesktopControl {
@@ -141,8 +153,11 @@ export class DesktopControl {
 
   status(botId: string): ConnectorStatus {
     const view = this.view(botId)
+    const waiting = view.request !== undefined && view.controller !== "human"
     return {
-      ...(view.controller === "human" ? { note: OPERATING, operatedBy: "person" as const } : {}),
+      text: view.controller === "human" ? OPERATING : waiting ? WAITING : IDLE,
+      tone: view.controller === "human" ? "busy" : waiting ? "warning" : "neutral",
+      ...(view.controller === "human" ? { operatedBy: "person" as const } : {}),
       ...(view.request === undefined ? {} : { request: view.request }),
     }
   }

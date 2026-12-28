@@ -11,7 +11,7 @@ import {
   parseMemberRole,
   parseMessageCursor,
 } from "../../shared/peers"
-import type { RemoteCaller } from "../connectors/approvals"
+import type { RemoteCaller } from "../approvals/approvals"
 import type { PeerGroups } from "./groups"
 import { groupsSnapshot, groupView, messagePage } from "./views"
 

@@ -64,10 +64,20 @@ export const incidentRecordSchema = z.object({
 
 export type IncidentRecord = z.infer<typeof incidentRecordSchema>
 
+export const inquiryCardRecordSchema = z.object({
+  botId: id,
+  inquiryId: id,
+  roomId: id,
+  eventId: id,
+  seeds: z.array(id),
+})
+
+export type InquiryCardRecord = z.infer<typeof inquiryCardRecordSchema>
+
 export const MATRIX_DOMAIN = {
   name: "dsh_bot_matrix",
-  version: 1,
-  compatibleVersions: [],
+  version: 2,
+  compatibleVersions: [1],
   invalidRecords: "backup-and-skip",
   tables: {
     accounts: { valueSchema: accountRecordSchema },
@@ -76,6 +86,7 @@ export const MATRIX_DOMAIN = {
     cards: { valueSchema: cardRecordSchema },
     digests: { valueSchema: digestRecordSchema },
     incidents: { valueSchema: incidentRecordSchema },
+    inquiry_cards: { valueSchema: inquiryCardRecordSchema },
   },
 } as const
 
@@ -98,7 +109,9 @@ export interface MatrixTables {
   readonly cards: RecordTable<CardRecord>
   readonly digests: RecordTable<DigestRecord>
   readonly incidents: RecordTable<IncidentRecord>
+  readonly inquiryCards: RecordTable<InquiryCardRecord>
 }
 
 export const cardKey = (botId: string, actionId: string) => `${botId}:${actionId}`
 export const incidentKey = (botId: string, incidentId: string) => `${botId}:${incidentId}`
+export const inquiryCardKey = (botId: string, inquiryId: string) => `${botId}:${inquiryId}`

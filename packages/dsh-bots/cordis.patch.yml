@@ -1,4 +1,30 @@
 - insert:
+    - id: connector-hub
+      name: "@loutres/dsh-connectors"
+    - id: connector-default
+      name: "@loutres/dsh-connectors-default"
+    - id: connector-mail
+      name: "@loutres/dsh-connectors-default/mail"
+    - id: connector-google
+      name: "@loutres/dsh-connectors-default/google"
+    - id: connector-outline-provider
+      name: "@loutres/dsh-connectors-default/outline-provider"
+    - id: connector-redmine-provider
+      name: "@loutres/dsh-connectors-default/redmine-provider"
+    - id: connector-proton-provider
+      name: "@loutres/dsh-connectors-default/proton-provider"
+    - id: connector-gmail
+      name: "@loutres/dsh-connectors-default/gmail"
+    - id: connector-gcal
+      name: "@loutres/dsh-connectors-default/gcal"
+    - id: connector-gdrive
+      name: "@loutres/dsh-connectors-default/gdrive"
+    - id: connector-outline
+      name: "@loutres/dsh-connectors-default/outline"
+    - id: connector-redmine
+      name: "@loutres/dsh-connectors-default/redmine"
+    - id: connector-proton
+      name: "@loutres/dsh-connectors-default/proton"
     - id: bot-ui
       name: "@loutres/dsh-bots"
     - id: bot-core
@@ -7,8 +33,6 @@
       name: "@loutres/dsh-bots/vm"
     - id: bot-discord
       name: "@loutres/dsh-bots/discord"
-    - id: bot-connector-google
-      name: "@loutres/dsh-bots/connector-google"
     - id: bot-connector-desktop
       name: "@loutres/dsh-bots/connector-desktop"
     - id: bot-web
@@ -21,11 +45,3 @@
       name: "@loutres/dsh-bots/vault-bitwarden"
     - id: bot-matrix
       name: "@loutres/dsh-bots/matrix"
-    - id: bot-connector-proton
-      name: "@loutres/dsh-bots/connector-proton"
-    - id: bot-connector-outline
-      name: "@loutres/dsh-bots/connector-outline"
-    - id: bot-connector-redmine
-      name: "@loutres/dsh-bots/connector-redmine"
-    - id: bot-connector-mcp
-      name: "@loutres/dsh-bots/connector-mcp"

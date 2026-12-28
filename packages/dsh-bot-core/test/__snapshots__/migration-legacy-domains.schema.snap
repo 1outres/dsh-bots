@@ -1,0 +1,436 @@
+{
+  "LEGACY_CONNECTIONS_DOMAIN": {
+    "name": "dsh_bot_connections",
+    "version": 4,
+    "tables": {
+      "connections": {
+        "[shape 1]": {
+          "required": true,
+          "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; authority: { kind: \"oauth\"; issuer: string; grantedScopes: string[] } | { kind: \"managed\"; reference: string | number | boolean | null | json[] | { [key: string]: json } } | { kind: \"credential\"; server: string; parameters: { [key: string]: string } } | { kind: \"secret\" } }"
+        },
+        "[shape 2]": {
+          "required": true,
+          "type": "{ id: string; provider: string; services: string[]; label: string; account: { subject: string; email?: string; displayName?: string }; status: \"active\" | \"needs-reauth\" | \"revoked\" | \"error\"; statusReason?: string | { en: string; ja?: string }; createdAt: number; authorizedAt: number; grantedScopes: string[]; issuer: string }"
+        }
+      },
+      "grants": {
+        "botId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "assignedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "clients": {
+        "provider": {
+          "required": true,
+          "type": "string"
+        },
+        "clientId": {
+          "required": true,
+          "type": "string"
+        },
+        "authMethod": {
+          "required": false,
+          "type": "\"none\" | \"client_secret_post\" | \"client_secret_basic\""
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "removals": {
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "provider": {
+          "required": true,
+          "type": "string"
+        },
+        "subject": {
+          "required": true,
+          "type": "string"
+        },
+        "reference": {
+          "required": true,
+          "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+        },
+        "label": {
+          "required": true,
+          "type": "string"
+        },
+        "email": {
+          "required": false,
+          "type": "string"
+        },
+        "since": {
+          "required": true,
+          "type": "number"
+        },
+        "problem": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "workspace_grants": {
+        "workspaceId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "assignedAt": {
+          "required": true,
+          "type": "number"
+        }
+      }
+    }
+  },
+  "LEGACY_CONNECTORS_DOMAIN": {
+    "name": "dsh_bot_connectors",
+    "version": 3,
+    "tables": {
+      "actions": {
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "botId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "tool": {
+          "required": true,
+          "type": "string"
+        },
+        "args": {
+          "required": true,
+          "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+        },
+        "preview": {
+          "required": true,
+          "type": "{ title: string; fields: { label: string; value: string }[]; body?: string }"
+        },
+        "snapshot": {
+          "required": false,
+          "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+        },
+        "connectionId": {
+          "required": false,
+          "type": "string"
+        },
+        "sessionId": {
+          "required": true,
+          "type": "string"
+        },
+        "createdAt": {
+          "required": true,
+          "type": "number"
+        },
+        "expiresAt": {
+          "required": true,
+          "type": "number"
+        },
+        "status": {
+          "required": true,
+          "type": "{ state: \"pending\" } | { state: \"approved\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number } } | { state: \"executing\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number }; startedAt: number } | { state: \"succeeded\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number }; startedAt: number; finishedAt: number; result: string | number | boolean | null | json[] | { [key: string]: json }; text?: string } | { state: \"failed\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number }; startedAt?: number; finishedAt: number; reason: string } | { state: \"interrupted\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number }; startedAt: number; finishedAt: number } | { state: \"rejected\"; decision: { decision: \"approve\" | \"reject\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number } } | { state: \"expired\"; finishedAt: number } | { state: \"cancelled\"; finishedAt: number }"
+        }
+      },
+      "permissions": {
+        "botId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "tool": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": false,
+          "type": "string"
+        },
+        "permission": {
+          "required": true,
+          "type": "\"allow\" | \"ask\" | \"disallow\""
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "settings": {
+        "botId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "enabled": {
+          "required": true,
+          "type": "boolean"
+        },
+        "values": {
+          "required": true,
+          "type": "{ [key: string]: string | number | boolean }"
+        },
+        "events": {
+          "required": false,
+          "type": "\"off\" | \"notify\" | \"queue\""
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "workspace_settings": {
+        "workspaceId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "enabled": {
+          "required": true,
+          "type": "boolean"
+        },
+        "values": {
+          "required": true,
+          "type": "{ [key: string]: string | number | boolean }"
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "workspace_permissions": {
+        "workspaceId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "tool": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": false,
+          "type": "string"
+        },
+        "permission": {
+          "required": true,
+          "type": "\"allow\" | \"ask\" | \"disallow\""
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      }
+    }
+  },
+  "LEGACY_EVENTS_DOMAIN": {
+    "name": "dsh_bot_connector_events",
+    "version": 1,
+    "tables": {
+      "events": {
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "botId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "key": {
+          "required": true,
+          "type": "string"
+        },
+        "kind": {
+          "required": true,
+          "type": "string"
+        },
+        "occurredAt": {
+          "required": true,
+          "type": "number"
+        },
+        "receivedAt": {
+          "required": true,
+          "type": "number"
+        },
+        "summary": {
+          "required": true,
+          "type": "string"
+        },
+        "ref": {
+          "required": true,
+          "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+        },
+        "own": {
+          "required": true,
+          "type": "boolean"
+        },
+        "gap": {
+          "required": true,
+          "type": "boolean"
+        },
+        "state": {
+          "required": true,
+          "type": "\"new\" | \"notified\" | \"acked\""
+        },
+        "sender": {
+          "required": false,
+          "type": "{ kind: \"self\" } | { kind: \"external\"; address: string; verified: boolean } | { kind: \"anonymous\" }"
+        }
+      },
+      "cursors": {
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "cursor": {
+          "required": true,
+          "type": "string | number | boolean | null | json[] | { [key: string]: json }"
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      }
+    }
+  },
+  "LEGACY_SENDERS_DOMAIN": {
+    "name": "dsh_bot_senders",
+    "version": 1,
+    "tables": {
+      "policies": {
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "unknown": {
+          "required": true,
+          "type": "\"allow\" | \"ask\" | \"deny\""
+        },
+        "rules": {
+          "required": true,
+          "type": "({ match: { kind: \"address\" | \"domain\"; value: string }; verdict: \"allow\" | \"deny\"; decidedAt: number; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string } })[]"
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      },
+      "inquiries": {
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "connectionId": {
+          "required": true,
+          "type": "string"
+        },
+        "connectorId": {
+          "required": true,
+          "type": "string"
+        },
+        "address": {
+          "required": true,
+          "type": "string"
+        },
+        "held": {
+          "required": true,
+          "type": "({ key: string; kind: string; occurredAt: number; summary: string; ref: string | number | boolean | null | json[] | { [key: string]: json }; sender: { kind: \"self\" } | { kind: \"external\"; address: string; verified: boolean } | { kind: \"anonymous\" } })[]"
+        },
+        "arrived": {
+          "required": true,
+          "type": "number"
+        },
+        "createdAt": {
+          "required": true,
+          "type": "number"
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        },
+        "expiresAt": {
+          "required": true,
+          "type": "number"
+        },
+        "status": {
+          "required": true,
+          "type": "{ state: \"pending\" } | { state: \"answered\"; choice: \"allow-address\" | \"allow-domain\" | \"deny-address\" | \"deny-domain\"; origin: { kind: \"web\" } | { kind: \"channel\"; channelId: string; channelName: string; person: string }; at: number } | { state: \"covered\"; verdict: \"allow\" | \"deny\"; at: number } | { state: \"expired\"; at: number }"
+        }
+      },
+      "migrations": {
+        "connections": {
+          "required": true,
+          "type": "string[]"
+        },
+        "at": {
+          "required": true,
+          "type": "number"
+        }
+      }
+    }
+  },
+  "LEGACY_MCP_DOMAIN": {
+    "name": "dsh_bot_mcp",
+    "version": 1,
+    "tables": {
+      "servers": {
+        "definition": {
+          "required": true,
+          "type": "{ id: string; name: string; transport: { kind: \"http\"; url: string } | { kind: \"stdio\"; command: string; args: string[]; cwd?: string; env: { [key: string]: string }; accountEnv: string[]; setup?: string }; auth: { kind: \"none\" } | { kind: \"header\"; header: { kind: \"bearer\" } | { kind: \"header\"; name: string } } | { kind: \"oauth\"; scopes: string[] }; sessions: \"main\" | \"working\" | \"bot\"; tools: ({ mcpName: string; name?: string; description: string; inputSchema: unknown; annotations?: { [key: string]: unknown }; permission?: \"allow\" | \"ask\" | \"disallow\"; unusable?: string })[]; state: \"draft\" | \"active\" | \"changed\" }"
+        },
+        "oauth": {
+          "required": false,
+          "type": "{ resource: string; resourceMetadataUrl: string; authorizationServer: string; authorizationEndpoint: string; tokenEndpoint: string; registrationEndpoint?: string; revocationEndpoint?: string; scopes: string[]; scopesSupported: string[]; tokenEndpointAuthMethods: (\"none\" | \"client_secret_post\" | \"client_secret_basic\")[]; discoveredAt: number }"
+        },
+        "carried": {
+          "required": true,
+          "type": "({ mcpName: string; name?: string; description: string; inputSchema: unknown; annotations?: { [key: string]: unknown }; permission?: \"allow\" | \"ask\" | \"disallow\"; unusable?: string })[]"
+        },
+        "updatedAt": {
+          "required": true,
+          "type": "number"
+        }
+      }
+    }
+  }
+}

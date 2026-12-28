@@ -1,28 +1,28 @@
+import type { BotConnectorActionsApi } from "./approvals"
 import type { BotsApi } from "./bots"
 import type { BotChannelsApi } from "./channels"
-import type { BotConnectionsApi } from "./connections"
-import type { BotConnectorActionsApi, BotConnectorStreamsApi, BotConnectorsApi } from "./connectors"
 import type { BotEnvironmentApi } from "./environment"
 import type { BotEnvironmentHostApi } from "./environment-host"
 import type { BotFeedbackApi } from "./feedback"
 import type { BotFilesApi } from "./files-api"
 import type { BotHeartbeatApi } from "./heartbeat"
+import type { BotInboxApi } from "./inbox"
+import type { BotInquiriesApi } from "./inquiries"
 import type { BotInteractionsApi } from "./interactions"
 import type { BotMainInputApi } from "./main-input"
 import type { BotMainViewApi } from "./main-view"
 import type { BotMainsApi } from "./mains"
 import type { BotManagedSessionsApi } from "./managed-sessions"
-import type { BotMcpServersApi } from "./mcp-servers"
+import type { BotMigrationApi } from "./migration"
 import type { BotNotesApi } from "./notes"
 import type { BotOnboardingApi } from "./onboarding"
+import type { BotConnectorStreamsApi } from "./panels"
 import type { BotGroupsApi } from "./peers"
-import type { BotSendersApi } from "./senders"
 import type { BotSettingsApi } from "./settings"
 import type { BotSkillsApi } from "./skills"
 import type { BotSpacesApi } from "./spaces"
 import type { BotVaultsApi } from "./vaults"
 import type { BotWebApi } from "./web"
-import type { WorkspaceConnectorsApi } from "./workspace-connectors"
 import type { BotWorkspacesApi } from "./workspaces"
 
 export const REMOTE_PACKAGE = "@loutres/dsh-bot-core"
@@ -34,16 +34,16 @@ export interface BotCoreApi {
   readonly botFiles: BotFilesApi
   readonly botChannels: BotChannelsApi
   readonly botInteractions: BotInteractionsApi
-  readonly botConnectors: BotConnectorsApi
   readonly botConnectorActions: BotConnectorActionsApi
-  readonly botConnections: BotConnectionsApi
-  readonly botMcpServers: BotMcpServersApi
+  readonly botMigration: BotMigrationApi
   readonly botConnectorStreams: BotConnectorStreamsApi
   readonly botWeb: BotWebApi
   readonly botManagedSessions: BotManagedSessionsApi
   readonly botWorkspaces: BotWorkspacesApi
   readonly botMains: BotMainsApi
   readonly botHeartbeat: BotHeartbeatApi
+  readonly botInbox: BotInboxApi
+  readonly botInquiries: BotInquiriesApi
   readonly botMainView: BotMainViewApi
   readonly botMainInput: BotMainInputApi
   readonly botSkills: BotSkillsApi
@@ -53,11 +53,9 @@ export interface BotCoreApi {
   readonly botEnvironmentHost: BotEnvironmentHostApi
   readonly botOnboarding: BotOnboardingApi
   readonly botVaults: BotVaultsApi
-  readonly botSenders: BotSendersApi
   readonly botGroups: BotGroupsApi
   readonly botSpaces: BotSpacesApi
   readonly botFeedback: BotFeedbackApi
-  readonly workspaceConnectors: WorkspaceConnectorsApi
 }
 
 export type RemoteNamespace = keyof BotCoreApi
@@ -67,16 +65,16 @@ export const REMOTE_NAMESPACES = [
   "botFiles",
   "botChannels",
   "botInteractions",
-  "botConnectors",
   "botConnectorActions",
-  "botConnections",
-  "botMcpServers",
+  "botMigration",
   "botConnectorStreams",
   "botWeb",
   "botManagedSessions",
   "botWorkspaces",
   "botMains",
   "botHeartbeat",
+  "botInbox",
+  "botInquiries",
   "botMainView",
   "botMainInput",
   "botSkills",
@@ -86,11 +84,9 @@ export const REMOTE_NAMESPACES = [
   "botEnvironmentHost",
   "botOnboarding",
   "botVaults",
-  "botSenders",
   "botGroups",
   "botSpaces",
   "botFeedback",
-  "workspaceConnectors",
 ] as const satisfies readonly RemoteNamespace[]
 
 export const REMOTE_CONTRACT_CODES = [
@@ -173,16 +169,6 @@ export const REMOTE_METHODS: {
     },
     hold: { parameters: [{ name: "sessionId" }, { name: "interactionId" }] },
   },
-  botConnectors: {
-    watch: {
-      parameters: [{ name: "botId" }, { name: "cursor", optional: true }],
-      stream: true,
-      cancellable: true,
-    },
-    configure: { parameters: [{ name: "botId" }, { name: "connectorId" }, { name: "change" }] },
-    setPermission: { parameters: [{ name: "botId" }, { name: "change" }] },
-    retry: { parameters: [{ name: "botId" }, { name: "connectorId" }] },
-  },
   botConnectorActions: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     watchWaiting: { parameters: [], stream: true, cancellable: true },
@@ -195,35 +181,14 @@ export const REMOTE_METHODS: {
       ],
     },
   },
-  botMcpServers: {
-    watch: { parameters: [], stream: true, cancellable: true },
-    create: { parameters: [{ name: "draft" }] },
-    update: { parameters: [{ name: "id" }, { name: "change" }] },
-    deleteServer: { parameters: [{ name: "id" }] },
-    discover: { parameters: [{ name: "id" }] },
-    registerClient: { parameters: [{ name: "id" }, { name: "origin" }] },
-    loadTools: { parameters: [{ name: "id" }, { name: "source" }] },
-    pin: { parameters: [{ name: "id" }, { name: "permissions" }] },
-    setDefaultPermission: {
-      parameters: [{ name: "id" }, { name: "mcpName" }, { name: "permission" }],
-    },
-  },
-  botConnections: {
-    watch: { parameters: [], stream: true, cancellable: true },
-    configureClient: { parameters: [{ name: "provider" }, { name: "change" }] },
-    authorize: { parameters: [{ name: "request" }] },
-    begin: { parameters: [{ name: "request" }] },
-    submit: { parameters: [{ name: "attemptId" }, { name: "stepId" }, { name: "answer" }] },
-    cancel: { parameters: [{ name: "attemptId" }] },
-    watchAttempt: { parameters: [{ name: "attemptId" }], stream: true, cancellable: true },
-    connectCredential: { parameters: [{ name: "request" }] },
-    rename: { parameters: [{ name: "connectionId" }, { name: "label" }] },
-    assign: { parameters: [{ name: "botId" }, { name: "connectionId" }, { name: "assigned" }] },
-    disconnect: { parameters: [{ name: "connectionId" }] },
+  botMigration: {
+    status: { parameters: [{ name: "origin" }] },
+    watch: { parameters: [{ name: "origin" }], stream: true, cancellable: true },
   },
   botConnectorStreams: {
+    watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     open: {
-      parameters: [{ name: "botId" }, { name: "connectorId" }, { name: "stream" }],
+      parameters: [{ name: "botId" }, { name: "entryId" }, { name: "stream" }],
       stream: true,
       cancellable: true,
       uplink: true,
@@ -261,6 +226,12 @@ export const REMOTE_METHODS: {
   botHeartbeat: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     configure: { parameters: [{ name: "botId" }, { name: "settings" }] },
+  },
+  botInbox: {
+    delivery: { parameters: [{ name: "botId" }, { name: "entryId" }] },
+    setDelivery: {
+      parameters: [{ name: "botId" }, { name: "entryId" }, { name: "delivery" }],
+    },
   },
   botMainView: {
     watch: {
@@ -360,19 +331,10 @@ export const REMOTE_METHODS: {
     revoke: { parameters: [{ name: "botId" }, { name: "grantId" }] },
     acknowledgeIncident: { parameters: [{ name: "botId" }, { name: "incidentId" }] },
   },
-  botSenders: {
-    watch: { parameters: [], stream: true, cancellable: true },
-    setUnknown: { parameters: [{ name: "connectionId" }, { name: "unknown" }] },
-    putRules: { parameters: [{ name: "connectionId" }, { name: "rules" }] },
-    removeRule: { parameters: [{ name: "connectionId" }, { name: "match" }] },
-    copy: { parameters: [{ name: "fromConnectionId" }, { name: "toConnectionId" }] },
-    recipients: {
-      parameters: [{ name: "connectorId" }, { name: "connectionId" }],
-      cancellable: true,
-    },
-    watchBot: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
+  botInquiries: {
+    watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     watchWaiting: { parameters: [], stream: true, cancellable: true },
-    answer: { parameters: [{ name: "inquiryId" }, { name: "choice" }] },
+    answer: { parameters: [{ name: "botId" }, { name: "inquiryId" }, { name: "choice" }] },
   },
   botGroups: {
     watch: { parameters: [], stream: true, cancellable: true },
@@ -408,17 +370,6 @@ export const REMOTE_METHODS: {
     setWorkspaceEnabled: { parameters: [{ name: "workspaceId" }, { name: "enabled" }] },
     setStatus: { parameters: [{ name: "reportId" }, { name: "status" }] },
     deleteReport: { parameters: [{ name: "reportId" }] },
-  },
-  workspaceConnectors: {
-    watch: { parameters: [{ name: "workspaceId" }], stream: true, cancellable: true },
-    watchTools: { parameters: [], stream: true, cancellable: true },
-    configure: {
-      parameters: [{ name: "workspaceId" }, { name: "connectorId" }, { name: "change" }],
-    },
-    setPermission: { parameters: [{ name: "workspaceId" }, { name: "change" }] },
-    setGrant: {
-      parameters: [{ name: "workspaceId" }, { name: "connectionId" }, { name: "granted" }],
-    },
   },
 }
 

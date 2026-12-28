@@ -38,18 +38,30 @@ describe("DesktopControl", () => {
   it("reports a person operating and the bot's request as the connector's status", () => {
     const control = new DesktopControl(() => 1)
     const viewer = Symbol("v")
-    expect(control.status("b1")).toEqual({})
+    expect(control.status("b1")).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/bot is operating/) }),
+      tone: "neutral",
+    })
     const request = control.request("b1", "log in")
     expect(() => control.request("b1", "again")).toThrow(/^HANDOFF_PENDING/)
+    expect(control.status("b1")).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/waits for a person/) }),
+      tone: "warning",
+      request,
+    })
     control.take("b1", viewer)
     expect(control.status("b1")).toEqual({
-      note: expect.objectContaining({ en: expect.stringMatching(/person is operating/) }),
+      text: expect.objectContaining({ en: expect.stringMatching(/person is operating/) }),
+      tone: "busy",
       operatedBy: "person",
       request,
     })
     control.endRequest("b1", request.id)
     control.release("b1", viewer, "handed-back")
-    expect(control.status("b1")).toEqual({})
+    expect(control.status("b1")).toEqual({
+      text: expect.objectContaining({ en: expect.stringMatching(/bot is operating/) }),
+      tone: "neutral",
+    })
   })
 })
 

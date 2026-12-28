@@ -1,9 +1,8 @@
 import * as desktop from "../../connector-desktop/client"
-import * as proton from "../../connector-proton/client"
 
-type ClientContext = Parameters<typeof desktop.apply>[0] & Parameters<typeof proton.apply>[0]
+type ClientContext = Parameters<typeof desktop.apply>[0]
 
-const ROW_CLIENTS = [desktop, proton] as const
+const ROW_CLIENTS = [desktop] as const
 
 export const inject = [...new Set(ROW_CLIENTS.flatMap((client) => client.inject))]
 

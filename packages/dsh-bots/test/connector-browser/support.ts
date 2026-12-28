@@ -1,11 +1,19 @@
 import type {
-  BotConnectorEnvironment,
+  BotEnvironment,
   BotEnvironmentCommand,
   BotEnvironmentCommandResult,
   BotEnvironmentProcess,
   BotEnvironmentSpawn,
-} from "@loutres/dsh-bot-core"
+  BotVaultAccess,
+} from "@loutres/dsh-bot-core/capabilities"
+import type {
+  ConnectorContext,
+  ConnectorRun,
+  ConnectorSettingValues,
+  ImageInput,
+} from "@loutres/dsh-connectors/contract"
 import { GENERATED_SERVER } from "../../src/connector-browser/host/catalog"
+import type { BrowserAttachment } from "../../src/connector-browser/host/session"
 
 export function fakeProcess(answer?: (message: Record<string, unknown>) => unknown) {
   const written: Record<string, unknown>[] = []
@@ -105,7 +113,7 @@ export function fakeEnvironment(
   const commands: BotEnvironmentCommand[] = []
   const spawned: BotEnvironmentSpawn[] = []
   const files = new Map<string, Uint8Array>()
-  const environment: BotConnectorEnvironment = {
+  const environment: BotEnvironment = {
     workspace: "/home/bot/workspace",
     async exec(command) {
       commands.push(command)
@@ -141,4 +149,80 @@ export const deadline = (ms: number) => AbortSignal.timeout(ms)
 
 export const settle = async (rounds = 5) => {
   for (let index = 0; index < rounds; index++) await new Promise((resolve) => setImmediate(resolve))
+}
+
+export function contextOf(
+  environment: BotEnvironment,
+  options: { readonly settings?: ConnectorSettingValues; readonly vault?: BotVaultAccess } = {},
+): ConnectorContext {
+  return {
+    target: { kind: "bot", id: "b1", title: "Bot" },
+    entry: {
+      id: "entry-1",
+      source: "catalog",
+      connector: "browser",
+      scope: { kind: "target", target: { kind: "bot", id: "b1" } },
+    },
+    settings: options.settings ?? {},
+    signal: new AbortController().signal,
+    capability(key: string) {
+      if (key === "bot.environment") return environment
+      if (key === "bot.vault" && options.vault !== undefined) return options.vault
+      throw new Error(`the test has no "${key}" capability`)
+    },
+  } as unknown as ConnectorContext
+}
+
+export function browserRun(
+  environment: BotEnvironment,
+  attachment: BrowserAttachment,
+  options: {
+    readonly admit?: string | null
+    readonly caller?: boolean
+    readonly settings?: ConnectorSettingValues
+    readonly vault?: BotVaultAccess
+  } = {},
+): ConnectorRun<unknown, BrowserAttachment> & { readonly admitted: ImageInput[] } {
+  const admitted: ImageInput[] = []
+  const admit = options.admit ?? "ok"
+  return {
+    admitted,
+    target: { kind: "bot", id: "b1", title: "Bot" },
+    entry: {
+      id: "entry-1",
+      source: "catalog",
+      connector: "browser",
+      scope: { kind: "target", target: { kind: "bot", id: "b1" } },
+    },
+    settings: options.settings ?? {},
+    signal: new AbortController().signal,
+    trigger: { kind: "call" },
+    attachment,
+    capability(key: string) {
+      if (key === "bot.environment") return environment
+      if (key === "bot.vault" && options.vault !== undefined) return options.vault
+      throw new Error(`the test has no "${key}" capability`)
+    },
+    ...(options.caller === false || options.admit === null
+      ? {}
+      : {
+          caller: {
+            sessionId: "s1",
+            async admitImage(input: ImageInput) {
+              admitted.push(input)
+              return admit === "ok"
+                ? {
+                    ok: true as const,
+                    image: {
+                      id: "img-1",
+                      width: 10,
+                      height: 10,
+                      source: { width: 10, height: 10 },
+                    },
+                  }
+                : { ok: false as const, reason: admit }
+            },
+          },
+        }),
+  } as unknown as ConnectorRun<unknown, BrowserAttachment> & { readonly admitted: ImageInput[] }
 }

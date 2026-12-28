@@ -14,8 +14,8 @@ import {
   purgeIncidentNotices,
 } from "../../src/discord/host/incidents/records"
 import { renderIncidentCard } from "../../src/discord/host/incidents/render"
+import { openInquiryCards } from "../../src/discord/host/inquiries/records"
 import { openProfileRecords } from "../../src/discord/host/profile/records"
-import { openInquiryCards } from "../../src/discord/host/senders/records"
 import {
   ALLOWED,
   CHANNEL_SETTINGS,

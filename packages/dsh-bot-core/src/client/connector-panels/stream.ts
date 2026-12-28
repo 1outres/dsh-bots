@@ -1,12 +1,12 @@
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
 import type { ConnectorPanelStream } from "../../connector-panel-contract"
-import type { ConnectorJson } from "../../shared/connectors"
 import type { RemoteMount } from "../remote"
 import type { DuplexStreamHandle } from "../types"
 
 export function openConnectorStream(
   mount: Promise<RemoteMount>,
   botId: string,
-  connectorId: string,
+  entryId: string,
   name: string,
 ): ConnectorPanelStream {
   let handle: DuplexStreamHandle<ConnectorJson, ConnectorJson> | undefined
@@ -16,7 +16,7 @@ export function openConnectorStream(
   const opened = mount.then((mounted) => {
     if (mounted.status === "failed") throw new Error(mounted.error)
     if (disposed) return undefined
-    handle = mounted.remote.botConnectorStreams.open(botId, connectorId, name)
+    handle = mounted.remote.botConnectorStreams.open(botId, entryId, name)
     for (const item of queued.splice(0)) handle.send(item)
     if (ended) handle.end()
     return handle

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { settle } from "./connectors-support"
+import { settle } from "./approvals-support"
 import { DEEP, exited, job, LIGHT, MINUTE, NOW, scheduleSetup, turnEnd } from "./schedule-support"
 
 async function stored(setup: ReturnType<typeof scheduleSetup>, overrides = {}) {

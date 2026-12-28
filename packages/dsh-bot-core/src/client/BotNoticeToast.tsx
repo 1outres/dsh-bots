@@ -15,6 +15,7 @@ const TEXT: { readonly [Kind in BotNotice["kind"]]: MessageKey } = {
   "archived-not-openable": "session.archived.hint",
   "main-started": "toast.mainStarted",
   "main-unchanged": "toast.mainUnchanged",
+  migration: "toast.migration",
 }
 
 const ICON: { readonly [Tone in NoticeTone]: ReactNode } = {
@@ -35,7 +36,13 @@ export interface NoticeToastProps {
   readonly actions: NoticeActions
 }
 
-const paramsOf = (notice: BotNotice) => ("name" in notice ? { name: notice.name } : undefined)
+const paramsOf = (notice: BotNotice) => {
+  if ("name" in notice) return { name: notice.name }
+  if (notice.kind === "migration") {
+    return { waiting: String(notice.waiting), skipped: String(notice.skipped) }
+  }
+  return undefined
+}
 
 export function BotNoticeToast({ t, notices, actions }: NoticeToastProps) {
   const shown = useObservable(notices)

@@ -1,33 +1,19 @@
 import { describe, expect, it, vi } from "vitest"
 import type { ActionsHub } from "../src/client/approvals/hub"
-import type { ConnectorsHub } from "../src/client/connectors-hub"
+import type { ConnectorPanelsHub } from "../src/client/connector-panels/model"
 import { ACTIONS_PANEL, createSidePanels } from "../src/client/shell/side-panels"
 import { builtinShellEntries, createShellMenu, type ShellMenuEntry } from "../src/client/shell-menu"
 import { createViewer } from "../src/client/viewer"
-import type { ConnectorActionView } from "../src/shared/connectors"
+import type { ConnectorActionView } from "../src/shared/approvals"
 import { bot, idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./support/client"
-import { probeView } from "./support/connectors-client"
-
-const plainView = probeView()
-const idleView = {
-  ...plainView,
-  connector: {
-    ...plainView.connector,
-    panel: {
-      title: { en: "Desktop" },
-      icon: "desktop" as const,
-      presentation: "popover" as const,
-      streams: [],
-    },
-  },
-}
+import { desktopPanel, readyPanels } from "./support/panels"
 
 const sources = (viewer = createViewer()) => ({
   viewer,
   panels: createSidePanels(viewer),
   approvals: idleApprovals,
   inquiries: idleInquiries,
-  connectors: idleConnectorPanels.connectors,
+  connectorPanels: idleConnectorPanels.panels,
 })
 
 describe("shell menu", () => {
@@ -125,27 +111,24 @@ describe("shell menu", () => {
     const approvals: ActionsHub = {
       feed: () => ({ ...actions, decide: idleApprovals.feed("x").decide }),
     }
-    const requested = value({
-      status: "ready" as const,
-      snapshot: {
-        botId: "x",
-        connectors: [
-          {
-            ...idleView,
-            status: { request: { id: "r", reason: "log in", since: 1 } },
+    const requested = value(
+      readyPanels([
+        desktopPanel({
+          status: {
+            text: { en: "Waiting" },
+            tone: "warning",
+            request: { id: "r", reason: "log in", since: 1 },
           },
-        ],
-      },
-    })
-    const connectors: ConnectorsHub = {
-      feed: () => ({ ...idleConnectorPanels.connectors.feed("x"), ...requested }),
-    }
+        }),
+      ]),
+    )
+    const connectorPanels: ConnectorPanelsHub = { feed: () => requested }
     const entry = builtinShellEntries({
       viewer,
       panels,
       approvals,
       inquiries: idleInquiries,
-      connectors,
+      connectorPanels,
     }).find((item) => item.id === "bot-core.actions")
     if (entry === undefined) throw new Error("no Actions entry")
     const context = { bot: bot("x", "m1"), sessionId: "m1" }

@@ -6,6 +6,7 @@ type ReadyState = "connecting" | "open" | "closing" | "closed"
 
 export interface ChannelEvents {
   control(holder: ScreenHolder, request: ScreenRequest | null): void
+  size(width: number, height: number): void
 }
 
 export class ScreenChannel {
@@ -52,6 +53,7 @@ export class ScreenChannel {
         }
         const down = parseScreenDown(item)
         if (down.type === "control") this.events.control(down.holder, down.request)
+        else if (down.type === "size") this.events.size(down.width, down.height)
         else this.onmessage?.({ data: base64ToBytes(down.data).buffer })
       }
     } catch (error) {

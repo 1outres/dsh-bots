@@ -1,4 +1,4 @@
-import type { ConnectorActionView, ConnectorDecision } from "../../shared/connectors"
+import type { ConnectorActionView, ConnectorDecision } from "../../shared/approvals"
 import type { DecisionOutcome } from "../approvals/actions-model"
 import { useDecision } from "../approvals/use-decision"
 import { actionTone, deciderOf, decisionOf } from "../approvals/view"

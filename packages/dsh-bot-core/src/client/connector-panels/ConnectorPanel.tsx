@@ -1,3 +1,4 @@
+import type { ConnectorText, PanelView } from "@loutres/dsh-connectors/contract"
 import { type KeyboardEvent, type ReactNode, useMemo } from "react"
 import type {
   ConnectorPanelFrame,
@@ -5,22 +6,16 @@ import type {
   ConnectorPanelSlot,
 } from "../../connector-panel-contract"
 import type { BotView } from "../../shared/bots"
-import type {
-  BotConnectorView,
-  ConnectorPanelPresentation,
-  ConnectorText,
-} from "../../shared/connectors"
-import { ConnectorPreparing } from "../connector-preparing"
-import type { ConnectorsFeed } from "../connectors-hub"
 import type { PanelWidth } from "../files/panel-width"
 import { useObservable } from "../hooks"
-import { IconAlert } from "../icons"
+import { IconConnectors } from "../icons"
 import { POPOVER_BODY_BOUNDS, PopoverPanelFrame } from "../shell/PopoverPanelFrame"
 import { SidePanelFrame } from "../shell/SidePanelFrame"
 import type { Translate } from "../types"
-import { Button, EmptyState, ErrorText, Group } from "../ui"
+import { Button, EmptyState, ErrorText } from "../ui"
 import type { OpenConnectorStream } from "./face"
-import { CONNECTOR_PANEL_GLYPHS } from "./icons"
+import { panelGlyph } from "./icons"
+import type { ConnectorPanelsFeed, ConnectorPanelsState } from "./model"
 
 export const CONNECTOR_PANEL_SLOT: ConnectorPanelSlot = "bot-core.connector.panel"
 
@@ -43,7 +38,7 @@ export type ConnectorPanelPlacement =
     }
 
 const FRAMES: {
-  readonly [Presentation in ConnectorPanelPresentation]: Extract<
+  readonly [Presentation in PanelView["presentation"]]: Extract<
     ConnectorPanelFrame,
     { readonly presentation: Presentation }
   >
@@ -59,29 +54,59 @@ export interface ConnectorPanelViewProps {
   readonly sessionId: string
   readonly connectorId: string
   readonly placement: ConnectorPanelPlacement
-  readonly feed: ConnectorsFeed
+  readonly feed: ConnectorPanelsFeed
   readonly renderSlot: RenderConnectorSlot
   readonly openStream: OpenConnectorStream
   openSettings(): void
   close(): void
 }
 
+function panelOf(state: ConnectorPanelsState, connectorId: string): PanelView | undefined {
+  return state.status === "ready"
+    ? state.snapshot.panels.find((panel) => panel.connector === connectorId)
+    : undefined
+}
+
+function titleOf(
+  state: ConnectorPanelsState,
+  panel: PanelView | undefined,
+  connectorId: string,
+  text: (value: ConnectorText) => string,
+): string {
+  if (panel !== undefined) return text(panel.title)
+  const named =
+    state.status === "ready"
+      ? state.snapshot.connectors.find((connector) => connector.id === connectorId)
+      : undefined
+  return named === undefined ? connectorId : text(named.name)
+}
+
+function StatusNote(props: {
+  readonly status: PanelView["status"]
+  readonly text: (value: ConnectorText) => string
+}) {
+  const { status } = props
+  if (status === undefined) return null
+  const shown = props.text(status.text)
+  return (
+    <span
+      className="dshb-cpanel-note"
+      title={shown}
+      data-tone={status.tone}
+      data-dshb-cpanel-note=""
+    >
+      {shown}
+    </span>
+  )
+}
+
 export function ConnectorPanelView(props: ConnectorPanelViewProps) {
   const { t, text, connectorId, placement } = props
   const state = useObservable(props.feed)
-  const view =
-    state.status === "ready"
-      ? state.snapshot.connectors.find((entry) => entry.connector.id === connectorId)
-      : undefined
-  const panel = view?.connector.panel
-  const title = panel === undefined ? connectorId : text(panel.title)
-  const note = view?.status.note
-  const held = view?.status.operatedBy === "person"
-  const trailing = note !== undefined && (
-    <span className="dshb-cpanel-note" title={text(note)} data-dshb-cpanel-note="">
-      {text(note)}
-    </span>
-  )
+  const panel = panelOf(state, connectorId)
+  const title = titleOf(state, panel, connectorId, text)
+  const held = panel?.status?.operatedBy === "person"
+  const trailing = <StatusNote status={panel?.status} text={text} />
   const closeLabel = t("connectorPanel.close", { title })
   const marks = {
     "data-dshb-connector-panel": connectorId,
@@ -92,21 +117,23 @@ export function ConnectorPanelView(props: ConnectorPanelViewProps) {
       {state.status === "loading" && <p className="dshb-panel-note">{t("files.loading")}</p>}
       {state.status === "failed" && (
         <div className="dshb-panel-note">
-          <ErrorText>
-            {t("connectorPanel.feedFailed", { message: state.failure.message })}
-          </ErrorText>
+          <ErrorText>{t("connectorPanel.feedFailed", { message: state.message })}</ErrorText>
         </div>
       )}
-      {state.status === "ready" && (view === undefined || panel === undefined) && (
+      {state.status === "ready" && panel === undefined && (
         <EmptyState
-          icon={<IconAlert size={28} />}
-          title={t("connectorPanel.gone", { title })}
-          marks={{ "data-dshb-cpanel-state": "gone" }}
+          icon={<IconConnectors size={28} />}
+          title={t("connectorPanel.notReady", { title })}
+          detail={t("connectorPanel.notReadyDetail")}
+          action={
+            <Button variant="secondary" onClick={props.openSettings}>
+              {t("connectorPanel.openSettings")}
+            </Button>
+          }
+          marks={{ "data-dshb-cpanel-state": "not-ready" }}
         />
       )}
-      {view !== undefined && panel !== undefined && (
-        <PanelBody {...props} view={view} title={title} />
-      )}
+      {panel !== undefined && <PanelBody {...props} panel={panel} title={title} />}
     </div>
   )
   switch (placement.presentation) {
@@ -153,100 +180,36 @@ export function ConnectorPanelView(props: ConnectorPanelViewProps) {
 }
 
 function PanelBody(
-  props: ConnectorPanelViewProps & { readonly view: BotConnectorView; readonly title: string },
+  props: ConnectorPanelViewProps & { readonly panel: PanelView; readonly title: string },
 ) {
-  const { t, view, title, bot, sessionId, connectorId, openStream, placement } = props
+  const { t, panel, title, bot, sessionId, openStream, placement } = props
   const open = useMemo(
-    () => (name: string) => openStream(bot.id, connectorId, name),
-    [openStream, bot.id, connectorId],
+    () => (name: string) => openStream(bot.id, panel.entryId, name),
+    [openStream, bot.id, panel.entryId],
   )
-  const { readiness, connector } = view
-  const Glyph =
-    connector.panel === undefined ? IconAlert : CONNECTOR_PANEL_GLYPHS[connector.panel.icon]
-  const icon = <Glyph size={28} />
-  switch (readiness.state) {
-    case "disabled":
-      return (
-        <EmptyState
-          icon={icon}
-          title={t("connectorPanel.disabled", { title })}
-          action={
-            <Button variant="secondary" onClick={props.openSettings}>
-              {t("connectorPanel.openSettings")}
-            </Button>
-          }
-          marks={{ "data-dshb-cpanel-state": "disabled" }}
-        />
-      )
-    case "unavailable":
-      return (
-        <EmptyState
-          icon={icon}
-          title={t(`connectorPanel.unavailable.${readiness.cause}`, { title })}
-          detail={readiness.reason}
-          marks={{ "data-dshb-cpanel-state": "unavailable" }}
-        />
-      )
-    case "preparing": {
-      const hint = connector.preparation?.hint
-      return (
-        <EmptyState
-          icon={icon}
-          title={hint === undefined ? t("connectorPanel.preparing", { title }) : props.text(hint)}
-          detail={
-            <Group>
-              <ConnectorPreparing t={t} text={props.text} readiness={readiness} />
-            </Group>
-          }
-          marks={{ "data-dshb-cpanel-state": "preparing" }}
-        />
-      )
-    }
-    case "failed":
-      return (
-        <EmptyState
-          icon={icon}
-          title={t("connectorPanel.failed", { title })}
-          detail={<ErrorText>{readiness.reason}</ErrorText>}
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                props.feed.retry(connectorId).catch((error: unknown) => {
-                  console.error(`bot-core: retrying connector "${connectorId}" failed`, error)
-                })
-              }}
-            >
-              {t("connectorPanel.retry")}
-            </Button>
-          }
-          marks={{ "data-dshb-cpanel-state": "failed" }}
-        />
-      )
-    case "ready":
-      return (
-        <>
-          {props.renderSlot(
-            CONNECTOR_PANEL_SLOT,
-            {
-              botId: bot.id,
-              sessionId,
-              connector: view,
-              frame: FRAMES[placement.presentation],
-              openStream: open,
-            },
-            {
-              entryKey: connectorId,
-              fallback: (
-                <EmptyState
-                  icon={icon}
-                  title={t("connectorPanel.missing", { title })}
-                  marks={{ "data-dshb-cpanel-state": "missing" }}
-                />
-              ),
-            },
-          )}
-        </>
-      )
-  }
+  const Glyph = panelGlyph(panel.icon)
+  return (
+    <>
+      {props.renderSlot(
+        CONNECTOR_PANEL_SLOT,
+        {
+          botId: bot.id,
+          sessionId,
+          connector: panel,
+          frame: FRAMES[placement.presentation],
+          openStream: open,
+        },
+        {
+          entryKey: panel.connector,
+          fallback: (
+            <EmptyState
+              icon={<Glyph size={28} />}
+              title={t("connectorPanel.missing", { title })}
+              marks={{ "data-dshb-cpanel-state": "missing" }}
+            />
+          ),
+        },
+      )}
+    </>
+  )
 }

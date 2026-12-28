@@ -9,19 +9,12 @@ import {
   BOT_SERVICE,
   type Bot,
   type BotChannel,
-  type BotConnectionOpener,
-  type BotConnectionProvider,
-  type BotConnector,
-  type BotConnectorEnvironment,
   type BotEnvironment,
   type BotEnvironmentInfo,
-  type BotOpenedConnection,
   type BotPresetChange,
   type BotSessionOptions,
-  type RegisteredConnector,
 } from "./contract"
 import type { ChannelCatalog } from "./host/channels/catalog"
-import type { ConnectionProviders } from "./host/connections/providers"
 import type { EnvironmentKeeper } from "./host/environment"
 import type { TemplateCatalog } from "./host/preset/types"
 import type { BotRegistry } from "./host/registry"
@@ -136,18 +129,10 @@ import {
 } from "./internal"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
+import type { ConnectorAction, ConnectorActionChange } from "./shared/approvals"
 import type { BotView } from "./shared/bots"
 import type { BotChannelField, BotChannelSharedField } from "./shared/channels"
-import type { ConnectorConnectionListing, OAuthClientView } from "./shared/connections"
-import type {
-  BotConnectorChange,
-  BotConnectorView,
-  ConnectorAction,
-  ConnectorActionChange,
-  ConnectorPermissionChange,
-  ConnectorToolPermission,
-} from "./shared/connectors"
-import type { McpServersBackend } from "./shared/mcp-servers"
+import type { BotEnvironmentMinimum } from "./shared/environment"
 import type {
   BotModelCatalog,
   BotModelChoice,
@@ -177,20 +162,6 @@ export interface BotBackend {
   ) => Promise<{ sessionId: string }>
   readonly models: BotModelsBackend
   readonly environments: Pick<EnvironmentKeeper, "register" | "current">
-  readonly mcpServers: { register(backend: McpServersBackend): () => void }
-  readonly connectionOpen: BotConnectionOpener
-  readonly connectionClient: (providerId: string) => OAuthClientView
-  readonly registerConnectionClient: (
-    providerId: string,
-    origin: string,
-  ) => Promise<OAuthClientView>
-  readonly forgetConnectionClient: (providerId: string) => Promise<void>
-  readonly connectorEnvironment: (botId: string) => BotConnectorEnvironment
-  readonly connectorConnections: (
-    botId: string,
-    connectorId: string,
-    providerId?: string,
-  ) => readonly ConnectorConnectionListing[]
   readonly environmentServices: { readonly attach: AttachEnvironmentServices }
   readonly compactors: { readonly attach: AttachCompaction }
   readonly toolViews: {
@@ -199,8 +170,14 @@ export interface BotBackend {
   }
   readonly mainPreparations: { register(preparation: MainPreparation): () => void }
   readonly connectors: BotConnectorsBackend
-  readonly connectionProviders: Pick<ConnectionProviders, "register" | "list">
-  readonly connectionForget: { forgetProvider(providerId: string): Promise<void> }
+  readonly connectorActions: (botId: string) => readonly ConnectorAction[]
+  readonly onConnectorActionChange: (
+    listener: (change: ConnectorActionChange) => void,
+  ) => () => void
+  readonly registerConnectorMinimum: (
+    connectorId: string,
+    minimum: BotEnvironmentMinimum,
+  ) => () => void
   readonly stayChannelSilent: StayChannelSilent
   readonly schedules: BotSchedulesBackend
   readonly managedSessions: BotManagedSessionsBackend
@@ -300,24 +277,6 @@ export interface BotManagedSessionsBackend {
 }
 
 export interface BotConnectorsBackend {
-  register(connector: RegisteredConnector): () => void
-  list(): readonly RegisteredConnector[]
-  forget(connectorId: string): Promise<void>
-  states(botId: string): readonly BotConnectorView[]
-  configure(
-    botId: string,
-    connectorId: string,
-    change: BotConnectorChange,
-  ): Promise<BotConnectorView>
-  retry(botId: string, connectorId: string): BotConnectorView
-  onStateChange(listener: (botId: string) => void): () => void
-  permissions(botId: string): readonly ConnectorToolPermission[]
-  setPermission(
-    botId: string,
-    change: ConnectorPermissionChange,
-  ): Promise<readonly ConnectorToolPermission[]>
-  actions(botId: string): readonly ConnectorAction[]
-  subscribe(listener: (change: ConnectorActionChange) => void): () => void
   watchTools: WatchConnectorTools
   toolAvailable: ConnectorToolAvailable
   callTool: CallConnectorTool
@@ -352,81 +311,16 @@ export class BotService extends Service implements Bot {
     return this[BACKEND].channels.list()
   }
 
-  registerConnector<A, H>(connector: BotConnector<A, H>): () => void {
-    return this[BACKEND].connectors.register(connector as RegisteredConnector)
-  }
-
-  connectors(): readonly RegisteredConnector[] {
-    return this[BACKEND].connectors.list()
-  }
-
-  async forgetConnector(connectorId: string): Promise<void> {
-    if (typeof connectorId !== "string" || connectorId.trim() === "") {
-      throw new Error("the connector id must be a name")
-    }
-    if (this[BACKEND].connectors.list().some((connector) => connector.id === connectorId)) {
-      throw new Error(
-        `connector "${connectorId}" is registered; unregister it before you forget it`,
-      )
-    }
-    await this[BACKEND].connectors.forget(connectorId)
-  }
-
-  async forgetConnectionProvider(providerId: string): Promise<void> {
-    if (typeof providerId !== "string" || providerId.trim() === "") {
-      throw new Error("the provider id must be a name")
-    }
-    if (this[BACKEND].connectionProviders.list().some((provider) => provider.id === providerId)) {
-      throw new Error(`provider "${providerId}" is registered; unregister it before you forget it`)
-    }
-    await this[BACKEND].connectionForget.forgetProvider(providerId)
-  }
-
-  registerConnectionProvider(provider: BotConnectionProvider): () => void {
-    return this[BACKEND].connectionProviders.register(provider)
-  }
-
-  connectionProviders(): readonly BotConnectionProvider[] {
-    return this[BACKEND].connectionProviders.list()
-  }
-
-  connectorStates(botId: string): readonly BotConnectorView[] {
-    return this[BACKEND].connectors.states(botId)
-  }
-
-  configureConnector(
-    botId: string,
-    connectorId: string,
-    change: BotConnectorChange,
-  ): Promise<BotConnectorView> {
-    return this[BACKEND].connectors.configure(botId, connectorId, change)
-  }
-
-  retryConnector(botId: string, connectorId: string): BotConnectorView {
-    return this[BACKEND].connectors.retry(botId, connectorId)
-  }
-
-  onConnectorStateChange(listener: (botId: string) => void): () => void {
-    return this[BACKEND].connectors.onStateChange(listener)
-  }
-
-  connectorPermissions(botId: string): readonly ConnectorToolPermission[] {
-    return this[BACKEND].connectors.permissions(botId)
-  }
-
-  setConnectorPermission(
-    botId: string,
-    change: ConnectorPermissionChange,
-  ): Promise<readonly ConnectorToolPermission[]> {
-    return this[BACKEND].connectors.setPermission(botId, change)
+  registerConnectorMinimum(connectorId: string, minimum: BotEnvironmentMinimum): () => void {
+    return this[BACKEND].registerConnectorMinimum(connectorId, minimum)
   }
 
   connectorActions(botId: string): readonly ConnectorAction[] {
-    return this[BACKEND].connectors.actions(botId)
+    return this[BACKEND].connectorActions(botId)
   }
 
   onConnectorActionChange(listener: (change: ConnectorActionChange) => void): () => void {
-    return this[BACKEND].connectors.subscribe(listener)
+    return this[BACKEND].onConnectorActionChange(listener)
   }
 
   registerTemplate(template: BotTemplate): () => void {
@@ -475,38 +369,6 @@ export class BotService extends Service implements Bot {
 
   onModelsChange(listener: (botId: string) => void): () => void {
     return this[BACKEND].models.subscribe(listener)
-  }
-
-  registerMcpServers(backend: McpServersBackend): () => void {
-    return this[BACKEND].mcpServers.register(backend)
-  }
-
-  connectionClient(providerId: string): OAuthClientView {
-    return this[BACKEND].connectionClient(providerId)
-  }
-
-  registerConnectionClient(providerId: string, origin: string): Promise<OAuthClientView> {
-    return this[BACKEND].registerConnectionClient(providerId, origin)
-  }
-
-  forgetConnectionClient(providerId: string): Promise<void> {
-    return this[BACKEND].forgetConnectionClient(providerId)
-  }
-
-  openConnection(connectionId: string): Promise<BotOpenedConnection> {
-    return this[BACKEND].connectionOpen(connectionId)
-  }
-
-  connectorEnvironment(botId: string): BotConnectorEnvironment {
-    return this[BACKEND].connectorEnvironment(botId)
-  }
-
-  connectorConnections(
-    botId: string,
-    connectorId: string,
-    providerId?: string,
-  ): readonly ConnectorConnectionListing[] {
-    return this[BACKEND].connectorConnections(botId, connectorId, providerId)
   }
 
   registerEnvironment(environment: BotEnvironment): () => void {

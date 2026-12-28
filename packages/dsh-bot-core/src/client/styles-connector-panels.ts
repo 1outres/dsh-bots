@@ -11,6 +11,8 @@ export const CONNECTOR_PANELS_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dshb-cpanel-note[data-tone="warning"] { color: var(--dsw-alias-state-warn-label); }
+.dshb-cpanel-image { display: block; flex: none; object-fit: contain; }
 .dshb-cpanel-body {
   flex: 1 1 auto;
   display: flex;

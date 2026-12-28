@@ -18,7 +18,7 @@ import { ShellRoot } from "../src/client/shell/ShellRoot"
 import { BOT_FILE_TAB_ID } from "../src/client/sidebar/file-tab"
 import { RefusedFileTab } from "../src/client/sidebar/RefusedFileTab"
 import { SessionRightbar } from "../src/client/sidebar/SessionRightbar"
-import { APPROVAL_DETAIL_PRIORITY, BOT_SESSION_PRIORITY } from "../src/client/slot-priority"
+import { BOT_SESSION_PRIORITY } from "../src/client/slot-priority"
 import type {
   ClientContext,
   Observable,
@@ -29,8 +29,6 @@ import type {
   WorkspaceSnapshot,
 } from "../src/client/types"
 import { MANAGED_WAIT_DOCK_ID, MANAGED_WAIT_DOCK_ORDER } from "../src/client/wiring/managed-waits"
-import { ApprovalDetail } from "../src/client/workspace-connectors/ApprovalDetail"
-import type { WorkspaceConnectorToolsState } from "../src/client/workspace-connectors/tools"
 import type { BotsSnapshot, BotView } from "../src/shared/bots"
 import type { BotChannelsSnapshot } from "../src/shared/channels"
 import type { BotDirectoryListing } from "../src/shared/files"
@@ -219,15 +217,6 @@ function fakeContext(options: FakeOptions = {}) {
     closed: [],
     channelNames: {},
   }
-  const botConnectors = {
-    watch: vi.fn((botId: string) => ({
-      dispose() {},
-      async *[Symbol.asyncIterator]() {
-        yield { botId, connectors: [] }
-        await new Promise(() => {})
-      },
-    })),
-  }
   const botConnectorActions = {
     watch: vi.fn((botId: string) => ({
       dispose() {},
@@ -246,24 +235,6 @@ function fakeContext(options: FakeOptions = {}) {
     decide: vi.fn(async () => ({
       ok: true as const,
       value: { accepted: false, reason: "not-found" },
-    })),
-  }
-  const botConnections = {
-    watch: vi.fn(() => ({
-      dispose() {},
-      async *[Symbol.asyncIterator]() {
-        yield { providers: [], connections: [], attempts: [] }
-        await new Promise(() => {})
-      },
-    })),
-  }
-  const botMcpServers = {
-    watch: vi.fn(() => ({
-      dispose() {},
-      async *[Symbol.asyncIterator]() {
-        yield { available: false, servers: [] }
-        await new Promise(() => {})
-      },
     })),
   }
   const botWeb = {
@@ -317,10 +288,16 @@ function fakeContext(options: FakeOptions = {}) {
       botFiles,
       botChannels,
       botInteractions,
-      botConnectors,
       botConnectorActions,
-      botConnections,
-      botMcpServers,
+      botMigration: {
+        watch: vi.fn(() => ({
+          dispose() {},
+          async *[Symbol.asyncIterator]() {
+            await new Promise(() => {})
+          },
+        })),
+        status: vi.fn(),
+      },
       botConnectorStreams: { open: vi.fn() },
       botWeb,
       botManagedSessions,
@@ -335,6 +312,7 @@ function fakeContext(options: FakeOptions = {}) {
       },
       botMains: { watch: vi.fn(), watchDefaults: vi.fn() },
       botHeartbeat: { watch: vi.fn() },
+      botInbox: {} as never,
       botMainView: { watch: vi.fn() },
       botMainInput: { watch: vi.fn() },
       botSkills: { watch: vi.fn() },
@@ -361,15 +339,8 @@ function fakeContext(options: FakeOptions = {}) {
         })),
         watchBot: vi.fn(),
       },
-      botSenders: {
-        watch: vi.fn(() => ({
-          dispose() {},
-          async *[Symbol.asyncIterator]() {
-            yield { accounts: [] }
-            await new Promise(() => {})
-          },
-        })),
-        watchBot: vi.fn((botId: string) => ({
+      botInquiries: {
+        watch: vi.fn((botId: string) => ({
           dispose() {},
           async *[Symbol.asyncIterator]() {
             yield { botId, inquiries: [] }
@@ -383,6 +354,7 @@ function fakeContext(options: FakeOptions = {}) {
             await new Promise(() => {})
           },
         })),
+        answer: vi.fn(),
       },
       botGroups: {
         watch: vi.fn(() => ({
@@ -395,15 +367,6 @@ function fakeContext(options: FakeOptions = {}) {
       },
       botSpaces: {},
       botFeedback: {},
-      workspaceConnectors: {
-        watchTools: vi.fn(() => ({
-          dispose() {},
-          async *[Symbol.asyncIterator]() {
-            yield { tools: ["wiki_edit"] }
-            await new Promise(() => {})
-          },
-        })),
-      },
     },
     options.mountFailure,
   )
@@ -564,7 +527,6 @@ function fakeContext(options: FakeOptions = {}) {
     typert,
     botFiles,
     botChannels,
-    botConnectors,
     botConnectorActions,
     channelsSnapshot,
     botInteractions,
@@ -613,6 +575,7 @@ const stubBrowser = (storage: Map<string, string>) => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, text: string) => storage.set(key, text),
   })
+  vi.stubGlobal("window", { location: { origin: "https://dsh.test" } })
 }
 
 describe("client apply(): the bot session shell", () => {
@@ -1144,15 +1107,11 @@ describe("client apply(): bot-core's Remote", () => {
     fake.dispose()
   })
 
-  it("draws the arguments of a Workspace connector call in DSH's approval card, with the Host's tool names", async () => {
+  it("leaves DSH's approval card of a Workspace connector call to the connector platform", async () => {
     const fake = fakeContext()
     apply(fake.ctx)
     await settle()
-    const [detail] = fake.named("conversation.approval.detail")
-    expect(detail?.component).toBe(ApprovalDetail)
-    expect(detail?.options.priority).toBe(APPROVAL_DETAIL_PRIORITY)
-    const { tools } = injectedBy<{ tools: Observable<WorkspaceConnectorToolsState> }>(detail)
-    expect(tools.getSnapshot()).toEqual({ status: "ready", tools: new Set(["wiki_edit"]) })
+    expect(fake.named("conversation.approval.detail")).toEqual([])
     fake.dispose()
   })
 
@@ -1169,16 +1128,16 @@ describe("client apply(): bot-core's Remote", () => {
         "botFiles",
         "botChannels",
         "botInteractions",
-        "botConnectors",
         "botConnectorActions",
-        "botConnections",
-        "botMcpServers",
+        "botMigration",
         "botConnectorStreams",
         "botWeb",
         "botManagedSessions",
         "botWorkspaces",
         "botMains",
         "botHeartbeat",
+        "botInbox",
+        "botInquiries",
         "botMainView",
         "botMainInput",
         "botSkills",
@@ -1188,11 +1147,9 @@ describe("client apply(): bot-core's Remote", () => {
         "botEnvironmentHost",
         "botOnboarding",
         "botVaults",
-        "botSenders",
         "botGroups",
         "botSpaces",
         "botFeedback",
-        "workspaceConnectors",
       ]),
     )
 
@@ -1261,12 +1218,7 @@ describe("client apply(): bot-core's Remote", () => {
     expect(fake.botChannels.watch).toHaveBeenCalledWith("x")
     expect(badge?.getSnapshot()).toBeNull()
     off?.()
-    const connectorsBadge = sectionOf(SETTINGS_SECTION.connectors)?.badge?.("x")
-    const offConnectors = connectorsBadge?.subscribe(() => {})
-    await settle()
-    expect(fake.botConnectors.watch).toHaveBeenCalledWith("x", undefined)
-    expect(connectorsBadge?.getSnapshot()).toBeNull()
-    offConnectors?.()
+    expect(sectionOf(SETTINGS_SECTION.connectors)?.badge).toBeUndefined()
 
     fake.stream.push({ bots: [], pending: [], preparingSessionIds: [] })
     await settle()
@@ -1288,8 +1240,6 @@ describe("client apply(): bot-core's Remote", () => {
       "bot-core.web",
       "bot-core.vm-host",
       "bot-core.mains",
-      "bot-core.connections",
-      "bot-core.workspaces",
       "bot-core.vaults",
       "bot-core.groups",
       "bot-core.spaces",

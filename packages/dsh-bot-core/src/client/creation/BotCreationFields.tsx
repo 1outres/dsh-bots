@@ -1,7 +1,7 @@
 import { useMemo } from "react"
+import type { BotCreationOption } from "../../shared/bots"
 import { MAX_NAME_LENGTH } from "../../shared/bots"
 import type { BotChannelText } from "../../shared/channels"
-import type { BotCreationOption } from "../../shared/connectors"
 import {
   BOT_ENVIRONMENT_SPEC_KEYS,
   type BotEnvironmentCapacityShortfall,

@@ -1,4 +1,4 @@
-import type { ConnectorPanelPresentation } from "../../shared/connectors"
+import type { PanelView } from "@loutres/dsh-connectors/contract"
 import { derive, type Observable } from "../observable"
 import { connectorPopover, type ShellPopovers, samePopover } from "../shell/popovers"
 import { connectorPanel, type SidePanels, samePanel } from "../shell/side-panels"
@@ -10,7 +10,7 @@ export interface ConnectorPanelPlace {
 }
 
 export type ConnectorPanelPlaces = {
-  readonly [Presentation in ConnectorPanelPresentation]: ConnectorPanelPlace
+  readonly [Presentation in PanelView["presentation"]]: ConnectorPanelPlace
 }
 
 export interface ConnectorPanelSurfaces {

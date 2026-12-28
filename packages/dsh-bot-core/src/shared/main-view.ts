@@ -1,4 +1,4 @@
-import type { ConnectorActionView } from "./connectors"
+import type { ConnectorActionView } from "./approvals"
 
 export interface MainTimelinePosition {
   readonly sessionId: string
@@ -110,6 +110,7 @@ export const MAIN_CONNECTOR_OUTCOMES = [
   "interrupted",
   "rejected",
   "expired",
+  "dropped",
 ] as const
 
 export type MainConnectorOutcome = (typeof MAIN_CONNECTOR_OUTCOMES)[number]

@@ -1,10 +1,9 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import { between } from "./arguments"
-import { type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import { type DesktopToolDefinition, type DesktopToolDeps, desktopTool } from "./define"
 
 const MAX_CLIPBOARD = 100_000
 
-export function clipboardTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function clipboardTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

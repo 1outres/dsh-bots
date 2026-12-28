@@ -1,9 +1,5 @@
-import type {
-  BotConnectorEnvironment,
-  SecretBytes,
-  VaultKit,
-  VaultPasskey,
-} from "@loutres/dsh-bot-core"
+import type { SecretBytes, VaultKit, VaultPasskey } from "@loutres/dsh-bot-core"
+import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
 import { CDP_HOST_PORT, PASSKEY_HELPER } from "../vm/layout"
 import { HelperFailureError } from "./failures"
 import { startHelper, type VaultHelperRun } from "./helper"
@@ -13,7 +9,7 @@ export const PASSKEY_SECONDS = 60
 const STEP_TIMEOUT_MS = 30_000
 
 export interface PasskeySlotDeps {
-  readonly environment: BotConnectorEnvironment
+  readonly environment: BotEnvironment
   readonly signal: AbortSignal
   readonly kit: VaultKit
   deadline(ms: number): AbortSignal

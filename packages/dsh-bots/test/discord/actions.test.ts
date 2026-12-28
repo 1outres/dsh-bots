@@ -21,9 +21,9 @@ import type { DiscordSettings } from "../../src/discord/host/fields"
 import { atHome, homeOf } from "../../src/discord/host/home"
 import { createHomeTarget } from "../../src/discord/host/home-target"
 import { openIncidentNotices } from "../../src/discord/host/incidents/records"
+import { openInquiryCards } from "../../src/discord/host/inquiries/records"
 import { openProfileRecords } from "../../src/discord/host/profile/records"
 import { createSerialQueue } from "../../src/discord/host/queue"
-import { openInquiryCards } from "../../src/discord/host/senders/records"
 import {
   ALLOWED,
   CHANNEL_SETTINGS,

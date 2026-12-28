@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useMemo } from "react"
 import { createPortal } from "react-dom"
 import type { BotView } from "../../shared/bots"
-import type { ConnectorsHub } from "../connectors-hub"
 import type { ConversationViewsProps } from "../dsh/conversation"
 import { SLOT } from "../dsh/slots"
 import { useObservable } from "../hooks"
@@ -22,17 +21,17 @@ export interface MainViewScope {
 
 export const MainViewContext = createContext<MainViewScope | undefined>(undefined)
 
-function useConnectorNames(hub: ConnectorsHub, botId: string): readonly ConnectorName[] {
-  const state = useObservable(hub.feed(botId))
+function useConnectorNames(face: MainViewFace, botId: string): readonly ConnectorName[] {
+  const state = useObservable(face.connectors.feed(botId))
   return useMemo(
     () =>
       state.status === "ready"
-        ? state.snapshot.connectors.map(({ connector }) => ({
+        ? state.snapshot.connectors.map((connector) => ({
             id: connector.id,
-            name: connector.name,
+            name: face.connectorText(connector.name),
           }))
         : NO_CONNECTORS,
-    [state],
+    [state, face],
   )
 }
 
@@ -40,7 +39,7 @@ export function MainConversationView(props: ConversationViewsProps) {
   const scope = useContext(MainViewContext)
   if (scope === undefined) throw new Error("bot-core: the Main view is drawn outside its scope")
   const seat = useObservable(scope.face.seats)[scope.sessionId]
-  const connectors = useConnectorNames(scope.face.connectors, scope.bot.id)
+  const connectors = useConnectorNames(scope.face, scope.bot.id)
   const reportUnread = useCallback(
     (count: number) => scope.face.unread.report(scope.bot.id, count),
     [scope.face.unread, scope.bot.id],

@@ -22,6 +22,7 @@ import {
   messageOf,
 } from "./inbound"
 import { createIncidentPresenter } from "./incidents"
+import { createInquiryPresenter } from "./inquiries/presenter"
 import {
   isMatrixError,
   type MatrixApi,
@@ -39,6 +40,7 @@ import type { CursorRecords } from "./records/cursors"
 import type { MatrixTables } from "./records/domain"
 import type { HomeRecords } from "./records/homes"
 import { openIncidentRecords } from "./records/incidents"
+import { openInquiryCards } from "./records/inquiries"
 import { createRoomPoster } from "./room"
 import type { MatrixShared } from "./shared-fields"
 import { BASE_RETRY_MS, MAX_RETRY_MS, runSyncLoop } from "./sync-loop"
@@ -128,6 +130,17 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
     poster,
     owners,
     anyoneAnswersQuestions: home.kind === "room",
+    self: CHANNEL_ID,
+    locale,
+    outbound,
+    closed,
+    warn: deps.warn,
+  })
+  const inquiries = createInquiryPresenter({
+    link,
+    poster,
+    records: openInquiryCards(deps.tables, link.bot.id),
+    roomId,
     self: CHANNEL_ID,
     locale,
     outbound,
@@ -231,8 +244,8 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
         if (profile === undefined) pendingProfiles.push(output.profile)
         else profile.received(output.profile)
         return
-      case "sender-inquiry":
-        throw new Error("the Matrix channel does not take sender inquiries")
+      case "inquiry":
+        return inquiries.received(output.inquiry)
     }
   }
 
@@ -312,7 +325,10 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
         typeof relates.key !== "string"
       )
         return
-      if (!cards.react(relates.event_id, relates.key, event.sender))
+      if (
+        !inquiries.react(relates.event_id, relates.key, event.sender) &&
+        !cards.react(relates.event_id, relates.key, event.sender)
+      )
         actions?.react(relates.event_id, relates.key, event.sender)
       return
     }
@@ -321,7 +337,17 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
     if (home.kind === "dm" && event.sender !== home.owner) return
     if (
       message.replyTo !== undefined &&
+      inquiries.reply(message.replyTo, message.text, event.sender, event.eventId)
+    )
+      return
+    if (
+      message.replyTo !== undefined &&
       cards.reply(message.replyTo, message.text, event.sender, event.eventId)
+    )
+      return
+    if (
+      message.media === undefined &&
+      inquiries.command(message.text, message.replyTo, event.sender, event.eventId)
     )
       return
     const command = message.media === undefined ? commandOf(message.text) : undefined
@@ -450,6 +476,7 @@ export function createMatrixBridge(deps: MatrixBridgeDeps): BotChannelConnection
     profile.ready()
     for (const queued of pendingProfiles.splice(0)) profile.received(queued)
     actions.start().catch(warn("could not bring the connector action messages up to date"))
+    inquiries.start().catch(warn("could not bring the question cards up to date"))
     if (link.activity() === "running") typing.start()
     const named = await people(session.api)
     await runSyncLoop({

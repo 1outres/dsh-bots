@@ -36,6 +36,10 @@ const TEXTS = {
     en: "↩️ The bot cancelled it; it was not run.",
     ja: "↩️ ボットが取り消しました。実行していません。",
   },
+  dropped: {
+    en: "⚠️ Could not carry this over during the connector platform update: {reason}",
+    ja: "⚠️ コネクター基盤への更新で引き継げませんでした: {reason}",
+  },
   byWeb: { en: "in the Web UI", ja: "Web UI で" },
   byHere: { en: "by <@{person}> in Discord", ja: "<@{person}> が Discord で" },
   byChannel: { en: "by {person} in {channel}", ja: "{channel} で {person} が" },

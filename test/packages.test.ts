@@ -193,20 +193,14 @@ describe("the package kinds", () => {
     expect([UI_ROW, ...plugins, ...libraries].sort()).toEqual(rowDirectoryNames(root))
   })
 
-  it("list the mail library as a library", () => {
-    expect(libraries).toEqual(["mail"])
-    expect(plugins).not.toContain("mail")
+  it("list no library rows after the moved rows left", () => {
+    expect(libraries).toEqual([])
   })
 
   it("keep the row ids of the packages they replace", () => {
     expect(plugins.map(rowIdOf)).toEqual([
       "bot-connector-browser",
       "bot-connector-desktop",
-      "bot-connector-google",
-      "bot-connector-mcp",
-      "bot-connector-outline",
-      "bot-connector-proton",
-      "bot-connector-redmine",
       "bot-discord",
       "bot-matrix",
       "bot-vault-1password",
@@ -271,12 +265,15 @@ describe("every package", () => {
   })
 
   it("ask for a workspace package as workspace:* or, as a peer, workspace:^<version>", () => {
+    const workspacePackages = new Set(
+      PACKAGE_DIRECTORIES.map((directory) => `${SCOPE}/${directory}`),
+    )
     const allowed = ["workspace:*", `workspace:^${core.version}`]
     const other: string[] = []
     for (const manifest of manifests) {
       for (const field of ["dependencies", "peerDependencies", "devDependencies"] as const) {
         for (const [name, range] of Object.entries(manifest[field] ?? {})) {
-          if (name.startsWith(`${SCOPE}/`) && !allowed.includes(range)) {
+          if (workspacePackages.has(name) && !allowed.includes(range)) {
             other.push(`${manifest.name} ${field}.${name}: ${range}`)
           }
         }
@@ -288,6 +285,34 @@ describe("every package", () => {
   it("all carry one version", () => {
     const versions = new Set(manifests.map((manifest: PackageManifest) => manifest.version))
     expect([...versions]).toEqual([core.version])
+  })
+})
+
+describe("the local connector platform link", () => {
+  it("is not committed in any manifest or pnpm-workspace.yaml", () => {
+    const files = [
+      join(root, "package.json"),
+      join(coreDirectory, "package.json"),
+      join(rowsDirectory, "package.json"),
+      join(root, "pnpm-workspace.yaml"),
+    ]
+    expect(files.filter((path) => readFileSync(path, "utf8").includes("link:"))).toEqual([])
+  })
+
+  it("is not recorded for the platform packages in pnpm-lock.yaml", () => {
+    const lockfile = readFileSync(join(root, "pnpm-lock.yaml"), "utf8")
+    expect(lockfile.match(/link:[^\n]*(?:dsh-connectors)[^\n]*/g) ?? []).toEqual([])
+    expect(
+      lockfile.match(/(?:dsh-connectors)[^\n]*\n\s+(?:specifier|version): link:[^\n]*/g) ?? [],
+    ).toEqual([])
+  })
+})
+
+describe("the connector platform resolution", () => {
+  it("comes from node_modules, not a source path in tsconfig.json or vitest.config.ts", () => {
+    for (const file of ["tsconfig.json", "vitest.config.ts"]) {
+      expect(readFileSync(join(root, file), "utf8")).not.toContain("dsh-connectors")
+    }
   })
 })
 

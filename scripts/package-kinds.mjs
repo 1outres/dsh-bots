@@ -8,8 +8,9 @@ export const CORE_ROW_ID = "bot-core"
 export const ROWS_DIRECTORY = "dsh-bots"
 export const ROWS_PACKAGE = `${SCOPE}/${ROWS_DIRECTORY}`
 export const PACKAGE_DIRECTORIES = [CORE_DIRECTORY, ROWS_DIRECTORY]
+export const PLATFORM_PACKAGES = [`${SCOPE}/dsh-connectors`, `${SCOPE}/dsh-connectors-default`]
 export const UI_ROW = "ui"
-export const LIBRARY_ROWS = ["mail"]
+export const LIBRARY_ROWS = []
 export const ROW_ID_PREFIX = "bot-"
 
 export const ENTRY = "index.ts"
@@ -28,6 +29,16 @@ export function rowIdOf(row) {
 
 export function rowNameOf(row) {
   return row === UI_ROW ? ROWS_PACKAGE : `${ROWS_PACKAGE}/${row}`
+}
+
+export function isPlatformRow(row) {
+  const name = row?.name
+  return (
+    typeof name === "string" &&
+    PLATFORM_PACKAGES.some(
+      (packageName) => name === packageName || name.startsWith(`${packageName}/`),
+    )
+  )
 }
 
 export function rowDirectoryNames(root) {

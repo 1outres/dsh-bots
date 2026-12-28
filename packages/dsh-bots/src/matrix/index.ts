@@ -12,6 +12,7 @@ import {
   type DigestRecord,
   type HomeRecord,
   type IncidentRecord,
+  type InquiryCardRecord,
   MATRIX_DOMAIN,
   type RecordTable,
 } from "./host/records/domain"
@@ -28,6 +29,7 @@ interface MatrixDomain {
   table(name: "cards"): RecordTable<CardRecord>
   table(name: "digests"): RecordTable<DigestRecord>
   table(name: "incidents"): RecordTable<IncidentRecord>
+  table(name: "inquiry_cards"): RecordTable<InquiryCardRecord>
   close(): Promise<void>
 }
 
@@ -95,6 +97,7 @@ export async function apply(ctx: Context): Promise<void> {
       cards: domain.table("cards"),
       digests: domain.table("digests"),
       incidents: domain.table("incidents"),
+      inquiryCards: domain.table("inquiry_cards"),
     },
     scheduler,
     now: Date.now,

@@ -1,16 +1,16 @@
+import type { ConnectorText } from "@loutres/dsh-connectors/contract"
 import { type KeyboardEvent, useState } from "react"
-import type { ConnectorText } from "../../shared/connectors"
-import type { SenderInquiryView } from "../../shared/senders"
+import type { ChannelInquiryView } from "../../shared/inquiries"
 import { ConnectorRequests, requestsOf } from "../connector-panels/ConnectorRequests"
+import type { ConnectorPanelsFeed } from "../connector-panels/model"
 import type { ConnectorPanelPlaces } from "../connector-panels/places"
-import type { ConnectorsFeed } from "../connectors-hub"
 import type { PanelWidth } from "../files/panel-width"
 import { useNow, useObservable } from "../hooks"
 import { IconActions } from "../icons"
+import { InquiryCard } from "../inquiries/InquiryCard"
+import type { InquiriesFeed } from "../inquiries/model"
+import { inquiryOutcome, inquiryTone } from "../inquiries/texts"
 import { localeFormat } from "../locale-format"
-import { InquiryCard } from "../senders/InquiryCard"
-import type { InquiriesFeed } from "../senders/inquiries"
-import { inquiryOutcome, inquiryTone } from "../senders/texts"
 import { SidePanelFrame } from "../shell/SidePanelFrame"
 import type { Translate } from "../types"
 import { EmptyState, ErrorText, Group, NavRow, Row, StatusPill } from "../ui"
@@ -24,7 +24,7 @@ export interface ActionsPanelProps {
   readonly sessionId: string
   readonly feed: ActionsFeed
   readonly inquiries: InquiriesFeed
-  readonly connectors: ConnectorsFeed
+  readonly connectors: ConnectorPanelsFeed
   readonly places: ConnectorPanelPlaces
   readonly width: PanelWidth
   readonly containerRef: { readonly current: HTMLElement | null }
@@ -76,7 +76,7 @@ export function ActionsPanel(props: ActionsPanelProps) {
           <ErrorText>{t("approvals.unavailable", { message: state.message })}</ErrorText>
         )}
         {asked.status === "failed" && (
-          <ErrorText>{t("senders.page.unavailable", { message: asked.message })}</ErrorText>
+          <ErrorText>{t("inquiries.unavailable", { message: asked.message })}</ErrorText>
         )}
         <InquiryList t={t} feed={props.inquiries} inquiries={inquiries} />
         {state.status === "ready" && (
@@ -157,41 +157,41 @@ function ActionList(props: {
 function InquiryList(props: {
   readonly t: Translate
   readonly feed: InquiriesFeed
-  readonly inquiries: readonly SenderInquiryView[]
+  readonly inquiries: readonly ChannelInquiryView[]
 }) {
   const { t, feed } = props
   const now = useNow(true)
   const format = localeFormat(t)
-  const open = props.inquiries.filter((inquiry) => inquiry.status.state === "pending")
+  const open = props.inquiries.filter((inquiry) => inquiry.status.state === "open")
   const closed = props.inquiries
-    .filter((inquiry) => inquiry.status.state !== "pending")
+    .filter((inquiry) => inquiry.status.state !== "open")
     .sort((a, b) => b.updatedAt - a.updatedAt)
   return (
     <>
       {open.length > 0 && (
-        <div className="dshb-actions-open" aria-live="polite" data-dshb-sender-inquiries="">
+        <div className="dshb-actions-open" aria-live="polite" data-dshb-inquiries="">
           {open.map((inquiry) => (
             <InquiryCard key={inquiry.id} t={t} inquiry={inquiry} now={now} answer={feed.answer} />
           ))}
         </div>
       )}
       {closed.length > 0 && (
-        <Group title={t("senders.inquiries")} marks={{ "data-dshb-sender-history": "" }}>
+        <Group title={t("inquiries.history")} marks={{ "data-dshb-inquiry-history": "" }}>
           {closed.map((inquiry) => (
             <Row
               key={inquiry.id}
               density="compact"
-              label={t("senders.inquiry.title", { address: inquiry.address })}
+              label={inquiry.title}
               meta={[inquiryOutcome(t, inquiry), format.relative(inquiry.updatedAt, now, "elapsed")]
                 .filter((part) => part !== undefined)
                 .join(" · ")}
               trailing={
                 <StatusPill
                   tone={inquiryTone(inquiry)}
-                  label={t(`senders.state.${inquiry.status.state}`)}
+                  label={t(`inquiries.state.${inquiry.status.state}`)}
                 />
               }
-              marks={{ "data-dshb-sender-inquiry": inquiry.id }}
+              marks={{ "data-dshb-inquiry": inquiry.id }}
             />
           ))}
         </Group>

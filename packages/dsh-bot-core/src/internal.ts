@@ -1,7 +1,7 @@
 import type { Duplex } from "node:stream"
 import type { PostToolDecision, ToolDefinition, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
+import type { ConnectorReadiness } from "@loutres/dsh-connectors/contract"
 import type { BotChannelStatus } from "./shared/channels"
-import type { ConnectorReadiness } from "./shared/connectors"
 import type { MainNoticeDetail } from "./shared/main-view"
 import type { BotSessionKind } from "./shared/sessions"
 import type { BotWebStatus } from "./shared/web"

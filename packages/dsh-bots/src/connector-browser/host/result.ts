@@ -1,10 +1,6 @@
-import type {
-  BotConnectorBotRun,
-  BotConnectorImage,
-  BotConnectorImageInput,
-  BotConnectorResult,
-} from "@loutres/dsh-bot-core"
-import { type McpCallResult, McpProtocolError } from "@loutres/dsh-bot-core/mcp"
+import type { AdmittedImage, ImageInput, ToolResult } from "@loutres/dsh-connectors/contract"
+import { type McpCallResult, McpProtocolError } from "@loutres/dsh-connectors/mcp"
+import type { BrowserRun } from "./run"
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const
 type ImageType = (typeof IMAGE_TYPES)[number]
@@ -14,10 +10,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const isImageType = (value: string): value is ImageType =>
   (IMAGE_TYPES as readonly string[]).includes(value)
 
-export function imageOf(block: {
-  readonly data: string
-  readonly mimeType: string
-}): BotConnectorImageInput {
+export function imageOf(block: { readonly data: string; readonly mimeType: string }): ImageInput {
   if (!isImageType(block.mimeType)) {
     throw new Error(`Playwright MCP returned an image of type ${block.mimeType.slice(0, 60)}`)
   }
@@ -32,8 +25,8 @@ export function imageOf(block: {
 
 export async function resultOf(
   result: McpCallResult,
-  run: Pick<BotConnectorBotRun<unknown>, "caller">,
-): Promise<BotConnectorResult> {
+  run: Pick<BrowserRun, "caller">,
+): Promise<ToolResult> {
   const blocks = result.content.map((block, index) => {
     if (block.type !== "text" && block.type !== "image") {
       throw new McpProtocolError(`content ${index + 1} is neither text nor an image`)
@@ -41,7 +34,7 @@ export async function resultOf(
     return block
   })
   const texts: string[] = []
-  const images: BotConnectorImage[] = []
+  const images: AdmittedImage[] = []
   for (const block of blocks) {
     if (block.type === "text") {
       texts.push(block.text)

@@ -1,14 +1,10 @@
-import type {
-  BotConnectorBotRun,
-  BotConnectorTool,
-  BotConnectorToolDefinition,
-  ConnectorPreview,
-} from "@loutres/dsh-bot-core"
+import type { ConnectorPreview } from "@loutres/dsh-connectors/contract"
 import type { BrowserConnections } from "../connections"
 import { markTab } from "../helper/marks"
 import { HelperProtocolError } from "../helper/protocol"
 import { type HelperRun, startHelper } from "../helper/run"
-import type { BrowserAttachment } from "../session"
+import type { BrowserRun } from "../run"
+import { type BrowserToolDefinition, browserTool } from "../tool"
 import { EXCLUSIVE_PAGE, evaluateInPage, MAX_RESULT_CHARS, withReconnection } from "../tools"
 import { CDP_HOST_PORT, KEYS_HELPER } from "../vm/layout"
 import { type KeyStroke, parseKeyStrokes } from "./chords"
@@ -32,12 +28,7 @@ export interface KeysToolDeps {
   deadline(ms: number): AbortSignal
 }
 
-type Run = BotConnectorBotRun<BrowserAttachment>
-type Parameters = NonNullable<BotConnectorTool["parameters"]>
-
-const tool = <const S extends Parameters>(
-  definition: BotConnectorTool<S, Run>,
-): BotConnectorToolDefinition<Run> => definition as BotConnectorToolDefinition<Run>
+type Run = BrowserRun
 
 const preview = (title: string, fields: ConnectorPreview["fields"]): ConnectorPreview => ({
   title,
@@ -100,9 +91,9 @@ function unknownCharacters(layout: Layout, characters: readonly string[]): strin
   return `the ${layout.id} layout cannot type these characters: ${shown}${more > 0 ? ` and ${more} more` : ""}. Nothing was sent.`
 }
 
-export function keysTools(deps: KeysToolDeps): readonly BotConnectorToolDefinition<Run>[] {
+export function keysTools(deps: KeysToolDeps): readonly BrowserToolDefinition[] {
   return [
-    tool({
+    browserTool({
       name: "press_keys",
       description: keysDescription,
       parameters: {
@@ -137,7 +128,7 @@ export function keysTools(deps: KeysToolDeps): readonly BotConnectorToolDefiniti
         return withReconnection({ text }, deps.connections, run.subject.id)
       },
     }),
-    tool({
+    browserTool({
       name: "type_keys",
       description: textDescription,
       parameters: {

@@ -59,7 +59,9 @@ describe("packedManifestProblems", () => {
       peerDependencies: { "@loutres/core": "^1.2.3" },
       devDependencies: { "@loutres/core": "1.2.3" },
     }
-    expect(packedManifestProblems(manifest, "1.2.3")).toEqual([])
+    expect(
+      packedManifestProblems(manifest, "1.2.3", new Set(["@loutres/a", "@loutres/core"])),
+    ).toEqual([])
   })
 
   it("names a workspace range left in the tarball and a range of another version", () => {
@@ -69,10 +71,20 @@ describe("packedManifestProblems", () => {
       dependencies: { "@loutres/a": "workspace:*" },
       peerDependencies: { "@loutres/core": "^1.2.0" },
     }
-    expect(packedManifestProblems(manifest, "1.2.3")).toEqual([
+    expect(
+      packedManifestProblems(manifest, "1.2.3", new Set(["@loutres/a", "@loutres/core"])),
+    ).toEqual([
       "@loutres/x: dependencies.@loutres/a is still workspace:* in the tarball",
       "@loutres/x: peerDependencies.@loutres/core is ^1.2.0, not ^1.2.3",
     ])
+  })
+  it("leaves an @loutres dependency outside the workspace at its own range", () => {
+    const manifest = {
+      name: "@loutres/x",
+      version: "1.2.3",
+      dependencies: { "@loutres/dsh-connectors": "^0.2.0" },
+    }
+    expect(packedManifestProblems(manifest, "1.2.3", new Set())).toEqual([])
   })
 })
 

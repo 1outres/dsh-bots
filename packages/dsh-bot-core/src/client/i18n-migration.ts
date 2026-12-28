@@ -1,0 +1,58 @@
+export const MIGRATION_EN = {
+  "migration.title": "Migration",
+  "migration.badge.attention": "Migration needs attention",
+  "migration.counts": "What moved",
+  "migration.counts.value":
+    "Done {done} · Skipped {skipped} · Waiting {waiting} · Not started {pending}",
+  "migration.waiting": "Waiting",
+  "migration.skipped": "Not moved",
+  "migration.notMoved": "Not moved on purpose",
+  "migration.removals": "Proton account removals",
+  "migration.heldMails": "Sender mails held for a decision",
+  "migration.count": "{count}",
+  "migration.reason.unknown": "No reason was recorded.",
+  "migration.oauth.title": "OAuth redirect URI",
+  "migration.oauth.label": "Add this redirect URI to your Google OAuth client",
+  "migration.oauth.hint":
+    "A Google OAuth client that you set up yourself needs this new redirect URI in Google Cloud before its next sign-in. Accounts that are already connected keep refreshing as before.",
+  "migration.kind.entry": "Connector entries",
+  "migration.kind.override": "Bot and Workspace overrides",
+  "migration.kind.client": "OAuth clients",
+  "migration.kind.connection": "Accounts",
+  "migration.kind.policy": "Sender policies",
+  "migration.kind.bot-entry": "Connectors added to a bot",
+  "migration.kind.delivery": "Event delivery",
+  "migration.kind.inbox": "Events in the inbox",
+  "migration.kind.action": "Approvals",
+  "toast.migration":
+    "Bot connector data is still moving: {waiting} waiting, {skipped} skipped. Open dsh-bots settings and check Migration.",
+} as const
+
+export const MIGRATION_JA: { readonly [Key in keyof typeof MIGRATION_EN]: string } = {
+  "migration.title": "移行",
+  "migration.badge.attention": "移行の確認が必要です",
+  "migration.counts": "移したもの",
+  "migration.counts.value": "完了 {done} · 移さず {skipped} · 待ち {waiting} · 未着手 {pending}",
+  "migration.waiting": "待っています",
+  "migration.skipped": "移さなかったもの",
+  "migration.notMoved": "わざと移さなかったもの",
+  "migration.removals": "Proton の削除待ち",
+  "migration.heldMails": "判断待ちで保留した送信元のメール",
+  "migration.count": "{count} 件",
+  "migration.reason.unknown": "理由は記録されていません。",
+  "migration.oauth.title": "OAuth のリダイレクト URI",
+  "migration.oauth.label": "Google の OAuth クライアントにこのリダイレクト URI を追加",
+  "migration.oauth.hint":
+    "ご自分で設定した Google の OAuth クライアントでは、次のサインインの前に Google Cloud でこの新しいリダイレクト URI を追加してください。つながっているアカウントの更新は今までどおり動きます。",
+  "migration.kind.entry": "コネクター",
+  "migration.kind.override": "ボットと Workspace の設定",
+  "migration.kind.client": "OAuth クライアント",
+  "migration.kind.connection": "アカウント",
+  "migration.kind.policy": "送信元のポリシー",
+  "migration.kind.bot-entry": "ボットに足したコネクター",
+  "migration.kind.delivery": "イベントの届け方",
+  "migration.kind.inbox": "受け箱のイベント",
+  "migration.kind.action": "承認待ち",
+  "toast.migration":
+    "ボットのコネクターのデータを移行しています: 待ち {waiting} 件、移さず {skipped} 件。dsh-bots の設定で「移行」を確認してください。",
+}

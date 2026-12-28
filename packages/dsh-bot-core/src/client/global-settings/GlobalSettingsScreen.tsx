@@ -1,4 +1,3 @@
-import { type SignInSeats, SignInSeatsProvider } from "../accounts/sign-in-slot"
 import { useObservable } from "../hooks"
 import { IconSettings } from "../icons"
 import { type FrameView, SettingsFrame } from "../settings-frame/SettingsFrame"
@@ -12,7 +11,6 @@ export interface GlobalSettingsScreenFace {
   readonly flow: GlobalSettingsFlow
   readonly sections: GlobalSettingsSections
   readonly stack: Observable<readonly SettingsScreenId[]>
-  readonly signInSeats: SignInSeats
 }
 
 export const GLOBAL_SETTINGS_OPENER = "[data-dshb-global-settings-open]"
@@ -34,20 +32,18 @@ export function GlobalSettingsScreen(props: GlobalSettingsScreenFace & { readonl
         }
       : { kind: "section", section }
   return (
-    <SignInSeatsProvider seats={props.signInSeats}>
-      <SettingsFrame
-        t={t}
-        controls={flow}
-        target={target}
-        heading={{ leading: null, title: t("global.title") }}
-        sections={sections}
-        view={view}
-        subject={undefined}
-        covered={stack.at(-1) !== "global"}
-        renderSection={(item, base) => <item.component {...base} />}
-        returnFocusTo={returnFocusTo}
-        marks={{ "data-dshb-global-settings": "" }}
-      />
-    </SignInSeatsProvider>
+    <SettingsFrame
+      t={t}
+      controls={flow}
+      target={target}
+      heading={{ leading: null, title: t("global.title") }}
+      sections={sections}
+      view={view}
+      subject={undefined}
+      covered={stack.at(-1) !== "global"}
+      renderSection={(item, base) => <item.component {...base} />}
+      returnFocusTo={returnFocusTo}
+      marks={{ "data-dshb-global-settings": "" }}
+    />
   )
 }

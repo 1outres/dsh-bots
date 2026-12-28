@@ -1,12 +1,12 @@
 # dsh-bots
 
-Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, can use your Gmail, Google Calendar and Google Drive, Proton Mail, Outline wiki, Redmine and any MCP server you add, and can log in with the logins you pick in 1Password or Bitwarden, asking you before it sends or changes anything others see. Connecting Outline: [docs/outline-connector-setup.md](docs/outline-connector-setup.md); Redmine: [docs/redmine-connector-setup.md](docs/redmine-connector-setup.md).
+Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Each bot runs in its own virtual machine with its own desktop and browser, talks with you in Discord, and can use your Gmail, Google Calendar and Google Drive, Proton Mail, Outline wiki, Redmine and any MCP server you add, and can log in with the logins you pick in 1Password or Bitwarden, asking you before it sends or changes anything others see. The connector hub and its default connectors come from [@loutres/dsh-connectors](https://github.com/1outres/dsh-connectors), which this package installs; you still add only @loutres/dsh-bots. Connecting Outline: [docs/outline-connector-setup.md](docs/outline-connector-setup.md); Redmine: [docs/redmine-connector-setup.md](docs/redmine-connector-setup.md).
 
 ## Install
 
 1. **In DSH** (DeepSeek Harness `>=0.3.0-rc.1 <0.5.0-0` on any system it runs on, NixOS, Arch, WSL and macOS too, with OpenSSH's `ssh`): in DSH's **Plugins** screen, press **Add plugin** and add `@loutres/dsh-bots`. It brings `@loutres/dsh-bot-core` (the bots themselves) with it and loads it too, so this one package is all you add.
    - It asks you to allow the install script of `protobufjs` (a package the Proton Mail row uses). Press **Allow these scripts and retry**.
-   - When the screen shows **Activate now**, press it, then **reload the page**. Until you reload, the page still follows the old plugins, so **dsh-bots settings** can miss some sections (Matrix, MCP servers).
+   - When the screen shows **Activate now**, press it, then **reload the page**. Until you reload, the page still follows the old plugins, so **dsh-bots settings** can miss some sections (Matrix).
 
    From a shell instead (copy the line as it is, with the single quotes):
 
@@ -30,7 +30,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
    The **Plugins** screen asks about the script itself, so it does not have this problem.
 
-   Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, each connector, each password manager and web search. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
+   Each plugin in `@loutres/dsh-bots` is a row of its own: the VM, Discord, Matrix, the desktop and browser connectors, each password manager and web search. The connector hub and the default connectors (Google, Proton Mail, Outline, Redmine, MCP and others) are rows of `@loutres/dsh-connectors-default`, which this package installs and loads. You can turn off a row you do not use on the package's page in **Plugins**. [CONTRIBUTING.md](CONTRIBUTING.md#packages) lists the rows.
 
    You do not need to add `@loutres/dsh-bot-core` on its own. If you added it as well (for example, with an earlier build of 0.6.0 that asked for it first), it does no harm: both packages add the same row `bot-core`, and DSH keeps one row for one id, so bot-core still loads only once, from the copy that `@loutres/dsh-bots` brings. You can remove the extra `@loutres/dsh-bot-core` from **Plugins**; the bots keep working.
 
@@ -57,6 +57,15 @@ Or paste this to a coding agent (DeepSeek Harness, Claude Code, Codex, …):
 ```
 Set up dsh-bots: follow https://raw.githubusercontent.com/1outres/dsh-bots/main/docs/agent-setup.md
 ```
+
+## Upgrading from 0.7.x
+
+0.8.0 moves the connector code into the connector platform. You still add only `@loutres/dsh-bots`: it installs the platform and its default connectors with the bots.
+
+- **Your connector data moves once.** On the first start, dsh-bots settings → **Migration** shows what moved, what is still waiting and what was not moved, including why. The old connector rows are no longer loaded.
+- **Old profile overrides.** Overrides in your profile's `cordis.patch.yml` that name the removed rows (`bot-connector-google`, `bot-connector-proton`, `bot-connector-outline`, `bot-connector-redmine`, `bot-connector-mcp`) are skipped by DSH with a warning. You can remove them; write the settings you still need for the new platform rows again. Their `disabled: true` is not copied: the new rows are on, and a connector with nothing added does nothing, except `connector-proton-provider`, which may prepare Proton Mail Bridge at start.
+- **Google OAuth redirect URI.** If you set up your own Google OAuth client, add `<origin>/connector-hub/oauth/callback` to it in Google Cloud before the next sign-in. The **Migration** section shows the address. Existing accounts keep refreshing as before.
+- **Tool execution.** PTC and native tool execution work as before.
 
 ## Upgrading from 0.4.x or 0.5.x
 

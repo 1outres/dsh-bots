@@ -274,7 +274,7 @@ describe("replaceMain", () => {
       table: memoryTable(),
       sessions: memoryTable(sessions),
       admit: () => {},
-      connectors: { select: () => [], enable: async () => {} },
+      connectors: { needs: () => [] },
       specs: {
         initial: async () => ({ cpus: 2, memoryMiB: 2048, diskGiB: 10 }),
         create: async () => {},

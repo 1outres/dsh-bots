@@ -1,8 +1,10 @@
-import type { BotConnectorAttachmentSource, VaultKit } from "@loutres/dsh-bot-core"
-import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
+import type { VaultKit } from "@loutres/dsh-bot-core"
+import type { ConnectorAttachmentSource, ConnectorContext } from "@loutres/dsh-connectors/contract"
+import type { McpClientDeps } from "@loutres/dsh-connectors/mcp"
 import type { GeneratedServer } from "./catalog"
 import type { BrowserConnections } from "./connections"
 import { type McpServer, startServer } from "./mcp/server"
+import { botContextOf } from "./run"
 import { type PasskeySlot, passkeySlot } from "./vault/passkeys"
 import { readVmUser } from "./vm/commands"
 
@@ -19,9 +21,10 @@ export interface BrowserSessionDeps extends McpClientDeps {
 
 export function browserAttachment(
   deps: BrowserSessionDeps,
-): BotConnectorAttachmentSource<BrowserAttachment> {
+): ConnectorAttachmentSource<BrowserAttachment> {
   return {
-    async open(context) {
+    async open(raw: ConnectorContext) {
+      const context = botContextOf(raw)
       const user = await readVmUser(context.environment, context.signal)
       const server = await startServer(
         context.environment,

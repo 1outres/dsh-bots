@@ -1,16 +1,22 @@
-import type { BotConnectorBotRun, BotConnectorImageInput } from "@loutres/dsh-bot-core"
+import { Context } from "@deepseek-ai/cordis"
+import type { Bot } from "@loutres/dsh-bot-core"
 import { VAULT_KIT } from "@loutres/dsh-bot-core"
-import { McpProtocolError } from "@loutres/dsh-bot-core/mcp"
+import type { AnyConnectorDefinition, ConnectorHub } from "@loutres/dsh-connectors/contract"
+import { McpProtocolError } from "@loutres/dsh-connectors/mcp"
 import { describe, expect, it } from "vitest"
 import { GENERATED_SERVER } from "../../src/connector-browser/host/catalog"
 import { createBrowserConnector } from "../../src/connector-browser/host/connector"
 import { chromeVersion } from "../../src/connector-browser/host/preparation"
 import { imageOf, resultOf } from "../../src/connector-browser/host/result"
+import { browserRunOf } from "../../src/connector-browser/host/run"
 import type { BrowserAttachment } from "../../src/connector-browser/host/session"
-import { readBrowserInstallation } from "../../src/connector-browser/index"
+import type { DesktopOperated } from "../../src/connector-browser/host/tool"
+import { apply, readBrowserIcon, readBrowserInstallation } from "../../src/connector-browser/index"
 import {
   ACCOUNT,
+  browserRun,
   CHROME_VERSION,
+  contextOf,
   deadline,
   fakeEnvironment,
   fakeProcess,
@@ -19,6 +25,7 @@ import {
 
 const PNG = Buffer.from("iVBORw0KGgo=", "base64").toString("base64")
 const installation = await readBrowserInstallation()
+const icon = await readBrowserIcon()
 const SHRINKWRAP = new TextDecoder().decode(installation.mcp.shrinkwrap)
 
 const HELPERS = new Map(
@@ -56,36 +63,72 @@ function vm(
   )
 }
 
-const connector = () =>
+const connector = (desktop: DesktopOperated = { view: () => ({ controller: "agent" as const }) }) =>
   createBrowserConnector({
     generated: GENERATED_SERVER,
     installation,
+    icon,
+    desktop,
     kit: VAULT_KIT,
     mark: () => "0".repeat(32),
     deadline,
   })
 
-const context = (environment: ReturnType<typeof vm>["environment"]) => ({
-  subject: { kind: "bot" as const, id: "b1", name: "Bot" },
-  settings: {},
-  files: environment,
-  environment,
-  signal: new AbortController().signal,
-})
+const context = (environment: ReturnType<typeof vm>["environment"]) => contextOf(environment)
 
 describe("the browser connector", () => {
-  it("requires the desktop, belongs to the workstation option and needs no minimum VM spec", () => {
+  it("requires the desktop, the bot target and its capabilities", () => {
     expect(connector()).toMatchObject({
       id: "browser",
-      subjects: ["bot"],
-      sessions: "bot",
-      requires: ["desktop"],
-      creationOption: "workstation",
+      sessions: { bot: "bot" },
+      requires: {
+        capabilities: ["bot.environment", "bot.vault"],
+        targetKinds: ["bot"],
+        connectors: ["desktop"],
+      },
     })
-    expect(connector().minimumSpec).toBeUndefined()
     expect(connector().tools.every((tool) => tool.exclusive === "page")).toBe(true)
     expect(connector().tools.find((tool) => tool.name === "snapshot")?.readOnly).toBe(true)
     expect(connector().tools.find((tool) => tool.name === "click")?.readOnly).toBe(false)
+  })
+
+  it("needs logins for its vault tools and keeps no snapshot for them", () => {
+    const vaultTools = connector().tools.filter(
+      (tool) => tool.requires?.includes("bot.vault") === true,
+    )
+    expect(vaultTools.map((tool) => tool.name).sort()).toEqual(["fill_credential", "use_passkey"])
+    expect(
+      vaultTools.filter((tool) => tool.snapshot !== undefined).map((tool) => tool.name),
+    ).toEqual([])
+  })
+})
+
+describe("the browser row", () => {
+  function mount(contract = "0.2.0") {
+    const ctx = new Context()
+    const registered: AnyConnectorDefinition[] = []
+    ctx.provide("bot", { vaultKit: () => VAULT_KIT } as unknown as Bot)
+    ctx.provide("connectorHub", {
+      contract,
+      registerConnector: (definition: AnyConnectorDefinition) => {
+        registered.push(definition)
+        return () => {}
+      },
+    } as unknown as ConnectorHub)
+    ctx.provide("botDesktop", { view: () => ({ controller: "agent" }) })
+    return { ctx, registered }
+  }
+
+  it("registers the connector with connectorHub", async () => {
+    const row = mount()
+    await apply(row.ctx)
+    expect(row.registered.map((definition) => definition.id)).toEqual(["browser"])
+  })
+
+  it("refuses a connectorHub of another contract and registers nothing", async () => {
+    const row = mount("0.1.0")
+    await expect(apply(row.ctx)).rejects.toThrow(/^connector-hub の契約 0\.1\.0/)
+    expect(row.registered).toEqual([])
   })
 })
 
@@ -154,43 +197,13 @@ describe("preparing the browser", () => {
 function runOf(
   server: BrowserAttachment,
   admit: string | null = "ok",
-): BotConnectorBotRun<BrowserAttachment> & { admitted: BotConnectorImageInput[] } {
-  const admitted: BotConnectorImageInput[] = []
+): ReturnType<typeof browserRun> {
   const { environment } = vm()
-  return {
-    admitted,
-    subject: { kind: "bot", id: "b1", name: "Bot" },
-    settings: {},
-    files: environment,
-    environment,
-    signal: new AbortController().signal,
-    trigger: { kind: "call" },
-    attachment: server,
-    ...(admit === null
-      ? {}
-      : {
-          caller: {
-            sessionId: "s1",
-            images: {
-              async admit(image) {
-                admitted.push(image)
-                return admit === "ok"
-                  ? {
-                      ok: true,
-                      image: {
-                        id: "img-1",
-                        width: 10,
-                        height: 10,
-                        source: { width: 10, height: 10 },
-                      },
-                    }
-                  : { ok: false, reason: admit }
-              },
-            },
-          },
-        }),
-  }
+  return browserRun(environment, server, { admit })
 }
+
+const resultRun = (server: BrowserAttachment, admit: string | null = "ok") =>
+  browserRunOf(runOf(server, admit), false)
 
 describe("a browser tool", () => {
   it("calls the upstream tool and notes a reconnection once", async () => {
@@ -215,6 +228,24 @@ describe("a browser tool", () => {
   })
 })
 
+describe("the browser and the desktop's control", () => {
+  it("refuses write tools while a person operates the desktop, but still runs reading tools", async () => {
+    let controller: "agent" | "human" = "agent"
+    const browser = connector({ view: () => ({ controller }) })
+    const machine = vm()
+    const attachment = await browser.attachment?.open(context(machine.environment))
+    if (attachment === undefined) throw new Error("no attachment")
+    const click = browser.tools.find((tool) => tool.name === "click")
+    const snapshot = browser.tools.find((tool) => tool.name === "snapshot")
+    if (click === undefined || snapshot === undefined) throw new Error("no browser tools")
+    controller = "human"
+    await expect(click.execute({}, runOf(attachment.value))).rejects.toThrow(/^USER_IN_CONTROL/)
+    await expect(snapshot.execute({}, runOf(attachment.value))).resolves.toEqual({
+      text: "ran browser_snapshot",
+    })
+  })
+})
+
 describe("a Playwright MCP result", () => {
   it("returns the text and admits the images for the calling model", async () => {
     const server = {} as BrowserAttachment
@@ -227,7 +258,7 @@ describe("a Playwright MCP result", () => {
         ],
         isError: false,
       },
-      run,
+      browserRunOf(run, false),
     )
     expect(result).toEqual({
       text: "### Result",
@@ -241,19 +272,19 @@ describe("a Playwright MCP result", () => {
     await expect(
       resultOf(
         { content: [{ type: "text", text: "### Error\nno page" }], isError: true },
-        runOf(server),
+        resultRun(server),
       ),
     ).rejects.toThrow("no page")
     await expect(
       resultOf(
         { content: [{ type: "image", data: PNG, mimeType: "image/png" }], isError: false },
-        runOf(server, "the model does not take images"),
+        resultRun(server, "the model does not take images"),
       ),
     ).rejects.toThrow(/cannot show the image: the model does not take images/)
     expect(
       await resultOf(
         { content: [{ type: "image", data: PNG, mimeType: "image/png" }], isError: false },
-        runOf(server, null),
+        resultRun(server, null),
       ),
     ).toEqual({ text: expect.stringMatching(/image was left out/) })
     const admittedFirst = runOf(server)
@@ -266,7 +297,7 @@ describe("a Playwright MCP result", () => {
           ],
           isError: false,
         },
-        admittedFirst,
+        browserRunOf(admittedFirst, false),
       ),
     ).rejects.toThrow(/content 2 is neither text nor an image/)
     expect(admittedFirst.admitted).toHaveLength(0)
@@ -276,7 +307,7 @@ describe("a Playwright MCP result", () => {
           content: [{ type: "audio", data: "YWJj", mimeType: "audio/wav" }],
           isError: false,
         },
-        runOf(server),
+        resultRun(server),
       ),
     ).rejects.toThrow(McpProtocolError)
     await expect(
@@ -285,7 +316,7 @@ describe("a Playwright MCP result", () => {
           content: [{ type: "resource_link", uri: "file:///a.txt", name: "a.txt" }],
           isError: false,
         },
-        runOf(server),
+        resultRun(server),
       ),
     ).rejects.toThrow(/content 1 is neither text nor an image/)
     expect(() => imageOf({ data: PNG, mimeType: "image/svg+xml" })).toThrow(/svg/)

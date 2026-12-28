@@ -1,7 +1,6 @@
-import type { BotConnectorToolDefinition } from "@loutres/dsh-bot-core"
 import type { ControlChange, ControlReturn, DesktopControl } from "../control"
 import { between } from "./arguments"
-import { type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import { type DesktopToolDefinition, type DesktopToolDeps, desktopTool } from "./define"
 
 export const DEFAULT_HANDOFF_MINUTES = 10
 export const MAX_HANDOFF_MINUTES = 30
@@ -84,7 +83,7 @@ export function outcomeText(outcome: HandoffOutcome): string {
 
 export function handoffTools(
   deps: DesktopToolDeps & Omit<HandoffDeps, "control">,
-): BotConnectorToolDefinition<DesktopRun>[] {
+): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

@@ -1,6 +1,6 @@
 # @loutres/dsh-bots
 
-The bot plugins of [dsh-bots](https://github.com/1outres/dsh-bots) for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh), on top of [`@loutres/dsh-bot-core`](https://www.npmjs.com/package/@loutres/dsh-bot-core). Each plugin is a row of its own, which you can turn off on the package's page in DSH's **Plugins** screen.
+The bot plugins of [dsh-bots](https://github.com/1outres/dsh-bots) for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh), on top of [`@loutres/dsh-bot-core`](https://www.npmjs.com/package/@loutres/dsh-bot-core). The connector hub and its default connectors (Google, Proton Mail, Outline, Redmine, MCP and others) come from [`@loutres/dsh-connectors`](https://github.com/1outres/dsh-connectors) and `@loutres/dsh-connectors-default`, which this package installs and loads. Each plugin is a row of its own, which you can turn off on the package's page in DSH's **Plugins** screen.
 
 ## Install
 
@@ -28,18 +28,13 @@ The repository's [README](https://github.com/1outres/dsh-bots#install) has the r
 | `@loutres/dsh-bots/matrix`            | `bot-matrix`            | [Matrix](rows/matrix/README.md)                                            |
 | `@loutres/dsh-bots/connector-desktop` | `bot-connector-desktop` | [A desktop in the VM](rows/connector-desktop/README.md)                    |
 | `@loutres/dsh-bots/connector-browser` | `bot-connector-browser` | [Chrome with Playwright MCP](rows/connector-browser/README.md)             |
-| `@loutres/dsh-bots/connector-google`  | `bot-connector-google`  | [Gmail, Google Calendar and Google Drive](rows/connector-google/README.md) |
-| `@loutres/dsh-bots/connector-proton`  | `bot-connector-proton`  | [Proton Mail](rows/connector-proton/README.md)                             |
-| `@loutres/dsh-bots/connector-outline` | `bot-connector-outline` | [Outline](rows/connector-outline/README.md)                                |
-| `@loutres/dsh-bots/connector-redmine` | `bot-connector-redmine` | [Redmine](rows/connector-redmine/README.md)                                |
-| `@loutres/dsh-bots/connector-mcp`     | `bot-connector-mcp`     | [MCP servers](rows/connector-mcp/README.md)                                |
 | `@loutres/dsh-bots/vault-1password`   | `bot-vault-1password`   | [1Password](rows/vault-1password/README.md)                                |
 | `@loutres/dsh-bots/vault-bitwarden`   | `bot-vault-bitwarden`   | [Bitwarden and Vaultwarden](rows/vault-bitwarden/README.md)                |
 
-`@loutres/dsh-bots/mail` (with `./mail/imap`) is a library that the mail connectors use, not a row ([details](rows/mail/README.md)).
+The connector hub and the default connectors are rows of their own packages, loaded by this package's patch.
 
 The row ids are the same as when each plugin was a package of its own (`@loutres/dsh-bot-vm` and so on, up to 0.5), so their settings stay.
 
 ## License
 
-MIT, except `rows/connector-proton/proto/bridge.proto` (GPL-3.0-or-later); see [LICENSE](LICENSE).
+MIT AND GPL-3.0-or-later; see [LICENSE](LICENSE).

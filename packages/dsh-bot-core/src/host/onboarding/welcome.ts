@@ -1,6 +1,6 @@
 import type { BotsSnapshot } from "../../shared/bots"
 import type { BotChannelDescriptor } from "../../shared/channels"
-import type { BotOnboardingView, BotWelcomeView } from "../../shared/onboarding"
+import type { BotOnboardingView, BotWelcomeAccounts, BotWelcomeView } from "../../shared/onboarding"
 import { dueBetween, type ReleaseNote } from "../../shared/release-notes"
 import type { OnboardingRecord, WelcomeRecord } from "./domain"
 import { seenAfterAcknowledging } from "./initial"
@@ -68,11 +68,13 @@ export function onboardingView(
   notes: readonly ReleaseNote[],
   version: string,
   channels: readonly BotChannelDescriptor[],
+  accounts: BotWelcomeAccounts,
 ): BotOnboardingView {
   return {
     version,
     welcome: welcomeView(record.welcome),
     releaseNotes: notes.filter((note) => dueBetween(note.version, record.notesSeen, version)),
     channels,
+    accounts,
   }
 }

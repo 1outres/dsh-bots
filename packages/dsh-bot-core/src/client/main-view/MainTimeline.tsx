@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import type { ConnectorDecision } from "../../shared/approvals"
 import type { BotView } from "../../shared/bots"
-import type { ConnectorDecision } from "../../shared/connectors"
 import type { MainPendingResult, MainSendResult } from "../../shared/main-input"
 import type {
   MainBotQuestion,

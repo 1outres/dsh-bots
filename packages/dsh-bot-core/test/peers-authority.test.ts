@@ -1,5 +1,6 @@
+import type { PendingCall } from "@loutres/dsh-connectors/contract"
 import { describe, expect, it } from "vitest"
-import { PEER_REQUEST_LABEL } from "../src/host/connectors/broker"
+import { PEER_REQUEST_LABEL } from "../src/host/approvals/broker"
 import { createManagedFollow } from "../src/host/managed/follow"
 import { SESSION_VOICES, transcriptOf } from "../src/host/managed/transcript"
 import { createNotebook } from "../src/host/notes/notebook"
@@ -10,7 +11,7 @@ import {
 } from "../src/host/schedule/tools"
 import { PEER_TURN_REFUSAL as SKILLS_REFUSAL } from "../src/host/skills/bot-skills"
 import type { BotManagedSession } from "../src/shared/managed-sessions"
-import { brokerSetup, call, settle } from "./connectors-support"
+import { brokerSetup, settle } from "./approvals-support"
 import { scheduleSetup } from "./schedule-support"
 import { idMaker, memoryNotesFs } from "./support/notes-fs"
 import { skillMd, setup as skillsSetup } from "./support/skills-setup"
@@ -123,10 +124,24 @@ describe("a turn that took in a peer's message", () => {
 
   it("asks the owner before an allow connector tool runs, naming the peer", async () => {
     const setup = brokerSetup()
-    setup.catalog.register(setup.connector)
-    await setup.enable(setup.connector)
     setup.peerTurns.set("main-1", { peerName: "Nova" })
-    const pending = setup.broker.call(call("echo", { text: "hi" }), signal)
+    const platformCall: PendingCall = {
+      token: { value: "tok-1" },
+      target: { kind: "bot", id: "b1", title: "Mia" },
+      entry: {
+        id: "entry-1",
+        source: "catalog",
+        connector: "mail",
+        scope: { kind: "target", target: { kind: "bot", id: "b1" } },
+      },
+      tool: "echo",
+      toolName: "mail_echo",
+      args: { text: "hi" },
+      preview: { title: "Echo hi?", fields: [] },
+      sessionId: "main-1",
+      ask: { waitMs: 10_000, ttlMs: 10_000 },
+    }
+    const pending = setup.broker.submit(platformCall, signal)
     await settle()
     const [action] = setup.ledger.list("b1")
     expect(setup.log).toEqual([])

@@ -120,10 +120,9 @@ describe("createPlugin", () => {
     await expect(createPlugin(root, "my-thing")).rejects.toThrow("already inserts bot-my-thing")
   })
 
-  it("refuses a row that exists, the UI row and the mail library", async () => {
+  it("refuses a row that exists and the UI row", async () => {
     await expect(createPlugin(root, "discord")).rejects.toThrow("already exists")
     await expect(createPlugin(root, "ui")).rejects.toThrow("reserved")
-    await expect(createPlugin(root, "mail")).rejects.toThrow("reserved")
   })
 
   it("refuses a name that is not kebab-case", async () => {

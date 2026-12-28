@@ -1,19 +1,32 @@
-import { existsSync, readdirSync } from "node:fs"
-import { builtinModules } from "node:module"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { builtinModules, createRequire } from "node:module"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build, type Metafile } from "esbuild"
 import { describe, expect, it } from "vitest"
+import { parse } from "yaml"
 import { rowsHostEntryPoints } from "../scripts/build-entries.mjs"
 // @ts-expect-error
 import { hostBuildOptions, splitHostBuildOptions } from "../scripts/build-options.mjs"
-import { CORE_DIRECTORY, ROWS_DIRECTORY } from "../scripts/package-kinds.mjs"
+import { CORE_DIRECTORY, isPlatformRow, ROWS_DIRECTORY } from "../scripts/package-kinds.mjs"
 import { type PackageManifest, readManifest } from "./support/packages"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const coreDirectory = join(root, "packages", CORE_DIRECTORY)
 const rowsDirectory = join(root, "packages", ROWS_DIRECTORY)
 const rowsLib = join(rowsDirectory, "lib")
+
+const patchRows = (path: string): unknown[] => {
+  const patch = parse(readFileSync(path, "utf8")) as { insert?: unknown }[]
+  return (patch[0]?.insert ?? []) as unknown[]
+}
+
+const connectorsPatch = createRequire(join(rowsDirectory, "package.json")).resolve(
+  "@loutres/dsh-connectors-default/cordis.patch.yml",
+)
+const basePatch = createRequire(join(coreDirectory, "package.json")).resolve(
+  "@loutres/dsh-connectors/cordis.patch.yml",
+)
 
 function coreHostEntries(): string[] {
   const entries = [join(coreDirectory, "src", "index.ts")]
@@ -50,29 +63,10 @@ async function rowsMetafile(): Promise<Metafile> {
   return result.metafile
 }
 
-const libPath = (path: string) => relative(rowsLib, join(root, path))
-
 function externalImports(metafile: Metafile): string[] {
   return Object.values(metafile.outputs).flatMap((output) =>
     output.imports.filter((item) => item.external).map((item) => item.path),
   )
-}
-
-function reachableExternals(metafile: Metafile, entryOut: string): Set<string> {
-  const seen = new Set<string>()
-  const externals = new Set<string>()
-  const visit = (path: string) => {
-    if (seen.has(path)) return
-    seen.add(path)
-    for (const item of metafile.outputs[path]?.imports ?? []) {
-      if (item.external) externals.add(packageOf(item.path))
-      else if (item.kind === "import-statement") visit(item.path)
-    }
-  }
-  const start = Object.keys(metafile.outputs).find((path) => libPath(path) === `${entryOut}.js`)
-  if (start === undefined) throw new Error(`no output for ${entryOut}`)
-  visit(start)
-  return externals
 }
 
 const packageOf = (specifier: string) =>
@@ -170,26 +164,20 @@ describe("the host bundle of dsh-bots", () => {
   })
 })
 
-const PROTOCOL_PACKAGES = ["imapflow", "nodemailer", "postal-mime"]
-
-describe("the mail library's entry points", () => {
-  it("keep the protocol libraries out of the main entry", async () => {
-    const reached = reachableExternals(await rowsMetafile(), "mail/index")
-    expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual([])
+describe("the connector platform rows", () => {
+  it("inserts the same rows as the default connector bundle, first", () => {
+    const platform = patchRows(connectorsPatch)
+    const rows = patchRows(join(rowsDirectory, "cordis.patch.yml"))
+    expect(rows.filter(isPlatformRow)).toEqual(platform)
+    expect(rows.slice(0, platform.length)).toEqual(platform)
   })
 
-  it("load them from the IMAP entry", async () => {
-    const reached = reachableExternals(await rowsMetafile(), "mail/imap")
-    expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual(PROTOCOL_PACKAGES)
+  it("inserts the same rows as the base bundle in bot-core, first", () => {
+    const platform = patchRows(basePatch)
+    const rows = patchRows(join(coreDirectory, "cordis.patch.yml"))
+    expect(rows.filter(isPlatformRow)).toEqual(platform)
+    expect(rows.slice(0, platform.length)).toEqual(platform)
   })
-
-  it.each(["connector-google", "connector-outline", "connector-redmine"])(
-    "let the %s row load no protocol library",
-    async (row) => {
-      const reached = reachableExternals(await rowsMetafile(), `${row}/index`)
-      expect(PROTOCOL_PACKAGES.filter((name) => reached.has(name))).toEqual([])
-    },
-  )
 })
 
 describe("the built tree", () => {

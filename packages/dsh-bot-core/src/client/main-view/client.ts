@@ -1,4 +1,4 @@
-import type { ConnectorDecision } from "../../shared/connectors"
+import type { ConnectorDecision } from "../../shared/approvals"
 import type {
   MainTimelineCursor,
   MainTimelineFrame,

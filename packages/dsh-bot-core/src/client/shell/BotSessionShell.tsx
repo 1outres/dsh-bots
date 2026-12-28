@@ -72,7 +72,7 @@ export interface BotSessionShellProps extends Omit<ShellSlotProps, "sessionId" |
 
 function useKnownEntries(props: KnownProps, context: ShellMenuContext) {
   const { menu, connectorPanels } = props
-  const feed = connectorPanels.connectors.feed(context.bot.id)
+  const feed = connectorPanels.panels.feed(context.bot.id)
   return useMemo(
     () =>
       derive([menu, feed], (registered, state) => {
@@ -81,7 +81,7 @@ function useKnownEntries(props: KnownProps, context: ShellMenuContext) {
           ? [
               ...builtins,
               ...connectorEntries(
-                state.snapshot.connectors,
+                state.snapshot.panels,
                 connectorPanels.places,
                 connectorPanels.text,
               ),
@@ -415,7 +415,7 @@ function OpenSidePanel(
           sessionId={sessionId}
           feed={props.approvals.feed(bot.id)}
           inquiries={props.inquiries.feed(bot.id)}
-          connectors={connectorPanels.connectors.feed(bot.id)}
+          connectors={connectorPanels.panels.feed(bot.id)}
           places={connectorPanels.places}
           width={props.actionsWidth}
           containerRef={props.containerRef}
@@ -439,7 +439,7 @@ function OpenSidePanel(
             width: connectorPanels.width,
             containerRef: props.containerRef,
           }}
-          feed={connectorPanels.connectors.feed(bot.id)}
+          feed={connectorPanels.panels.feed(bot.id)}
           renderSlot={props.renderSlot}
           openStream={connectorPanels.openStream}
           openSettings={() => props.openSettings(bot.id, SETTINGS_SECTION.connectors)}
@@ -471,7 +471,7 @@ function OpenPopover(props: KnownProps & { readonly bot: BotView }) {
         covered,
         mount: (node) => createPortal(node, host),
       }}
-      feed={connectorPanels.connectors.feed(bot.id)}
+      feed={connectorPanels.panels.feed(bot.id)}
       renderSlot={props.renderSlot}
       openStream={connectorPanels.openStream}
       openSettings={() => props.openSettings(bot.id, SETTINGS_SECTION.connectors)}

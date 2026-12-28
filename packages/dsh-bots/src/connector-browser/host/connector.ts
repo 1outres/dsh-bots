@@ -1,11 +1,13 @@
-import type { BotConnector, VaultKit } from "@loutres/dsh-bot-core"
-import type { McpClientDeps } from "@loutres/dsh-bot-core/mcp"
+import type { VaultKit } from "@loutres/dsh-bot-core"
+import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
+import type { McpClientDeps } from "@loutres/dsh-connectors/mcp"
 import { BROWSER_CONNECTOR_ID, DESKTOP_CONNECTOR_ID } from "../shared/connector"
 import { type GeneratedServer, offeredTools } from "./catalog"
 import { BrowserConnections } from "./connections"
 import { keysTools } from "./keys/tools"
 import { type BrowserInstallation, createBrowserPreparation } from "./preparation"
 import { type BrowserAttachment, browserAttachment } from "./session"
+import { type DesktopOperated, withDesktopControl } from "./tool"
 import { browserTools } from "./tools"
 import { vaultTools } from "./vault/tools"
 
@@ -13,24 +15,29 @@ export interface BrowserConnectorDeps extends McpClientDeps {
   readonly generated: GeneratedServer
   readonly installation: BrowserInstallation
   readonly kit: VaultKit
+  readonly icon: ConnectorIcon
+  readonly desktop: DesktopOperated
   mark(): string
 }
 
 export function createBrowserConnector(
   deps: BrowserConnectorDeps,
-): BotConnector<BrowserAttachment> {
+): ConnectorDefinition<unknown, BrowserAttachment> {
   const connections = new BrowserConnections()
   return {
     id: BROWSER_CONNECTOR_ID,
-    name: "Browser",
+    name: { en: "Browser", ja: "ブラウザ" },
     description: {
       en: "The Google Chrome on the bot's desktop, which the bot drives with Playwright MCP in its VM (page snapshots, forms, screenshots). Needs the desktop.",
       ja: "ボットのデスクトップの Google Chrome。ボットは VM の中の Playwright MCP で操作します（ページのスナップショット、フォーム、スクリーンショット）。デスクトップが必要です。",
     },
-    subjects: ["bot"],
-    sessions: "bot",
-    requires: [DESKTOP_CONNECTOR_ID],
-    creationOption: "workstation",
+    icon: deps.icon,
+    requires: {
+      capabilities: ["bot.environment", "bot.vault"],
+      targetKinds: ["bot"],
+      connectors: [DESKTOP_CONNECTOR_ID],
+    },
+    sessions: { bot: "bot" },
     preparation: {
       ...createBrowserPreparation(deps),
       hint: {
@@ -43,6 +50,6 @@ export function createBrowserConnector(
       ...browserTools(offeredTools(deps.generated.tools), connections),
       ...keysTools({ ...deps, connections }),
       ...vaultTools({ ...deps, connections }),
-    ],
+    ].map((tool) => withDesktopControl(tool, deps.desktop)),
   }
 }

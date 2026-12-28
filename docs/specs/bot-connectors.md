@@ -1,5 +1,7 @@
 # ボットのコネクター 仕様
 
+> この文書が扱うコネクターと接続の仕組みは、コネクター基盤（`@loutres/dsh-connectors`）に移りました。現在の設計は [connector-platform.md](https://github.com/1outres/dsh-connectors/blob/main/docs/specs/connector-platform.md) を参照してください。この文書は経緯を残すために置いています。
+
 状態: 第 3 段階の前の設計段階。14（作成時のオプションと準備中の表示）は `feat/connector-onboarding` と `feat/new-bot-workstation` で実装済み。13（コネクターのパネルと status）と 12 の画面の中継・引き継ぎは `feat/desktop-screen` で実装済み。1〜9 は `feat/connector-design` で実装済み（bot-core / bot-vm の汎用部分）。11（承認の画面とオーナーの確認）は `feat/connector-approvals` で実装済み。
 10（Gmail / カレンダー向けの接続・認証情報・イベント）は `feat/connector-google` で bot-core に実装し、Gmail / カレンダーのコネクター（`@loutres/dsh-bots/connector-google`）と一緒に入れた（10.5 に実装で確定したこと）。
 requires の有効化・無効化の検査（4 章）は `feat/connector-requires-gate`。送信元ポリシー（16 章）は `feat/sender-policy`。

@@ -31,9 +31,9 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@loutres\/dsh-bot-core\/mcp$/,
+        find: /^@loutres\/dsh-bot-core\/capabilities$/,
         replacement: fileURLToPath(
-          new URL("./packages/dsh-bot-core/src/modules/mcp.ts", import.meta.url),
+          new URL("./packages/dsh-bot-core/src/modules/capabilities.ts", import.meta.url),
         ),
       },
       {

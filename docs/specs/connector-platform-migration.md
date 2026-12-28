@@ -711,7 +711,8 @@ bot-core の client から、アカウント、MCP、Workspace のコネクタ�
 **基盤をすでに使っていた人**
 
 - 同じコネクターがもう全体にある（取り込みが `duplicate` で断り、`targets` が空）ときは、全体の値を変えず、使い手ごとに `hub.entries.setOverride` で上書きだけを書く。その使い手に上書きがもうあるときは書かない。
-- 同じコネクターがある使い手の置き場所にある（`duplicate` の `targets` にその使い手がある）ときは、全体には足さない（足せない）。その使い手の分は写さず、ほかの使い手の分だけを書く。
+- 同じコネクターがある使い手の置き場所にある（`duplicate` の `targets` にその使い手がある）ときは、全体には足さない（足せない）。全体の足したものを作れないので、古い使い手（ボットか Workspace）ごとに、その使い手の置き場所に足したものを作る。対象は、そのコネクターを有効にしていたか、設定していた（権限か割り当てがある）使い手だけ。値はその使い手のものを `base` に入れる（`accounts`、`settings`、ツールごとの `permissions`。アカウントごとの権限はその使い手の上書きに入れる）。すでにその使い手の置き場所に同じコネクターの足したものがあるときは、その使い手を写さず `skipped` と理由（`this bot already has its own <connector> entry`、Workspace は `this workspace ...`）を残す。オフにしていただけの使い手には何も作らない。
+- 使い手ごとに作った足したものの id は、同じ移行の中で覚えておき、受け箱の届け方、イベント、承認待ちの `entryId` に使う。
 - どちらも step に `skipped` と理由を残し、7.9 の欄に出す。
 
 **デスクトップとブラウザ**
@@ -787,7 +788,7 @@ bot-core の client から、アカウント、MCP、Workspace のコネクタ�
 | executing                                                    | interrupted にして写す（今の `recover` と同じ）                                                                                                        |
 | pending、approved                                            | `hub.imports.pendingCall`（G2）で基盤の記録を作り、token を台帳に入れる。`ttlMs` は `expiresAt - createdAt`。期限がもう過ぎていれば expired にして写す |
 
-- G2 が断ったら（足したものが無い、アカウントがもう割り当てられていない）、failed にし、理由に「載せ替えのときに引き継げませんでした」と書く。結果は今と同じく Main の notice で伝わる。
+- G2 が断ったら（足したものが無い、アカウントがもう割り当てられていない）、`dropped` にし、`reason` に「載せ替えのときに引き継げませんでした」と理由を、`finishedAt` に時刻を書く。人が決めたように見せないため、`decision` は持たない。`dropped` は台帳の閉じた状態の 1 つとして `dsh_bot_approvals` に足す（domain の版を 2 に上げ、版 1 の記録を読めるままにする）。結果は今と同じく Main の notice で伝わり、トレイと `connector_pending_list` では他の閉じた状態と同じく扱う。
 
 ### 7.8 受け箱と届け方
 
@@ -843,10 +844,10 @@ bot-core の client から、アカウント、MCP、Workspace のコネクタ�
 
 `packages/dsh-bot-core/package.json`:
 
-- `dependencies` に `@loutres/dsh-connectors`（`^0.2.0`）を足し、`cordis.patch.yml` に `connector-hub` の行を足す（既定のコネクターの bundle と同じやり方）。bot-core は基盤の `service` と `client` を実行時に使い、bot-core だけを入れた人にも基盤が要るため。依頼で決まっていたのは dsh-bots の依存と行だけなので、bot-core にも足すかは Q10 で決める。
+- `dependencies` に `@loutres/dsh-connectors` と `@loutres/dsh-connectors-default`（どちらも `^0.2.0`）を足し、`cordis.patch.yml` に `connector-hub` の行を足す（既定のコネクターの bundle と同じやり方）。bot-core は基盤の `service` と `client` を実行時に使い、bot-core だけを入れた人にも基盤が要るため。既定のコネクターは、移行（G13）が `./mail-service` の実行時の口 `connectorDefaultMailOf` を使うのに要る。ビルドは `@loutres/*` を external のままにするので、`dependencies` に入れる。bot-core の patch には既定のコネクターの行を入れない（dsh-bots が入れる）。
 - `dsh.client.inject` に `@loutres/dsh-connectors` を足す。
 - `exports` から `./mcp` を消す。`./connectors` は残す。
-- 移行の G13 のために `@loutres/dsh-connectors-default` の型だけが要る。型だけなら `devDependencies` でよいが、行の inject に `connectorDefaultMail` を書く部分は、そのサービスがあるときだけ動く子の context にする（送信元ポリシーが無い人は既定のコネクターのメールの行が無くても移行が終わる）。
+- 移行の G13 は `@loutres/dsh-connectors-default/mail-service` の型と実行時の口を使う（依存は 846 のとおり）。行の inject に `connectorDefaultMail` を書く部分は、そのサービスがあるときだけ動く子の context にする（送信元ポリシーが無い人は既定のコネクターのメールの行が無くても移行が終わる）。
 
 ### 8.2 cordis.patch.yml の行
 
@@ -901,7 +902,7 @@ bot-core の client から、アカウント、MCP、Workspace のコネクタ�
 ### 8.6 基盤を出す前の開発
 
 - 基盤は `6121434` から型の宣言（`lib/*.d.ts`、`types` の条件つき export）を出す。dsh-bots の `tsconfig.json` の paths で基盤の `src` を指す必要は無い。node_modules の `@loutres/dsh-connectors` の `lib` を読む。
-- 出す前は、worktree ごとに `pnpm link <dsh-connectors>/packages/dsh-connectors` と `pnpm link <dsh-connectors>/packages/dsh-connectors-default` で隣の checkout をつなぐ。pnpm 12 の `pnpm link` が manifest、`pnpm-workspace.yaml`、`pnpm-lock.yaml` のどれを書き換えるかは確かめていないので、B0 で確かめて手順に書く。どれを書き換えても、リンクのための変更はコミットしない。`test/packages.test.ts` に「コミットした manifest と `pnpm-workspace.yaml` に `link:` が無い」検査を足す。
+- 出す前は、worktree ごとに `pnpm link-platform`（`scripts/link-platform.mjs`）で隣の checkout をつなぐ。pnpm 12.9.0 の `pnpm link` は、依存をすでに宣言している `package.json` には触れず、root の `pnpm-workspace.yaml` に `overrides`（`link:`）と `pnpm-lock.yaml` にリンクの解決を書く（確かめた）。スクリプトはリンクのあとにこの 2 つを元に戻し、`pnpm run` の前の install の確認を止める `.pnpmfile.mjs` を置く。`pnpm unlink-platform` でリンクと `.pnpmfile.mjs` を消す。手順は `CONTRIBUTING.md` に書く。リンクのための変更はコミットしない。`test/packages.test.ts` に「コミットした manifest と `pnpm-workspace.yaml` に `link:` が無い」検査を足す。
 - 手元の DSH で試すときは、両方のリポジトリを `link-profile` で同じプロファイルに入れる（基盤の設計 2.1）。
 - `vitest.config.ts` の alias は bot-core と dsh-bots のものだけのまま。基盤は build 済みの `lib` を読む。基盤を変えたら、基盤の側で `pnpm build` してから dsh-bots のテストを回す。
 - CI は、基盤の範囲の版が npm に出るまで dsh-bots の `main` では回らない。そのため、基盤を先に出す。

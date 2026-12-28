@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { BotChannelDescriptor } from "../../shared/channels"
-import { accountsSetupNeeded } from "../connections-view"
+import type { BotWelcomeAccounts } from "../../shared/onboarding"
 import { useNow, useObservable } from "../hooks"
 import { Spinner } from "../icons"
 import { pendingOf } from "../lifecycle"
@@ -36,6 +36,7 @@ interface GuideProps extends WelcomeSources {
   readonly t: Translate
   readonly welcome: ShownWelcome
   readonly channels: readonly BotChannelDescriptor[]
+  readonly accounts: BotWelcomeAccounts
 }
 
 export function WelcomeGuide(props: GuideProps) {
@@ -80,13 +81,10 @@ export function WelcomeGuide(props: GuideProps) {
 
 function useAvailability(props: GuideProps): SetupAvailability {
   const web = useObservable(props.web)
-  const connections = useObservable(props.connections)
   const vmHost = useObservable(props.vmHost)
   return {
     web: !(web.status === "ready" && web.view.backend === null),
-    accounts: !(
-      connections.status === "ready" && !accountsSetupNeeded(connections.snapshot.providers)
-    ),
+    accounts: props.accounts.offered,
     channels: props.channels.length > 0,
     vmHost: !(vmHost.status === "ready" && vmHost.value.status === "none"),
   }

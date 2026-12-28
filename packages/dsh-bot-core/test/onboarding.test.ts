@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import type { ConnectionsFeed } from "../src/client/connections-model"
 import { en, ja } from "../src/client/i18n"
 import {
   createChannelDrafts,
@@ -13,7 +12,8 @@ import {
   withChange,
 } from "../src/client/onboarding/channel-drafts"
 import type { OnboardingClient } from "../src/client/onboarding/client"
-import { OnboardingLayer } from "../src/client/onboarding/OnboardingLayer"
+import { type OnboardingFace, OnboardingLayer } from "../src/client/onboarding/OnboardingLayer"
+import { AccountsPage } from "../src/client/onboarding/SetupPages"
 import { onboardingOverlay, positionOf, wizardSteps } from "../src/client/onboarding/steps"
 import type { FeedState } from "../src/client/remote-feed"
 import type { Translate } from "../src/client/types"
@@ -52,6 +52,12 @@ import type { BotModelCatalog } from "../src/shared/models"
 import type { BotOnboardingView } from "../src/shared/onboarding"
 import { compareVersions, NO_VERSION, type ReleaseNote } from "../src/shared/release-notes"
 import { idleQueries } from "./channels-support"
+
+vi.mock(
+  "@loutres/dsh-connectors/client",
+  async () => (await import("./support/platform-client")).PLATFORM_CLIENT,
+)
+
 import { bot, creating, t, value } from "./support/client"
 import { operationLock, writeQueue } from "./support/storage"
 
@@ -415,6 +421,11 @@ describe("onboarding state", () => {
   })
 })
 
+const NO_ACCOUNTS = {
+  current: () => ({ offered: false, connected: false }),
+  subscribe: () => () => {},
+}
+
 describe("onboarding panel", () => {
   const input = {
     name: "A",
@@ -435,6 +446,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels: welcomeChannels(),
+      accounts: NO_ACCOUNTS,
       create,
       discard: vi.fn(),
       now: () => 9,
@@ -476,6 +488,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels: welcomeChannels(),
+      accounts: NO_ACCOUNTS,
       create: async () => {
         bots.set({ bots: [bot("bot1", "m1")], pending: [] })
         return "bot1"
@@ -497,6 +510,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels: welcomeChannels(),
+      accounts: NO_ACCOUNTS,
       create: async () => {
         throw new Error("no environment")
       },
@@ -516,6 +530,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels: welcomeChannels(),
+      accounts: NO_ACCOUNTS,
       create: vi.fn(),
       discard: vi.fn(),
       now: () => 9,
@@ -546,6 +561,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels,
+      accounts: NO_ACCOUNTS,
       create,
       discard: vi.fn(),
       now: () => 9,
@@ -580,6 +596,7 @@ describe("onboarding panel", () => {
       version: "0.5.0",
       notes: fixedNotes(NOTES),
       channels,
+      accounts: NO_ACCOUNTS,
       create: async () => "b1",
       discard,
       now: () => 9,
@@ -589,6 +606,37 @@ describe("onboarding panel", () => {
     ).rejects.toThrow("vault refused")
     expect(discard).toHaveBeenCalledWith("b1")
     expect(panel.view().welcome).toEqual({ status: "open" })
+  })
+
+  it("tells the guide whether an account can be connected and whether one is", async () => {
+    const store = await open(table())
+    let accounts = { offered: true, connected: false }
+    const listeners = new Set<() => void>()
+    const panel = createOnboardingPanel({
+      lock: operationLock(),
+      store,
+      version: "0.5.0",
+      notes: fixedNotes(NOTES),
+      channels: welcomeChannels(),
+      accounts: {
+        current: () => accounts,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      },
+      create: vi.fn(),
+      discard: vi.fn(),
+      now: () => 9,
+    })
+    expect(panel.view().accounts).toEqual({ offered: true, connected: false })
+    const changed = vi.fn()
+    const off = panel.subscribe(changed)
+    accounts = { offered: true, connected: true }
+    for (const listener of listeners) listener()
+    expect(changed).toHaveBeenCalled()
+    expect(panel.view().accounts).toEqual({ offered: true, connected: true })
+    off()
   })
 
   it("offers no channel while their settings cannot be stored", () => {
@@ -680,6 +728,7 @@ const view = (
   welcome,
   releaseNotes: notes,
   channels,
+  accounts: { offered: true, connected: false },
 })
 
 describe("onboarding in the browser", () => {
@@ -705,6 +754,7 @@ describe("onboarding in the browser", () => {
       kind: "welcome",
       welcome: { status: "open" },
       channels: [CHAT],
+      accounts: { offered: true, connected: false },
     })
   })
 
@@ -736,7 +786,7 @@ describe("onboarding in the browser", () => {
       )
     }
 
-  function render(current: BotOnboardingView, translate: Translate = t) {
+  function guideSources(current: BotOnboardingView): OnboardingFace {
     const onboarding = {
       ...value<BotOnboardingView | undefined>(current),
       createBot: vi.fn(),
@@ -750,19 +800,6 @@ describe("onboarding in the browser", () => {
       setSecret: vi.fn(),
       test: vi.fn(),
     } satisfies WebLookupFeed
-    const connections = {
-      ...value({ status: "loading" as const }),
-      configureClient: vi.fn(),
-      authorize: vi.fn(),
-      begin: vi.fn(),
-      submit: vi.fn(),
-      cancel: vi.fn(),
-      watchAttempt: vi.fn(),
-      connectCredential: vi.fn(),
-      rename: vi.fn(),
-      assign: vi.fn(),
-      disconnect: vi.fn(),
-    } satisfies ConnectionsFeed
     const vmHost = {
       ...value<FeedState<BotEnvironmentHostState>>({ status: "loading" as const }),
       check: vi.fn(),
@@ -782,37 +819,77 @@ describe("onboarding in the browser", () => {
       startImage: vi.fn(),
       cancelImage: vi.fn(),
     } satisfies VmHostClient
+    return {
+      onboarding,
+      bots: value({ status: "loading" as const }),
+      pending: {
+        retryCreate: vi.fn(),
+        discardCreate: vi.fn(),
+        retryRemove: vi.fn(),
+        dismissRemove: vi.fn(),
+      },
+      creation: {
+        creationOptions: () => new Promise<BotCreationOffer>(() => {}),
+        modelCatalog: () => new Promise<BotModelCatalog>(() => {}),
+        channelDefaults: async () => [],
+      },
+      web,
+      vmHost,
+      openSession: vi.fn(),
+      text: (text: { readonly en: string }) => text.en,
+      channelQueries: idleQueries,
+      sharedChannels: {
+        ...value({ status: "loading" as const }),
+        configure: vi.fn(),
+        ask: () => ({ options: vi.fn(), inspect: vi.fn() }),
+        dispose() {},
+      },
+    }
+  }
+
+  function render(current: BotOnboardingView, translate: Translate = t) {
     return renderToStaticMarkup(
-      createElement(OnboardingLayer, {
-        t: translate,
-        onboarding,
-        bots: value({ status: "loading" as const }),
-        pending: {
-          retryCreate: vi.fn(),
-          discardCreate: vi.fn(),
-          retryRemove: vi.fn(),
-          dismissRemove: vi.fn(),
-        },
-        creation: {
-          creationOptions: () => new Promise<BotCreationOffer>(() => {}),
-          modelCatalog: () => new Promise<BotModelCatalog>(() => {}),
-          channelDefaults: async () => [],
-        },
-        web,
-        vmHost,
-        openSession: vi.fn(),
-        text: (text: { readonly en: string }) => text.en,
-        connections,
-        channelQueries: idleQueries,
-        sharedChannels: {
-          ...value({ status: "loading" as const }),
-          configure: vi.fn(),
-          ask: () => ({ options: vi.fn(), inspect: vi.fn() }),
-          dispose() {},
-        },
+      createElement(OnboardingLayer, { t: translate, ...guideSources(current) }),
+    )
+  }
+
+  function accountsStep(accounts: BotOnboardingView["accounts"]) {
+    return renderToStaticMarkup(
+      createElement(AccountsPage, {
+        ...guideSources(view({ status: "open" })),
+        t,
+        titleId: "title",
+        channels: [],
+        accounts,
+        drafts: createChannelDrafts(idleQueries),
+        next: vi.fn(),
+        back: vi.fn(),
+        confirm: async () => false,
       }),
     )
   }
+
+  it("offers the accounts step when the platform can sign in to an account", () => {
+    const steps = (offered: boolean) =>
+      wizardSteps({ web: false, accounts: offered, channels: false, vmHost: false })
+    expect(onboardingOverlay(view({ status: "open" }))).toMatchObject({
+      accounts: { offered: true, connected: false },
+    })
+    expect(steps(true)).toEqual(["welcome", "accounts", "bot"])
+    expect(steps(false)).toEqual(["welcome", "bot"])
+  })
+
+  it("connects a first account in place on the platform's accounts page, Next once one works", () => {
+    const waiting = accountsStep({ offered: true, connected: false })
+    expect(waiting).toContain('data-dshb-welcome-accounts=""')
+    expect(waiting).toContain("welcome.accounts.title")
+    expect(waiting).toContain('data-platform-accounts-page=""')
+    expect(waiting).toContain("welcome.accounts.later")
+    expect(waiting).toContain("data-dshb-welcome-skip")
+    const connected = accountsStep({ offered: true, connected: true })
+    expect(connected).toContain("data-dshb-welcome-next")
+    expect(connected).not.toContain("data-dshb-welcome-skip")
+  })
 
   it("draws the welcome page as a dialog with no way to close it, its features as cards", () => {
     const html = render(view({ status: "open" }))

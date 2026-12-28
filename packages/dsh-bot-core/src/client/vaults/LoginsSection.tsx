@@ -1,3 +1,4 @@
+import type { ConnectorText } from "@loutres/dsh-connectors/contract"
 import { useEffect, useState } from "react"
 import type { BotView } from "../../shared/bots"
 import {
@@ -5,7 +6,6 @@ import {
   VAULT_FIELD_KINDS,
   type VaultAccountView,
   type VaultFieldKind,
-  type VaultFillerView,
   type VaultGrantView,
   type VaultIncidentView,
   type VaultItemView,
@@ -43,6 +43,12 @@ export interface LoginsSectionDeps {
   readonly logins: BotVaultsHub
   readonly vaults: VaultsFeed
   openVaultSettings(): void
+  text(text: ConnectorText): string
+}
+
+interface FillerRow {
+  readonly id: string
+  readonly name: string
 }
 
 const ADD_PAGE = "add"
@@ -64,7 +70,9 @@ export function LoginsSection(props: SettingsSectionProps & LoginsSectionDeps) {
     return <ErrorText>{t("logins.unavailable", { message: state.failure.message })}</ErrorText>
   }
   const accounts = vaults.status === "ready" ? vaults.snapshot.accounts : []
-  const fillers = vaults.status === "ready" ? vaults.snapshot.fillers : []
+  const fillers = (vaults.status === "ready" ? vaults.snapshot.fillers : []).map(
+    (filler): FillerRow => ({ id: filler.id, name: props.text(filler.name) }),
+  )
   if (page.detail === ADD_PAGE) {
     return <AddLogin {...props} feed={feed} accounts={accounts} fillers={fillers} />
   }
@@ -248,7 +256,7 @@ function Uses(props: {
 
 function ConnectorSwitches(props: {
   readonly t: Translate
-  readonly fillers: readonly VaultFillerView[]
+  readonly fillers: readonly FillerRow[]
   readonly chosen: readonly string[]
   onChange(connectors: string[]): void
 }) {
@@ -321,7 +329,7 @@ function LoginDetail(
       readonly feed: BotVaultFeed
       readonly grant: VaultGrantView
       readonly offered: readonly VaultFieldKind[]
-      readonly fillers: readonly VaultFillerView[]
+      readonly fillers: readonly FillerRow[]
     },
 ) {
   const { t, grant, feed, page, bot, confirm } = props
@@ -448,7 +456,7 @@ function AddLogin(
     LoginsSectionDeps & {
       readonly feed: BotVaultFeed
       readonly accounts: readonly VaultAccountView[]
-      readonly fillers: readonly VaultFillerView[]
+      readonly fillers: readonly FillerRow[]
     },
 ) {
   const { t, page, feed, accounts } = props

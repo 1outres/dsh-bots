@@ -1,8 +1,5 @@
-import type {
-  ConnectorActionView,
-  ConnectorDecisionRecord,
-  ConnectorJson,
-} from "@loutres/dsh-bot-core"
+import type { ConnectorActionView, ConnectorDecisionRecord } from "@loutres/dsh-bot-core"
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
 import type { DiscordComponentRow, DiscordEmbed, DiscordMessageEdit } from "../discord"
 import { clip } from "../interactions/render"
 import { MESSAGE_LIMIT } from "../split"
@@ -72,6 +69,8 @@ export function statusLine(view: ConnectorActionView, self: string, locale: Disc
       return actionText("expired", locale)
     case "cancelled":
       return actionText("cancelled", locale)
+    case "dropped":
+      return actionText("dropped", locale, { reason: literal(clip(status.reason, RESULT_LIMIT)) })
   }
 }
 

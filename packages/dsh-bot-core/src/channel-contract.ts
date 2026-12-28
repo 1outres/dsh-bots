@@ -1,3 +1,8 @@
+import type {
+  ConnectorActionView,
+  ConnectorDecision,
+  ConnectorDecisionResult,
+} from "./shared/approvals"
 import type { BotDeliveryMode } from "./shared/bots"
 import type {
   BotChannelCheck,
@@ -14,10 +19,10 @@ import type {
   BotChannelText,
 } from "./shared/channels"
 import type {
-  ConnectorActionView,
-  ConnectorDecision,
-  ConnectorDecisionResult,
-} from "./shared/connectors"
+  BotPendingInquiriesResult,
+  ChannelInquiryView,
+  InquiryAnswerResult,
+} from "./shared/inquiries"
 import type {
   BotAnswerResult,
   BotInteraction,
@@ -26,9 +31,9 @@ import type {
   BotInteractionKind,
 } from "./shared/interactions"
 import type { BotInputFailure, BotInputFailureCode } from "./shared/main-input"
-import type { SenderAnswerResult, SenderChoice, SenderInquiryView } from "./shared/senders"
 import type { VaultIncidentView } from "./shared/vaults"
 
+export type * from "./shared/inquiries"
 export type * from "./shared/interactions"
 
 export type BotChannelValuesOf<F extends readonly BotChannelSharedField[]> = {
@@ -158,7 +163,7 @@ export interface BotChannelCapabilities {
   readonly connectorActions?: true
   readonly credentialIncidents?: true
   readonly profile?: BotChannelProfileSupport
-  readonly senderInquiries?: true
+  readonly inquiries?: true
 }
 
 export interface BotAttachmentCapability {
@@ -185,7 +190,7 @@ export type BotChannelOutput =
   | { readonly kind: "connector-action"; readonly action: ConnectorActionView }
   | { readonly kind: "credential-incident"; readonly incident: VaultIncidentView }
   | { readonly kind: "profile"; readonly profile: BotChannelProfile }
-  | { readonly kind: "sender-inquiry"; readonly inquiry: SenderInquiryView }
+  | { readonly kind: "inquiry"; readonly inquiry: ChannelInquiryView }
 
 export interface BotProfileImage {
   readonly mediaType: "image/png"
@@ -306,10 +311,6 @@ export type BotPendingActionsResult =
   | { readonly ok: true; readonly actions: readonly ConnectorActionView[] }
   | { readonly ok: false; readonly reason: "not-approver" | "closed" }
 
-export type BotPendingSenderInquiriesResult =
-  | { readonly ok: true; readonly inquiries: readonly SenderInquiryView[] }
-  | { readonly ok: false; readonly reason: "not-approver" | "closed" }
-
 export interface BotChannelLink<
   V = BotChannelValuesOf<readonly BotChannelField[]>,
   SV = BotChannelPublicValues,
@@ -331,10 +332,10 @@ export interface BotChannelLink<
   pendingActions(person: string): BotPendingActionsResult
   openActions(): readonly ConnectorActionView[]
   connectorAction(actionId: string): ConnectorActionView | undefined
-  answerSender(inquiryId: string, choice: SenderChoice, person: string): Promise<SenderAnswerResult>
-  pendingSenderInquiries(person: string): BotPendingSenderInquiriesResult
-  openSenderInquiries(): readonly SenderInquiryView[]
-  senderInquiry(inquiryId: string): SenderInquiryView | undefined
+  answerInquiry(inquiryId: string, choice: string, person: string): Promise<InquiryAnswerResult>
+  pendingInquiries(person: string): BotPendingInquiriesResult
+  openInquiries(): readonly ChannelInquiryView[]
+  inquiry(inquiryId: string): ChannelInquiryView | undefined
   activity(): BotActivity
   report(state: BotChannelConnectionState): void
   reportProfile(report: BotChannelProfileReport): void

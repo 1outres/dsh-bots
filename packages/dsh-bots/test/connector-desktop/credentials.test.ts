@@ -1,4 +1,5 @@
-import { type BotVaultAccess, type CredentialTarget, SecretBytes } from "@loutres/dsh-bot-core"
+import { type CredentialTarget, SecretBytes } from "@loutres/dsh-bot-core"
+import type { BotVaultAccess } from "@loutres/dsh-bot-core/capabilities"
 import { describe, expect, it } from "vitest"
 import { AgentCallError } from "../../src/connector-desktop/host/agent/rpc"
 import { execute, fakeAgent, runOf, session, toolsWith, WHERE } from "./support"
@@ -44,17 +45,17 @@ const TARGET = () => ({
 function setup(answers: Parameters<typeof fakeAgent>[0], refusal?: string) {
   const agent = fakeAgent(answers)
   const vault = fakeVault(refusal)
-  const run = { ...runOf(session(agent.agent)), vault: vault.vault }
+  const run = runOf(session(agent.agent), { vault: vault.vault })
   return { ...agent, ...vault, run, tool: toolsWith().byName("type_credential") }
 }
 
 describe("desktop_type_credential", () => {
   it("is allowed, serialized on the display and the only tool that reaches the logins", () => {
     const { list, byName } = toolsWith()
-    expect(list.filter((tool) => tool.vault === true).map((tool) => tool.name)).toEqual([
-      "type_credential",
-    ])
-    expect(byName("type_credential").permission).toBe("allow")
+    expect(
+      list.filter((tool) => tool.requires?.includes("bot.vault") === true).map((tool) => tool.name),
+    ).toEqual(["type_credential"])
+    expect(byName("type_credential").permission).toEqual({ default: "allow" })
     expect(byName("type_credential").exclusive).toBe("display")
   })
 

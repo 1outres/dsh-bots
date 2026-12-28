@@ -1,17 +1,17 @@
+import type { ConnectorText } from "@loutres/dsh-connectors/contract"
 import type { ConnectorPanelStream } from "../../connector-panel-contract"
-import type { ConnectorText } from "../../shared/connectors"
-import type { ConnectorsHub } from "../connectors-hub"
 import type { PanelWidth } from "../files/panel-width"
+import type { ConnectorPanelsHub } from "./model"
 import type { ConnectorPanelPlaces } from "./places"
 
 export type OpenConnectorStream = (
   botId: string,
-  connectorId: string,
+  entryId: string,
   name: string,
 ) => ConnectorPanelStream
 
 export interface ConnectorPanelsFace {
-  readonly connectors: ConnectorsHub
+  readonly panels: ConnectorPanelsHub
   readonly places: ConnectorPanelPlaces
   readonly width: PanelWidth
   text(value: ConnectorText): string

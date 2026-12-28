@@ -1,7 +1,13 @@
-import type { BotConnectorToolDefinition, BotVaultAccess } from "@loutres/dsh-bot-core"
+import type { BotVaultAccess } from "@loutres/dsh-bot-core/capabilities"
 import { TYPED_FIELDS } from "../agent/protocol"
 import { ELEMENT_DESCRIPTION, elementId } from "./arguments"
-import { argumentFields, type DesktopRun, type DesktopToolDeps, desktopTool } from "./define"
+import {
+  argumentFields,
+  type DesktopRun,
+  type DesktopToolDefinition,
+  type DesktopToolDeps,
+  desktopTool,
+} from "./define"
 
 const FIELD_NAMES = { username: "username", password: "password", otp: "one-time code" } as const
 
@@ -10,7 +16,7 @@ function vaultOf(run: DesktopRun): BotVaultAccess {
   return run.vault
 }
 
-export function credentialTools(deps: DesktopToolDeps): BotConnectorToolDefinition<DesktopRun>[] {
+export function credentialTools(deps: DesktopToolDeps): DesktopToolDefinition[] {
   return [
     desktopTool(
       {

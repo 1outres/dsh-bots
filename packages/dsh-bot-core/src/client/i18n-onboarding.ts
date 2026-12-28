@@ -17,7 +17,9 @@ export const ONBOARDING_EN = {
   "welcome.web.getKey": "Get an Exa API key",
   "welcome.accounts.title": "Accounts",
   "welcome.accounts.lead":
-    "To let bots use Gmail and Google Calendar, register an OAuth client. Accounts are added later, in a bot's settings.",
+    "Connect the accounts your bots will work with, such as Google. All bots and Workspaces share them, and you choose which ones each bot uses in its Connectors settings.",
+  "welcome.accounts.later":
+    "You can add more accounts later in DSH settings > Connectors > Accounts.",
   "welcome.channels.title": "Talk from a chat app",
   "welcome.channels.lead":
     "Connect a chat app to talk to your bots from anywhere. A channel's own settings (a Discord bot) are saved with the bot once it is created; a homeserver (Matrix) is saved now and serves every bot.",
@@ -66,7 +68,9 @@ export const ONBOARDING_JA: { readonly [Key in keyof typeof ONBOARDING_EN]: stri
   "welcome.web.getKey": "Exa の API キーを取得",
   "welcome.accounts.title": "アカウント",
   "welcome.accounts.lead":
-    "ボットに Gmail と Google カレンダーを使わせるには、OAuth クライアントを登録します。アカウントはあとでボットの設定から追加します。",
+    "ボットが使うアカウント（Google など）をつなぎます。アカウントはすべてのボットと Workspace で共有し、どれを使うかはボットのコネクターの設定で選びます。",
+  "welcome.accounts.later":
+    "アカウントはあとからでも DSH の設定の「コネクター」>「アカウント」で追加できます。",
   "welcome.channels.title": "チャットアプリから話す",
   "welcome.channels.lead":
     "チャットアプリをつなぐと、どこからでもボットに話しかけられます。ボットごとの設定（Discord ボット）はボットの作成と同時に保存され、homeserver（Matrix）の設定はすぐに保存されて全ボットで使います。",
