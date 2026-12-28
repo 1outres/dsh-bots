@@ -11,7 +11,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
    From a shell instead (copy the line as it is, with the single quotes):
 
    ```sh
-   dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.7.3
+   dsh plugin --profile web add '--allow-build=!protobufjs' @loutres/dsh-bots@0.8.0
    ```
 
    `'--allow-build=!protobufjs'` tells pnpm not to run the install script of `protobufjs`, which the Proton Mail row uses through `@grpc/grpc-js` and `@grpc/proto-loader`. The script only prints a warning, so the plugin works without it. pnpm writes `allowBuilds: protobufjs: false` into the profile's `pnpm-workspace.yaml`, so later `dsh plugin` commands (`remove` too) need no flag. The single quotes keep the shell from reading `!`.
@@ -25,7 +25,7 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 
    ```sh
    dsh plugin --profile web remove @loutres/dsh-bots
-   dsh plugin --profile web add @loutres/dsh-bots@0.7.3
+   dsh plugin --profile web add @loutres/dsh-bots@0.8.0
    ```
 
    The **Plugins** screen asks about the script itself, so it does not have this problem.
@@ -41,14 +41,14 @@ Bots for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh). Eac
 An Incus server that already runs other things: its administrator creates a project and a token for the bots instead (no root; see [the options](infra/incus/create-project.sh)):
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.3 | tar -xz --strip-components=1 dsh-bots-0.7.3/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.8.0 | tar -xz --strip-components=1 dsh-bots-0.8.0/infra
 infra/incus/create-project.sh --help
 ```
 
 A Proxmox VE node: its administrator runs, as root on the node, a script that makes a pool, a storage, a role, a user with an API token limited to them, and checks the datacenter firewall ([details](infra/proxmox/README.md)). The node's bridge must be routed to the DSH host, which connects to each bot VM's SSH directly:
 
 ```sh
-curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.7.3 | tar -xz --strip-components=1 dsh-bots-0.7.3/infra
+curl -fsSL https://codeload.github.com/1outres/dsh-bots/tar.gz/v0.8.0 | tar -xz --strip-components=1 dsh-bots-0.8.0/infra
 infra/proxmox/create-pool.sh --help
 ```
 
@@ -63,7 +63,7 @@ Set up dsh-bots: follow https://raw.githubusercontent.com/1outres/dsh-bots/main/
 0.8.0 moves the connector code into the connector platform. You still add only `@loutres/dsh-bots`: it installs the platform and its default connectors with the bots.
 
 - **Your connector data moves once.** On the first start, dsh-bots settings → **Migration** shows what moved, what is still waiting and what was not moved, including why. The old connector rows are no longer loaded.
-- **Old profile overrides.** Overrides in your profile's `cordis.patch.yml` that name the removed rows (`bot-connector-google`, `bot-connector-proton`, `bot-connector-outline`, `bot-connector-redmine`, `bot-connector-mcp`) are skipped by DSH with a warning. You can remove them; write the settings you still need for the new platform rows again. Their `disabled: true` is not copied: the new rows are on, and a connector with nothing added does nothing, except `connector-proton-provider`, which may prepare Proton Mail Bridge at start.
+- **Old profile overrides.** Overrides in your profile's `cordis.patch.yml` that name the removed rows (`bot-connector-google`, `bot-connector-proton`, `bot-connector-outline`, `bot-connector-redmine`, `bot-connector-mcp`) are skipped by DSH with a warning. You can remove them; write the settings you still need for the new platform rows again. On the first start, a `disabled: true` on an old row is copied once to the rows that replace it (for example `bot-connector-proton` to `connector-proton` and `connector-proton-provider`), so a connector you turned off stays off. Other settings of the old rows are not copied.
 - **Google OAuth redirect URI.** If you set up your own Google OAuth client, add `<origin>/connector-hub/oauth/callback` to it in Google Cloud before the next sign-in. The **Migration** section shows the address. Existing accounts keep refreshing as before.
 - **Tool execution.** PTC and native tool execution work as before.
 
