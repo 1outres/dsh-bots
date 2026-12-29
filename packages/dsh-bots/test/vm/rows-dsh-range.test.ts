@@ -57,7 +57,10 @@ describe("the VM rows on the DSH versions of engines.dsh", () => {
 
   it.each(
     TOOL_EXECUTIONS.flatMap((toolExecution) =>
-      ["0.3.99", "0.4.0-rc.1", "0.4.99"].map((version) => ({ toolExecution, version })),
+      ["0.3.99", "0.4.0-rc.1", "0.4.0-rc.2", "0.4.99"].map((version) => ({
+        toolExecution,
+        version,
+      })),
     ),
   )("are all accepted by DSH $version for a $toolExecution bot", ({ toolExecution, version }) => {
     expect(refusedRows(toolExecution, version)).toEqual([])

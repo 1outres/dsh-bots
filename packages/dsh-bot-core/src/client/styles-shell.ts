@@ -47,6 +47,7 @@ export const SHELL_CSS = `
   overflow-y: auto;
 }
 .dshb-shell[data-phase='settling'] :where([data-composer-seat]) { visibility: hidden; }
+.dshb-shell :where([data-conversation-scroll]) { --dsh-frame-leading-clearance: initial; }
 
 .dshb-width-handle {
   position: absolute;

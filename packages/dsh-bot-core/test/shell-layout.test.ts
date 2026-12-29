@@ -66,6 +66,15 @@ describe("shell styles", () => {
   it("keeps the menu bar a narrow column of 32px icon buttons", () => {
     expect(MENU_BAR_WIDTH).toBe(52)
     expect(SHELL_CSS).toMatch(/\.dshb-shell-bar \{[^}]*width: 52px/)
+  })
+
+  it("clears the window controls in the header only, not in the conversation under it", () => {
+    expect(SHELL_CSS).toMatch(
+      /\.dshb-shell-header \{[^}]*padding-inline-start: max\(20px, var\(--dsh-frame-leading-clearance, 0px\)\)/,
+    )
+    expect(SHELL_CSS).toMatch(
+      /\.dshb-shell :where\(\[data-conversation-scroll\]\) \{ --dsh-frame-leading-clearance: initial; \}/,
+    )
     expect(SHELL_CSS).toMatch(
       /\.dshb-shell-bar \.dshb-shell-button \{ width: 32px; height: 32px; \}/,
     )

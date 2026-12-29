@@ -1,4 +1,4 @@
-export const UPSTREAM_DSH_VERSION = "0.4.0-rc.1"
+export const UPSTREAM_DSH_VERSION = "0.4.0-rc.2"
 
 export interface UpstreamFile {
   readonly package: string
@@ -33,8 +33,8 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-conversation",
     path: "src/client/skeleton/ConversationRoot.module.css",
-    sha256: "3c90b1d9653d63548375cc400c36adc9819927992985e1a39e9cfb3edbe3b91e",
-    reason: ".root and width-handle rules",
+    sha256: "ac6a1f5d4fbabcf185a3c0511c11047a0463bde18a977d0a56c320a25f56e81c",
+    reason: ".root and width-handle rules; --dsh-frame-leading-clearance stops at the header",
     reliedOnBy: "styles-shell.ts",
   },
   {
@@ -277,7 +277,7 @@ export const UPSTREAM_FILES: readonly UpstreamFile[] = [
   {
     package: "@deepseek-ai/dsh-client-ui-sidebar-right",
     path: "src/client/shell/SidebarRight.tsx",
-    sha256: "fca40a3c18dc834f0e32a22cd9e86b6c601c7a16b83a2b5da5b3a1727e87b562",
+    sha256: "ae4c070d4a67dda6a3c357c02d1e193f3a675fe1a20c924c3b6336b2546107cf",
     reason: "the stock seat closes the frame track when it stops being active",
     reliedOnBy: "wiring/rightbar.ts",
   },
