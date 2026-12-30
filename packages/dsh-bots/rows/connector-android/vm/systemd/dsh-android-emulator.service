@@ -1,0 +1,12 @@
+[Unit]
+Description=Bot Android emulator (started by the agent when a call needs it, never at boot)
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/dsh-android/android.env
+StandardOutput=truncate:%t/dsh-android-agent/emulator.log
+StandardError=inherit
+ExecStart=/usr/local/lib/dsh-android/emulator-run
+ExecStop=/usr/local/lib/dsh-android/emulator-stop
+TimeoutStopSec=60
+Restart=no

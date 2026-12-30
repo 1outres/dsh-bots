@@ -1,4 +1,5 @@
 {
+  "packages/dsh-bots/src/connector-android/index.ts": [],
   "packages/dsh-bots/src/connector-browser/host/bad-vault-reveals.ts": ["8:65", "9:65"],
   "packages/dsh-bots/src/connector-browser/host/vault/bad-secret-channels.ts": [
     "10:64",

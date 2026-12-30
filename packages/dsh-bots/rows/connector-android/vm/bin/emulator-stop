@@ -1,0 +1,17 @@
+#!/bin/sh
+set -u
+adb="$ANDROID_SDK_ROOT/platform-tools/adb"
+
+running() { kill -0 "$MAINPID" 2>/dev/null; }
+
+if timeout 10 "$adb" -s emulator-5554 shell reboot -p; then
+  tries=40
+  while running && [ "$tries" -gt 0 ]; do
+    sleep 0.5
+    tries=$((tries - 1))
+  done
+fi
+if running; then
+  timeout 10 "$adb" -s emulator-5554 emu kill || exit 1
+fi
+while running; do sleep 0.5; done

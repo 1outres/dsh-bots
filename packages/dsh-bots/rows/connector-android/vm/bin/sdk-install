@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+sdk=$1 url=$2 sha1=$3 top=$4 target=$5
+mkdir -p -- "$sdk"
+exec 9>"$sdk/.lock"
+flock 9
+if [ "$(cat "$sdk/$target/.dsh-sha1" 2>/dev/null)" = "$sha1" ]; then exit 0; fi
+work=$sdk/.work
+rm -rf -- "$work"
+mkdir -p -- "$work/out"
+trap 'rm -rf -- "$work"' EXIT
+curl -fsSL --proto '=https' --retry 3 -o "$work/archive.zip" "$url"
+printf '%s  %s\n' "$sha1" "$work/archive.zip" | sha1sum -c --status || {
+  echo "the archive of $target does not have the pinned sha1 $sha1" >&2
+  exit 1
+}
+unzip -q "$work/archive.zip" -d "$work/out"
+rm -f -- "$work/archive.zip"
+test -d "$work/out/$top" || { echo "the archive of $target has no $top/" >&2; exit 1; }
+printf '%s\n' "$sha1" >"$work/out/$top/.dsh-sha1"
+mkdir -p -- "$(dirname -- "$sdk/$target")"
+rm -rf -- "${sdk:?}/$target"
+mv -- "$work/out/$top" "$sdk/$target"

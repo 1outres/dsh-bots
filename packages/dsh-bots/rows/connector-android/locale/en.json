@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bot Android connector",
+    "description": "Gives a bot an Android emulator with Google Play in its VM, which it reads as screen elements and operates with touch and keys. Needs nested virtualization and your agreement to the Android SDK license. Off until enabled per bot."
+  }
+}

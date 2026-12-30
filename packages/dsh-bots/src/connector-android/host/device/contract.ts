@@ -1,0 +1,130 @@
+import type { ConnectorJson } from "@loutres/dsh-connectors/contract"
+
+export const DEVICE_STATES = ["stopped", "booting", "running"] as const
+export const KEYS = [
+  "back",
+  "home",
+  "recents",
+  "enter",
+  "tab",
+  "escape",
+  "backspace",
+  "delete",
+  "up",
+  "down",
+  "left",
+  "right",
+  "page_up",
+  "page_down",
+  "move_home",
+  "move_end",
+  "menu",
+  "volume_up",
+  "volume_down",
+  "wake",
+] as const
+export const ELEMENT_ID = /^[0-9a-f]{6}-[0-9]{1,9}:[0-9]{1,9}$/
+
+export type DeviceState = (typeof DEVICE_STATES)[number]
+export type DeviceKey = (typeof KEYS)[number]
+export type Rendering = "text" | "json"
+
+export type ScreenSize = {
+  readonly width: number
+  readonly height: number
+}
+
+export type Foreground = {
+  readonly package: string
+  readonly activity: string
+}
+
+export type DeviceStatus = {
+  readonly state: DeviceState
+  readonly android?: string
+  readonly screen?: ScreenSize
+  readonly foreground?: Foreground | null
+}
+
+export interface StartProgress {
+  readonly state: DeviceState
+  readonly started: boolean
+}
+
+export interface TreeQuery {
+  readonly format: Rendering
+  readonly max_nodes: number
+  readonly max_depth: number
+  readonly max_text: number
+  readonly geometry: boolean
+}
+
+export interface TreeResult {
+  readonly snapshot: number
+  readonly nodes: number
+  readonly tree: ConnectorJson
+}
+
+export interface FindQuery {
+  readonly role?: string
+  readonly name?: string
+  readonly text?: string
+  readonly resource_id?: string
+  readonly states?: readonly string[]
+  readonly limit: number
+  readonly format: Rendering
+  readonly max_text: number
+  readonly geometry: boolean
+}
+
+export interface FindResult {
+  readonly snapshot: number
+  readonly matches: number
+  readonly truncated: boolean
+  readonly results: ConnectorJson
+}
+
+export type DevicePoint = { readonly x: number; readonly y: number } | { readonly element: string }
+
+export type DeviceInput = (
+  | { readonly kind: "tap"; readonly at: DevicePoint; readonly duration_ms?: number }
+  | {
+      readonly kind: "swipe"
+      readonly from: DevicePoint
+      readonly to: DevicePoint
+      readonly duration_ms: number
+    }
+  | { readonly kind: "type"; readonly text: string }
+  | { readonly kind: "key"; readonly keys: readonly DeviceKey[] }
+) & { readonly expect_screen?: ScreenSize }
+
+export interface InputResult {
+  readonly foreground: Foreground | null
+  readonly point?: { readonly x: number; readonly y: number }
+}
+
+export type DeviceScreenshot = ScreenSize & {
+  readonly format: "png"
+  readonly bytes: number
+  readonly data: string
+}
+
+export type LaunchResult = {
+  readonly component: string
+  readonly foreground: Foreground | null
+}
+
+export interface InstallResult {
+  readonly changed: readonly { readonly package: string; readonly version_code: number }[]
+}
+
+export interface AndroidDevice {
+  status(signal: AbortSignal): Promise<DeviceStatus>
+  start(signal: AbortSignal): Promise<StartProgress>
+  tree(query: TreeQuery, signal: AbortSignal): Promise<TreeResult>
+  find(query: FindQuery, signal: AbortSignal): Promise<FindResult>
+  input(input: DeviceInput, signal: AbortSignal): Promise<InputResult>
+  screenshot(signal: AbortSignal): Promise<DeviceScreenshot>
+  launch(packageName: string, signal: AbortSignal): Promise<LaunchResult>
+  install(path: string, signal: AbortSignal): Promise<InstallResult>
+}

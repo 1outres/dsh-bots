@@ -406,6 +406,7 @@
         "!packages/dsh-bots/src/discord/index.ts",
         "!packages/dsh-bots/src/matrix/index.ts",
         "!packages/dsh-bots/src/web/index.ts",
+        "!packages/dsh-bots/src/connector-android/index.ts",
         "!packages/dsh-bots/src/connector-desktop/index.ts",
         "!packages/dsh-bots/src/connector-browser/index.ts",
         "!packages/dsh-bots/src/vault-1password/index.ts",

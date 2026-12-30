@@ -1,0 +1,15 @@
+[Unit]
+Description=Bot Android agent (adb and the emulator's start over a Unix socket)
+
+[Service]
+Type=notify
+EnvironmentFile=/etc/dsh-android/android.env
+RuntimeDirectory=dsh-android-agent
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+ExecStart=/usr/bin/python3 -E -s /usr/local/lib/dsh-android/agent/run.py --socket %t/dsh-android-agent/agent.sock --emulator-log %t/dsh-android-agent/emulator.log
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

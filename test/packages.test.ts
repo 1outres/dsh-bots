@@ -199,6 +199,7 @@ describe("the package kinds", () => {
 
   it("keep the row ids of the packages they replace", () => {
     expect(plugins.map(rowIdOf)).toEqual([
+      "bot-connector-android",
       "bot-connector-browser",
       "bot-connector-desktop",
       "bot-discord",

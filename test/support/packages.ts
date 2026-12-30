@@ -58,6 +58,7 @@ export const ROWS_FILES = [
 ]
 
 const PROPER_NOUNS = new Set([
+  "Android",
   "DSH",
   "Discord",
   "Slack",
