@@ -16,8 +16,8 @@ The platform keeps it off until a person adds it in the bot's Connectors page an
 
 ## What runs where
 
-- **Host**: the definition, the tools and a thin client. The tools know only `AndroidDevice` (`src/host/device/contract.ts`); `src/host/agent/` implements it over the agent's JSON-RPC and checks every answer's shape and limits.
-- **VM**: two systemd user services. `dsh-android-agent` (`vm/agent/`, Python's standard library only) always runs, on `$XDG_RUNTIME_DIR/dsh-android-agent/agent.sock` (0600). `dsh-android-emulator` never starts at boot: the agent starts it when a call needs Android.
+- **Host**: the definition, the tools and a thin client. The tools, their contract `AndroidDevice` and the checked JSON-RPC client are in [android-device](../android-device/README.md), which the `phone` connector shares; `android_status` and the connection to the agent are here.
+- **VM**: two systemd user services. `dsh-android-agent` (the shared agent of `rows/android-device/agent/` with the emulator's part in `vm/agent/`, Python's standard library only) always runs, on `$XDG_RUNTIME_DIR/dsh-android-agent/agent.sock` (0600). `dsh-android-emulator` never starts at boot: the agent starts it when a call needs Android.
 
 | What                       | Where                              | Kept                                                            |
 | -------------------------- | ---------------------------------- | --------------------------------------------------------------- |
@@ -58,9 +58,9 @@ All `allow`, in every session of the bot. All but `android_status` are `exclusiv
 
 Element ids hold a random part made when the agent starts, and their numbers never start again while it runs, so an old id never names another element. An element id is tapped only while the same element is at the same place; the agent reads the screen again first and otherwise fails with `stale_element`. A screen that keeps moving cannot be read (`ui_not_idle`), and text beyond ASCII cannot be typed (`unsupported_text`); there is no silent substitute.
 
-`android_type` takes at most 200 characters and 5 line breaks, at up to a second per character. Android's `input text` drops what it could not deliver within 10 seconds and still reports success, so the agent sends 4 characters at a time and reads the field before and after each line (`text_entry.py`). It succeeds only when the field holds the earlier text with the typed text in it, or the typed text alone; otherwise it fails with `text_unconfirmed`, also when the app itself changes what is typed. A password field is compared by its number of dots. In a password field that is not empty, only added characters are confirmed, not a replaced text. The field is checked before every line and every Enter: without a focused text field nothing is sent (`no_text_field`), and an error in a later line says how many went in before it. While Android changes between two screens there may be nothing to read (`ui_not_ready`): try again.
+`android_type` takes at most 200 characters and 5 line breaks, at up to a second per character. Android's `input text` drops what it could not deliver within 10 seconds and still reports success, so the agent sends 4 characters at a time and reads the field before and after each line (`text_entry.py` of the shared agent). It succeeds only when the field holds the earlier text with the typed text in it, or the typed text alone; otherwise it fails with `text_unconfirmed`, also when the app itself changes what is typed. A password field is compared by its number of dots. In a password field that is not empty, only added characters are confirmed, not a replaced text. The field is checked before every line and every Enter: without a focused text field nothing is sent (`no_text_field`), and an error in a later line says how many went in before it. While Android changes between two screens there may be nothing to read (`ui_not_ready`): try again.
 
-Every call has a time limit in the agent (`limits.py`), counted from when the request arrived and checked before each command, and shorter than what the Host waits. A call the Host cancels goes on until it is done or its time is over.
+Every call has a time limit in the shared agent (`limits.py`), counted from when the request arrived and checked before each command, and shorter than what the Host waits. A call the Host cancels goes on until it is done or its time is over.
 
 ## Adding settings of the device
 
@@ -68,4 +68,4 @@ Every call has a time limit in the agent (`limits.py`), counted from when the re
 
 ## Development
 
-`vm/` is installed as it is; `test/files.test.ts` checks that every file there has a place. `test/agent/` holds the agent's Python tests, which `test/agent.test.ts` runs with `python3`.
+`vm/` and the shared agent are installed as they are; `test/files.test.ts` checks that every file has a place. `test/agent/` holds the Python tests of the emulator's part, which `test/agent.test.ts` runs with `python3`; those of the shared agent are in `test/android-device/`.

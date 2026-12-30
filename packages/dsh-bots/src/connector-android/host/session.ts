@@ -1,23 +1,21 @@
 import type { ConnectorAttachmentSource, ConnectorContext } from "@loutres/dsh-connectors/contract"
+import { type DeviceSession, screenshotTool } from "../../android-device"
 import { FrameMemory, type RpcClientDeps, readVmUser } from "../../vm-agent"
-import { ANDROID_SCREENSHOT_TOOL } from "../shared/connector"
 import { connectAgent } from "./agent/connect"
-import type { AndroidDevice } from "./device/contract"
 import { botContextOf } from "./run"
+import { ANDROID_WORDING } from "./wording"
 
-export interface AndroidSession {
-  readonly device: AndroidDevice
-  readonly frames: FrameMemory
-}
-
-export function androidAttachment(deps: RpcClientDeps): ConnectorAttachmentSource<AndroidSession> {
+export function androidAttachment(deps: RpcClientDeps): ConnectorAttachmentSource<DeviceSession> {
   return {
     async open(context: ConnectorContext) {
       const { environment, signal } = botContextOf(context)
       const user = await readVmUser(environment, signal)
       const connection = await connectAgent(environment, user, signal, deps)
       return {
-        value: { device: connection.device, frames: new FrameMemory(ANDROID_SCREENSHOT_TOOL) },
+        value: {
+          device: connection.device,
+          frames: new FrameMemory(screenshotTool(ANDROID_WORDING)),
+        },
         ended: connection.ended,
         async dispose() {
           connection.close()

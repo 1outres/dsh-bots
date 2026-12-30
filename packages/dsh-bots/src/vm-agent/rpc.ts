@@ -164,6 +164,7 @@ export function createRpcClient(
         { once: true },
       )
     })
+    answer.catch(() => undefined)
     return { id, answer }
   }
 

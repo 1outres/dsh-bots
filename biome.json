@@ -232,6 +232,7 @@
         "packages/dsh-bot-core/src/vault-*.ts",
         "packages/dsh-bots/src/connector-*/**",
         "packages/dsh-bots/src/vault-*/**",
+        "packages/dsh-bots/src/android-device/**",
         "packages/dsh-bots/src/vm-agent/**"
       ]
     },
@@ -244,7 +245,11 @@
     },
     {
       "path": "./.biome/plugins/64-secret-channels.grit",
-      "includes": ["packages/dsh-bots/src/connector-*/**", "packages/dsh-bots/src/vm-agent/**"]
+      "includes": [
+        "packages/dsh-bots/src/connector-*/**",
+        "packages/dsh-bots/src/android-device/**",
+        "packages/dsh-bots/src/vm-agent/**"
+      ]
     },
     {
       "path": "./.biome/plugins/65-browser-vault-reveals.grit",
@@ -409,6 +414,7 @@
         "!packages/dsh-bots/src/connector-android/index.ts",
         "!packages/dsh-bots/src/connector-desktop/index.ts",
         "!packages/dsh-bots/src/connector-browser/index.ts",
+        "!packages/dsh-bots/src/connector-phone/index.ts",
         "!packages/dsh-bots/src/vault-1password/index.ts",
         "!packages/dsh-bots/src/vault-bitwarden/index.ts"
       ]

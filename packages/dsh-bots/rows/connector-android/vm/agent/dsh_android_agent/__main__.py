@@ -2,12 +2,13 @@ import argparse
 import os
 import socket
 
-from .adb import Adb
-from .commands import BoundedCommands, SystemClock, SystemCommands
-from .emulator import Emulator
-from .server import serve
-from .service import AndroidService
-from .snapshots import SnapshotStore
+from dsh_android_device.adb import Adb
+from dsh_android_device.commands import BoundedCommands, SystemClock, SystemCommands
+from dsh_android_device.server import serve
+from dsh_android_device.service import AndroidService
+from dsh_android_device.snapshots import SnapshotStore
+
+from .emulator import SERIAL, Emulator
 
 
 def notify_ready():
@@ -25,7 +26,7 @@ def main():
     args = parser.parse_args()
     clock = SystemClock()
     commands = BoundedCommands(SystemCommands(), clock)
-    adb = Adb(commands, os.path.join(os.environ["ANDROID_SDK_ROOT"], "platform-tools", "adb"))
+    adb = Adb(commands, os.path.join(os.environ["ANDROID_SDK_ROOT"], "platform-tools", "adb"), SERIAL)
     emulator = Emulator(commands, adb, clock, args.emulator_log)
     server = serve(args.socket, AndroidService(adb, emulator, clock, SnapshotStore(), commands))
     notify_ready()

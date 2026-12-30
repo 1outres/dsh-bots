@@ -26,12 +26,10 @@ function hubOf(ctx: Context): ConnectorHub {
   return hub
 }
 
-const VM_DIRECTORY = fileURLToPath(new URL("../../rows/connector-android/vm/", import.meta.url))
+const ROWS_DIRECTORY = fileURLToPath(new URL("../../rows/", import.meta.url))
 const ICON_URL = new URL("../../rows/connector-android/icon.svg", import.meta.url)
 
-export async function readAndroidSources(
-  directory: string = VM_DIRECTORY,
-): Promise<VmSourceFile[]> {
+async function sourcesIn(directory: string, root: string): Promise<VmSourceFile[]> {
   const entries = await readdir(directory, { recursive: true, withFileTypes: true })
   const files = entries
     .filter((entry) => entry.isFile() && !entry.name.endsWith(".pyc"))
@@ -39,10 +37,17 @@ export async function readAndroidSources(
     .sort()
   return Promise.all(
     files.map(async (path) => ({
-      path: relative(directory, path).split(sep).join("/"),
+      path: root + relative(directory, path).split(sep).join("/"),
       data: new Uint8Array(await readFile(path)),
     })),
   )
+}
+
+export async function readAndroidSources(rows: string = ROWS_DIRECTORY): Promise<VmSourceFile[]> {
+  return [
+    ...(await sourcesIn(join(rows, "connector-android", "vm"), "")),
+    ...(await sourcesIn(join(rows, "android-device", "agent"), "agent/")),
+  ]
 }
 
 export async function readAndroidIcon(): Promise<ConnectorIcon> {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bot phone connector",
+    "description": "Lends real Android phones, connected to the DSH Host by USB, to bots: one bot per phone at a time. A bot asks for one and you decide. Needs adb and Python on the Host. Off until enabled per bot."
+  }
+}

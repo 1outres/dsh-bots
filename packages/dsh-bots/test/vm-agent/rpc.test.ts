@@ -52,6 +52,34 @@ const deps = { deadline: (ms: number) => AbortSignal.timeout(ms), vaultKit: VAUL
 const secretOf = (text: string) => SecretBytes.from(new TextEncoder().encode(text))
 
 describe("the agent's JSON-RPC client", () => {
+  it("lets nothing go unhandled when a call is cancelled before its line is written", async () => {
+    const io = stream()
+    let fail: (error: Error) => void = () => {}
+    const write = () =>
+      new Promise<void>((_, reject) => {
+        fail = reject
+      })
+    const rpc = createRpcClient({ ...io.process, stdin: { ...io.process.stdin, write } }, deps, {
+      agent: "test",
+      maxLineBytes: 1024,
+    })
+    const unhandled: unknown[] = []
+    const note = (reason: unknown) => unhandled.push(reason)
+    process.on("unhandledRejection", note)
+    try {
+      const run = new AbortController()
+      const call = rpc.call("status", {}, { timeoutMs: 1_000, signal: run.signal })
+      const refused = expect(call).rejects.toThrow(/broken pipe/)
+      run.abort(new Error("cancelled"))
+      await new Promise((resolve) => setImmediate(resolve))
+      fail(new Error("broken pipe"))
+      await refused
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off("unhandledRejection", note)
+    }
+  })
+
   it("matches replies to calls by id, across chunk boundaries", async () => {
     const io = stream()
     const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })

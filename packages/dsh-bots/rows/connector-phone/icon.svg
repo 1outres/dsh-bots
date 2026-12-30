@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Bot phone connector</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1D4ED8"/>
+  <rect x="21" y="10" width="22" height="36" rx="4" fill="#FFFFFF" fill-opacity="0.95"/>
+  <rect x="24" y="14" width="16" height="26" rx="1.5" fill="#1D4ED8" fill-opacity="0.55"/>
+  <path d="M32 46v5M26 55v-4h12v4" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

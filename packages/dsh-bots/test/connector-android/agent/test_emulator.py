@@ -1,15 +1,13 @@
-import os
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, sys.argv.pop(1))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = sys.argv.pop(1).split(":")
 
-from dsh_android_agent.adb import Adb
-from dsh_android_agent.commands import Result
+from dsh_android_device.adb import Adb
+from dsh_android_device.commands import Result
+from dsh_android_device.errors import RpcError
 from dsh_android_agent.emulator import Emulator
-from dsh_android_agent.errors import RpcError
 from fakes import Clock, Commands
 
 OFFLINE = Result(1, b"", "error: device offline")
@@ -27,7 +25,7 @@ class Machine:
         self.log = tempfile.NamedTemporaryFile("w", suffix=".log")
         self.log.write("INFO | starting\nPANIC: broken AVD\n")
         self.log.flush()
-        self.emulator = Emulator(self.commands, Adb(self.commands, "adb"), self.clock, self.log.name)
+        self.emulator = Emulator(self.commands, Adb(self.commands, "adb", "emulator-5554"), self.clock, self.log.name)
 
     def show(self, _):
         if self.exits_at is not None and self.clock.now() >= self.exits_at:

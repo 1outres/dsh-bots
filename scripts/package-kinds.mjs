@@ -10,7 +10,7 @@ export const ROWS_PACKAGE = `${SCOPE}/${ROWS_DIRECTORY}`
 export const PACKAGE_DIRECTORIES = [CORE_DIRECTORY, ROWS_DIRECTORY]
 export const PLATFORM_PACKAGES = [`${SCOPE}/dsh-connectors`, `${SCOPE}/dsh-connectors-default`]
 export const UI_ROW = "ui"
-export const LIBRARY_ROWS = ["vm-agent"]
+export const LIBRARY_ROWS = ["android-device", "vm-agent"]
 export const ROW_ID_PREFIX = "bot-"
 
 export const ENTRY = "index.ts"

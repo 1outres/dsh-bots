@@ -29,6 +29,7 @@ The repository's [README](https://github.com/1outres/dsh-bots#install) has the r
 | `@loutres/dsh-bots/connector-desktop` | `bot-connector-desktop` | [A desktop in the VM](rows/connector-desktop/README.md)                    |
 | `@loutres/dsh-bots/connector-browser` | `bot-connector-browser` | [Chrome with Playwright MCP](rows/connector-browser/README.md)             |
 | `@loutres/dsh-bots/connector-android` | `bot-connector-android` | [An Android emulator in the VM](rows/connector-android/README.md)          |
+| `@loutres/dsh-bots/connector-phone`   | `bot-connector-phone`   | [Real Android phones on the Host](rows/connector-phone/README.md)          |
 | `@loutres/dsh-bots/vault-1password`   | `bot-vault-1password`   | [1Password](rows/vault-1password/README.md)                                |
 | `@loutres/dsh-bots/vault-bitwarden`   | `bot-vault-bitwarden`   | [Bitwarden and Vaultwarden](rows/vault-bitwarden/README.md)                |
 

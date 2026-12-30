@@ -31,9 +31,7 @@ describe("the files a row reads from the package at run time", () => {
     const rows = join(unpacked(), ROW_RESOURCES_DIRECTORY)
     const browserVm = new URL("connector-browser/vm/", pathToFileURL(`${rows}/`))
     expect(await readBrowserInstallation(browserVm)).toEqual(await readBrowserInstallation())
-    expect(await readAndroidSources(join(rows, "connector-android", "vm"))).toEqual(
-      await readAndroidSources(),
-    )
+    expect(await readAndroidSources(rows)).toEqual(await readAndroidSources())
     expect(await readVmSources(join(rows, "connector-desktop", "vm"))).toEqual(
       await readVmSources(),
     )

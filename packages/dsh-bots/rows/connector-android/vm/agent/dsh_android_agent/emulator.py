@@ -1,5 +1,6 @@
-from .errors import RpcError
+from dsh_android_device.errors import RpcError
 
+SERIAL = "emulator-5554"
 UNIT = "dsh-android-emulator.service"
 ACTIVE = ("active", "activating")
 POLL_S = 1

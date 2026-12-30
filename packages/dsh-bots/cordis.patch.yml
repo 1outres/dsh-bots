@@ -79,3 +79,5 @@
       name: "@loutres/dsh-bots/matrix"
     - id: bot-connector-android
       name: "@loutres/dsh-bots/connector-android"
+    - id: bot-connector-phone
+      name: "@loutres/dsh-bots/connector-phone"

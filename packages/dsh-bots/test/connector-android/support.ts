@@ -12,12 +12,13 @@ import type {
   ConnectorSettingValues,
   ImageInput,
 } from "@loutres/dsh-connectors/contract"
-import { createAgentDevice } from "../../src/connector-android/host/agent/client"
-import type { AgentMethod } from "../../src/connector-android/host/agent/protocol"
-import type { AndroidSession } from "../../src/connector-android/host/session"
+import {
+  type AgentMethod,
+  createAgentDevice,
+  type DeviceSession,
+  type DeviceTool,
+} from "../../src/android-device"
 import { androidTools } from "../../src/connector-android/host/tools"
-import type { AndroidToolDefinition } from "../../src/connector-android/host/tools/define"
-import { ANDROID_SCREENSHOT_TOOL } from "../../src/connector-android/shared/connector"
 import { FrameMemory } from "../../src/vm-agent"
 
 export { VAULT_KIT }
@@ -36,20 +37,23 @@ type Answer = (params: never) => unknown
 export function fakeAgent(answers: Partial<Record<AgentMethod, Answer | Error>>) {
   const calls: AgentCall[] = []
   const known: Partial<Record<string, Answer | Error>> = { start: () => RUNNING, ...answers }
-  const device = createAgentDevice({
-    async call(method, params) {
-      calls.push({ method, params })
-      const found = known[method]
-      if (found === undefined) throw new Error(`unexpected agent call ${method}`)
-      if (found instanceof Error) throw found
-      return (found as (p: unknown) => unknown)(params)
+  const device = createAgentDevice(
+    {
+      async call(method, params) {
+        calls.push({ method, params })
+        const found = known[method]
+        if (found === undefined) throw new Error(`unexpected agent call ${method}`)
+        if (found instanceof Error) throw found
+        return (found as (p: unknown) => unknown)(params)
+      },
     },
-  })
+    "android",
+  )
   return { device, calls, sent: () => calls.filter((call) => call.method !== "start") }
 }
 
-export function session(device: AndroidSession["device"]): AndroidSession {
-  return { device, frames: new FrameMemory(ANDROID_SCREENSHOT_TOOL) }
+export function session(device: DeviceSession["device"]): DeviceSession {
+  return { device, frames: new FrameMemory("android_screenshot") }
 }
 
 export function contextOf(
@@ -74,13 +78,13 @@ export function contextOf(
 }
 
 export function runOf(
-  attachment: AndroidSession,
+  attachment: DeviceSession,
   options: {
     readonly admit?: { readonly width: number; readonly height: number } | string
     readonly caller?: boolean
     readonly signal?: AbortSignal
   } = {},
-): ConnectorRun<unknown, AndroidSession> & { readonly admitted: ImageInput[] } {
+): ConnectorRun<unknown, DeviceSession> & { readonly admitted: ImageInput[] } {
   const admitted: ImageInput[] = []
   const admit = options.admit ?? { width: 1080, height: 2400 }
   return {
@@ -101,7 +105,7 @@ export function runOf(
             },
           },
         }),
-  } as unknown as ConnectorRun<unknown, AndroidSession> & { readonly admitted: ImageInput[] }
+  } as unknown as ConnectorRun<unknown, DeviceSession> & { readonly admitted: ImageInput[] }
 }
 
 export function toolNamed(name: string, bootDeadline = () => new AbortController().signal) {
@@ -111,9 +115,9 @@ export function toolNamed(name: string, bootDeadline = () => new AbortController
 }
 
 export async function execute(
-  tool: AndroidToolDefinition,
+  tool: DeviceTool,
   args: ConnectorJson,
-  run: ConnectorRun<unknown, AndroidSession>,
+  run: ConnectorRun<unknown, DeviceSession>,
 ) {
   return tool.execute(args as never, run)
 }

@@ -1,8 +1,9 @@
 import type { BotEnvironmentMinimum } from "@loutres/dsh-bot-core"
 import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
+import type { DeviceSession } from "../../android-device"
 import type { RpcClientDeps } from "../../vm-agent"
 import { ANDROID_CONNECTOR_ID } from "../shared/connector"
-import { type AndroidSession, androidAttachment } from "./session"
+import { androidAttachment } from "./session"
 import { ANDROID_SETTINGS } from "./settings"
 import { androidTools } from "./tools"
 import type { VmSourceFile } from "./vm/files"
@@ -23,7 +24,7 @@ export interface AndroidConnectorDeps extends RpcClientDeps {
 
 export function createAndroidConnector(
   deps: AndroidConnectorDeps,
-): ConnectorDefinition<unknown, AndroidSession> {
+): ConnectorDefinition<unknown, DeviceSession> {
   return {
     id: ANDROID_CONNECTOR_ID,
     name: { en: "Android", ja: "Android" },

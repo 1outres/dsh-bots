@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { METHOD_TIMEOUT_MS } from "../../src/connector-android/host/agent/protocol"
-import { TYPED_TEXT_LIMITS } from "../../src/connector-android/host/device/contract"
+import { METHOD_TIMEOUT_MS, TYPED_TEXT_LIMITS } from "../../src/android-device"
 import { avdConfig, BOT_PROFILE } from "../../src/connector-android/host/emulator/profile"
 import { SDK_ARCHIVES } from "../../src/connector-android/host/emulator/release"
 import { installedFiles, placementOf } from "../../src/connector-android/host/vm/files"
@@ -22,7 +21,7 @@ describe("the files put into the bot's environment", () => {
 
   it("puts the agent, the scripts and the units where the units expect them", () => {
     expect(files.get("/usr/local/lib/dsh-android/agent/run.py")?.mode).toBe(0o644)
-    expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_agent/service.py")).toBe(true)
+    expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/service.py")).toBe(true)
     for (const script of ["emulator-run", "emulator-stop", "sdk-install"]) {
       expect(files.get(`/usr/local/lib/dsh-android/${script}`)?.mode).toBe(0o755)
     }
@@ -60,7 +59,7 @@ describe("the files put into the bot's environment", () => {
 describe("the limits of typed text", () => {
   it("are the same in the agent and in the Host", () => {
     const limits = new TextDecoder().decode(
-      sources.find((source) => source.path === "agent/dsh_android_agent/limits.py")?.data,
+      sources.find((source) => source.path === "agent/dsh_android_device/limits.py")?.data,
     )
     expect(limits).toContain(`\nMAX_TYPED_CHARS = ${TYPED_TEXT_LIMITS.characters}\n`)
     expect(limits).toContain(`\nMAX_LINE_BREAKS = ${TYPED_TEXT_LIMITS.lineBreaks}\n`)
@@ -70,7 +69,7 @@ describe("the limits of typed text", () => {
 describe("the time of a call", () => {
   it("is over in the agent before the Host stops waiting for it", () => {
     const limits = new TextDecoder().decode(
-      sources.find((source) => source.path === "agent/dsh_android_agent/limits.py")?.data,
+      sources.find((source) => source.path === "agent/dsh_android_device/limits.py")?.data,
     )
     const budgets = Object.fromEntries(
       [...limits.matchAll(/^ {4}"(\w+)": (\d+),$/gm)].map(([, method, s]) => [method, Number(s)]),

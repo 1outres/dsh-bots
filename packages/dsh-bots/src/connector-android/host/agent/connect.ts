@@ -1,10 +1,9 @@
 import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
+import { type AndroidDevice, createAgentDevice } from "../../../android-device"
 import { createRpcClient, type RpcClientDeps, type VmUser } from "../../../vm-agent"
-import type { AndroidDevice } from "../device/contract"
 import { agentSocket } from "../vm/layout"
-import { createAgentDevice } from "./client"
-import { ANDROID_AGENT } from "./protocol"
 
+const ANDROID_AGENT = "android"
 const MAX_AGENT_LINE_BYTES = 32 << 20
 
 export interface AgentConnection {
@@ -27,7 +26,7 @@ export async function connectAgent(
     agent: ANDROID_AGENT,
     maxLineBytes: MAX_AGENT_LINE_BYTES,
   })
-  const device = createAgentDevice(rpc)
+  const device = createAgentDevice(rpc, ANDROID_AGENT)
   try {
     await device.status(signal)
   } catch (error) {
