@@ -2,7 +2,12 @@ import type {
   BotEnvironment,
   BotEnvironmentCommandResult,
 } from "@loutres/dsh-bot-core/capabilities"
-import type { VmUser } from "./layout"
+
+export interface VmUser {
+  readonly uid: number
+  readonly name: string
+  readonly home: string
+}
 
 export interface CommandOptions {
   readonly timeoutMs?: number

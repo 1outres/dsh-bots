@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { checkScreenshot } from "../../src/connector-desktop/host/image"
+import { checkScreenshot } from "../../src/vm-agent"
 import { png } from "./png"
 
 function jpeg(width: number, height: number): Buffer {

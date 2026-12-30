@@ -1,12 +1,12 @@
 import type { VaultKit } from "@loutres/dsh-bot-core"
 import type { ConnectorAttachmentSource, ConnectorContext } from "@loutres/dsh-connectors/contract"
 import type { McpClientDeps } from "@loutres/dsh-connectors/mcp"
+import { readVmUser } from "../../vm-agent"
 import type { GeneratedServer } from "./catalog"
 import type { BrowserConnections } from "./connections"
 import { type McpServer, startServer } from "./mcp/server"
 import { botContextOf } from "./run"
 import { type PasskeySlot, passkeySlot } from "./vault/passkeys"
-import { readVmUser } from "./vm/commands"
 
 export interface BrowserAttachment {
   readonly mcp: McpServer

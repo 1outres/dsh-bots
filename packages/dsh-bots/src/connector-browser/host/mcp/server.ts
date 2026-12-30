@@ -7,7 +7,8 @@ import {
   type McpTool,
   openMcpSession,
 } from "@loutres/dsh-connectors/mcp"
-import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir, type VmUser } from "../vm/layout"
+import type { VmUser } from "../../../vm-agent"
+import { CDP_ENDPOINT, MCP_CLI, OUTPUT_MAX_BYTES, outputDir } from "../vm/layout"
 import { mcpErrorText } from "./errors"
 
 export const MAX_SERVER_LINE_BYTES = 48 << 20

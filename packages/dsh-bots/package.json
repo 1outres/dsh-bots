@@ -44,6 +44,7 @@
     "./vm/subprocess": "./lib/vm/subprocess.js",
     "./vm/icon": "./rows/vm/icon.svg",
     "./vm/locale/*.json": "./rows/vm/locale/*.json",
+    "./vm-agent": "./lib/vm-agent/index.js",
     "./web": "./lib/web/index.js",
     "./web/icon": "./rows/web/icon.svg",
     "./web/locale/*.json": "./rows/web/locale/*.json",

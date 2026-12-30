@@ -1,7 +1,7 @@
 import type { BotEnvironmentMinimum } from "@loutres/dsh-bot-core"
 import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
+import type { RpcClientDeps } from "../../vm-agent"
 import { DESKTOP_CONNECTOR_ID } from "../shared/connector"
-import type { RpcClientDeps } from "./agent/rpc"
 import type { DesktopControl } from "./control"
 import { screenStream } from "./screen/stream"
 import { type DesktopSession, desktopAttachment } from "./session"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { AgentResponseError } from "../../src/connector-desktop/host/agent/check"
 import { RESULTS } from "../../src/connector-desktop/host/agent/protocol"
+import { AgentResponseError } from "../../src/vm-agent"
 
 const window = { id: "1:2", app: "soffice", role: "frame", name: "Untitled 1", active: true }
 

@@ -22,9 +22,9 @@ export type ScreenFrame = {
 export const SCREENSHOT_REQUIRED = "SCREENSHOT_REQUIRED"
 
 export class ScreenshotRequiredError extends Error {
-  constructor(reason: string) {
+  constructor(screenshotTool: string, reason: string) {
     super(
-      `${SCREENSHOT_REQUIRED}: ${reason}; take desktop_screenshot and use its coordinates, or target an element id`,
+      `${SCREENSHOT_REQUIRED}: ${reason}; take ${screenshotTool} and use its coordinates, or target an element id`,
     )
     this.name = "ScreenshotRequiredError"
   }
@@ -64,6 +64,8 @@ export function regionToScreen(frame: ScreenFrame, region: Rect): Rect {
 export class FrameMemory {
   private latest: ScreenFrame | undefined
 
+  constructor(private readonly screenshotTool: string) {}
+
   remember(frame: ScreenFrame): void {
     this.latest = frame
   }
@@ -78,7 +80,10 @@ export class FrameMemory {
 
   require(): ScreenFrame {
     if (this.latest === undefined)
-      throw new ScreenshotRequiredError("no screenshot was taken on this connection")
+      throw new ScreenshotRequiredError(
+        this.screenshotTool,
+        "no screenshot was taken on this connection",
+      )
     return this.latest
   }
 }

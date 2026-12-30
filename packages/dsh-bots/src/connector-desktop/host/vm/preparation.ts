@@ -1,9 +1,8 @@
 import type { ConnectorPreparation } from "@loutres/dsh-connectors/contract"
+import { type RpcClientDeps, readVmUser, run, type VmUser } from "../../../vm-agent"
 import { type Resolution, resolutionOf } from "../../shared/resolution"
 import { connectAgent } from "../agent/connect"
-import type { RpcClientDeps } from "../agent/rpc"
 import { botContextOf, type DesktopBotContext } from "../run"
-import { readVmUser, run } from "./commands"
 import {
   type InstalledFile,
   installedFiles,
@@ -20,7 +19,6 @@ import {
   stagingDir,
   UNITS,
   userManagerEnv,
-  type VmUser,
 } from "./layout"
 import { DESKTOP_PACKAGES } from "./packages"
 

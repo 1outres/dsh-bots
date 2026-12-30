@@ -1,11 +1,10 @@
 import type { ConnectorAttachmentSource, ConnectorContext } from "@loutres/dsh-connectors/contract"
+import { FrameMemory, type RpcClientDeps, readVmUser } from "../../vm-agent"
+import { DESKTOP_SCREENSHOT_TOOL } from "../shared/connector"
 import type { DesktopAgent } from "./agent/client"
 import { connectAgent } from "./agent/connect"
-import type { RpcClientDeps } from "./agent/rpc"
 import type { DesktopControl } from "./control"
-import { FrameMemory } from "./frame"
 import { botContextOf } from "./run"
-import { readVmUser } from "./vm/commands"
 
 export interface DesktopSession {
   readonly agent: DesktopAgent
@@ -26,7 +25,7 @@ export function desktopAttachment(
       const connection = await connectAgent(bot.environment, user, bot.signal, deps)
       deps.control.connected(bot.subject.id)
       return {
-        value: { agent: connection.agent, frames: new FrameMemory() },
+        value: { agent: connection.agent, frames: new FrameMemory(DESKTOP_SCREENSHOT_TOOL) },
         ended: connection.ended,
         async dispose() {
           connection.close()

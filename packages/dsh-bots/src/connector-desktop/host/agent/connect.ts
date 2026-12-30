@@ -1,7 +1,8 @@
 import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
-import { agentSocket, type VmUser } from "../vm/layout"
+import { createRpcClient, type RpcClientDeps, type VmUser } from "../../../vm-agent"
+import { agentSocket } from "../vm/layout"
 import { createDesktopAgent, type DesktopAgent } from "./client"
-import { createRpcClient, type RpcClientDeps } from "./rpc"
+import { DESKTOP_AGENT } from "./protocol"
 
 export const MAX_AGENT_LINE_BYTES = 32 << 20
 
@@ -21,7 +22,10 @@ export async function connectAgent(
     argv: ["socat", "-b65536", "-", `UNIX-CONNECT:${agentSocket(user)}`],
     signal,
   })
-  const rpc = createRpcClient(process, deps, { maxLineBytes: MAX_AGENT_LINE_BYTES })
+  const rpc = createRpcClient(process, deps, {
+    agent: DESKTOP_AGENT,
+    maxLineBytes: MAX_AGENT_LINE_BYTES,
+  })
   const agent = createDesktopAgent(rpc)
   try {
     await agent.call("status", {}, signal)

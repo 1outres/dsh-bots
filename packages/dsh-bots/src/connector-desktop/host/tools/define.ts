@@ -6,10 +6,14 @@ import type {
   ParameterTool,
   ToolResult,
 } from "@loutres/dsh-connectors/contract"
-import { AgentResponseError } from "../agent/check"
-import { AgentCallError, AgentUnavailableError } from "../agent/rpc"
+import {
+  AgentCallError,
+  AgentResponseError,
+  AgentUnavailableError,
+  ScreenshotRequiredError,
+} from "../../../vm-agent"
+import { DESKTOP_SCREENSHOT_TOOL } from "../../shared/connector"
 import type { DesktopControl, DesktopNotice } from "../control"
-import { ScreenshotRequiredError } from "../frame"
 import { type DesktopBotContext, desktopRunOf } from "../run"
 import type { DesktopSession } from "../session"
 
@@ -60,7 +64,10 @@ export function explain(error: unknown, session: DesktopSession): Error {
   if (error instanceof AgentCallError) {
     if (error.code === "screen_changed") {
       session.frames.forget()
-      return new ScreenshotRequiredError(`the screen size changed (${error.message})`)
+      return new ScreenshotRequiredError(
+        DESKTOP_SCREENSHOT_TOOL,
+        `the screen size changed (${error.message})`,
+      )
     }
     return new Error(`${error.code}: ${error.message}`)
   }

@@ -21,10 +21,11 @@ import type {
 } from "../../src/connector-desktop/host/agent/protocol"
 import { RESULTS } from "../../src/connector-desktop/host/agent/protocol"
 import { DesktopControl } from "../../src/connector-desktop/host/control"
-import { FrameMemory } from "../../src/connector-desktop/host/frame"
 import type { DesktopSession } from "../../src/connector-desktop/host/session"
 import { desktopTools } from "../../src/connector-desktop/host/tools"
 import type { DesktopToolDefinition } from "../../src/connector-desktop/host/tools/define"
+import { DESKTOP_SCREENSHOT_TOOL } from "../../src/connector-desktop/shared/connector"
+import { FrameMemory } from "../../src/vm-agent"
 
 export { VAULT_KIT }
 
@@ -66,7 +67,7 @@ export function fakeAgent(
 }
 
 export function session(agent: DesktopAgent): DesktopSession {
-  return { agent, frames: new FrameMemory() }
+  return { agent, frames: new FrameMemory(DESKTOP_SCREENSHOT_TOOL) }
 }
 
 export interface AdmitResult {

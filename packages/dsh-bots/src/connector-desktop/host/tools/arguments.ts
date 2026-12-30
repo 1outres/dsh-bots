@@ -1,5 +1,5 @@
+import { type FrameMemory, type Size, toScreen } from "../../../vm-agent"
 import { type AgentPoint, ELEMENT_ID } from "../agent/protocol"
-import { type FrameMemory, type Size, toScreen } from "../frame"
 
 export const ELEMENT_DESCRIPTION =
   "Element id from desktop_tree or desktop_find (like 4:17); valid for the 8 latest snapshots."

@@ -1,3 +1,4 @@
+import { toModel } from "../../../vm-agent"
 import {
   type AgentInput,
   type AgentResult,
@@ -5,7 +6,6 @@ import {
   MODIFIERS,
   SCROLL_DIRECTIONS,
 } from "../agent/protocol"
-import { toModel } from "../frame"
 import { between, expectation, pointParameters, resolvePoint } from "./arguments"
 import {
   argumentFields,

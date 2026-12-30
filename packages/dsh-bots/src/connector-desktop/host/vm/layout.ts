@@ -1,3 +1,5 @@
+import type { VmUser } from "../../../vm-agent"
+
 export const DISPLAY = ":1"
 export const LIB_DIR = "/usr/local/lib/dsh-desktop"
 export const AGENT_DIR = `${LIB_DIR}/agent`
@@ -24,12 +26,6 @@ export const RESTARTED_BY: Readonly<Record<string, readonly string[]>> = {
 }
 
 export const DIVERTED_FILES = ["/usr/bin/google-chrome-stable"] as const
-
-export interface VmUser {
-  readonly uid: number
-  readonly name: string
-  readonly home: string
-}
 
 export const runtimeDir = (user: VmUser) => `/run/user/${user.uid}`
 export const agentSocket = (user: VmUser) => `${runtimeDir(user)}/dsh-desktop-agent/agent.sock`

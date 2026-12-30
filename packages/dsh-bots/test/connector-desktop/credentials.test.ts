@@ -1,7 +1,7 @@
 import { type CredentialTarget, SecretBytes } from "@loutres/dsh-bot-core"
 import type { BotVaultAccess } from "@loutres/dsh-bot-core/capabilities"
 import { describe, expect, it } from "vitest"
-import { AgentCallError } from "../../src/connector-desktop/host/agent/rpc"
+import { AgentCallError } from "../../src/vm-agent"
 import { execute, fakeAgent, runOf, session, toolsWith, WHERE } from "./support"
 
 const VALUE = "correct horse battery"

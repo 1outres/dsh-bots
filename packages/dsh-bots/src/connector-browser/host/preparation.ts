@@ -1,9 +1,9 @@
 import type { ConnectorPreparation } from "@loutres/dsh-connectors/contract"
 import type { McpClientDeps } from "@loutres/dsh-connectors/mcp"
+import { readVmUser, run, type VmUser } from "../../vm-agent"
 import { type GeneratedServer, toolDifferences } from "./catalog"
 import { startServer } from "./mcp/server"
 import { type BrowserBotContext, botContextOf } from "./run"
-import { readVmUser, run } from "./vm/commands"
 import {
   CDP_ENDPOINT,
   HELPER_DIR,
@@ -11,7 +11,6 @@ import {
   MCP_DIR,
   MCP_SHRINKWRAP,
   stagingDir,
-  type VmUser,
 } from "./vm/layout"
 
 export interface McpInstallation {

@@ -231,7 +231,8 @@
         "packages/dsh-bot-core/src/host/vaults/**",
         "packages/dsh-bot-core/src/vault-*.ts",
         "packages/dsh-bots/src/connector-*/**",
-        "packages/dsh-bots/src/vault-*/**"
+        "packages/dsh-bots/src/vault-*/**",
+        "packages/dsh-bots/src/vm-agent/**"
       ]
     },
     {
@@ -243,7 +244,7 @@
     },
     {
       "path": "./.biome/plugins/64-secret-channels.grit",
-      "includes": ["packages/dsh-bots/src/connector-*/**"]
+      "includes": ["packages/dsh-bots/src/connector-*/**", "packages/dsh-bots/src/vm-agent/**"]
     },
     {
       "path": "./.biome/plugins/65-browser-vault-reveals.grit",

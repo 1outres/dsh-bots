@@ -5,7 +5,7 @@ import {
   type ScreenFrame,
   toModel,
   toScreen,
-} from "../../src/connector-desktop/host/frame"
+} from "../../src/vm-agent"
 
 const full: ScreenFrame = {
   screen: { width: 1280, height: 1024 },
@@ -51,8 +51,10 @@ describe("model coordinates of the latest screenshot", () => {
   })
 
   it("need a screenshot first", () => {
-    const frames = new FrameMemory()
-    expect(() => frames.require()).toThrow(/^SCREENSHOT_REQUIRED/)
+    const frames = new FrameMemory("test_screenshot")
+    expect(() => frames.require()).toThrow(
+      "SCREENSHOT_REQUIRED: no screenshot was taken on this connection; take test_screenshot and use its coordinates, or target an element id",
+    )
     frames.remember(full)
     expect(frames.require()).toBe(full)
     frames.forget()

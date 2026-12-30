@@ -1,11 +1,6 @@
-import { SecretBytes } from "@loutres/dsh-bot-core"
+import { SecretBytes, VAULT_KIT } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
-import {
-  AgentCallError,
-  AgentUnavailableError,
-  createRpcClient,
-} from "../../src/connector-desktop/host/agent/rpc"
-import { VAULT_KIT } from "./support"
+import { AgentCallError, AgentUnavailableError, createRpcClient } from "../../src/vm-agent"
 
 function stream() {
   const written: string[] = []
@@ -59,7 +54,7 @@ const secretOf = (text: string) => SecretBytes.from(new TextEncoder().encode(tex
 describe("the agent's JSON-RPC client", () => {
   it("matches replies to calls by id, across chunk boundaries", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     const first = rpc.call("status", {}, { timeoutMs: 1_000 })
     const second = rpc.call("cursor", {}, { timeoutMs: 1_000 })
     await Promise.resolve()
@@ -72,7 +67,7 @@ describe("the agent's JSON-RPC client", () => {
 
   it("turns an error reply into the agent's code and message", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     const call = rpc.call("act", {}, { timeoutMs: 1_000 })
     io.push(
       '{"jsonrpc":"2.0","id":1,"error":{"code":"stale_element","message":"take a new tree"}}\n',
@@ -82,17 +77,19 @@ describe("the agent's JSON-RPC client", () => {
 
   it("fails every open call and every later one when the stream ends", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     const call = rpc.call("status", {}, { timeoutMs: 1_000 })
     io.end()
     await expect(call).rejects.toBeInstanceOf(AgentUnavailableError)
     await rpc.closed
-    await expect(rpc.call("status", {}, { timeoutMs: 1_000 })).rejects.toThrow(/connection ended/)
+    await expect(rpc.call("status", {}, { timeoutMs: 1_000 })).rejects.toThrow(
+      "the test agent is not reachable: the connection ended",
+    )
   })
 
   it("gives up on a line longer than the limit", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 16 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 16 })
     const call = rpc.call("status", {}, { timeoutMs: 1_000 })
     io.push("x".repeat(64))
     await expect(call).rejects.toThrow(/longer than 16 bytes/)
@@ -101,7 +98,7 @@ describe("the agent's JSON-RPC client", () => {
   it("gives up on a reply that is not JSON or not a reply", async () => {
     for (const line of ["not json\n", '{"id":"1","result":1}\n']) {
       const io = stream()
-      const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+      const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
       const call = rpc.call("status", {}, { timeoutMs: 1_000 })
       io.push(line)
       await expect(call).rejects.toThrow()
@@ -110,7 +107,7 @@ describe("the agent's JSON-RPC client", () => {
 
   it("fails a call that takes longer than its time", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     await expect(rpc.call("launch", {}, { timeoutMs: 20 })).rejects.toThrow(/longer than 20 ms/)
     const late = rpc.call("status", {}, { timeoutMs: 1_000 })
     io.push(
@@ -121,7 +118,7 @@ describe("the agent's JSON-RPC client", () => {
 
   it("sends a secret as base64 in the request's own member, then wipes the line and the secret", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     const secret = secretOf('p"ä\\ss')
     const call = rpc.callSecret("type_secret", { token: "t", submit: true }, secret, {
       timeoutMs: 1_000,
@@ -144,7 +141,7 @@ describe("the agent's JSON-RPC client", () => {
 
   it("wipes the secret when the call cannot be sent", async () => {
     const io = stream()
-    const rpc = createRpcClient(io.process, deps, { maxLineBytes: 1024 })
+    const rpc = createRpcClient(io.process, deps, { agent: "test", maxLineBytes: 1024 })
     io.end()
     await rpc.closed
     const secret = secretOf("hunter22")

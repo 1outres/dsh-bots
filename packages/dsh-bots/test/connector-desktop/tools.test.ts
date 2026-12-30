@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { AgentCallError } from "../../src/connector-desktop/host/agent/rpc"
-import { png } from "./png"
+import { AgentCallError } from "../../src/vm-agent"
+import { png } from "../vm-agent/png"
 import { execute, fakeAgent, runOf, session, toolsWith, WHERE } from "./support"
 
 const SCREEN = { width: 1280, height: 1024 }
@@ -79,7 +79,7 @@ describe("pointer coordinates", () => {
     const run = runOf(desktop)
     await execute(byName("screenshot"), {}, run)
     await expect(execute(byName("click"), { x: 5, y: 5 }, run)).rejects.toThrow(
-      /^SCREENSHOT_REQUIRED/,
+      "SCREENSHOT_REQUIRED: the screen size changed (the screen is 1280x800 now); take desktop_screenshot and use its coordinates, or target an element id",
     )
     expect(desktop.frames.current()).toBeUndefined()
   })

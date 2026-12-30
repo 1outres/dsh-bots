@@ -1,6 +1,5 @@
+import { checkScreenshot, regionToScreen, type ScreenFrame, toModel } from "../../../vm-agent"
 import type { AgentParams } from "../agent/protocol"
-import { regionToScreen, type ScreenFrame, toModel } from "../frame"
-import { checkScreenshot } from "../image"
 import { between, elementId } from "./arguments"
 import {
   argumentFields,

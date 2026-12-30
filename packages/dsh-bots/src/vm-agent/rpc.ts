@@ -1,6 +1,6 @@
 import type { SecretBytes, VaultKit } from "@loutres/dsh-bot-core"
 import type { BotEnvironmentProcess } from "@loutres/dsh-bot-core/capabilities"
-import { type Check, integer, json, matching, nullable, object, text } from "./check"
+import { agentChecks, type Check } from "./check"
 
 export interface RpcDeps {
   deadline(ms: number): AbortSignal
@@ -8,6 +8,11 @@ export interface RpcDeps {
 
 export interface RpcClientDeps extends RpcDeps {
   readonly vaultKit: VaultKit
+}
+
+export interface RpcClientOptions {
+  readonly agent: string
+  readonly maxLineBytes: number
 }
 
 export interface RpcCall {
@@ -37,8 +42,8 @@ export class AgentCallError extends Error {
 }
 
 export class AgentUnavailableError extends Error {
-  constructor(reason: string) {
-    super(`the desktop agent is not reachable: ${reason}`)
+  constructor(agent: string, reason: string) {
+    super(`the ${agent} agent is not reachable: ${reason}`)
     this.name = "AgentUnavailableError"
   }
 }
@@ -46,17 +51,23 @@ export class AgentUnavailableError extends Error {
 const NEWLINE = 0x0a
 const SECRET_OPEN = new TextEncoder().encode(',"secret":"')
 const SECRET_CLOSE = new TextEncoder().encode('"}\n')
-const reply: Check<{
+
+interface Reply {
   readonly id: number
   readonly result?: unknown
   readonly error?: { readonly code: string; readonly message: string } | null
-}> = object(
-  { id: integer(1, Number.MAX_SAFE_INTEGER) },
-  {
-    result: json(128, Number.MAX_SAFE_INTEGER),
-    error: nullable(object({ code: matching(/^[a-z_]{1,64}$/, 64), message: text(4_000) })),
-  },
-)
+}
+
+function replyCheck(agent: string): Check<Reply> {
+  const { integer, json, matching, nullable, object, text } = agentChecks(agent)
+  return object(
+    { id: integer(1, Number.MAX_SAFE_INTEGER) },
+    {
+      result: json(128, Number.MAX_SAFE_INTEGER),
+      error: nullable(object({ code: matching(/^[a-z_]{1,64}$/, 64), message: text(4_000) })),
+    },
+  )
+}
 
 interface Pending {
   resolve(value: unknown): void
@@ -66,8 +77,10 @@ interface Pending {
 export function createRpcClient(
   process: Pick<BotEnvironmentProcess, "stdin" | "stdout">,
   deps: RpcClientDeps,
-  limits: { readonly maxLineBytes: number },
+  { agent, maxLineBytes }: RpcClientOptions,
 ): RpcClient {
+  const reply = replyCheck(agent)
+  const unavailable = (reason: string) => new AgentUnavailableError(agent, reason)
   const pending = new Map<number, Pending>()
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
@@ -85,7 +98,7 @@ export function createRpcClient(
     try {
       parsed = JSON.parse(decoder.decode(line))
     } catch {
-      throw new AgentUnavailableError("it sent a line that is not JSON")
+      throw unavailable("it sent a line that is not JSON")
     }
     const message = reply(parsed, "reply")
     const entry = pending.get(message.id)
@@ -96,7 +109,7 @@ export function createRpcClient(
     } else if ("result" in message) {
       entry.resolve(message.result)
     } else {
-      entry.reject(new AgentUnavailableError("it answered without a result"))
+      entry.reject(unavailable("it answered without a result"))
     }
   }
 
@@ -117,15 +130,15 @@ export function createRpcClient(
         start = index + 1
       }
       buffer = buffer.slice(start)
-      if (buffer.byteLength > limits.maxLineBytes) {
-        throw new AgentUnavailableError(`it sent a line longer than ${limits.maxLineBytes} bytes`)
+      if (buffer.byteLength > maxLineBytes) {
+        throw unavailable(`it sent a line longer than ${maxLineBytes} bytes`)
       }
     }
-    throw new AgentUnavailableError("the connection ended")
+    throw unavailable("the connection ended")
   }
 
   const closed = read().catch((error: unknown) => {
-    failAll(error instanceof Error ? error : new AgentUnavailableError(String(error)))
+    failAll(error instanceof Error ? error : unavailable(String(error)))
   })
 
   const open = (method: string, options: RpcCall) => {
@@ -142,7 +155,7 @@ export function createRpcClient(
           if (!pending.delete(id)) return
           reject(
             deadline.aborted
-              ? new AgentUnavailableError(`${method} took longer than ${options.timeoutMs} ms`)
+              ? unavailable(`${method} took longer than ${options.timeoutMs} ms`)
               : signal.reason instanceof Error
                 ? signal.reason
                 : new Error("cancelled"),
@@ -159,7 +172,7 @@ export function createRpcClient(
       await write()
     } catch (error) {
       pending.delete(id)
-      throw new AgentUnavailableError(error instanceof Error ? error.message : String(error))
+      throw unavailable(error instanceof Error ? error.message : String(error))
     }
   }
 

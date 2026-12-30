@@ -12,6 +12,7 @@
   "packages/dsh-bots/src/connector-desktop/host/lookup.ts": ["2:8"],
   "packages/dsh-bots/src/connector-desktop/host/tools/credentials.ts": [],
   "packages/dsh-bots/src/connector-desktop/index.ts": [],
+  "packages/dsh-bots/src/vm-agent/bad-secrets.ts": ["6:61", "7:64"],
   "packages/dsh-bot-core/src/bad-augment.ts": ["1:22"],
   "packages/dsh-bot-core/src/client/avatar-data.ts": [],
   "packages/dsh-bot-core/src/client/bad-document-body.ts": ["2:31"],

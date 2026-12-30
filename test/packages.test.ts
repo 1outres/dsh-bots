@@ -193,8 +193,8 @@ describe("the package kinds", () => {
     expect([UI_ROW, ...plugins, ...libraries].sort()).toEqual(rowDirectoryNames(root))
   })
 
-  it("list no library rows after the moved rows left", () => {
-    expect(libraries).toEqual([])
+  it("list the VM agent parts as the only library row", () => {
+    expect(libraries).toEqual(["vm-agent"])
   })
 
   it("keep the row ids of the packages they replace", () => {

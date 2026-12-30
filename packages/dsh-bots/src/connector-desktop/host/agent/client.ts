@@ -1,4 +1,5 @@
 import type { SecretBytes } from "@loutres/dsh-bot-core"
+import type { RpcClient } from "../../../vm-agent"
 import {
   type AgentMethod,
   type AgentParams,
@@ -8,7 +9,6 @@ import {
   type SecretAgentMethod,
   type SecretAgentParams,
 } from "./protocol"
-import type { RpcClient } from "./rpc"
 
 export interface DesktopAgent {
   call<M extends AgentMethod>(

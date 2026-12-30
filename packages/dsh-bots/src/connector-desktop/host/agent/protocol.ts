@@ -1,8 +1,10 @@
 import type { VaultRevealKind } from "@loutres/dsh-bot-core"
-import {
+import { agentChecks, type Check, type Checked } from "../../../vm-agent"
+
+export const DESKTOP_AGENT = "desktop"
+
+const {
   boolean,
-  type Check,
-  type Checked,
   either,
   finite,
   integer,
@@ -15,7 +17,7 @@ import {
   oneOf,
   text,
   tuple,
-} from "./check"
+} = agentChecks(DESKTOP_AGENT)
 
 export const ELEMENT_ID = /^[0-9]{1,9}:[0-9]{1,9}$/
 export const LAUNCHABLE_APPS = ["writer", "calc", "impress", "chrome", "terminal", "files"] as const

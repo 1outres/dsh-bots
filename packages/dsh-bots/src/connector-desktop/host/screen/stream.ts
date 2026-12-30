@@ -3,12 +3,12 @@ import type {
   ConnectorStreamDefinition,
   ConnectorStreamRun,
 } from "@loutres/dsh-connectors/contract"
+import { readVmUser } from "../../../vm-agent"
 import { resolutionOf } from "../../shared/resolution"
 import { parseScreenUp, SCREEN_STREAM, type ScreenUp } from "../../shared/screen"
 import type { DesktopControl } from "../control"
 import { botContextOf } from "../run"
 import type { DesktopSession } from "../session"
-import { readVmUser } from "../vm/commands"
 import { vncSocket } from "../vm/layout"
 import { relay } from "./relay"
 
