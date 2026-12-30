@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import type { Context } from "@deepseek-ai/cordis"
 import {
   type JsonSchemaNode,
@@ -54,20 +55,16 @@ export const CONNECTOR_TOOL_OUTPUT: ToolOutput = {
   },
 }
 
-const sameDescriptions = (
-  left: readonly ConnectorToolDescription[],
-  right: readonly ConnectorToolDescription[],
-) =>
-  left.length === right.length &&
-  left.every((description, index) => {
-    const next = right[index]
-    return (
-      next !== undefined &&
-      next.name === description.name &&
-      next.description === description.description &&
-      next.parameters === description.parameters
-    )
-  })
+interface DescribedTool {
+  readonly description: ConnectorToolDescription
+  readonly definition: ToolDefinition
+}
+
+const sameDescription = (left: ConnectorToolDescription, right: ConnectorToolDescription) =>
+  left === right ||
+  (left.name === right.name &&
+    left.description === right.description &&
+    isDeepStrictEqual(left.parameters, right.parameters))
 
 const methodOf = <T>(bot: Bot, key: symbol): T => {
   const method: unknown = Reflect.get(bot, key)
@@ -118,29 +115,24 @@ export default class BotConnectorTools {
     }
     ctx.effect(() => {
       const { tools, dispose } = botAgentTools(ctx, config.botId, config.token, ["registry"])
-      let group:
-        | {
-            readonly descriptions: readonly ConnectorToolDescription[]
-            readonly dispose: () => void
-          }
-        | undefined
+      const group = tools.registerGroup([], (agent) =>
+        available(config.botId, config.token, agent.id),
+      )
+      let described = new Map<string, DescribedTool>()
+      const describedTool = (description: ConnectorToolDescription): DescribedTool => {
+        const known = described.get(description.name)
+        return known !== undefined && sameDescription(known.description, description)
+          ? known
+          : { description, definition: definitionOf(description) }
+      }
       const off = watch(config.botId, config.token, (descriptions) => {
-        const next = [...descriptions]
-        if (group !== undefined && sameDescriptions(group.descriptions, next)) return
-        tools.batch(() => {
-          group?.dispose()
-          group = {
-            descriptions: next,
-            dispose: tools.registerGroup(next.map(definitionOf), (agent) =>
-              available(config.botId, config.token, agent.id),
-            ),
-          }
-        })
+        const next = descriptions.map(describedTool)
+        group.replace(next.map(({ definition }) => definition))
+        described = new Map(next.map((tool) => [tool.description.name, tool]))
       })
       return () => {
         off()
-        group?.dispose()
-        group = undefined
+        group.dispose()
         dispose()
       }
     }, `bot-core: connector tools of bot "${config.botId}"`)

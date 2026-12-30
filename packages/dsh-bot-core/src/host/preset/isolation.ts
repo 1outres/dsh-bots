@@ -35,15 +35,17 @@ export interface IsolationDeps<A extends object> {
   warn(message: string): void
 }
 
+interface BotVerdict {
+  readonly kind: "bot"
+  readonly botId: string
+  readonly preset: string
+  readonly hostTools: ReadonlySet<string>
+  readonly toolExecution: BotToolExecution
+}
+
 export type Verdict =
   | { readonly kind: "none" }
-  | {
-      readonly kind: "bot"
-      readonly botId: string
-      readonly preset: string
-      readonly hostTools: ReadonlySet<string>
-      readonly toolExecution: BotToolExecution
-    }
+  | BotVerdict
   | { readonly kind: "lockdown"; readonly reason: string }
 
 export interface Isolation<A extends object> {
@@ -120,7 +122,31 @@ function isHostTool(tool: ToolEntry, host: HostTools): boolean {
   return false
 }
 
-function refusal(verdict: Verdict, host: HostTools, call: ToolCall): string | undefined {
+const RETRY_ADVICE: Record<BotToolExecution, string> = {
+  native: "call it again in your next step.",
+  ptc: "call it in a new run_code call. A retry in this program fails again.",
+}
+
+function unresolvedReason(
+  verdict: BotVerdict,
+  host: HostTools,
+  own: ReadonlySet<string>,
+  tool: string,
+): string {
+  if (own.has(tool)) {
+    return `"${tool}" was updated after this step started, so this call did not run. You may still use it: ${RETRY_ADVICE[verdict.toolExecution]}`
+  }
+  return host.has(tool) ? hostToolReason(tool) : `"${tool}" is not available to this bot now.`
+}
+
+const hostToolReason = (tool: string) => `"${tool}" is a Host tool this bot may not use.`
+
+function refusal(
+  verdict: Verdict,
+  host: HostTools,
+  ownTools: () => ReadonlySet<string>,
+  call: ToolCall,
+): string | undefined {
   const tool = call.name
   if (verdict.kind === "none") return undefined
   if (verdict.kind === "lockdown")
@@ -129,9 +155,9 @@ function refusal(verdict: Verdict, host: HostTools, call: ToolCall): string | un
   if (verdict.toolExecution === "ptc" && call.direct) {
     return `"${tool}" can only be called from inside a run_code program: this bot runs its tools as programs.`
   }
-  const own = call.definition !== undefined && !isHostTool(call.definition, host)
-  if (own || verdict.hostTools.has(tool)) return undefined
-  return `"${tool}" is a Host tool this bot may not use.`
+  if (verdict.hostTools.has(tool)) return undefined
+  if (call.definition === undefined) return unresolvedReason(verdict, host, ownTools(), tool)
+  return isHostTool(call.definition, host) ? hostToolReason(tool) : undefined
 }
 
 export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isolation<A> {
@@ -217,6 +243,11 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     return own
   }
 
+  const refusalOf = (agent: A, verdict: Verdict, call: ToolCall): string | undefined => {
+    const globals = deps.globalTools()
+    return refusal(verdict, hostToolsOf(globals), () => ownOf(agent, globals), call)
+  }
+
   const denyOf = (
     own: ReadonlySet<string>,
     verdict: Verdict,
@@ -253,9 +284,7 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
     }
     const target = record
     if (target.unguard === undefined && verdict.kind !== "none") {
-      target.unguard = deps.guard(agent, (call) =>
-        refusal(target.verdict, hostToolsOf(deps.globalTools()), call),
-      )
+      target.unguard = deps.guard(agent, (call) => refusalOf(agent, target.verdict, call))
     }
     if (target.preset !== preset) {
       target.verdict = verdict
@@ -343,10 +372,7 @@ export function createIsolation<A extends object>(deps: IsolationDeps<A>): Isola
 
     denial(agent, call) {
       const record = recordOf(agent)
-      const verdict = record?.verdict ?? classify(agent)
-      return verdict.kind === "none"
-        ? undefined
-        : refusal(verdict, hostToolsOf(deps.globalTools()), call)
+      return refusalOf(agent, record?.verdict ?? classify(agent), call)
     },
 
     verdict(agent) {

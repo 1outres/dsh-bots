@@ -118,6 +118,11 @@ bot-environment（cordis:group、isolate は今のまま）
 - PTC の版で動く Agent では、`parent` の無い（モデルが直接した）呼び出しは `run_code` だけを通す。ほかは「`<tool>` can only be called from inside a run_code program: this bot runs its tools as programs.」で断る。
 - PTC の executor が選ばれていれば、直接の呼び出しは executor が先に `UNKNOWN_TOOL` で断るので、この guard に届かない。届くのは executor の行が使えずルートの native が選ばれたときだけで、そのときボットのツールは動かない（native で動くことはない）。
 - 入れ子の呼び出しは今と同じ規則（ボットのツールか、許された Host のツールか）で調べる。
+- DSH は、モデルのステップごとにツールの定義を控え、呼び出しのときに同じオブジェクトかを照合する。ステップの途中で登録し直したツールは、中身が同じでも定義なし（`definition` が無い呼び出し）として guard に届く。同じ `run_code` のプログラムの中で再試行しても通らない。
+- 定義の無い呼び出しは、許された Host のツールを除き、次の順で理由を分けて断る。
+  1. ボット自身のツールとして今ある: `"<tool>" was updated after this step started, so this call did not run. You may still use it: …`。続けて、PTC では新しい `run_code` で、native では次のステップで呼ぶように伝える。Host に同じ名前のツールがあっても、こちらを返す。
+  2. Host のツールとしてだけある: `"<tool>" is a Host tool this bot may not use.`
+  3. どちらにも無い: `"<tool>" is not available to this bot now.`
 
 ## 6. 環境（`@loutres/dsh-bots/vm`）
 

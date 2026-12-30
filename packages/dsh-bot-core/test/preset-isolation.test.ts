@@ -275,6 +275,48 @@ describe("createIsolation: tool execution", () => {
   })
 })
 
+describe("createIsolation: calls that resolved no tool", () => {
+  const unresolved = (agent: FakeAgent, name: string, direct: boolean) =>
+    [...agent.guards].map((guard) => guard({ name, direct })).find((text) => text !== undefined)
+
+  it("tells a PTC Agent to call its own replaced tool in a new program", () => {
+    const { isolation, agent } = setup({ toolExecution: "ptc" })
+    const bot = agent("s1", "bot-a", "a")
+    isolation.created(bot)
+    expect(unresolved(bot, "read", false)).toBe(
+      '"read" was updated after this step started, so this call did not run. You may still use it: call it in a new run_code call. A retry in this program fails again.',
+    )
+  })
+
+  it("tells a native Agent to call its own replaced tool in the next step", () => {
+    const { isolation, agent } = setup()
+    const bot = agent("s1", "bot-a", "a")
+    isolation.created(bot)
+    expect(unresolved(bot, "read", true)).toBe(
+      '"read" was updated after this step started, so this call did not run. You may still use it: call it again in your next step.',
+    )
+  })
+
+  it("treats a bot tool named like a hidden Host tool as the bot's own", () => {
+    const { isolation, agent } = setup({ toolExecution: "ptc" })
+    const bot = agent("s1", "bot-a", "a", ["read", "team_task"])
+    isolation.created(bot)
+    expect(unresolved(bot, "team_task", false)).toMatch(/was updated after this step started/)
+  })
+
+  it("still refuses a Host tool the bot may not use, and names a tool that is gone", () => {
+    const { isolation, agent } = setup({ toolExecution: "ptc" })
+    const bot = agent("s1", "bot-a", "a")
+    isolation.created(bot)
+    expect(unresolved(bot, "team_task", false)).toBe(
+      '"team_task" is a Host tool this bot may not use.',
+    )
+    expect(unresolved(bot, "gone_tool", false)).toBe(
+      '"gone_tool" is not available to this bot now.',
+    )
+  })
+})
+
 describe("createIsolation: identity", () => {
   it("locks down an unverified session, whatever preset it runs", () => {
     const { isolation, agent, runs } = setup()

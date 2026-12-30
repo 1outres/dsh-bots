@@ -302,11 +302,67 @@ describe("AgentTools groups", () => {
   it("removes a group's tools and refreshes when its disposer is called", () => {
     const tools = new AgentTools()
     const agent = { id: "main" } as Agent
-    const dispose = tools.registerGroup([named("a"), named("b")], () => new Set(["a", "b"]))
+    const group = tools.registerGroup([named("a"), named("b")], () => new Set(["a", "b"]))
     tools.refresh(agent)
     expect(tools.offered(agent).map((tool) => tool.name)).toEqual(["a", "b"])
-    dispose()
+    group.dispose()
     expect(tools.offered(agent)).toEqual([])
+  })
+
+  it("keeps the unchanged tools of a group when others are replaced, removed or added", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    const kept = named("kept")
+    const changed = named("changed")
+    const names = new Set(["kept", "changed", "gone", "added"])
+    let calls = 0
+    const group = tools.registerGroup([kept, changed, named("gone")], () => {
+      calls += 1
+      return names
+    })
+    tools.refresh(agent)
+    calls = 0
+    const next = named("changed")
+    group.replace([kept, next, named("added")])
+    expect(calls).toBe(1)
+    const offered = new Map(tools.offered(agent).map((tool) => [tool.name, tool]))
+    expect([...offered.keys()].sort()).toEqual(["added", "changed", "kept"])
+    expect(offered.get("kept")).toBe(kept)
+    expect(offered.get("changed")).toBe(next)
+  })
+
+  it("does nothing when a group is replaced with the same tools", () => {
+    const tools = new AgentTools()
+    const agent = { id: "main" } as Agent
+    const definitions = [named("a"), named("b")]
+    let calls = 0
+    const group = tools.registerGroup(definitions, () => {
+      calls += 1
+      return new Set(["a", "b"])
+    })
+    tools.refresh(agent)
+    group.replace([...definitions])
+    expect(calls).toBe(1)
+  })
+
+  it("frees the names a group drops and refuses the names others hold", () => {
+    const tools = new AgentTools()
+    tools.register(named("probe"), () => true)
+    const a = named("a")
+    const group = tools.registerGroup([a, named("b")], () => new Set(["a", "b"]))
+    expect(() => group.replace([a, named("probe")])).toThrow('tool "probe" is already offered here')
+    expect(tools.entries.get("a")).toBe(a)
+    expect(tools.entries.get("b")?.name).toBe("b")
+    group.replace([a])
+    expect(() => tools.register(named("b"), () => true)).not.toThrow()
+  })
+
+  it("refuses to replace the tools of a disposed group", () => {
+    const tools = new AgentTools()
+    const group = tools.registerGroup([named("a")], () => new Set(["a"]))
+    group.dispose()
+    expect(() => group.replace([named("b")])).toThrow("this tool group is disposed")
+    expect(tools.entries.getAll()).toEqual([])
   })
 
   it("refuses a group whose tool name is already offered", () => {

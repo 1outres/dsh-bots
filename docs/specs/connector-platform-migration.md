@@ -363,6 +363,9 @@ declare module "@loutres/dsh-connectors/contract" {
    - `result`: 保管庫の見張り（`shieldContext`）を通してから返す。
    - `refused`: ツールのエラーにする（今の `throw new Error(reason)` と同じ）。
    - `pending`: 台帳の action の id を `actionId` に入れて返す（4.2）。
+5. `WATCH_CONNECTOR_TOOLS` の通知は、ツールが変わっていなくても届く（イベントのポーリングの状態が変わるたびなど）。行は、名前、説明、引数のスキーマの中身をツールごとに比べ、変わったツールの定義だけを差し替える。変わっていないツールは定義のオブジェクトも保つ。DSH はステップの途中で差し替わったツールの呼び出しを断るため（docs/specs/bot-ptc.md「5. 隔離」）。
+   - スキーマはオブジェクトの同一性で比べない。基盤は `<id>_accounts` のスキーマを一覧のたびに作り直す。
+   - 使えるツールの判定（`CONNECTOR_TOOLS_AVAILABLE`）は、Agent の更新ごとに全体で 1 回だけ行う。
 
 ### 2.5 デスクトップとブラウザ
 

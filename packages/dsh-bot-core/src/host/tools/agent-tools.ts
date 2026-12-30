@@ -12,13 +12,23 @@ interface SingleOffer {
   readonly available: AgentToolAvailability
 }
 
+interface RegisteredTool {
+  readonly definition: ToolDefinition
+  readonly dispose: () => void
+}
+
 interface GroupOffer {
   readonly kind: "group"
-  readonly definitions: readonly ToolDefinition[]
+  definitions: readonly ToolDefinition[]
   readonly available: AgentToolGroupAvailability
 }
 
 type Offer = SingleOffer | GroupOffer
+
+export interface AgentToolGroup {
+  replace(definitions: readonly ToolDefinition[]): void
+  dispose(): void
+}
 
 export class AgentTools {
   private readonly registry = new AgentToolRegistry()
@@ -58,35 +68,28 @@ export class AgentTools {
   registerGroup(
     definitions: readonly ToolDefinition[],
     available: AgentToolGroupAvailability,
-  ): () => void {
-    const group = [...definitions]
-    const groupNames = new Set<string>()
-    for (const definition of group) {
-      if (this.names.has(definition.name) || groupNames.has(definition.name)) {
-        throw new Error(`tool "${definition.name}" is already offered here`)
-      }
-      groupNames.add(definition.name)
-    }
-    const disposers: (() => void)[] = []
-    try {
-      for (const definition of group) disposers.push(this.registry.register(definition))
-    } catch (error) {
-      for (const dispose of [...disposers].reverse()) dispose()
-      throw error
-    }
-    for (const name of groupNames) this.names.add(name)
-    const offer: GroupOffer = { kind: "group", definitions: group, available }
+  ): AgentToolGroup {
+    const registered = new Map<string, RegisteredTool>()
+    this.reconcile(registered, definitions)
+    const offer: GroupOffer = { kind: "group", definitions: [...definitions], available }
     this.offers.push(offer)
     this.refreshAgents()
     let closed = false
-    return () => {
-      if (closed) return
-      closed = true
-      const index = this.offers.indexOf(offer)
-      if (index !== -1) this.offers.splice(index, 1)
-      for (const name of groupNames) this.names.delete(name)
-      for (const dispose of [...disposers].reverse()) dispose()
-      this.refreshAgents()
+    return {
+      replace: (next) => {
+        if (closed) throw new Error("this tool group is disposed")
+        if (!this.reconcile(registered, next)) return
+        offer.definitions = [...next]
+        this.refreshAgents()
+      },
+      dispose: () => {
+        if (closed) return
+        closed = true
+        const index = this.offers.indexOf(offer)
+        if (index !== -1) this.offers.splice(index, 1)
+        this.reconcile(registered, [])
+        this.refreshAgents()
+      },
     }
   }
 
@@ -141,6 +144,52 @@ export class AgentTools {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  private reconcile(
+    registered: Map<string, RegisteredTool>,
+    definitions: readonly ToolDefinition[],
+  ): boolean {
+    const wanted = new Map<string, ToolDefinition>()
+    for (const definition of definitions) {
+      const { name } = definition
+      if (wanted.has(name) || (this.names.has(name) && !registered.has(name))) {
+        throw new Error(`tool "${name}" is already offered here`)
+      }
+      wanted.set(name, definition)
+    }
+    const dropped = [...registered.values()].filter(
+      ({ definition }) => wanted.get(definition.name) !== definition,
+    )
+    const added = definitions.filter(
+      (definition) => registered.get(definition.name)?.definition !== definition,
+    )
+    if (dropped.length === 0 && added.length === 0) return false
+    for (const { definition } of dropped) this.withdraw(registered, definition.name)
+    const done: string[] = []
+    try {
+      for (const definition of added) {
+        this.offer(registered, definition)
+        done.push(definition.name)
+      }
+    } catch (error) {
+      for (const name of done) this.withdraw(registered, name)
+      for (const { definition } of dropped) this.offer(registered, definition)
+      throw error
+    }
+    return true
+  }
+
+  private offer(registered: Map<string, RegisteredTool>, definition: ToolDefinition): void {
+    const dispose = this.registry.register(definition)
+    registered.set(definition.name, { definition, dispose })
+    this.names.add(definition.name)
+  }
+
+  private withdraw(registered: Map<string, RegisteredTool>, name: string): void {
+    registered.get(name)?.dispose()
+    registered.delete(name)
+    this.names.delete(name)
   }
 
   private refreshAgents(): void {
