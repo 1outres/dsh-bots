@@ -1,5 +1,5 @@
 import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
-import type { DeviceSession } from "../../android-device"
+import { type DeviceSession, type ScreenClock, screenStream } from "../../android-device"
 import { PHONE_CONNECTOR_ID } from "../shared/connector"
 import { phoneAttachment } from "./session"
 import { phoneStatus } from "./status"
@@ -8,6 +8,7 @@ import { type PhoneToolsDeps, phoneTools } from "./tools"
 
 export interface PhoneConnectorDeps extends PhoneToolsDeps {
   readonly icon: ConnectorIcon
+  readonly clock: ScreenClock
 }
 
 export function createPhoneConnector(
@@ -23,13 +24,13 @@ export function createPhoneConnector(
     icon: deps.icon,
     requires: { capabilities: ["bot.environment"], targetKinds: ["bot"] },
     sessions: { bot: "bot" },
-    attachment: phoneAttachment(deps.desk),
+    attachment: phoneAttachment(deps.desk, deps.clock),
     tools: phoneTools(deps),
     panel: {
       title: { en: "Phone", ja: "実機" },
       icon: deps.icon,
       presentation: "popover",
-      streams: [poolStream(deps.desk)],
+      streams: [screenStream(), poolStream(deps.desk)],
     },
     status: phoneStatus(deps.desk),
   }

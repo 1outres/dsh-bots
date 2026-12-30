@@ -1,5 +1,7 @@
 const EN = {
   title: "Real phones",
+  "tab.screen": "Screen",
+  "tab.manage": "Manage phones",
   "status.connecting": "Connecting…",
   "status.disconnected": "Disconnected",
   reconnect: "Reconnect",
@@ -63,6 +65,8 @@ export type MessageKey = keyof typeof EN
 
 const JA: { readonly [Key in MessageKey]: string } = {
   title: "実機",
+  "tab.screen": "画面",
+  "tab.manage": "端末の管理",
   "status.connecting": "接続しています…",
   "status.disconnected": "切断しました",
   reconnect: "再接続",

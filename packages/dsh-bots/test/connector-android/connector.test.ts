@@ -28,6 +28,7 @@ const connector = async () =>
     icon: await readAndroidIcon(),
     deadline: (ms) => AbortSignal.timeout(ms),
     vaultKit: VAULT_KIT,
+    clock: { now: () => 0, later: () => () => {} },
   })
 
 describe("the android connector", () => {
@@ -49,7 +50,13 @@ describe("the android connector", () => {
     expect(android.id).toBe("android")
     expect(android.sessions).toEqual({ bot: "bot" })
     expect(android.requires).toEqual({ capabilities: ["bot.environment"], targetKinds: ["bot"] })
-    expect(android.panel).toBeUndefined()
+  })
+
+  it("shows its screen in a panel that only watches", async () => {
+    const { panel } = await connector()
+    expect(panel).toMatchObject({ presentation: "popover", title: { en: "Android" } })
+    expect(panel?.streams.map((stream) => stream.name)).toEqual(["screen"])
+    expect(() => panel?.streams[0]?.parse({ type: "tap" })).toThrow(/only be watched/)
   })
 
   it("leaves the SDK license to the owner: off by default, and never the bot's to change", async () => {

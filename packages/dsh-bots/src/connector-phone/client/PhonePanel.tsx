@@ -1,10 +1,13 @@
 import type { ConnectorPanelFrame, ConnectorPanelStream } from "@loutres/dsh-bot-core"
 import { type CSSProperties, useEffect, useState, useSyncExternalStore } from "react"
+import { ScreenPanel } from "../../android-device/entries/screen-panel"
 import { POOL_STREAM } from "../shared/connector"
 import type { Translate } from "./dsh"
+import { PhoneTabs } from "./PhoneTabs"
 import { PoolPanelView } from "./PoolPanelView"
 import { PoolSession } from "./pool-session"
 import { PANEL_CSS } from "./styles"
+import { firstTab, type PhoneTab } from "./tabs"
 
 export interface PhonePanelProps {
   readonly t: Translate
@@ -20,15 +23,30 @@ function frameStyle(frame: ConnectorPanelFrame): CSSProperties | undefined {
   } as CSSProperties
 }
 
-function Connected({ t, session }: { readonly t: Translate; readonly session: PoolSession }) {
+interface ConnectedProps extends PhonePanelProps {
+  readonly session: PoolSession
+}
+
+function Connected({ t, frame, openStream, session }: ConnectedProps) {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  const [tab, setTab] = useState<PhoneTab | null>(null)
+  const first = firstTab(state)
+  useEffect(() => {
+    if (first !== null) setTab((chosen) => chosen ?? first)
+  }, [first])
   return (
-    <PoolPanelView
-      t={t}
-      state={state}
-      onAct={(command) => session.act(command)}
-      onReconnect={() => session.connect()}
-    />
+    <PhoneTabs t={t} tab={tab ?? "manage"} onTab={setTab}>
+      {tab === "screen" ? (
+        <ScreenPanel t={t} frame={frame} openStream={openStream} />
+      ) : (
+        <PoolPanelView
+          t={t}
+          state={state}
+          onAct={(command) => session.act(command)}
+          onReconnect={() => session.connect()}
+        />
+      )}
+    </PhoneTabs>
   )
 }
 
@@ -42,7 +60,9 @@ export function PhonePanel({ t, frame, openStream }: PhonePanelProps) {
   return (
     <div className="dsph-panel" style={frameStyle(frame)}>
       <style>{PANEL_CSS}</style>
-      {session !== undefined && <Connected t={t} session={session} />}
+      {session !== undefined && (
+        <Connected t={t} frame={frame} openStream={openStream} session={session} />
+      )}
     </div>
   )
 }

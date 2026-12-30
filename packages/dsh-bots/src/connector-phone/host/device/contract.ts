@@ -1,4 +1,4 @@
-import type { AndroidDevice } from "../../../android-device"
+import type { AndroidDevice, StillSource } from "../../../android-device"
 
 export const UNUSABLE_CONNECTIONS = ["absent", "unauthorized", "offline", "booting"] as const
 
@@ -27,7 +27,7 @@ export type PhoneInspection =
   | { readonly connection: (typeof UNUSABLE_CONNECTIONS)[number] }
   | ReadyPhone
 
-export interface PhoneDevice extends AndroidDevice {
+export interface PhoneDevice extends AndroidDevice, StillSource {
   inspect(signal: AbortSignal): Promise<PhoneInspection>
   network(signal: AbortSignal): Promise<PhoneNetwork>
   mark(mark: string, signal: AbortSignal): Promise<void>

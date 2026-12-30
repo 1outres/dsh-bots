@@ -257,7 +257,7 @@ class PhoneTest(unittest.TestCase):
     def test_speaks_over_its_standard_input_and_output(self):
         device = Device()
         out = io.BytesIO()
-        converse(device.service, io.BytesIO(b'{"id":1,"method":"inspect"}\n{"id":2,"method":"state"}\n'), out)
+        converse((device.service,), io.BytesIO(b'{"id":1,"method":"inspect"}\n{"id":2,"method":"state"}\n'), out)
         first, second = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertEqual(first["result"]["connection"], "ready")
         self.assertEqual(second["error"]["code"], "method_not_found")

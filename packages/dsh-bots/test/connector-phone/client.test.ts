@@ -2,8 +2,10 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { en, ja } from "../../src/connector-phone/client/i18n"
+import { PhoneTabs } from "../../src/connector-phone/client/PhoneTabs"
 import { PoolPanelView } from "../../src/connector-phone/client/PoolPanelView"
 import { PoolSession } from "../../src/connector-phone/client/pool-session"
+import { firstTab } from "../../src/connector-phone/client/tabs"
 import type { PhoneView, PoolDown } from "../../src/connector-phone/shared/pool"
 import { fakeDesk, sync } from "./support"
 
@@ -83,6 +85,35 @@ const t = (key: string, params: Record<string, unknown> = {}) => {
   if (text === undefined) throw new Error(`no text ${key}`)
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 }
+
+describe("the tabs of the panel", () => {
+  it("start with the screen for a bot that has a phone, and with the pool otherwise", async () => {
+    const phone = {
+      ...(await (async () => {
+        const desk = fakeDesk().start()
+        await sync(desk)
+        return desk.view().phones[0]
+      })()),
+    } as PhoneView
+    const pool = (change: Partial<PhoneView>) => ({
+      phones: [{ ...phone, ...change }],
+      waiting: [],
+    })
+    expect(firstTab({ pool: null, botId: null })).toBeNull()
+    expect(firstTab({ pool: pool({ stage: "leased", botId: "b1" }), botId: "b1" })).toBe("screen")
+    expect(firstTab({ pool: pool({ stage: "leased", botId: "b2" }), botId: "b1" })).toBe("manage")
+    expect(firstTab({ pool: pool({ stage: "kept", botId: "b1" }), botId: "b1" })).toBe("manage")
+  })
+
+  it("name both parts and mark the open one", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhoneTabs, { t, tab: "manage", onTab: () => {}, children: "the pool" }),
+    )
+    expect(html).toMatch(/aria-selected="false"[^>]*>Screen</)
+    expect(html).toMatch(/aria-selected="true"[^>]*>Manage phones</)
+    expect(html).toContain("the pool")
+  })
+})
 
 describe("the panel", () => {
   const phone = async (change: Partial<PhoneView>) => {

@@ -64,6 +64,13 @@ export async function apply(ctx: Context): Promise<void> {
     icon: await readAndroidIcon(),
     deadline: (ms) => AbortSignal.timeout(ms),
     vaultKit: bot.vaultKit(),
+    clock: {
+      now: () => Date.now(),
+      later(ms, work) {
+        const timer = setTimeout(work, ms)
+        return () => clearTimeout(timer)
+      },
+    },
   })
   ctx.effect(() => hub.registerConnector(connector), "android: connector")
   ctx.effect(

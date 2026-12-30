@@ -3,6 +3,7 @@ import { METHOD_TIMEOUT_MS, TYPED_TEXT_LIMITS } from "../../src/android-device"
 import { avdConfig, BOT_PROFILE } from "../../src/connector-android/host/emulator/profile"
 import { SDK_ARCHIVES } from "../../src/connector-android/host/emulator/release"
 import { installedFiles, placementOf } from "../../src/connector-android/host/vm/files"
+import { ANDROID_PACKAGES } from "../../src/connector-android/host/vm/packages"
 import { readAndroidSources } from "../../src/connector-android/index"
 
 const USER = { uid: 1001, name: "bot", home: "/home/bot" }
@@ -22,6 +23,8 @@ describe("the files put into the bot's environment", () => {
   it("puts the agent, the scripts and the units where the units expect them", () => {
     expect(files.get("/usr/local/lib/dsh-android/agent/run.py")?.mode).toBe(0o644)
     expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/service.py")).toBe(true)
+    expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/watch.py")).toBe(true)
+    expect(ANDROID_PACKAGES).toContain("python3-pil")
     for (const script of ["emulator-run", "emulator-stop", "sdk-install"]) {
       expect(files.get(`/usr/local/lib/dsh-android/${script}`)?.mode).toBe(0o755)
     }

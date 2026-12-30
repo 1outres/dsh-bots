@@ -37,6 +37,7 @@ export class FakePhone {
   failOnline: ((error: Error) => void) | undefined
   refusesOffline = false
   slowOffline = false
+  duringStill: (() => Promise<unknown>) | undefined
   epoch = 1
   stops = 0
   controlStops = 0
@@ -141,6 +142,19 @@ export class FakePhone {
       this.airplane = true
       this.joined = null
       return this.network()
+    },
+    still: async () => {
+      this.reachable()
+      this.asked.push("still")
+      await this.duringStill?.()
+      return {
+        state: "running",
+        mediaType: "image/jpeg",
+        data: "/9j/",
+        width: 480,
+        height: 1067,
+        screen: { width: 1080, height: 2400 },
+      }
     },
     status: async () => {
       this.reachable()

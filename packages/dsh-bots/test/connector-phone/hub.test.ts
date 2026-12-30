@@ -71,6 +71,7 @@ describe("the phone connector on the real connector platform", () => {
         desk,
         icon: { kind: "builtin", name: "phone" },
         deadline: (ms) => AbortSignal.timeout(ms),
+        clock: { now: () => 0, later: () => () => {} },
         withTemporaryApk: (_data, use) => use("/tmp/app.apk"),
       }),
     )
@@ -108,7 +109,7 @@ describe("the phone connector on the real connector platform", () => {
     await turn(true)
     expect(surface.tools("bot").map((tool) => tool.name)).toContain("phone_request")
     expect(hub.panels.list(TARGET)).toMatchObject([
-      { connector: "phone", streams: ["pool"], status: { text: { en: "No phone" } } },
+      { connector: "phone", streams: ["screen", "pool"], status: { text: { en: "No phone" } } },
     ])
     await desk.act("b1", { type: "ready", phoneId: "p1" })
 

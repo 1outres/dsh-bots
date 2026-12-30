@@ -1,5 +1,11 @@
 import type { ConnectorAttachmentSource } from "@loutres/dsh-connectors/contract"
-import { type AndroidDevice, type DeviceSession, screenshotTool } from "../../android-device"
+import {
+  type AndroidDevice,
+  createStillFeed,
+  type DeviceSession,
+  type ScreenClock,
+  screenshotTool,
+} from "../../android-device"
 import { FrameMemory } from "../../vm-agent"
 import type { PhoneDesk } from "./desk"
 import { PHONE_WORDING } from "./wording"
@@ -31,13 +37,17 @@ export function deviceOfBot(desk: Pick<PhoneDesk, "look" | "use">, botId: string
   }
 }
 
-export function phoneAttachment(desk: PhoneDesk): ConnectorAttachmentSource<DeviceSession> {
+export function phoneAttachment(
+  desk: PhoneDesk,
+  clock: ScreenClock,
+): ConnectorAttachmentSource<DeviceSession> {
   return {
     async open({ target }) {
       return {
         value: {
           device: deviceOfBot(desk, target.id),
           frames: new FrameMemory(screenshotTool(PHONE_WORDING)),
+          screen: createStillFeed({ still: (signal) => desk.still(target.id, signal) }, clock),
         },
         async dispose() {},
       }

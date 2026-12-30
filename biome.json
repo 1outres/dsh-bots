@@ -468,6 +468,7 @@
       "includes": [
         "packages/*/src/client/**",
         "packages/dsh-bots/src/*/client/**",
+        "packages/dsh-bots/src/android-device/panel/**",
         "!packages/dsh-bot-core/src/client/hide-picker-workspaces.ts"
       ]
     },
@@ -476,7 +477,8 @@
       "includes": [
         "packages/*/src/client/styles*.ts",
         "packages/*/src/client/ui/styles*.ts",
-        "packages/dsh-bots/src/*/client/styles*.ts"
+        "packages/dsh-bots/src/*/client/styles*.ts",
+        "packages/dsh-bots/src/android-device/panel/styles*.ts"
       ]
     },
     {
@@ -484,6 +486,7 @@
       "includes": [
         "packages/*/src/client/**",
         "packages/dsh-bots/src/*/client/**",
+        "packages/dsh-bots/src/android-device/panel/**",
         "!packages/dsh-bot-core/src/client/locale-format.ts"
       ]
     },

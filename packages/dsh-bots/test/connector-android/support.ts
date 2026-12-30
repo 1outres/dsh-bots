@@ -53,7 +53,16 @@ export function fakeAgent(answers: Partial<Record<AgentMethod, Answer | Error>>)
 }
 
 export function session(device: DeviceSession["device"]): DeviceSession {
-  return { device, frames: new FrameMemory("android_screenshot") }
+  return {
+    device,
+    frames: new FrameMemory("android_screenshot"),
+    screen: {
+      watch() {
+        throw new Error("nobody watches in this test")
+      },
+      nudge() {},
+    },
+  }
 }
 
 export function contextOf(

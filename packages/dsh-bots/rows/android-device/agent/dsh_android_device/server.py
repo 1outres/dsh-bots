@@ -4,79 +4,100 @@ import queue
 import socketserver
 import threading
 import traceback
+from typing import NamedTuple, Optional
 
 from .errors import RpcError
 
 MAX_REQUEST = 1 << 20
 
 
+class _Request(NamedTuple):
+    id: object
+    method: Optional[str]
+    params: object
+    problem: Optional[str]
+
+
 class _Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, path: str, service):
-        self.service = service
+    def __init__(self, path: str, services):
+        self.services = services
         super().__init__(path, _Connection)
 
 
 class _Connection(socketserver.StreamRequestHandler):
     def handle(self):
-        converse(self.server.service, self.rfile, self.wfile)
+        converse(self.server.services, self.rfile, self.wfile)
 
 
-def converse(service, reader, writer):
-    requests: queue.SimpleQueue = queue.SimpleQueue()
-    worker = threading.Thread(target=_work, args=(service, requests, writer), daemon=True)
-    worker.start()
+def converse(services, reader, writer):
+    writing = threading.Lock()
+    lanes = [queue.SimpleQueue() for _ in services]
+    workers = [threading.Thread(target=_work, args=(service, lane, writer, writing), daemon=True)
+               for service, lane in zip(services, lanes)]
+    for worker in workers:
+        worker.start()
     while True:
         line = reader.readline(MAX_REQUEST + 1)
         if not line or len(line) > MAX_REQUEST:
             break
-        requests.put((line, service.clock.now()))
-    requests.put(None)
-    worker.join()
+        request = _parse(line)
+        lane = next((index for index, service in enumerate(services) if request.method in service.budgets), 0)
+        lanes[lane].put((request, services[lane].clock.now()))
+    for lane in lanes:
+        lane.put(None)
+    for worker in workers:
+        worker.join()
 
 
-def _work(service, requests, writer):
-    while (request := requests.get()) is not None:
-        reply = answer(service, *request)
+def _work(service, requests, writer, writing):
+    while (asked := requests.get()) is not None:
+        reply = json.dumps(_answer(service, *asked), ensure_ascii=False).encode() + b"\n"
         try:
-            writer.write(json.dumps(reply, ensure_ascii=False).encode() + b"\n")
-            writer.flush()
+            with writing:
+                writer.write(reply)
+                writer.flush()
         except OSError:
             return
 
 
-def serve(path: str, service) -> _Server:
+def serve(path: str, services) -> _Server:
     if os.path.exists(path):
         os.unlink(path)
     old = os.umask(0o177)
     try:
-        return _Server(path, service)
+        return _Server(path, services)
     finally:
         os.umask(old)
 
 
-def answer(service, line: bytes, received: float) -> dict:
-    request_id = None
+def _parse(line: bytes) -> _Request:
     try:
         request = json.loads(line)
-        if not isinstance(request, dict):
-            raise RpcError("invalid_params", "a request must be an object")
-        request_id = request.get("id")
-        method = request.get("method")
-        if method not in service.budgets:
-            raise RpcError("method_not_found", f"unknown method {method}")
-        p = request.get("params", {})
-        if not isinstance(p, dict):
-            raise RpcError("invalid_params", "params must be an object")
-        return {"jsonrpc": "2.0", "id": request_id, "result": service.call(method, p, received)}
+    except (ValueError, RecursionError) as error:
+        return _Request(None, None, None, f"the request is not JSON: {error}")
+    if not isinstance(request, dict):
+        return _Request(None, None, None, "a request must be an object")
+    p = request.get("params", {})
+    method = request.get("method")
+    if not isinstance(method, str):
+        return _Request(request.get("id"), None, None, "a request must name its method")
+    return _Request(request.get("id"), method, p, None if isinstance(p, dict) else "params must be an object")
+
+
+def _answer(service, request: _Request, received: float) -> dict:
+    try:
+        if request.problem is not None:
+            raise RpcError("invalid_params", request.problem)
+        if request.method not in service.budgets:
+            raise RpcError("method_not_found", f"unknown method {request.method}")
+        return {"jsonrpc": "2.0", "id": request.id, "result": service.call(request.method, request.params, received)}
     except RpcError as error:
-        return _failure(request_id, error.code, error.message)
-    except json.JSONDecodeError as error:
-        return _failure(request_id, "invalid_params", f"the request is not JSON: {error}")
+        return _failure(request.id, error.code, error.message)
     except Exception as error:
         traceback.print_exc()
-        return _failure(request_id, "internal", repr(error))
+        return _failure(request.id, "internal", repr(error))
 
 
 def _failure(request_id, code: str, message: str) -> dict:

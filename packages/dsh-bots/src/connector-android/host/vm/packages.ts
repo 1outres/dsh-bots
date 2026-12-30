@@ -17,6 +17,7 @@ export const ANDROID_PACKAGES = [
   "libxfixes3",
   "libxi6",
   "python3",
+  "python3-pil",
   "socat",
   "unzip",
 ] as const

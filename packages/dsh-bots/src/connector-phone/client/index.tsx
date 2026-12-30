@@ -1,5 +1,6 @@
 import type { ConnectorPanelSlot } from "@loutres/dsh-bot-core"
 import { lazy, Suspense } from "react"
+import { SCREEN_EN, SCREEN_JA } from "../../android-device/entries/screen-text"
 import { PHONE_CONNECTOR_ID } from "../shared/connector"
 import type { ClientContext } from "./dsh"
 import { en, ja } from "./i18n"
@@ -22,7 +23,14 @@ function PhonePanel(props: PhonePanelProps) {
 }
 
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NAMESPACE, { en, ja }), "phone: dictionaries")
+  ctx.effect(
+    () =>
+      ctx.locale.register(NAMESPACE, {
+        en: { ...SCREEN_EN, ...en },
+        ja: { ...SCREEN_JA, ...ja },
+      }),
+    "phone: dictionaries",
+  )
   ctx.effect(
     () =>
       ctx.slots.inject(SLOT, () =>

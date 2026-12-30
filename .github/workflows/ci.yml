@@ -22,6 +22,10 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install Pillow for the Python tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3-pil
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint

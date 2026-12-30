@@ -281,7 +281,7 @@ class ServerTest(unittest.TestCase):
         agent, _ = service()
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "agent.sock")
-            server = serve(path, agent)
+            server = serve(path, (agent,))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
             with socket.socket(socket.AF_UNIX) as client:
@@ -308,7 +308,7 @@ class ServerTest(unittest.TestCase):
         key = b'{"id":%d,"method":"input","params":{"kind":"key","keys":["back"]}}\n'
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "agent.sock")
-            server = serve(path, agent)
+            server = serve(path, (agent,))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             with socket.socket(socket.AF_UNIX) as client:
                 client.connect(path)

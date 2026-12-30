@@ -1,4 +1,4 @@
-import type { DeviceStatus } from "../../android-device"
+import type { AbsentScreen, DeviceStatus, StillCapture } from "../../android-device"
 import type { PhoneView, PoolCommand, PoolView } from "../shared/pool"
 import type { PhoneConnections, PhoneDevice } from "./device/contract"
 import type { PhoneSpec } from "./inventory"
@@ -33,6 +33,8 @@ export interface OperablePhone {
   readonly device: PhoneDevice
   readonly epoch: string
 }
+
+const UNASSIGNED: AbsentScreen = { state: "blocked", reason: "unassigned", detail: null }
 
 function eventOf(
   botId: string,
@@ -194,6 +196,42 @@ export class PhoneDesk {
 
   checkUsable(botId: string): void {
     this.usable(botId)
+  }
+
+  async still(botId: string, signal: AbortSignal): Promise<StillCapture> {
+    const { phone, absent } = this.screenOf(botId)
+    if (phone === undefined) return absent
+    const capture = await this.keeper.control(phone.id).device.still(signal)
+    const after = this.screenOf(botId)
+    return after.phone?.id === phone.id ? capture : (after.absent ?? UNASSIGNED)
+  }
+
+  private screenOf(
+    botId: string,
+  ):
+    | { readonly phone: PhoneView; readonly absent?: undefined }
+    | { readonly phone?: undefined; readonly absent: AbsentScreen } {
+    const phone = this.phoneOf(botId)
+    if (phone === undefined) return { absent: UNASSIGNED }
+    switch (phone.stage) {
+      case "setup":
+      case "reset":
+      case "free":
+      case "kept":
+        return { absent: UNASSIGNED }
+      case "broken":
+      case "retired":
+        return { absent: { state: "blocked", reason: "out-of-service", detail: null } }
+      case "leased":
+        break
+    }
+    if (phone.listed && !phone.routed) {
+      return { absent: { state: "blocked", reason: "route", detail: null } }
+    }
+    if (phone.network !== "open") {
+      return { absent: { state: "blocked", reason: "network", detail: phone.problem } }
+    }
+    return { phone }
   }
 
   private usable(botId: string): { readonly phoneId: string; readonly mark: string } {

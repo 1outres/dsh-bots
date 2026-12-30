@@ -62,6 +62,10 @@ Element ids hold a random part made when the agent starts, and their numbers nev
 
 Every call has a time limit in the shared agent (`limits.py`), counted from when the request arrived and checked before each command, and shorter than what the Host waits. A call the Host cancels goes on until it is done or its time is over.
 
+## Panel
+
+The Android panel shows the screen while it is open, about one picture every two seconds and every three while the bot types; it cannot operate the device yet. It never starts Android. Watching costs CPU: on the VM named above an unchanged home screen took 53% of one CPU watched and 40% unwatched; a changing one took about 200%. Typing took as long as before, and no character was lost (two runs each). Apps that forbid screenshots show as black.
+
 ## Adding settings of the device
 
 `EmulatorProfile` (`src/host/emulator/profile.ts`) is the one place for the image, the screen, cores, memory and storage of the device; `avdConfig` turns it into `config.ini`. Images with Google Play are signed with a release key and give no root.

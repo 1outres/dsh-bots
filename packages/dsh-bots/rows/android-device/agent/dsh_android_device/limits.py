@@ -8,6 +8,7 @@ CALL_BUDGET_S = {
     "launch": 120,
     "install": 360,
 }
+WATCH_BUDGET_S = {"still": 15}
 MAX_LINE_BREAKS = 5
 MAX_TYPED_CHARS = 200
 TYPE_CHUNK = 4

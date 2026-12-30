@@ -256,6 +256,51 @@ describe("the regular check", () => {
   })
 })
 
+describe("the screen of a phone", () => {
+  const blocked = (reason: string, detail: unknown = null) => ({ state: "blocked", reason, detail })
+
+  it("is there for the bot that may use the phone, and only then", async () => {
+    const world = fakeDesk()
+    const desk = world.start()
+    await sync(desk)
+    const see = (botId = "b1") => desk.still(botId, signal())
+    expect(await see()).toEqual(blocked("unassigned"))
+    await desk.act("b1", { type: "assign", phoneId: "p1" })
+    expect(await see()).toEqual(blocked("unassigned"))
+    await desk.act("b1", { type: "ready", phoneId: "p1" })
+    expect(await see()).toEqual(blocked("route"))
+    await desk.act("b1", { type: "route", phoneId: "p1" })
+    expect(await see()).toMatchObject({ state: "running", width: 480 })
+    expect(await see("b2")).toEqual(blocked("unassigned"))
+    world.phoneOf().connection = "absent"
+    await sync(desk)
+    expect(await see()).toEqual(blocked("network", expect.stringContaining("USB")))
+    await desk.act("b1", { type: "break", phoneId: "p1" })
+    expect(await see()).toEqual(blocked("out-of-service"))
+    expect(world.phoneOf().asked.filter((asked) => asked === "still")).toHaveLength(1)
+  })
+
+  it("is not shown when the phone was released while the picture was taken", async () => {
+    const { desk, phoneOf } = await lent()
+    phoneOf().duringStill = () => desk.act("b1", { type: "release", phoneId: "p1" })
+    expect(await desk.still("b1", signal())).toEqual(blocked("unassigned"))
+  })
+
+  it("is read during a call without counting as one", async () => {
+    const { desk, phone, call } = await typing()
+    expect(await desk.still("b1", signal())).toMatchObject({ state: "running" })
+    phone.finishInput?.()
+    await call
+    let during = true
+    phone.duringStill = async () => {
+      during = desk.inUse("b1")
+    }
+    await desk.still("b1", signal())
+    expect(during).toBe(false)
+    expect(phone.stops).toBe(0)
+  })
+})
+
 describe("turning a phone off", () => {
   it("ends a long call and closes the network at once", async () => {
     for (const end of ["off", "release"] as const) {

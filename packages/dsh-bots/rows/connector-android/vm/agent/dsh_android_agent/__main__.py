@@ -7,6 +7,7 @@ from dsh_android_device.commands import BoundedCommands, SystemClock, SystemComm
 from dsh_android_device.server import serve
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
+from dsh_android_device.watch import WatchService
 
 from .emulator import SERIAL, Emulator
 
@@ -25,10 +26,17 @@ def main():
     parser.add_argument("--emulator-log", required=True)
     args = parser.parse_args()
     clock = SystemClock()
-    commands = BoundedCommands(SystemCommands(), clock)
-    adb = Adb(commands, os.path.join(os.environ["ANDROID_SDK_ROOT"], "platform-tools", "adb"), SERIAL)
-    emulator = Emulator(commands, adb, clock, args.emulator_log)
-    server = serve(args.socket, AndroidService(adb, emulator, clock, SnapshotStore(), commands))
+    binary = os.path.join(os.environ["ANDROID_SDK_ROOT"], "platform-tools", "adb")
+
+    def lane():
+        commands = BoundedCommands(SystemCommands(), clock)
+        adb = Adb(commands, binary, SERIAL)
+        return commands, adb, Emulator(commands, adb, clock, args.emulator_log)
+
+    commands, adb, emulator = lane()
+    operate = AndroidService(adb, emulator, clock, SnapshotStore(), commands)
+    commands, adb, emulator = lane()
+    server = serve(args.socket, (operate, WatchService(adb, emulator, clock, commands)))
     notify_ready()
     server.serve_forever()
 

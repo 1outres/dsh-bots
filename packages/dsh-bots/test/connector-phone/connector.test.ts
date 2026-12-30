@@ -32,6 +32,7 @@ async function connected(botId = "b1") {
     desk,
     icon: { kind: "builtin", name: "phone" },
     deadline: (ms) => AbortSignal.timeout(ms),
+    clock: { now: () => 0, later: () => () => {} },
     async withTemporaryApk(data, use) {
       temporary.push(data)
       return use("/tmp/x/app.apk")
@@ -230,7 +231,7 @@ describe("the tools", () => {
 describe("the panel", () => {
   async function opened() {
     const world = await connected()
-    const stream = world.connector.panel?.streams[0]
+    const stream = world.connector.panel?.streams.find((entry) => entry.name === "pool")
     const closing = new AbortController()
     const items: unknown[] = []
     let send: (item: unknown) => void = () => {}
@@ -276,6 +277,28 @@ describe("the panel", () => {
     expect(items.at(-1)).toEqual({ type: "failed", message: "no bot has this phone" })
     closing.abort()
     await reading
+  })
+
+  it("shows the screen of the bot's own phone, and says why there is none", async () => {
+    const { connector, lend, run } = await connected()
+    const stream = connector.panel?.streams.find((entry) => entry.name === "screen")
+    const first = async () => {
+      const closing = new AbortController()
+      const items = stream?.open({ ...run, signal: closing.signal } as never)
+      for await (const item of items ?? []) {
+        closing.abort()
+        return item
+      }
+      return undefined
+    }
+    expect(await first()).toEqual({
+      type: "absent",
+      state: "blocked",
+      reason: "unassigned",
+      detail: null,
+    })
+    await lend()
+    expect(await first()).toMatchObject({ type: "still", width: 480, takenAt: 0 })
   })
 
   it("tells the bot's state in one line", async () => {

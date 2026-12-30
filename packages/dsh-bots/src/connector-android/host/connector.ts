@@ -1,9 +1,8 @@
 import type { BotEnvironmentMinimum } from "@loutres/dsh-bot-core"
 import type { ConnectorDefinition, ConnectorIcon } from "@loutres/dsh-connectors/contract"
-import type { DeviceSession } from "../../android-device"
-import type { RpcClientDeps } from "../../vm-agent"
+import { type DeviceSession, screenStream } from "../../android-device"
 import { ANDROID_CONNECTOR_ID } from "../shared/connector"
-import { androidAttachment } from "./session"
+import { type AndroidAttachmentDeps, androidAttachment } from "./session"
 import { ANDROID_SETTINGS } from "./settings"
 import { androidTools } from "./tools"
 import type { VmSourceFile } from "./vm/files"
@@ -17,7 +16,7 @@ export const ANDROID_MINIMUM_SPEC: BotEnvironmentMinimum = {
 
 const BOOT_TIMEOUT_MS = 10 * 60_000
 
-export interface AndroidConnectorDeps extends RpcClientDeps {
+export interface AndroidConnectorDeps extends AndroidAttachmentDeps {
   readonly sources: readonly VmSourceFile[]
   readonly icon: ConnectorIcon
 }
@@ -44,6 +43,12 @@ export function createAndroidConnector(
       },
     },
     attachment: androidAttachment(deps),
+    panel: {
+      title: { en: "Android", ja: "Android" },
+      icon: deps.icon,
+      presentation: "popover",
+      streams: [screenStream()],
+    },
     tools: androidTools({ bootDeadline: () => deps.deadline(BOOT_TIMEOUT_MS) }),
   }
 }

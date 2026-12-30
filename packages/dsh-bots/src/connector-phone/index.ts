@@ -6,6 +6,7 @@ import type { Context } from "@deepseek-ai/cordis"
 import z from "@deepseek-ai/schemastery"
 import { type Bot, checkTargetContract } from "@loutres/dsh-bot-core"
 import type { ConnectorHub, ConnectorIcon } from "@loutres/dsh-connectors/contract"
+import type { ScreenClock } from "../android-device"
 import { phoneBots } from "./host/bots"
 import { createPhoneConnector } from "./host/connector"
 import { PhoneDesk } from "./host/desk"
@@ -44,7 +45,9 @@ export const Config: z<Config> = z.object({
   python: z
     .string()
     .default("python3")
-    .description("Python 3.11 or later on the DSH Host, a name on its PATH or an absolute path."),
+    .description(
+      "Python 3.11 or later on the DSH Host, a name on its PATH or an absolute path. The screen in the Phone panel also needs its Pillow package.",
+    ),
   phones: z
     .array(
       z.object({
@@ -123,15 +126,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     bots: phoneBots(bot, hub),
     warn,
   })
+  const clock: ScreenClock = {
+    now: () => Date.now(),
+    later(ms, work) {
+      const timer = setTimeout(work, ms)
+      return () => clearTimeout(timer)
+    },
+  }
   const ticker = createTicker({
     everyMs: CHECK_EVERY_MS,
     async work() {
       await desk.sweep()
     },
-    later(ms, work) {
-      const timer = setTimeout(work, ms)
-      return () => clearTimeout(timer)
-    },
+    later: clock.later,
     warn,
   })
   ctx.effect(
@@ -145,7 +152,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     "phone: pool, agents and storage",
   )
   ctx.effect(
-    () => hub.registerConnector(createPhoneConnector({ desk, icon, deadline, withTemporaryApk })),
+    () =>
+      hub.registerConnector(
+        createPhoneConnector({ desk, icon, clock, deadline, withTemporaryApk }),
+      ),
     "phone: connector",
   )
   const recheck = () => {

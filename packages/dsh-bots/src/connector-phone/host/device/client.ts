@@ -1,4 +1,4 @@
-import { createAgentDevice } from "../../../android-device"
+import { createAgentDevice, createStillSource } from "../../../android-device"
 import type { RpcClient } from "../../../vm-agent"
 import type { PhoneDevice } from "./contract"
 import { PHONE_TIMEOUT_MS, phoneChecks } from "./protocol"
@@ -9,6 +9,7 @@ export function createPhoneClient(rpc: Pick<RpcClient, "call">, agent: string): 
     rpc.call(method, params, { timeoutMs: PHONE_TIMEOUT_MS[method], signal })
   return {
     ...createAgentDevice(rpc, agent),
+    ...createStillSource(rpc, agent),
     inspect: async (signal) => checks.inspection(await ask("inspect", {}, signal), "inspect"),
     network: async (signal) => checks.network(await ask("network", {}, signal), "network").network,
     async mark(mark, signal) {
