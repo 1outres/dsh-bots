@@ -89,7 +89,7 @@ export function createInboxSubscription(deps: InboxSubscriptionDeps): InboxSubsc
     let after = deps.store.mark(botId, entryId, connectionId)
     while (!disposed) {
       if (!wanted(botId, entryId)) return
-      const read = deps.hub.events.read(stream, after, deps.limit)
+      const read = deps.hub.events.read(target, stream, after, deps.limit)
       const view = deps.hub.events
         .streams(target)
         .find(
@@ -200,14 +200,7 @@ export function createInboxSubscription(deps: InboxSubscriptionDeps): InboxSubsc
 
   const deliver: EventSubscription["deliver"] = (batch) => {
     if (disposed) return
-    const streams = new Set<string>()
-    for (const record of batch.records) {
-      streams.add(JSON.stringify([record.stream.entryId, record.stream.connectionId]))
-    }
-    for (const stream of streams) {
-      const [entryId, connectionId] = JSON.parse(stream) as [string, string]
-      void catchUp(batch.target.id, entryId, connectionId)
-    }
+    void catchUp(batch.target.id, batch.stream.entryId, batch.stream.connectionId)
   }
 
   const subscriptions: Disposer[] = []

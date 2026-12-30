@@ -510,7 +510,7 @@ function host(rows: Map<string, BotRecord>, root: Context) {
   const targetKinds: unknown[] = []
   const services = {
     connectorHub: {
-      contract: "0.2.0",
+      contract: "0.3.0",
       catalog: () => [],
       inquiries: {
         open: () => [],
@@ -1167,7 +1167,7 @@ describe("bot-core apply", () => {
       },
     })
     await expect(starting).rejects.toThrow(
-      "connector-hub の契約 0.1.0 は bot-core が求める ^0.2.0 に合いません",
+      "connector-hub の契約 0.1.0 は bot-core が求める ^0.3.0 に合いません",
     )
     expect(captured?.targetKinds).toEqual([])
   })

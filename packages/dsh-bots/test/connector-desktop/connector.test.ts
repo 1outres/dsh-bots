@@ -142,7 +142,7 @@ describe("the desktop connector", () => {
 })
 
 describe("the desktop row", () => {
-  function mount(contract = "0.2.0") {
+  function mount(contract = "0.3.0") {
     const ctx = new Context()
     const registered: AnyConnectorDefinition[] = []
     const minimums: { readonly id: string; readonly minimum: unknown }[] = []

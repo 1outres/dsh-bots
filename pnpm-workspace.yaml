@@ -123,8 +123,8 @@ minimumReleaseAgeExclude:
   - "@deepseek-ai/schemastery@3.21.0"
   - "@deepseek-ai/dsh-tool-registry-ptc@0.4.0-rc.2"
   - "@deepseek-ai/dsh-session-search@0.4.0-rc.2"
-  - "@loutres/dsh-connectors-default@0.3.0"
-  - "@loutres/dsh-connectors@0.3.0"
+  - "@loutres/dsh-connectors-default@0.4.0"
+  - "@loutres/dsh-connectors@0.4.0"
 
 onlyBuiltDependencies:
   - esbuild

@@ -892,7 +892,7 @@ bot-core の client から、アカウント、MCP、Workspace のコネクタ�
 
 ### 8.4 契約の版の確かめ
 
-- bot-core の行は、読み込むときに `semver.satisfies(hub.contract, "^0.2.0")` を確かめる。合わなければ、`connector-hub の契約 <版> は bot-core が求める ^0.2.0 に合いません` と出して、行を止める（`apply` で例外を投げる）。古い版で動かそうとはしない。
+- bot-core の行は、読み込むときに `semver.satisfies(hub.contract, "^0.3.0")` を確かめる。合わなければ、`connector-hub の契約 <版> は bot-core が求める ^0.3.0 に合いません` と出して、行を止める（`apply` で例外を投げる）。古い版で動かそうとはしない。
 - デスクトップとブラウザの行も同じ確かめをする。
 - 範囲は `packages/dsh-bot-core/src/target-contract.ts` の定数 1 か所に置き、`package.json` の範囲と同じであることをテストで確かめる。
 

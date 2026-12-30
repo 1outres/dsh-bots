@@ -133,8 +133,8 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.21.0",
-    "@loutres/dsh-connectors": "^0.3.0",
-    "@loutres/dsh-connectors-default": "^0.3.0",
+    "@loutres/dsh-connectors": "^0.4.0",
+    "@loutres/dsh-connectors-default": "^0.4.0",
     "markdown-it": "^15.0.3",
     "semver": "^7.8.6",
     "sharp": "0.35.5",

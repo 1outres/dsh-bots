@@ -78,6 +78,7 @@ function fakePlatform() {
   const entrySpecs = new Map<string, EntrySpec[]>()
   const streamRecords = new Map<string, EventRecord[]>()
   const droppedThrough = new Map<string, number>()
+  const outOfScope = new Map<string, ReadonlySet<string>>()
   const streamGaps = new Map<string, string>()
   const connectorNames = new Map<string, string>([
     ["feed", "Feed"],
@@ -131,15 +132,18 @@ function fakePlatform() {
       interestsChanged(_targetKind: string) {
         interestsChanged += 1
       },
-      read(stream: EventStreamRef, after: number, limit: number): EventRead {
+      read(reader: TargetRef, stream: EventStreamRef, after: number, limit: number): EventRead {
         const key = streamKey(stream.entryId, stream.connectionId)
         const ordered = [...(streamRecords.get(key) ?? [])]
           .sort((a, b) => a.seq - b.seq)
           .filter((record) => record.seq > after)
-        const kept = ordered.slice(0, limit)
+        const outside = outOfScope.get(reader.id)
+        const matching = ordered.filter((record) => outside?.has(record.event.key) !== true)
+        const kept = matching.slice(0, limit)
         const dropped = droppedThrough.get(key)
         const gap = dropped !== undefined && dropped > after
-        const next = kept.at(-1)?.seq ?? Math.max(after, dropped ?? 0)
+        const last = matching.length > limit ? kept.at(-1) : ordered.at(-1)
+        const next = last?.seq ?? Math.max(after, dropped ?? 0)
         return { records: kept, next, gap }
       },
       streams(target: TargetRef): readonly EventStreamView[] {
@@ -222,11 +226,14 @@ function fakePlatform() {
     dropHistory(entryId: string, connectionId: string, through: number) {
       droppedThrough.set(streamKey(entryId, connectionId), through)
     },
+    hideFrom(botId: string, keys: readonly string[]) {
+      outOfScope.set(botId, new Set(keys))
+    },
     setStreamGap(entryId: string, connectionId: string, gap: string) {
       streamGaps.set(streamKey(entryId, connectionId), gap)
     },
     deliver(batch: EventBatch) {
-      const entryId = batch.records[0]?.stream.entryId
+      const { entryId } = batch.stream
       for (const subscription of [...subscriptions]) {
         const wanted = subscription
           .interests()
@@ -358,6 +365,7 @@ const target = (botId: string): TargetRef => ({ kind: "bot", id: botId })
 
 const batchOf = (botId: string, records: readonly EventRecord[]): EventBatch => ({
   target: target(botId),
+  stream: { entryId: "e1", connectionId: "c1" },
   records,
 })
 
@@ -379,6 +387,37 @@ describe("the bot inbox subscription", () => {
     expect(setup.store.unread("b1", "e1").map((item) => item.key)).toEqual(["m1", "m2", "m3"])
     expect(setup.store.mark("b1", "e1", "c1")).toBe(3)
     expect(setup.shieldCalls.map((call) => call.botId)).toEqual(["b1", "b1"])
+  })
+
+  it("reads as its bot, so each bot keeps only the events in its scope", async () => {
+    const setup = inboxSetup()
+    for (const botId of ["b1", "b2"]) {
+      setup.platform.addBot(botId, [
+        { id: "e1", connector: "feed", events: items("batched"), accounts: ["c1"] },
+      ])
+    }
+    setup.platform.hideFrom("b2", ["m1"])
+    setup.platform.event("e1", "c1", 1)
+    setup.platform.event("e1", "c1", 2)
+    setup.start()
+    await setup.subscription.sync()
+    expect(setup.store.unread("b1", "e1").map((item) => item.key)).toEqual(["m1", "m2"])
+    expect(setup.store.unread("b2", "e1").map((item) => item.key)).toEqual(["m2"])
+  })
+
+  it("moves its mark past a batch without events in its scope", async () => {
+    const setup = inboxSetup()
+    setup.platform.addBot("b1", [
+      { id: "e1", connector: "feed", events: items("batched"), accounts: ["c1"] },
+    ])
+    setup.platform.hideFrom("b1", ["m1"])
+    setup.start()
+    await setup.subscription.sync()
+    setup.platform.event("e1", "c1", 1)
+    setup.platform.deliver(batchOf("b1", []))
+    await settle()
+    expect(setup.store.unread("b1", "e1")).toEqual([])
+    expect(setup.store.mark("b1", "e1", "c1")).toBe(1)
   })
 
   it("catches up from the mark after a restart even when the delivery was not read before stopping", async () => {
