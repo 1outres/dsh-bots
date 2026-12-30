@@ -23,6 +23,7 @@ export const KEYS = [
   "volume_down",
   "wake",
 ] as const
+export const TYPED_TEXT_LIMITS = { characters: 200, lineBreaks: 5 } as const
 export const ELEMENT_ID = /^[0-9a-f]{6}-[0-9]{1,9}:[0-9]{1,9}$/
 
 export type DeviceState = (typeof DEVICE_STATES)[number]

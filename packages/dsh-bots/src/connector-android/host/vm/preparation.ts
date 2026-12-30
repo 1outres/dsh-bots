@@ -12,7 +12,9 @@ import {
   adbKey,
   adbKeyDir,
   androidHome,
+  avdConfigFile,
   avdDir,
+  avdHome,
   avdIni,
   EMULATOR,
   EMULATOR_FILES,
@@ -186,6 +188,14 @@ export function createAndroidPreparation(deps: AndroidPreparationDeps): Connecto
     }
   }
 
+  const requireDeviceKey = async (context: AndroidBotContext) => {
+    const { workspace } = context.environment
+    if (await holds(context, "-e", adbKey(workspace))) return
+    throw new Error(
+      `the Android device in ${avdHome(workspace)} has lost its adb key ${adbKey(workspace)}, and Android accepts no other. Put the key back, or move ${avdHome(workspace)} away to get a new, empty device`,
+    )
+  }
+
   const createAdbKey = async (context: AndroidBotContext) => {
     const { workspace } = context.environment
     const key = adbKey(workspace)
@@ -198,8 +208,7 @@ export function createAndroidPreparation(deps: AndroidPreparationDeps): Connecto
     const { environment, signal } = context
     const { workspace } = environment
     const directory = avdDir(workspace)
-    const config = `${directory}/config.ini`
-    if (await holds(context, "-e", config)) return
+    const config = avdConfigFile(workspace)
     progress("creating the Android device")
     const encoder = new TextEncoder()
     await command(context, ["mkdir", "-p", "-m", "0700", "--", directory])
@@ -254,9 +263,12 @@ export function createAndroidPreparation(deps: AndroidPreparationDeps): Connecto
       progress("reading the bot's account")
       const user = await readVmUser(context.environment, context.signal)
       await requireKvm(context)
+      const hasDevice = await holds(context, "-e", avdConfigFile(context.environment.workspace))
+      if (hasDevice) await requireDeviceKey(context)
       const files = installedFiles(deps.sources, user, context.environment.workspace)
       const archives = await missingArchives(context)
-      const changed = archives.length > 0 || (await emulatorFilesChanged(context, files))
+      const changed =
+        !hasDevice || archives.length > 0 || (await emulatorFilesChanged(context, files))
       progress("installing the Android agent and services")
       await startUserManager(context, user)
       if (changed) await stopEmulator(context, user)
@@ -265,7 +277,7 @@ export function createAndroidPreparation(deps: AndroidPreparationDeps): Connecto
       await installPackages(context, progress)
       await installSdk(context, archives, progress)
       await createAdbKey(context)
-      await createDevice(context, progress)
+      if (!hasDevice) await createDevice(context, progress)
       progress("checking hardware acceleration")
       await checkAcceleration(context)
       progress("starting the Android agent")

@@ -28,6 +28,9 @@ def hierarchy_xml(adb) -> str:
     if "could not get idle state" in said:
         raise RpcError("ui_not_idle", "the screen keeps changing (an animation or a video), so its elements cannot be "
                                       "read now; wait and try again, or use android_screenshot and coordinates")
+    if "null root node" in said:
+        raise RpcError("ui_not_ready", "Android has no screen to read at this moment, as while it changes between two; "
+                                       "wait a second and try again")
     if result.code != 0 or "dumped to" not in said:
         raise RpcError("command_failed", f"uiautomator could not read the screen: {said}")
     return adb.read(f"cat {DUMP_FILE}").decode("utf-8", "replace")

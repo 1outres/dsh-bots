@@ -1,5 +1,6 @@
 [Unit]
 Description=Bot Android emulator (started by the agent when a call needs it, never at boot)
+After=dsh-android-agent.service
 
 [Service]
 Type=exec

@@ -56,6 +56,14 @@ class HierarchyTest(unittest.TestCase):
         self.assertEqual(hierarchy.search(roots, hierarchy.Query(resource_id="com.x:id/pw", states=("clickable",)), 20, lambda *_: True)[0], [])
         self.assertTrue(hierarchy.search(roots, hierarchy.Query(resource_id="com.x"), 1, lambda *_: True)[1])
 
+    def test_keeps_what_a_field_holds_apart_from_its_hint_and_never_a_password(self):
+        for attributes, content in (('text="Search" hint="Search"', ""), ('text="" hint="Search"', ""), ('text="ab" hint="Search"', "ab"),
+                                    ('text="" hint="Password" password="true"', ""), ('text="\u2022\u2022" password="true"', "\u2022\u2022"),
+                                    ('text="hunter2" password="true"', None)):
+            field = hierarchy.parse(f'<hierarchy><node {attributes} bounds="[0,0][9,9]"/></hierarchy>')[0]
+            self.assertEqual(field.content, content)
+            self.assertNotIn("hunter2", repr(field))
+
     def test_refuses_what_is_not_a_hierarchy(self):
         for text in ("", "<html/>", "<!DOCTYPE x><hierarchy/>", "<hierarchy><node bounds='x'/></hierarchy>"):
             with self.assertRaises(RpcError) as caught:

@@ -1,5 +1,6 @@
 #!/bin/sh
 set -u
+[ -n "${MAINPID:-}" ] || exit 0
 adb="$ANDROID_SDK_ROOT/platform-tools/adb"
 
 running() { kill -0 "$MAINPID" 2>/dev/null; }

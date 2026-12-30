@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { METHOD_TIMEOUT_MS } from "../../src/connector-android/host/agent/protocol"
+import { TYPED_TEXT_LIMITS } from "../../src/connector-android/host/device/contract"
 import { avdConfig, BOT_PROFILE } from "../../src/connector-android/host/emulator/profile"
 import { SDK_ARCHIVES } from "../../src/connector-android/host/emulator/release"
 import { installedFiles, placementOf } from "../../src/connector-android/host/vm/files"
@@ -43,14 +44,26 @@ describe("the files put into the bot's environment", () => {
     const run = textOf("/usr/local/lib/dsh-android/emulator-run")
     expect(run).toContain("-accel on")
     expect(run).toContain("-no-window")
+    expect(run).toContain("-no-metrics")
     const unit = textOf("/etc/systemd/user/dsh-android-emulator.service")
     expect(unit).not.toContain("[Install]")
     expect(unit).toContain("Restart=no")
+    expect(unit).toContain("\nAfter=dsh-android-agent.service\n")
     expect(unit).toContain("StandardOutput=truncate:%t/dsh-android-agent/emulator.log")
     const agent = textOf("/etc/systemd/user/dsh-android-agent.service")
     expect(agent).toContain("WantedBy=default.target")
     expect(agent).toContain("RuntimeDirectoryPreserve=restart")
     expect(agent).toContain("--emulator-log %t/dsh-android-agent/emulator.log")
+  })
+})
+
+describe("the limits of typed text", () => {
+  it("are the same in the agent and in the Host", () => {
+    const limits = new TextDecoder().decode(
+      sources.find((source) => source.path === "agent/dsh_android_agent/limits.py")?.data,
+    )
+    expect(limits).toContain(`\nMAX_TYPED_CHARS = ${TYPED_TEXT_LIMITS.characters}\n`)
+    expect(limits).toContain(`\nMAX_LINE_BREAKS = ${TYPED_TEXT_LIMITS.lineBreaks}\n`)
   })
 })
 
@@ -89,7 +102,7 @@ describe("the pinned release", () => {
       "tag.id=google_apis_playstore",
       "hw.lcd.width=1080",
       "hw.lcd.height=2400",
-      "hw.ramSize=2048",
+      "hw.ramSize=2560",
       "disk.dataPartition.size=8G",
     ]) {
       expect(config.split("\n")).toContain(line)

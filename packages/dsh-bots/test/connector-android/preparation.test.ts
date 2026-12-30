@@ -172,12 +172,22 @@ describe("the first preparation", () => {
 
 describe("what the emulator expects around the SDK and the device", () => {
   it("has an adb key in a private folder before anything starts", async () => {
-    const { lines } = await prepare(vm({ key: false }))
+    const { lines } = await prepare(vm({ key: false, avd: false }))
     const folder = lines.indexOf(`mkdir -p -m 0700 -- ${DATA}/home/.android`)
     const key = lines.indexOf(`/opt/dsh-android/sdk/platform-tools/adb keygen ${KEY}`)
     expect(folder).toBeGreaterThan(0)
     expect(key).toBeGreaterThan(folder)
     expect(key).toBeLessThan(lines.indexOf("systemctl --user restart dsh-android-agent.service"))
+  })
+
+  it("refuses a device whose adb key is gone, since a new key would never be accepted", async () => {
+    const machine = vm({ key: false })
+    await expect(prepare(machine)).rejects.toThrow(
+      `the Android device in ${DATA}/avd has lost its adb key ${KEY}`,
+    )
+    const lines = machine.commands.map(lineOf)
+    expect(lines.filter((line) => /keygen|sudo|\brm\b|sdk-install/.test(line))).toEqual([])
+    expect(machine.files.size).toBe(0)
   })
 
   it("keeps the adb key it has", async () => {
@@ -214,6 +224,16 @@ describe("a later preparation", () => {
       const downloaded = lines.findIndex((line) => line.includes("dsh-android/sdk-install /opt"))
       expect(stop).toBeLessThan(downloaded < 0 ? replaced : downloaded)
     }
+  })
+})
+
+describe("a device made anew, as after its old one was moved away", () => {
+  it("stops the emulator that still runs the old one before it makes a key and a device", async () => {
+    const { lines } = await prepare(vm({ key: false, avd: false }))
+    const stop = lines.indexOf("systemctl --user stop dsh-android-emulator.service")
+    expect(stop).toBeGreaterThan(0)
+    expect(stop).toBeLessThan(lines.findIndex((line) => line.includes("adb keygen")))
+    expect(stop).toBeLessThan(lines.findIndex((line) => line.includes("config.ini.part")))
   })
 })
 

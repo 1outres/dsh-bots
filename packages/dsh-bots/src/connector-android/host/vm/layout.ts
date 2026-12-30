@@ -29,6 +29,7 @@ export const adbKeyDir = (workspace: string) => `${androidHome(workspace)}/.andr
 export const adbKey = (workspace: string) => `${adbKeyDir(workspace)}/adbkey`
 export const avdHome = (workspace: string) => `${dataDir(workspace)}/avd`
 export const avdDir = (workspace: string) => `${avdHome(workspace)}/${AVD_NAME}.avd`
+export const avdConfigFile = (workspace: string) => `${avdDir(workspace)}/config.ini`
 export const avdIni = (workspace: string) => `${avdHome(workspace)}/${AVD_NAME}.ini`
 
 const runtimeDir = (user: VmUser) => `/run/user/${user.uid}`

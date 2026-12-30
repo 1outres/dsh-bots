@@ -17,10 +17,11 @@ from dsh_android_agent.adb import Adb
 from dsh_android_agent.commands import BoundedCommands, Result
 from dsh_android_agent.emulator import Emulator
 from dsh_android_agent.errors import RpcError
+from dsh_android_agent.limits import CALL_BUDGET_S, MAX_LINE_BREAKS, MAX_TYPED_CHARS
 from dsh_android_agent.server import serve
 from dsh_android_agent.service import AndroidService
 from dsh_android_agent.snapshots import SnapshotStore
-from fakes import Clock, Commands
+from fakes import Clock, Commands, Field
 
 
 def xml(label="OK", top=100):
@@ -91,6 +92,9 @@ class ServiceTest(unittest.TestCase):
     def test_says_when_the_screen_does_not_come_to_rest(self):
         agent, _ = service(**{"uiautomator dump": Result(0, b"", "ERROR: could not get idle state.")})
         self.assertIn("android_screenshot", self.refuses("ui_not_idle", agent.tree, {}))
+        agent, _ = service(**{"uiautomator dump":
+                              Result(0, b"", "ERROR: null root node returned by UiTestAutomationBridge.")})
+        self.assertIn("try again", self.refuses("ui_not_ready", agent.tree, {}))
         agent, _ = service(**{"uiautomator dump": Result(137, b"", "Killed")})
         self.assertIn("Killed", self.refuses("command_failed", agent.tree, {}))
 
@@ -121,13 +125,6 @@ class ServiceTest(unittest.TestCase):
                      {"kind": "tap", "at": {"x": 1, "y": 1}, "expect_screen": {"width": 2400, "height": 1080}})
         self.refuses("invalid_params", agent.input, {"kind": "tap", "at": {"x": 1080, "y": 1}})
         self.assertEqual(commands.sent("shell input"), [])
-
-    def test_types_ascii_exactly(self):
-        agent, commands = service()
-        agent.input({"kind": "type", "text": "it's 100%sure $HOME\nb"})
-        self.assertEqual([line.split("shell ")[1] for line in commands.sent("shell input")],
-                         ["input text 'it'\"'\"'s%s100%'", "input text 'sure%s$HOME'", "input keyevent KEYCODE_ENTER",
-                          "input text b"])
 
     def test_refuses_text_it_cannot_type(self):
         agent, commands = service()
@@ -200,13 +197,13 @@ class ServiceTest(unittest.TestCase):
 
     def test_refuses_text_that_takes_too_many_commands_before_typing_any(self):
         agent, commands = service()
-        for text in ("\n" * 51, "%s" * 200):
+        for text in ("\n" * 6, "x" * 201):
             self.refuses("invalid_params", agent.input, {"kind": "type", "text": text})
         self.assertEqual(commands.sent("shell input"), [])
 
     def test_never_puts_typed_text_into_an_error(self):
-        agent, _ = service(**{"shell input ": Result(1, b"", "sh: hunter2: not found")})
-        self.assertNotIn("hunter2", self.refuses("command_failed", agent.input, {"kind": "type", "text": "hunter2"}))
+        agent, _ = service(**{"exec-out cat": Field().xml(), "shell input ": Result(1, b"", "sh: hunt: not found")})
+        self.assertNotIn("hunt", self.refuses("command_failed", agent.input, {"kind": "type", "text": "hunter2"}))
 
     def test_opens_an_app_whose_activity_is_named_error(self):
         agent, _ = service(**{"cmd package resolve-activity": "com.x/.ErrorReportActivity\n",
@@ -231,15 +228,36 @@ class ServiceTest(unittest.TestCase):
         agent, commands = service()
 
         def slow(_):
-            agent.clock.time += 50
+            agent.clock.time += (CALL_BUDGET_S["input"] - 20) / 2
             return ""
 
         commands.answers["shell input "] = slow
         with self.assertRaises(RpcError) as caught:
-            agent.call("input", {"kind": "type", "text": "a\n" * 20}, agent.clock.now())
+            agent.call("input", {"kind": "key", "keys": ["back"] * 20}, agent.clock.now())
         self.assertEqual(caught.exception.code, "deadline_exceeded")
         self.assertEqual(len(commands.sent("shell input")), 3)
         self.assertEqual(commands.timeouts, [30, 30, 20])
+
+    def test_has_time_for_the_longest_text_it_takes_on_a_slow_screen(self):
+        field = Field(seconds_per_key=1)
+        agent, commands = service(**{"exec-out cat": field.xml})
+
+        def slow_input(line):
+            words = line.split(" ")
+            agent.clock.time += len(words[-1]) if "input text" in line else 1
+            return field.input(line)
+
+        def slow_dump(_):
+            agent.clock.time += 3
+            return "dumped to: x"
+
+        commands.answers["shell input "] = slow_input
+        commands.answers["uiautomator dump"] = slow_dump
+        width = (MAX_TYPED_CHARS - MAX_LINE_BREAKS) // (MAX_LINE_BREAKS + 1)
+        text = "\n".join(["x" * width] * MAX_LINE_BREAKS + ["x" * (MAX_TYPED_CHARS - MAX_LINE_BREAKS * (width + 1))])
+        self.assertEqual((len(text), text.count("\n")), (MAX_TYPED_CHARS, MAX_LINE_BREAKS))
+        agent.call("input", {"kind": "type", "text": text}, agent.clock.now())
+        self.assertEqual(field.content, text)
 
     def test_does_not_begin_a_call_that_waited_too_long(self):
         agent, commands = service()
@@ -275,7 +293,7 @@ class ServerTest(unittest.TestCase):
 
         def slow(_):
             time.sleep(0.3)
-            agent.clock.time += 200
+            agent.clock.time += CALL_BUDGET_S["input"]
             return ""
 
         commands.answers["shell input "] = slow

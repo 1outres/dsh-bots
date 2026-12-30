@@ -5,6 +5,7 @@ ACTIVE = ("active", "activating")
 POLL_S = 1
 START_TIMEOUT_S = 90
 LOG_TAIL_BYTES = 2000
+REFUSALS_TO_BELIEVE = 3
 
 
 class Emulator:
@@ -13,6 +14,7 @@ class Emulator:
         self._adb = adb
         self._clock = clock
         self._log_path = log_path
+        self._refusals = 0
 
     def state(self) -> str:
         shown = self._commands.run(["systemctl", "--user", "show", "--property=ActiveState", "--value", UNIT], 10)
@@ -29,6 +31,12 @@ class Emulator:
             if error.code == "timed_out":
                 return False
             raise
+        refused = answer.code != 0 and "unauthorized" in answer.stderr
+        self._refusals = self._refusals + 1 if refused else 0
+        if self._refusals >= REFUSALS_TO_BELIEVE:
+            raise RpcError("device_unauthorized", "Android does not accept this VM's adb key. It learns the key only when "
+                                                  "the device starts for the first time, so waiting does not help: the "
+                                                  "owner must put back the key the device was made with")
         return answer.code == 0 and answer.text().strip() == "1"
 
     def start(self, wait_ms: int) -> dict:

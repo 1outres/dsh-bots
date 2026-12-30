@@ -4,7 +4,7 @@ A row of `@loutres/dsh-bots` (row id `bot-connector-android`). Paths below are r
 
 A connector of the connector platform (`android`) that gives a bot an Android emulator with Google Play in its own VM. The bot reads the screen as elements and operates it with touch and keys. It needs `@loutres/dsh-bot-core`, `@loutres/dsh-connectors` and a bot environment (`@loutres/dsh-bots/vm`), and no other connector.
 
-**Not yet run in a real VM.** The unit tests fake adb, systemd and the emulator. The values marked _unmeasured_ below are first guesses.
+Measured on 2026-12-30 in one Debian 13 VM (4 vCPU of a Xeon E5-2680 v4, 8 GiB, nested KVM on Incus), without the bot base image, a Google account or a long run; the numbers below are from there.
 
 ## Before turning it on
 
@@ -12,7 +12,7 @@ The platform keeps it off until a person adds it in the bot's Connectors page an
 
 - **License.** The emulator and its system image are parts of Google's Android SDK ([terms](https://developer.android.com/studio/terms)). The setting `accept_sdk_license` is off by default and the bot can never change it. While it is off, the preparation downloads nothing and fails; if the connector was prepared before, it stops the emulator and the agent first and keeps the data. The terms allow the SDK for developing applications and forbid redistributing it, so the owner decides whether the use is allowed, and the SDK is never part of the published base image.
 - **KVM.** The VM must have `/dev/kvm`, so the VM host must give it nested virtualization. Without it the preparation fails; there is no software emulation. Proxmox VE does not give it to VMs by default. Nested virtualization lets a bot, which is root in its VM, reach more of the host's kernel: keep the host's kernel patched (for example against CVE-2026-53359).
-- **VM size.** At least 4 vCPU, 8 GiB of memory and a 32 GiB workspace (_unmeasured_), registered with `bot.registerConnectorMinimum`.
+- **VM size.** At least 4 vCPU, 8 GiB of memory and a 32 GiB workspace, registered with `bot.registerConnectorMinimum`. The emulator holds 3.2 to 3.4 GiB. With the desktop connector beside it (LibreOffice, four pages in its Chrome, and Chrome and Google Play in Android) 2.8 GiB of 8 stayed available; give a bot that uses both heavily 12 GiB. Moving pictures are drawn by the CPU and take all 4 vCPU. The SDK takes 3.2 GB of the root disk, 5 GB while it is installed, and the device's data can grow to 8 GiB.
 
 ## What runs where
 
@@ -27,19 +27,21 @@ The platform keeps it off until a person adds it in the bot's Connectors page an
 
 The device is not in the home folder, because the VM plugin packs the home folder into a tar file when it makes a VM again.
 
-The bot has root in its VM, so it could also call adb there; the tools are the supported way, not a barrier. The emulator's ports listen on the VM's loopback.
+The bot has root in its VM, so it could also call adb there; the tools are the supported way, not a barrier. The TCP ports of the emulator, `netsimd` and adb listen on the VM's loopback; the three also open UDP sockets on all addresses, adb's on port 5353 (mDNS) among them.
 
 ## Preparation
 
-One path that can run again (`src/host/vm/preparation.ts`): check the agreement → read the account → check `/dev/kvm` → stop the emulator if its files or the SDK will change → install the agent, scripts, units and a udev rule that gives the bot's user `/dev/kvm` → install missing Debian packages → download the missing archives of `src/host/emulator/release.ts` (one `sdk-install` at a time, by a lock) → make an adb key and the device if there are none → `emulator -accel-check` → restart the agent and ask its `status`. It does not start Android, so `ready` means that Android can be started.
+One path that can run again (`src/host/vm/preparation.ts`): check the agreement → read the account → check `/dev/kvm` → check that a device that exists still has its adb key → stop the emulator if its files or the SDK will change or there is no device → install the agent, scripts, units and a udev rule that gives the bot's user `/dev/kvm` → install missing Debian packages → download the missing archives of `src/host/emulator/release.ts` (one `sdk-install` at a time, by a lock) → make an adb key and the device if there are none → `emulator -accel-check` → restart the agent and ask its `status`. It does not start Android, so `ready` means that Android can be started.
 
 The archives are pinned by version and by the SHA-1 that Google's repository publishes (it publishes no SHA-256). An existing device is never written again: a change of `BOT_PROFILE` or of the image affects new devices only.
 
-Turning the connector off stops the emulator (`vm/bin/emulator-stop`: it powers Android off, and ends the emulator with `emu kill` when that fails or takes over 20 seconds), then the agent. Nothing is removed.
+Android learns the adb key only when the device starts for the first time. When the key is gone and the device is not, the preparation fails and makes no new key: put `home/.android/adbkey` back, or move `avd` away to get a new, empty device; the next try of the preparation does the rest. A wrong key fails with `device_unauthorized`, once Android refused it three times in a row.
+
+Turning the connector off stops the emulator (`vm/bin/emulator-stop`: it powers Android off, and ends the emulator with `emu kill` when that fails or takes over 20 seconds), then the agent. Nothing is removed. When the VM stops, the emulator stops before the agent for the same reason.
 
 ## Tools
 
-All `allow`, in every session of the bot. All but `android_status` are `exclusive: "screen"` and start Android when it is stopped, waiting up to 10 minutes (_unmeasured_); the result then says that it was started.
+All `allow`, in every session of the bot. All but `android_status` are `exclusive: "screen"` and start Android when it is stopped, waiting up to 10 minutes (measured: 135 to 200 s the first time, then 35 to 150 s); the result then says that it was started.
 
 | Tool                 | What it does                                                                        |
 | -------------------- | ----------------------------------------------------------------------------------- |
@@ -48,13 +50,15 @@ All `allow`, in every session of the bot. All but `android_status` are `exclusiv
 | `android_find`       | Elements by role, name, text, resource id, states                                   |
 | `android_tap`        | Tap or long-press an element's centre, or a point of the latest screenshot          |
 | `android_swipe`      | Scroll or drag between two such points                                              |
-| `android_type`       | Printable ASCII, at most 50 line breaks, into the focused field                     |
+| `android_type`       | Printable ASCII into the focused text field, confirmed by reading it back           |
 | `android_key`        | back, home, recents, enter, wake and other keys                                     |
 | `android_screenshot` | The whole screen as an image                                                        |
 | `android_launch`     | Open an app by its package name                                                     |
 | `android_install`    | Install or update one `.apk` of the workspace                                       |
 
 Element ids hold a random part made when the agent starts, and their numbers never start again while it runs, so an old id never names another element. An element id is tapped only while the same element is at the same place; the agent reads the screen again first and otherwise fails with `stale_element`. A screen that keeps moving cannot be read (`ui_not_idle`), and text beyond ASCII cannot be typed (`unsupported_text`); there is no silent substitute.
+
+`android_type` takes at most 200 characters and 5 line breaks, at up to a second per character. Android's `input text` drops what it could not deliver within 10 seconds and still reports success, so the agent sends 4 characters at a time and reads the field before and after each line (`text_entry.py`). It succeeds only when the field holds the earlier text with the typed text in it, or the typed text alone; otherwise it fails with `text_unconfirmed`, also when the app itself changes what is typed. A password field is compared by its number of dots. In a password field that is not empty, only added characters are confirmed, not a replaced text. The field is checked before every line and every Enter: without a focused text field nothing is sent (`no_text_field`), and an error in a later line says how many went in before it. While Android changes between two screens there may be nothing to read (`ui_not_ready`): try again.
 
 Every call has a time limit in the agent (`limits.py`), counted from when the request arrived and checked before each command, and shorter than what the Host waits. A call the Host cancels goes on until it is done or its time is over.
 

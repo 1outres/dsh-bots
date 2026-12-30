@@ -93,6 +93,23 @@ class EmulatorTest(unittest.TestCase):
         with self.assertRaises(RpcError):
             machine.emulator.state()
 
+    def test_says_soon_that_android_refuses_the_adb_key(self):
+        machine = Machine(active="active")
+        machine.commands.answers["getprop sys.boot_completed"] = Result(1, b"", "adb: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set")
+        with self.assertRaises(RpcError) as caught:
+            machine.emulator.start(10_000)
+        self.assertEqual(caught.exception.code, "device_unauthorized")
+        self.assertLess(machine.clock.now(), 5)
+        with self.assertRaises(RpcError):
+            machine.emulator.state()
+
+    def test_waits_when_android_refuses_the_key_for_a_moment_only(self):
+        machine = Machine(active="active")
+        refused = Result(1, b"", "adb: device unauthorized.")
+        answers = [refused, refused, OFFLINE, refused, refused, "1\n"]
+        machine.commands.answers["getprop sys.boot_completed"] = lambda _: answers.pop(0)
+        self.assertEqual(machine.emulator.start(10_000), {"state": "running", "started": False})
+
     def test_fails_when_systemd_refuses_to_start_it(self):
         machine = Machine(start=Result(5, b"", "Unit not found."))
         with self.assertRaises(RpcError) as caught:

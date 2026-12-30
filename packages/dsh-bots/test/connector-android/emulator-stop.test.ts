@@ -25,7 +25,7 @@ function script(path: string, body: string) {
   chmodSync(path, 0o755)
 }
 
-function stop(adb: { readonly reboot: string; readonly kill: string }) {
+function stop(adb: { readonly reboot: string; readonly kill: string }, ended = false) {
   script(
     join(root, "sdk/platform-tools/adb"),
     `echo "$*" >>"$ROOT/calls"\ncase "$*" in *"reboot -p") ${adb.reboot} ;; *"emu kill") ${adb.kill} ;; esac`,
@@ -39,7 +39,7 @@ function stop(adb: { readonly reboot: string; readonly kill: string }) {
           PATH: `${join(root, "bin")}:${process.env.PATH}`,
           ROOT: root,
           ANDROID_SDK_ROOT: join(root, "sdk"),
-          MAINPID: String(emulator.pid),
+          ...(ended ? {} : { MAINPID: String(emulator.pid) }),
         },
       },
       (error) => {
@@ -86,6 +86,10 @@ describe("emulator-stop", () => {
       code: 0,
       calls: [POWER_OFF, KILL],
     })
+  })
+
+  it("has nothing to do after the emulator ended by itself, as when Android powers off", async () => {
+    expect(await stop({ reboot: "exit 1", kill: "exit 1" }, true)).toEqual({ code: 0, calls: [] })
   })
 
   it("fails at once when neither works, so that systemd ends the emulator", async () => {

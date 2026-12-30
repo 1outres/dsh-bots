@@ -14,7 +14,7 @@ export const BOT_PROFILE: EmulatorProfile = {
   image: PLAY_IMAGE,
   screen: { width: 1080, height: 2400, density: 420 },
   cores: 4,
-  memoryMiB: 2048,
+  memoryMiB: 2560,
   dataPartitionGiB: 8,
 }
 

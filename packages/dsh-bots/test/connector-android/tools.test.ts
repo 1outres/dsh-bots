@@ -245,9 +245,9 @@ describe("text, keys and apps", () => {
     await expect(execute(toolNamed("type"), { text: "日本" }, run)).rejects.toThrow(
       "unsupported_text: only printable ASCII",
     )
-    await expect(execute(toolNamed("type"), { text: "" }, run)).rejects.toThrow(/1 to 4000/)
-    await expect(execute(toolNamed("type"), { text: "\n".repeat(51) }, run)).rejects.toThrow(
-      /at most 50 line breaks/,
+    await expect(execute(toolNamed("type"), { text: "" }, run)).rejects.toThrow(/1 to 200/)
+    await expect(execute(toolNamed("type"), { text: "\n".repeat(6) }, run)).rejects.toThrow(
+      /at most 5 line breaks/,
     )
   })
 

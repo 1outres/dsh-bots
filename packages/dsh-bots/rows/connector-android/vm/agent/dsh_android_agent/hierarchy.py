@@ -9,6 +9,7 @@ from .errors import unexpected_output
 BOUNDS = re.compile(r"\[(-?\d{1,6}),(-?\d{1,6})\]\[(-?\d{1,6}),(-?\d{1,6})\]")
 STATES = ("checkable", "checked", "clickable", "focused", "long-clickable", "password", "scrollable", "selected")
 MEANINGFUL = set(STATES)
+MASK = "\u2022"
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class Identity:
 class Element:
     identity: Identity
     states: tuple[str, ...]
+    content: Optional[str]
     children: list["Element"] = field(default_factory=list)
 
     @property
@@ -101,6 +103,15 @@ def parse(text: str) -> list[Element]:
     return [_element(node) for node in root.findall("node")]
 
 
+def _content(node: ET.Element, password: bool) -> Optional[str]:
+    text = node.get("text", "")
+    if text in ("", node.get("hint")):
+        return ""
+    if password and set(text) != {MASK}:
+        return None
+    return text
+
+
 def _element(node: ET.Element) -> Element:
     bounds = BOUNDS.fullmatch(node.get("bounds", ""))
     if bounds is None:
@@ -119,6 +130,7 @@ def _element(node: ET.Element) -> Element:
             rect=Rect(x0, y0, max(0, x1 - x0), max(0, y1 - y0)),
         ),
         tuple(states),
+        _content(node, "password" in states),
         [_element(child) for child in node.findall("node")],
     )
 

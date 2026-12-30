@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 exec "$ANDROID_SDK_ROOT/emulator/emulator" -avd bot -port 5554 -accel on -gpu software \
-  -no-window -no-audio -no-boot-anim -no-snapshot
+  -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics

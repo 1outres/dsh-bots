@@ -1,7 +1,7 @@
 import threading
 import time
 
-from . import apps, hierarchy, inputs, params, render, screen
+from . import apps, hierarchy, inputs, params, render, screen, text_entry
 from .errors import RpcError, invalid_params, stale_element
 from .hierarchy import Node, Query, TreeLimits
 from .limits import CALL_BUDGET_S
@@ -76,7 +76,7 @@ class AndroidService:
         kind = params.choice(p, "kind", INPUT_KINDS)
         done: dict = {}
         if kind == "type":
-            inputs.text(self._adb, params.text(p, "text"))
+            text_entry.enter(self._adb, self._read, params.text(p, "text"))
         elif kind == "key":
             inputs.key(self._adb, params.strings(p, "keys"))
         elif kind == "tap":
