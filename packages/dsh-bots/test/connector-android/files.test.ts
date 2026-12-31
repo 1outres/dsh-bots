@@ -25,7 +25,7 @@ describe("the files put into the bot's environment", () => {
     expect(files.get("/usr/local/lib/dsh-android/agent/run.py")?.mode).toBe(0o644)
     expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/service.py")).toBe(true)
     expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/watch.py")).toBe(true)
-    expect(ANDROID_PACKAGES).toContain("python3-pil")
+    expect(ANDROID_PACKAGES).not.toContain("python3-pil")
     const helper = "/usr/local/lib/dsh-android/helper"
     expect(files.get(`${helper}/dsh-android-helper.jar`)?.mode).toBe(0o644)
     const jar = files.get(`${helper}/dsh-android-helper.jar`)?.data ?? new Uint8Array()

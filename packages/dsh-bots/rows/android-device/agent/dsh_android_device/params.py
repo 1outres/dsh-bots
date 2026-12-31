@@ -46,5 +46,12 @@ def strings(p: dict, key: str, default=_REQUIRED, max_items: int = 32) -> list:
     return value
 
 
+def integers(p: dict, key: str, count: int) -> list:
+    value = _get(p, key, list, _REQUIRED)
+    if len(value) != count or not all(type(v) is int for v in value):
+        raise invalid_params(f"{key} must be a list of {count} integers")
+    return value
+
+
 def obj(p: dict, key: str, default=_REQUIRED):
     return _get(p, key, dict, default)

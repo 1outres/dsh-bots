@@ -618,6 +618,11 @@ public final class LogicTest {
         }
 
         @Override
+        public Map<String, Object> still() {
+            return new Still(new Size(4, 8), new Size(4, 8), false, new byte[] {(byte) 0xff, (byte) 0xd8}).result();
+        }
+
+        @Override
         public Map<String, Object> keys(String text) {
             return Map.of("sent", text.length());
         }
@@ -746,6 +751,41 @@ public final class LogicTest {
         same(true, Reply.to(line, broken).endsWith(",\"last\":true}"));
     }
 
+    private static void makesPicturesSmallByTheirShorterSide() {
+        same(new Size(480, 1067), new Size(1080, 2400).fitted(480));
+        same(new Size(1067, 480), new Size(2400, 1080).fitted(480));
+        same(new Size(480, 480), new Size(720, 720).fitted(480));
+        same(new Size(320, 640), new Size(320, 640).fitted(480));
+        same(new Size(540, 1200), new Size(1080, 2400).halved());
+        same(new Size(541, 2), new Size(1081, 3).halved());
+    }
+
+    private static void answersAPictureAsText() {
+        byte[] jpeg = {(byte) 0xff, (byte) 0xd8, 1};
+        Map<String, Object> still = new Still(new Size(1080, 2400), new Size(480, 1067), true, jpeg).result();
+        same("/9gB", still.get("data"));
+        same(true, still.get("secure"));
+        same(List.of(480, 1067), still.get("size"));
+        same(List.of(1080, 2400), still.get("screen"));
+        for (byte[] other : new byte[][] {{}, {1, 2, 3}, {(byte) 0xff}}) {
+            refuses("picture_failed", () -> new Still(new Size(1, 1), new Size(1, 1), false, other).result());
+        }
+    }
+
+    private static void endsOnlyAfterALongQuietAndOnlyWhenTold() {
+        Quiet told = Quiet.from(new String[] {"60"});
+        for (int each = 0; each < 5; each++) told.passed(10);
+        same(false, told.isOver());
+        told.heard();
+        for (int each = 0; each < 5; each++) told.passed(10);
+        same(false, told.isOver());
+        told.passed(10);
+        same(true, told.isOver());
+        Quiet untold = Quiet.from(new String[] {});
+        untold.passed(1_000_000);
+        same(false, untold.isOver());
+    }
+
     private static void goesOnAfterAnErrorOfAndroid() {
         Broken broken = new Broken();
         String said = Reply.to("{\"id\":1,\"method\":\"read\",\"params\":{}}", broken);
@@ -758,6 +798,7 @@ public final class LogicTest {
         same("{\"id\":4,\"result\":{\"sent\":2}}", Reply.to("{\"id\":4,\"method\":\"keys\",\"params\":{\"text\":\"ab\"}}", broken));
         same(true, Reply.to("{\"id\":5,\"method\":\"clipboard_get\",\"params\":{\"limit\":2}}", broken).contains("\"text\":\"xx\""));
         same(5L, broken.served);
+        same(true, Reply.to("{\"id\":9,\"method\":\"still\",\"params\":{}}", broken).contains("\"data\":\"/9g=\""));
         same("{\"id\":6,\"result\":{}}", Reply.to("{\"id\":6,\"method\":\"clipboard_set\",\"params\":{\"text\":\"ab\"}}", broken));
         same(true, Reply.to("{\"id\":7,\"method\":\"clipboard_get\",\"params\":{\"limit\":-1}}", broken).contains("invalid_request"));
         same(true, Reply.to("{\"id\":3,\"method\":\"x\",\"params\":{}}", broken).contains("invalid_request"));
@@ -816,12 +857,15 @@ public final class LogicTest {
         saysAtOnceWhenTheFieldRefusesTheText();
         waitsWhenARefusalMayBeALateAnswer();
         doesNotPressEnterAfterATextItCannotConfirm();
+        makesPicturesSmallByTheirShorterSide();
+        answersAPictureAsText();
+        endsOnlyAfterALongQuietAndOnlyWhenTold();
         goesOnAfterAnErrorOfAndroid();
         connectsOnceUntilItIsReleased();
         releasesAConnectionThatFailedHalfway();
         leavesTheConnectionOfAnotherToolAlone();
         isLostWhenItCannotBeReleased();
         saysWhenAnAnswerIsTheLast();
-        System.out.println("36 passed");
+        System.out.println("39 passed");
     }
 }

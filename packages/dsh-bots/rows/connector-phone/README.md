@@ -13,7 +13,7 @@ A connector of the connector platform (`phone`) that lends real Android phones t
 | Setting  | Meaning                                                                                                                                                              |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adb`    | The adb program on the Host. Default `adb`                                                                                                                           |
-| `python` | Python 3.11 or later on the Host, with Pillow for the panel. Default `python3`                                                                                       |
+| `python` | Python 3.11 or later on the Host. Default `python3`                                                                                                                  |
 | `phones` | The phones: `id` (never change it), `serial` (of `adb devices`), `model`, `ssid` and `vlan`, each own, and `mac`: the Wi-Fi MAC in lower case, needed for a VPN exit |
 
 The settings hold what is fixed about a phone. Who has it is state, in the storage domain `dsh_bot_phone`. A phone removed from the settings keeps its record.

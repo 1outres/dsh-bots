@@ -1,5 +1,6 @@
 import type { ConnectorAttachmentSource, ConnectorContext } from "@loutres/dsh-connectors/contract"
 import {
+  createScreenSource,
   createStillFeed,
   type DeviceSession,
   forgetOnReturn,
@@ -39,7 +40,10 @@ export function androidAttachment(
           ),
           frames,
           person: personDevice(connection.device, connection.interrupter),
-          screen: createStillFeed(connection.stills, deps.clock),
+          screen: createStillFeed(
+            createScreenSource(connection.stills, connection.outlines, () => deps.clock.now()),
+            deps.clock,
+          ),
         },
         ended: connection.ended,
         async dispose() {

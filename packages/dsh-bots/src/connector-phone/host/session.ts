@@ -1,6 +1,7 @@
 import type { ConnectorAttachmentSource } from "@loutres/dsh-connectors/contract"
 import {
   type AndroidDevice,
+  createScreenSource,
   createStillFeed,
   type DeviceSession,
   forgetOnReturn,
@@ -96,7 +97,14 @@ export function phoneAttachment({
           ),
           frames,
           person: personOfBot(desk, target.id),
-          screen: createStillFeed({ still: (signal) => desk.still(target.id, signal) }, clock),
+          screen: createStillFeed(
+            createScreenSource(
+              { still: (signal) => desk.still(target.id, signal) },
+              { outline: (signal) => desk.outline(target.id, signal) },
+              () => clock.now(),
+            ),
+            clock,
+          ),
         },
         async dispose() {
           off()

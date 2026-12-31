@@ -13,7 +13,7 @@ from dsh_android_device.limits import HALT_WAIT_S, INTERRUPT_BUDGET_S
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
-from fakes import Clock, Commands, Helper, Pillow, Power
+from fakes import STILL, Clock, Commands, Helper, Power
 
 
 class Slow(Commands):
@@ -172,13 +172,15 @@ class InterruptTest(unittest.TestCase):
         slow.answers["shell input "] = slow.wait
         service, stop = self.lane(slow, clock)
 
-        def picture(_):
+        def shoot():
             taking.set()
             assert taken.wait(10)
-            return b"\xff\xd8 the screen"
+            return STILL
 
-        watching = BoundedCommands(Commands({"screencap -j": picture}), clock)
-        watch = WatchService(Adb(watching, "adb", "serial-1"), Power(), clock, watching, Pillow())
+        looking_helper = Helper()
+        looking_helper.shoot = shoot
+        watching = BoundedCommands(Commands({}), clock)
+        watch = WatchService(Power(), clock, watching, looking_helper, service)
         thread, failure = self.begin(service, {"kind": "key", "keys": ["back"]}, 1)
         shots = []
         looking = threading.Thread(target=lambda: shots.append(watch.call("still", {}, 0)), daemon=True)
@@ -191,7 +193,7 @@ class InterruptTest(unittest.TestCase):
         thread.join(10)
         self.assertEqual([shot["state"] for shot in shots], ["running"])
         self.assertEqual([error.code for error in failure], ["interrupted"])
-        self.assertEqual(watching._commands.kills, 0)
+        self.assertEqual((watching._commands.kills, looking_helper.stops), (0, 0))
 
     def test_does_not_wait_when_nothing_runs(self):
         clock = Clock()

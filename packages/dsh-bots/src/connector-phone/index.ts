@@ -50,9 +50,7 @@ export const Config: z<Config> = z.object({
   python: z
     .string()
     .default("python3")
-    .description(
-      "Python 3.11 or later on the DSH Host, a name on its PATH or an absolute path. The screen in the Phone panel also needs its Pillow package.",
-    ),
+    .description("Python 3.11 or later on the DSH Host, a name on its PATH or an absolute path."),
   phones: z
     .array(
       z.object({

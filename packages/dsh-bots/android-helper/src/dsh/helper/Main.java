@@ -19,6 +19,7 @@ public final class Main implements Methods {
     private static final long LONGEST_TYPING_S = 30;
     private final Automation automation = new Automation();
     private final ScreenReader reader = new ScreenReader(automation);
+    private final Camera camera = new Camera();
     private final Keyboard keyboard = new Keyboard(automation);
     private final Clips<ClipData> clips = new Clips<>(new AndroidClipboard());
     private final FieldEditor editor = new FieldEditor(automation, keyboard, clips, this::stopped);
@@ -27,11 +28,15 @@ public final class Main implements Methods {
     private volatile long serving = 0;
     private volatile long stopped = -1;
 
-    private Main() {}
+    private final Quiet quiet;
+
+    private Main(Quiet quiet) {
+        this.quiet = quiet;
+    }
 
     public static void main(String[] arguments) throws InterruptedException {
         Looper.prepareMainLooper();
-        new Main().serve(new PrintStream(System.out, true, StandardCharsets.UTF_8));
+        new Main(Quiet.from(arguments)).serve(new PrintStream(System.out, true, StandardCharsets.UTF_8));
     }
 
     private void serve(PrintStream out) throws InterruptedException {
@@ -41,10 +46,12 @@ public final class Main implements Methods {
             String line = requests.poll(IDLE_S, TimeUnit.SECONDS);
             if (line == null) {
                 rest();
+                quiet.passed(IDLE_S);
             } else {
+                quiet.heard();
                 out.println(Reply.to(line, this));
             }
-            if (lost()) Runtime.getRuntime().halt(0);
+            if (lost() || quiet.isOver()) Runtime.getRuntime().halt(0);
         }
     }
 
@@ -80,6 +87,11 @@ public final class Main implements Methods {
     @Override
     public Map<String, Object> read() {
         return reader.read();
+    }
+
+    @Override
+    public Map<String, Object> still() {
+        return camera.take().result();
     }
 
     @Override

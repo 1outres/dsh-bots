@@ -1,6 +1,7 @@
 import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
 import type { DeviceKey, InputNote } from "../contract"
 import type {
+  NamedElement,
   ScreenClock,
   ScreenDown,
   ScreenHolder,
@@ -118,6 +119,12 @@ export class ScreenSession {
     this.act(gesture)
   }
 
+  press({ role, label, rect }: NamedElement): void {
+    const { frame } = this.state
+    if (frame === null) return
+    this.act({ type: "press", element: { role, label, rect }, screen: frame.screen })
+  }
+
   key(key: DeviceKey): void {
     this.act({ type: "key", key })
   }
@@ -207,7 +214,8 @@ export class ScreenSession {
     item: Extract<ScreenDown, { type: "still" | "same" | "absent" | "trouble" }>,
   ): void {
     if (item.type !== "trouble") this.retryMs = FIRST_RETRY_MS
-    const heard = { status: "connected", heardAt: this.deps.clock.now() } as const
+    const age = item.type === "still" || item.type === "same" ? item.ageMs : 0
+    const heard = { status: "connected", heardAt: this.deps.clock.now() - age } as const
     switch (item.type) {
       case "still":
         this.set({ ...heard, frame: item, absent: null, trouble: null })
@@ -216,7 +224,7 @@ export class ScreenSession {
         const { frame } = this.state
         this.set({
           ...heard,
-          frame: frame === null ? null : { ...frame, takenAt: item.takenAt },
+          frame: frame === null ? null : { ...frame, takenAt: item.takenAt, ageMs: item.ageMs },
           trouble: null,
         })
         return

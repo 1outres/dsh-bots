@@ -1,4 +1,4 @@
-import type { AbsentScreen, DeviceStatus, StillCapture } from "../../android-device"
+import type { AbsentScreen, DeviceStatus, OutlineReading, StillCapture } from "../../android-device"
 import type { PhoneView, PoolCommand, PoolView } from "../shared/pool"
 import type { PhoneConnections, PhoneDevice } from "./device/contract"
 import type { PhoneSpec } from "./inventory"
@@ -37,6 +37,7 @@ export interface OperablePhone {
   readonly epoch: string
 }
 
+const SCREEN_GONE = "the phone's screen cannot be seen now"
 const UNASSIGNED: AbsentScreen = { state: "blocked", reason: "unassigned", detail: null }
 
 function eventOf(
@@ -250,6 +251,14 @@ export class PhoneDesk {
     const capture = await this.keeper.control(phone.id).device.still(signal)
     const after = this.screenOf(botId)
     return after.phone?.id === phone.id ? capture : (after.absent ?? UNASSIGNED)
+  }
+
+  async outline(botId: string, signal: AbortSignal): Promise<OutlineReading> {
+    const { phone } = this.screenOf(botId)
+    if (phone === undefined) throw new Error(SCREEN_GONE)
+    const reading = await this.keeper.outline(phone.id, signal)
+    if (this.screenOf(botId).phone?.id !== phone.id) throw new Error(SCREEN_GONE)
+    return reading
   }
 
   private screenOf(

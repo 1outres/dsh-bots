@@ -167,6 +167,7 @@ export class FakePhone {
 
   interrupts = 0
   clipboard = "held"
+  secure = false
   clipboardReads = 0
 
   readonly device: PhoneDevice = {
@@ -260,8 +261,14 @@ export class FakePhone {
         data: "/9j/",
         width: 480,
         height: 1067,
+        secure: this.secure,
         screen: { width: 1080, height: 2400 },
       }
+    },
+    outline: async () => {
+      this.reachable()
+      this.asked.push("outline")
+      return { state: "read", elements: [], omitted: 0 }
     },
     clipboardGet: async (limit) => {
       this.reachable()
@@ -334,8 +341,10 @@ export function fakeDesk(
     if (spec === undefined) throw new Error(`no fake phone ${id}`)
     return bySerial(spec.serial)
   }
+  const roles: string[] = []
   const connections: PhoneConnections = {
     of: (id, serial, role) => {
+      roles.push(role)
       const phone = bySerial(serial)
       const { epoch } = phone
       return {
@@ -368,7 +377,7 @@ export function fakeDesk(
       },
       warn: (message) => warnings.push(message),
     })
-  return { start, bots, warnings, phoneOf, rows, phones, exits }
+  return { start, bots, warnings, phoneOf, rows, phones, exits, roles }
 }
 
 export const sync = async (desk: PhoneDesk) => {

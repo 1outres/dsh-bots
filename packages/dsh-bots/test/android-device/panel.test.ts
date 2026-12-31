@@ -14,7 +14,7 @@ import { KNOWN_PROBLEMS, knownProblem } from "../../src/android-device/panel/pro
 import type { ScreenActions } from "../../src/android-device/panel/ScreenView"
 import { SCREEN_CSS } from "../../src/android-device/panel/styles"
 import { sendsText, TextField, type TextFieldProps } from "../../src/android-device/panel/TextField"
-import type { ScreenDown } from "../../src/android-device/screen/contract"
+import type { ScreenDown, ScreenOutline } from "../../src/android-device/screen/contract"
 import { PANEL_CSS as ANDROID_CSS } from "../../src/connector-android/client/styles"
 import { PANEL_CSS as PHONE_CSS } from "../../src/connector-phone/client/styles"
 
@@ -24,8 +24,11 @@ const STILL = {
   data: "/9j/",
   width: 480,
   height: 1067,
+  secure: false,
   screen: { width: 1080, height: 2400 },
+  outline: null,
   takenAt: 1_000,
+  ageMs: 0,
 } as const
 
 const LIVE: ScreenState = {
@@ -52,6 +55,7 @@ const NO_ACTIONS: ScreenActions = {
   onDecline: () => {},
   onStart: () => {},
   onGesture: () => {},
+  onPress: () => {},
   onKey: () => {},
   onSend: () => {},
   onCancel: () => {},
@@ -210,11 +214,15 @@ describe("the session of a panel", () => {
     await stream?.down(STILL)
     expect(session.getSnapshot()).toMatchObject({ status: "connected", frame: STILL, heardAt: 50 })
     at(1_050)
-    await stream?.down({ type: "same", takenAt: 2_000 })
+    await stream?.down({ type: "same", takenAt: 2_000, ageMs: 0 })
     expect(session.getSnapshot()).toMatchObject({
       frame: { ...STILL, takenAt: 2_000 },
       heardAt: 1_050,
     })
+    at(20_000)
+    await stream?.down({ ...STILL, ageMs: 9_000 })
+    expect(session.getSnapshot().heardAt).toBe(11_000)
+    expect(screenNotice(session.getSnapshot(), 20_000).key).toBe("late")
     await stream?.down({ type: "trouble", message: "timed out", retryInMs: 2_000 })
     expect(session.getSnapshot()).toMatchObject({ trouble: "timed out", frame: { data: "/9j/" } })
     await stream?.down({ type: "absent", state: "stopped" } satisfies ScreenDown)
@@ -266,7 +274,7 @@ describe("the session of a panel", () => {
     expect(waits).toEqual([2_000, 4_000, 8_000])
     for (const item of [
       STILL,
-      { type: "same", takenAt: 2 },
+      { type: "same", takenAt: 2, ageMs: 0 },
       { type: "absent", state: "stopped" },
     ]) {
       await streams.at(-1)?.down(item)
@@ -540,6 +548,102 @@ describe("the text field", () => {
   })
 })
 
+const render = (state: ScreenState, texts = SCREEN_EN, now = NOW) =>
+  renderToStaticMarkup(
+    createElement(ScreenView, {
+      t: textIn(texts),
+      state,
+      now,
+      frame: { presentation: "popover", bounds: { width: "400px", height: "800px" } },
+      reaches: "vm",
+      actions: NO_ACTIONS,
+    }),
+  )
+
+describe("a screen that forbids pictures", () => {
+  const PASSWORD = {
+    role: "EditText",
+    label: "Device password",
+    states: ["clickable", "focused", "password"],
+    rect: { x: 0, y: 300, width: 1080, height: 100 },
+  } as const
+  const TITLE = { ...PASSWORD, role: "TextView", label: "Set a <b>password</b>", states: [] }
+  const black = (change: Partial<ScreenOutline> = {}): Pick<ScreenState, "frame"> => ({
+    frame: {
+      ...STILL,
+      secure: true,
+      outline: {
+        elements: [TITLE, PASSWORD],
+        omitted: 0,
+        current: true,
+        problem: null,
+        ...change,
+      },
+    },
+  })
+  const rows = (html: string) => html.match(/data-dsnd-element/g)?.length ?? 0
+  const pressable = (html: string) =>
+    [...html.matchAll(/<button[^>]*data-dsnd-element[^>]*>/g)].filter(
+      ([button]) => !button.includes("disabled"),
+    ).length
+
+  it("shows its elements and says why, which a failed picture does not", () => {
+    const html = render({ ...LIVE, ...black() })
+    expect(html).toContain(SCREEN_EN["secure.title"])
+    expect(html).toContain("Device password")
+    expect(html).toContain("&lt;b&gt;")
+    expect(html).toContain(SCREEN_EN["secure.state.password"])
+    expect(rows(html)).toBe(2)
+    expect(html).toContain("dsnd-picture")
+    for (const holder of ["agent", "self"] as const) {
+      expect(render({ ...LIVE, ...black(), holder })).toMatch(/dsnd-stage"[^>]*data-secure/)
+      expect(render({ ...LIVE, holder })).not.toMatch(/dsnd-stage"[^>]*data-secure/)
+    }
+    const failed = render({ ...LIVE, trouble: "picture_failed: no picture" })
+    expect(failed).not.toContain(SCREEN_EN["secure.title"])
+    expect(render(LIVE)).not.toContain(SCREEN_EN["secure.title"])
+  })
+
+  it("lets only the person who operates press them, also those read before", () => {
+    const self = { ...LIVE, holder: "self" } as const
+    expect(pressable(render({ ...self, ...black() }))).toBe(1)
+    expect(pressable(render({ ...LIVE, ...black() }))).toBe(0)
+    expect(pressable(render({ ...self, ...black({ current: false }) }))).toBe(1)
+    expect(pressable(render({ ...self, ...black(), trouble: "late" }))).toBe(0)
+    const off = { ...PASSWORD, states: ["clickable", "disabled"] } as const
+    expect(pressable(render({ ...self, ...black({ elements: [off] }) }))).toBe(0)
+    const html = render({ ...self, ...black() })
+    expect(html).toContain("<textarea")
+    expect(html).toContain('data-dsnd-key="back"')
+    expect(html).toMatch(/dsnd-picture[^>]*data-touch/)
+  })
+
+  it("says when the elements are old, missing or cannot be read", () => {
+    expect(render({ ...LIVE, ...black({ current: false }) })).toContain(SCREEN_EN["secure.old"])
+    expect(render({ ...LIVE, ...black({ current: false, elements: [] }) })).toContain(
+      SCREEN_EN["secure.unread"],
+    )
+    expect(render({ ...LIVE, ...black({ elements: [] }) })).toContain(SCREEN_EN["secure.empty"])
+    const failed = render({ ...LIVE, ...black({ current: false, problem: "automation_busy: x" }) })
+    expect(failed).toContain(SCREEN_EN["secure.failed"])
+    expect(failed).toContain("automation_busy: x")
+    expect(render({ ...LIVE, ...black({ omitted: 7 }) })).toContain("7")
+  })
+
+  it("names the pressed element and the screen it was seen on, and no coordinates", async () => {
+    const { session, streams } = world()
+    const { frame } = black()
+    await streams[0]?.down(frame)
+    await streams[0]?.down({ type: "control", holder: "self", request: null })
+    session.press(PASSWORD)
+    const { role, label, rect } = PASSWORD
+    expect(streams[0]?.sent).toEqual([
+      { type: "press", element: { role, label, rect }, screen: STILL.screen },
+    ])
+    session.dispose()
+  })
+})
+
 describe("the view of the screen", () => {
   it("shows who operates, the bot's request and what the person can use", () => {
     const request = { id: "r1", reason: "Log in to the bank", since: 1 }
@@ -571,6 +675,7 @@ describe("the view of the screen", () => {
       "helper_crashed",
       "helper_failed",
       "automation_busy",
+      "element_changed",
     ]) {
       expect(knownProblem(code)).toBe(code)
       const html = render({ ...LIVE, holder: "self", problem: { code, message: "raw" } })
@@ -618,18 +723,6 @@ describe("the view of the screen", () => {
       }
     }
   })
-
-  const render = (state: ScreenState, texts = SCREEN_EN, now = NOW) =>
-    renderToStaticMarkup(
-      createElement(ScreenView, {
-        t: textIn(texts),
-        state,
-        now,
-        frame: { presentation: "popover", bounds: { width: "400px", height: "800px" } },
-        reaches: "vm",
-        actions: NO_ACTIONS,
-      }),
-    )
 
   it("shows the picture in its shape, with the time it was taken", () => {
     const html = render(LIVE)
@@ -683,7 +776,7 @@ describe("the view of the screen", () => {
 
   it("has every text in both languages", () => {
     expect(Object.keys(SCREEN_JA).sort()).toEqual(Object.keys(SCREEN_EN).sort())
-    const reasons = ["unassigned", "route", "network", "out-of-service", "pillow"] as const
+    const reasons = ["unassigned", "route", "network", "out-of-service"] as const
     const states: ScreenState[] = [
       LIVE,
       { ...LIVE, trouble: "x" },

@@ -6,6 +6,7 @@ from dsh_android_device.adb import Adb
 from dsh_android_device.commands import BoundedCommands, SystemClock, SystemCommands
 from dsh_android_device.helper import Helper, HelperPackage, HelperProcess
 from dsh_android_device.interrupt import InterruptService
+from dsh_android_device.limits import STILL_HELPER_IDLE_S
 from dsh_android_device.server import serve
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
@@ -36,11 +37,14 @@ def main():
         adb = Adb(commands, binary, SERIAL)
         return commands, adb, Emulator(commands, adb, clock, args.emulator_log)
 
+    def helper(adb, commands, ends_after=None):
+        return Helper(HelperProcess(adb, commands, HelperPackage(args.helper), ends_after=ends_after))
+
     commands, adb, emulator = lane()
-    helper = Helper(HelperProcess(adb, commands, HelperPackage(args.helper)))
-    operate = AndroidService(adb, emulator, clock, SnapshotStore(), commands, helper)
+    operate = AndroidService(adb, emulator, clock, SnapshotStore(), commands, helper(adb, commands))
     commands, adb, emulator = lane()
-    server = serve(args.socket, (operate, WatchService(adb, emulator, clock, commands), InterruptService(operate, clock)))
+    watch = WatchService(emulator, clock, commands, helper(adb, commands, STILL_HELPER_IDLE_S), operate)
+    server = serve(args.socket, (operate, watch, InterruptService(operate, clock)))
     notify_ready()
     server.serve_forever()
 

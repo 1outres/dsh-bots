@@ -50,6 +50,7 @@ const actionsOf = (session: ScreenSession): ScreenActions => ({
   onDecline: () => session.decline(),
   onStart: () => session.start(),
   onGesture: (gesture) => session.gesture(gesture),
+  onPress: (element) => session.press(element),
   onKey: (key) => session.key(key),
   onSend: (value) => session.sendText(value),
   onCancel: () => session.cancelText(),

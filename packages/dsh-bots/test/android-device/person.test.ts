@@ -11,6 +11,7 @@ import { parseScreenUp } from "../../src/android-device/screen/protocol"
 import { awaitHandoff, HumanControl } from "../../src/handoff"
 import { AgentCallError } from "../../src/vm-agent"
 
+const PRESSED = { role: "Button", label: "Pay", rect: { x: 1, y: 2, width: 3, height: 4 } }
 const PICTURE = { width: 480, height: 1067, screen: { width: 1080, height: 2400 } }
 const TAP = { type: "tap", x: 240, y: 100, durationMs: null, picture: PICTURE } as const
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
@@ -306,6 +307,24 @@ describe("the person's input", () => {
     expect(sent.at(-1)).toMatchObject({ kind: "swipe", duration_ms: 300 })
   })
 
+  it("presses an element by what it is, so that the device can look for it first", async () => {
+    const { sent, seat } = world()
+    const me = seat()
+    const element = { role: "Button", label: "Pay", rect: { x: 1, y: 2, width: 3, height: 4 } }
+    const press = { type: "press", element, screen: PICTURE.screen } as const
+    await me.send(press)
+    expect(me.problems()).toEqual(["not_in_control"])
+    await me.send({ type: "take" })
+    await turn()
+    await me.send(press)
+    await turn()
+    expect(sent.at(-1)).toEqual({
+      kind: "press",
+      element: { role: "Button", label: "Pay", rect: [1, 2, 3, 4] },
+      expect_screen: PICTURE.screen,
+    })
+  })
+
   it("is refused while a text is on its way, and when too much waits", async () => {
     const { flags, seat } = world()
     const me = seat()
@@ -402,6 +421,7 @@ describe("what the browser may send", () => {
       },
       { type: "key", key: "back" },
       { type: "text", id: 3, value: "日本 😀\nb" },
+      { type: "press", element: PRESSED, screen: PICTURE.screen },
       { type: "cancelText", id: 3 },
     ]
     for (const item of items) expect(parseScreenUp(structuredClone(item))).toEqual(item)
@@ -421,6 +441,14 @@ describe("what the browser may send", () => {
       { type: "text", id: 1, value: "\n".repeat(51) },
       { type: "text", id: 1, value: "a\tb" },
       { type: "text", id: -1, value: "a" },
+      { type: "press", element: PRESSED },
+      { type: "press", element: { ...PRESSED, label: "x".repeat(402) }, screen: PICTURE.screen },
+      {
+        type: "press",
+        element: { ...PRESSED, rect: { x: 0.5, y: 0, width: 1, height: 1 } },
+        screen: PICTURE.screen,
+      },
+      { type: "press", element: { ...PRESSED, more: 1 }, screen: PICTURE.screen },
     ]) {
       expect(() => parseScreenUp(item)).toThrow()
     }

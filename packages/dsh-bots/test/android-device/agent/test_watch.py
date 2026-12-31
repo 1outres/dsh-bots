@@ -1,4 +1,3 @@
-import base64
 import io
 import json
 import sys
@@ -7,7 +6,6 @@ import unittest
 
 sys.path[:0] = sys.argv.pop(1).split(":")
 
-from dsh_android_device import still
 from dsh_android_device.adb import Adb
 from dsh_android_device.commands import BoundedCommands, Result
 from dsh_android_device.errors import RpcError
@@ -16,55 +14,33 @@ from dsh_android_device.server import converse
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
-from fakes import Clock, Commands, Helper, Pillow, Power
+from fakes import STILL, Clock, Commands, Helper, Power
 
-JPEG = b"\xff\xd8\xff\xe0 the whole screen"
-
-
-def lane(answers, clock, power=None, pillow=None):
-    commands = BoundedCommands(Commands(answers), clock)
-    return WatchService(Adb(commands, "adb", "serial-1"), power or Power(), clock, commands, pillow or Pillow())
+def lane(helper, clock, power=None):
+    return WatchService(power or Power(), clock, BoundedCommands(Commands({}), clock), helper, None)
 
 
 class StillTest(unittest.TestCase):
-    def test_makes_the_shorter_side_480_and_keeps_the_shape(self):
-        for size, small in (((1080, 2400), (480, 1067)), ((2400, 1080), (1067, 480)), ((480, 800), (480, 800)),
-                            ((320, 640), (320, 640))):
-            shot = lane({"screencap -j": JPEG}, Clock(), pillow=Pillow(size)).call("still", {}, 0)
-            data = base64.b64decode(shot["data"])
-            self.assertEqual((shot["state"], shot["format"], shot["width"], shot["height"]), ("running", "jpeg", *small))
-            self.assertEqual(shot["screen"], {"width": size[0], "height": size[1]})
-            self.assertEqual((shot["bytes"], data), (len(data), b"\xff\xd8" + f"JPEG {small} 70".encode()))
+    def test_takes_the_picture_through_the_helper_and_no_command(self):
+        self.assertEqual(lane(Helper(), Clock()).call("still", {}, 0), {"state": "running", **STILL})
 
     def test_looks_at_no_screen_that_is_off_and_starts_nothing(self):
         for state in ("stopped", "booting"):
-            power = Power(state)
-            self.assertEqual(lane({}, Clock(), power).call("still", {}, 0), {"state": state})
+            power, helper = Power(state), Helper()
+            helper.shoot = lambda: self.fail("it took a picture")
+            self.assertEqual(lane(helper, Clock(), power).call("still", {}, 0), {"state": state})
             self.assertEqual(power.now, state)
 
-    def refuses(self, code, service):
+    def test_passes_on_why_there_is_no_picture(self):
+        helper = Helper()
+
+        def refuse():
+            raise RpcError("helper_unavailable", "it did not start")
+
+        helper.shoot = refuse
         with self.assertRaises(RpcError) as caught:
-            service.call("still", {}, 0)
-        self.assertEqual(caught.exception.code, code)
-        return caught.exception.message
-
-    def test_says_which_program_is_missing_before_it_looks(self):
-        service = lane({}, Clock())
-        service._pillow = None
-        self.assertIn("Pillow", self.refuses("pillow_missing", service))
-
-    def test_refuses_what_is_no_picture(self):
-        self.refuses("unexpected_output", lane({"screencap -j": b"usage: screencap"}, Clock()))
-        self.refuses("unexpected_output", lane({"screencap -j": b""}, Clock()))
-        self.refuses("unexpected_output", lane({"screencap -j": JPEG}, Clock(), pillow=Pillow(broken=True)))
-
-    def test_shrinks_a_real_picture(self):
-        self.assertIsNotNone(still.PILLOW, "these tests need Pillow for this Python (python3-pil on Debian and Ubuntu)")
-        out = io.BytesIO()
-        still.PILLOW.new("RGB", (1080, 2400), (10, 200, 30)).save(out, "JPEG")
-        shot = lane({"screencap -j": out.getvalue()}, Clock(), pillow=still.PILLOW).call("still", {}, 0)
-        small = still.PILLOW.open(io.BytesIO(base64.b64decode(shot["data"])))
-        self.assertEqual((small.format, small.size), ("JPEG", (480, 1067)))
+            lane(helper, Clock()).call("still", {}, 0)
+        self.assertEqual(caught.exception.code, "helper_unavailable")
 
 
 class LanesTest(unittest.TestCase):
@@ -84,7 +60,7 @@ class LanesTest(unittest.TestCase):
 
         commands = BoundedCommands(Commands({"shell input ": slow, "dumpsys activity": ""}), clock)
         operate = AndroidService(Adb(commands, "adb", "serial-1"), Power(), clock, SnapshotStore(), commands, Helper())
-        requests, replies, talk = self.talk((operate, lane({"screencap -j": JPEG}, clock)))
+        requests, replies, talk = self.talk((operate, lane(Helper(), clock)))
         requests.put(1, "input", {"kind": "key", "keys": ["back"]})
         self.assertTrue(began.wait(10))
         requests.put(2, "still")
@@ -99,10 +75,12 @@ class LanesTest(unittest.TestCase):
 
     def test_keeps_the_time_of_one_lane_apart_from_the_other(self):
         clock = Clock()
-        seen = Commands({"shell input ": "", "dumpsys activity": "", "screencap -j": JPEG})
+        seen = Commands({"shell input ": "", "dumpsys activity": ""})
         operating, watching = BoundedCommands(seen, clock), BoundedCommands(seen, clock)
         operate = AndroidService(Adb(operating, "adb", "s"), Power(), clock, SnapshotStore(), operating, Helper())
-        watch = WatchService(Adb(watching, "adb", "s"), Power(), clock, watching, Pillow())
+        helper = Helper()
+        helper.shoot = lambda: watching.left() and STILL
+        watch = WatchService(Power(), clock, watching, helper, operate)
         watch.call("still", {}, clock.now())
         clock.time += WATCH_BUDGET_S["still"] + 1
         operate.call("input", {"kind": "key", "keys": ["back"]}, 0)
@@ -118,7 +96,7 @@ class ParseTest(unittest.TestCase):
         lines = [b'\xff\xfe{"id":1}\n', b'{"id":"\xc3\x28"}\n', b"[" * 100_000 + b"\n", b"nope\n", b'["still"]\n',
                  b'{"id":7,"method":"still"}\n']
         out = io.BytesIO()
-        converse((lane({"screencap -j": JPEG}, Clock()),), io.BytesIO(b"".join(lines)), out)
+        converse((lane(Helper(), Clock()),), io.BytesIO(b"".join(lines)), out)
         replies = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertEqual([reply["error"]["code"] for reply in replies[:-1]], ["invalid_params"] * 5)
         self.assertEqual((replies[-1]["id"], replies[-1]["result"]["state"]), (7, "running"))

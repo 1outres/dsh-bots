@@ -1,17 +1,26 @@
 import threading
 import time
+from dataclasses import dataclass
+from typing import Optional
 
-from . import apps, hierarchy, inputs, params, render, screen, text_entry
-from .errors import RpcError, invalid_params, stale_element
-from .hierarchy import Node, Query, TreeLimits
-from .limits import CALL_BUDGET_S, MAX_CLIPBOARD_CHARS, MAX_CLIPBOARD_READ
+from . import apps, hierarchy, inputs, outline, params, render, screen, text_entry
+from .errors import RpcError, element_changed, invalid_params, stale_element
+from .hierarchy import Element, Node, Query, Rect, TreeLimits
+from .limits import CALL_BUDGET_S, GLANCE_S, GLANCE_START_S, GLANCE_WAIT_S, MAX_CLIPBOARD_CHARS, MAX_CLIPBOARD_READ
 
 FORMATS = ("text", "json")
-INPUT_KINDS = ("tap", "swipe", "type", "key")
+INPUT_KINDS = ("tap", "press", "swipe", "type", "key")
 START_WAIT_MS = 10_000
 SETTLE_S = 0.3
 HALT_POLL_S = 0.1
 DEFAULTS = TreeLimits()
+
+
+@dataclass(frozen=True)
+class Glance:
+    roots: list[Element]
+    began: float
+    ended: float
 
 
 class AndroidService:
@@ -24,12 +33,30 @@ class AndroidService:
         self._snapshots = snapshots
         self._commands = commands
         self.helper = helper
+        self.pressed_at = float("-inf")
         self._lock = threading.Lock()
 
     def call(self, method: str, p: dict, received: float) -> dict:
         with self._lock:
             self._commands.begin(received, self.budgets[method])
             return getattr(self, method)(p)
+
+    def glance(self) -> Optional[Glance]:
+        if not self._lock.acquire(timeout=GLANCE_WAIT_S):
+            return None
+        try:
+            asked = self.clock.now()
+            self._commands.begin(asked, GLANCE_START_S)
+            self.helper.prepare()
+            began = self.clock.now()
+            self._commands.begin(asked, began - asked + GLANCE_S)
+            return Glance(self.helper.glance(), began, self.clock.now())
+        except RpcError as error:
+            if error.code != "interrupted":
+                raise
+            return None
+        finally:
+            self._lock.release()
 
     def halt(self, seconds: float) -> bool:
         deadline = self.clock.now() + seconds
@@ -106,6 +133,10 @@ class AndroidService:
             duration = params.integer(p, "duration_ms", None, 1, 10_000)
             inputs.tap(self._adb, point, duration)
             done["point"] = {"x": point[0], "y": point[1]}
+        elif kind == "press":
+            point = self._pressed(p, self._screen(p))
+            inputs.tap(self._adb, point, None)
+            done["point"] = {"x": point[0], "y": point[1]}
         else:
             size = self._screen(p)
             start, end = self._point(p, "from", size), self._point(p, "to", size)
@@ -151,6 +182,19 @@ class AndroidService:
         x, y = params.integer(at, "x"), params.integer(at, "y")
         if x >= size[0] or y >= size[1]:
             raise invalid_params(f"{x},{y} is outside the {size[0]}x{size[1]} screen")
+        return x, y
+
+    def _pressed(self, p: dict, size: tuple[int, int]) -> tuple[int, int]:
+        element = params.obj(p, "element")
+        role, label = params.text(element, "role"), params.text(element, "label")
+        rect = Rect(*params.integers(element, "rect", 4))
+        x, y = rect.center()
+        if not (0 <= x < size[0] and 0 <= y < size[1]):
+            raise invalid_params("the middle of the element is outside the screen")
+        self.pressed_at = self.clock.now()
+        found = outline.find(self.helper.read(), role, label, rect)
+        if found is None or not outline.can_press(found):
+            raise element_changed()
         return x, y
 
     def _center(self, element_id: str) -> tuple[int, int]:

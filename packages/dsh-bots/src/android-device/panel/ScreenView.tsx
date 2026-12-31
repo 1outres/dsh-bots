@@ -1,8 +1,10 @@
 import type { ConnectorPanelFrame } from "@loutres/dsh-bot-core"
 import type { CSSProperties } from "react"
 import type { DeviceKey } from "../contract"
+import type { NamedElement } from "../screen/contract"
 import { type Abilities, abilitiesOf } from "./abilities"
 import type { Gesture } from "./gesture"
+import { Outline } from "./Outline"
 import { Picture } from "./Picture"
 import { knownProblem } from "./problems"
 import { type ScreenNotice, screenNotice } from "./screen-notice"
@@ -20,6 +22,7 @@ export interface ScreenActions {
   onDecline(): void
   onStart(): void
   onGesture(gesture: Gesture): void
+  onPress(element: NamedElement): void
   onKey(key: DeviceKey): void
   onSend(value: string): void
   onCancel(): void
@@ -187,7 +190,10 @@ export function ScreenView({ t, state, now, frame, reaches, actions }: ScreenVie
           {t(`typed.${note}`)}
         </p>
       ))}
-      <div className="dsnd-stage">
+      {state.frame !== null && (
+        <Outline t={t} frame={state.frame} touch={can.touch} onPress={actions.onPress} />
+      )}
+      <div className="dsnd-stage" data-secure={state.frame?.secure || undefined}>
         {state.frame === null ? (
           <span className="dsnd-empty" aria-hidden="true">
             {t(`screen.${notice.key}`, notice.params)}

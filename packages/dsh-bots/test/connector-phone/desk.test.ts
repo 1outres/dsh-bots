@@ -286,6 +286,19 @@ describe("the screen of a phone", () => {
     expect(await desk.still("b1", signal())).toEqual(blocked("unassigned"))
   })
 
+  it("has its elements read by the agent that operates, when pictures are forbidden", async () => {
+    const { desk, phoneOf, roles } = await lent()
+    phoneOf().secure = true
+    roles.length = 0
+    expect(await desk.still("b1", signal())).toMatchObject({ state: "running", secure: true })
+    expect(roles).toEqual(["control"])
+    expect(await desk.outline("b1", signal())).toEqual({ state: "read", elements: [], omitted: 0 })
+    expect(roles).toEqual(["control", "operate"])
+    await desk.act("b1", { type: "release", phoneId: "p1" })
+    await expect(desk.outline("b1", signal())).rejects.toThrow()
+    expect(phoneOf().asked.filter((asked) => asked === "outline")).toHaveLength(1)
+  })
+
   it("is read during a call without counting as one", async () => {
     const { desk, phone, call } = await typing()
     expect(await desk.still("b1", signal())).toMatchObject({ state: "running" })

@@ -1,22 +1,25 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type {
+  ScreenCapture,
   ScreenDown,
-  StillCapture,
-  StillSource,
+  ScreenSource,
 } from "../../src/android-device/screen/contract"
+import { OUTLINE_TIMEOUT_MS } from "../../src/android-device/screen/outline-source"
 import { parseScreenDown } from "../../src/android-device/screen/protocol"
 import { createStillFeed } from "../../src/android-device/screen/still-feed"
 import { createStillSource, STILL_TIMEOUT_MS } from "../../src/android-device/screen/still-source"
-import { AgentCallError } from "../../src/vm-agent"
 
-const picture = (data: string): StillCapture => ({
+const picture = (data: string, takenAt = 0): ScreenCapture => ({
   state: "running",
+  takenAt,
   mediaType: "image/jpeg",
   data,
   width: 480,
   height: 1067,
+  secure: false,
   screen: { width: 1080, height: 2400 },
+  outline: null,
 })
 
 function world() {
@@ -24,11 +27,11 @@ function world() {
   const timers = new Set<{ readonly at: number; readonly work: () => void }>()
   const captures: {
     readonly signal: AbortSignal
-    answer(value: StillCapture | Error): Promise<void>
+    answer(value: ScreenCapture | Error): Promise<void>
   }[] = []
   const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
-  const source: StillSource = {
-    still: (signal) =>
+  const source: ScreenSource = {
+    look: (signal) =>
       new Promise((resolve, reject) => {
         signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true })
         captures.push({
@@ -95,9 +98,9 @@ describe("the feed of stills", () => {
     expect(captures).toHaveLength(1)
     await pass(5_000)
     expect(captures).toHaveLength(1)
-    await last().answer(picture("a"))
+    await last().answer(picture("a", 4_000))
     expect(viewer.items).toEqual([
-      expect.objectContaining({ type: "still", data: "a", takenAt: 5_000 }),
+      expect.objectContaining({ type: "still", data: "a", takenAt: 4_000, ageMs: 1_000 }),
     ])
     await pass(999)
     expect(captures).toHaveLength(1)
@@ -110,15 +113,34 @@ describe("the feed of stills", () => {
     const { pass, watch, last, turn } = world()
     const viewer = watch()
     await turn()
-    for (const data of ["a", "a", "b"]) {
-      await last().answer(picture(data))
+    for (const [at, data] of ["a", "a", "b"].entries()) {
+      await last().answer(picture(data, at * 1_000))
       await pass(1_000)
     }
     expect(viewer.items).toEqual([
       expect.objectContaining({ type: "still", data: "a", takenAt: 0 }),
-      { type: "same", takenAt: 1_000 },
+      { type: "same", takenAt: 1_000, ageMs: 0 },
       expect.objectContaining({ type: "still", data: "b", takenAt: 2_000 }),
     ])
+    await viewer.leave()
+  })
+
+  it("sends a screen that stays black again when its elements changed", async () => {
+    const { pass, watch, last, turn } = world()
+    const viewer = watch()
+    await turn()
+    const black = (label: string | null, current = true): ScreenCapture => {
+      const rect = { x: 0, y: 0, width: 9, height: 9 }
+      const elements = label === null ? [] : [{ role: "Button", label, states: [], rect }]
+      const shown = picture("a")
+      if (shown.state !== "running") throw new Error("no picture")
+      return { ...shown, secure: true, outline: { elements, omitted: 0, current, problem: null } }
+    }
+    for (const capture of [black("Next"), black("Next"), black("Done"), black("Done", false)]) {
+      await last().answer(capture)
+      await pass(1_000)
+    }
+    expect(viewer.items.map((item) => item.type)).toEqual(["still", "same", "still", "still"])
     await viewer.leave()
   })
 
@@ -172,15 +194,17 @@ describe("the feed of stills", () => {
   })
 
   it("serves all viewers from one capture, and a late one at once", async () => {
-    const { captures, watch, last, turn } = world()
+    const { captures, pass, watch, last, turn } = world()
     const first = watch()
     const second = watch()
     await turn()
     expect(captures).toHaveLength(1)
     await last().answer(picture("a"))
+    await pass(900)
     const late = watch()
     await turn()
     expect(captures).toHaveLength(1)
+    expect(late.items).toEqual([expect.objectContaining({ ageMs: 900 })])
     for (const viewer of [first, second, late]) {
       expect(viewer.items).toEqual([expect.objectContaining({ data: "a" })])
     }
@@ -229,7 +253,7 @@ describe("the feed of stills", () => {
     const { pass, watch, last, turn } = world()
     const viewer = watch()
     await turn()
-    const answers: StillCapture[] = [
+    const answers: ScreenCapture[] = [
       picture("a"),
       { state: "stopped" },
       { state: "stopped" },
@@ -284,6 +308,7 @@ const ANSWER = {
   height: 1067,
   bytes: JPEG.byteLength,
   data: JPEG.toString("base64"),
+  secure: false,
   screen: { width: 1080, height: 2400 },
 }
 const sourceOf = (answer: unknown) =>
@@ -306,6 +331,7 @@ describe("the still an agent answers", () => {
       data: ANSWER.data,
       width: 480,
       height: 1067,
+      secure: false,
       screen: { width: 1080, height: 2400 },
     })
     expect(await sourceOf({ state: "booting" }).still(signal())).toEqual({ state: "booting" })
@@ -318,19 +344,9 @@ describe("the still an agent answers", () => {
       { ...ANSWER, data: "not base64!" },
       { ...ANSWER, bytes: 600 << 10 },
       { ...ANSWER, screen: { width: 0, height: 1 } },
+      { ...ANSWER, secure: "no" },
     ]
     for (const answer of wrong) await expect(sourceOf(answer).still(signal())).rejects.toThrow()
-  })
-
-  it("is no failure when only Pillow is missing, but a reason", async () => {
-    const missing = new AgentCallError("pillow_missing", "Python has no Pillow here")
-    expect(await sourceOf(missing).still(signal())).toEqual({
-      state: "blocked",
-      reason: "pillow",
-      detail: "Python has no Pillow here",
-    })
-    const other = new AgentCallError("command_failed", "screencap failed")
-    await expect(sourceOf(other).still(signal())).rejects.toThrow("screencap failed")
   })
 
   it("is given up by the agent before the Host stops waiting", () => {
@@ -338,8 +354,10 @@ describe("the still an agent answers", () => {
       new URL("../../rows/android-device/agent/dsh_android_device/limits.py", import.meta.url),
       "utf8",
     )
-    const budget = Number(/^WATCH_BUDGET_S = \{"still": (\d+)\}$/m.exec(limits)?.[1])
-    expect(STILL_TIMEOUT_MS).toBeGreaterThanOrEqual(budget * 1_000 + 5_000)
+    const [, still, outline] =
+      /^WATCH_BUDGET_S = \{"still": (\d+), "outline": (\d+)\}$/m.exec(limits) ?? []
+    expect(STILL_TIMEOUT_MS).toBeGreaterThanOrEqual(Number(still) * 1_000 + 5_000)
+    expect(OUTLINE_TIMEOUT_MS).toBeGreaterThanOrEqual(Number(outline) * 1_000 + 5_000)
   })
 })
 
@@ -351,12 +369,24 @@ describe("what the browser gets", () => {
       data: "/9j/",
       width: 480,
       height: 1067,
+      secure: false,
       screen: { width: 1080, height: 2400 },
+      outline: null,
       takenAt: 5,
+      ageMs: 7,
     }
+    const element = {
+      role: "Button",
+      label: "Next",
+      states: ["clickable"],
+      rect: { x: 1, y: 2, width: 3, height: 4 },
+    }
+    const outline = { elements: [element], omitted: 1, current: true, problem: null }
     const items: ScreenDown[] = [
       still as ScreenDown,
-      { type: "same", takenAt: 6 },
+      { ...still, secure: true, outline } as ScreenDown,
+      { ...still, outline: { ...outline, current: false, problem: "busy" } } as ScreenDown,
+      { type: "same", takenAt: 6, ageMs: 0 },
       { type: "absent", state: "booting" },
       { type: "absent", state: "blocked", reason: "unassigned", detail: null },
       { type: "trouble", message: "timed out", retryInMs: 2_000 },
@@ -368,6 +398,13 @@ describe("what the browser gets", () => {
       { ...still, mediaType: "text/html" },
       { ...still, data: '"><script>' },
       { ...still, width: 0 },
+      { ...still, secure: 1 },
+      { ...still, ageMs: -1 },
+      { type: "same", takenAt: 6 },
+      { ...still, outline: undefined },
+      { ...still, outline: { ...outline, current: "yes" } },
+      { ...still, outline: { ...outline, elements: [{ ...element, rect: [1, 2, 3, 4] }] } },
+      { ...still, outline: { ...outline, elements: [{ ...element, states: ["x"] }] } },
       { type: "same" },
       { type: "absent", state: "blocked", reason: "other", detail: null },
     ]) {

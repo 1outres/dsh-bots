@@ -15,6 +15,7 @@ export const KNOWN_PROBLEMS = [
   "helper_failed",
   "automation_busy",
   "screen_changed",
+  "element_changed",
   "ui_not_ready",
 ] as const
 

@@ -7,6 +7,8 @@ interface Methods {
 
     Map<String, Object> read();
 
+    Map<String, Object> still();
+
     Map<String, Object> type(String text, boolean replace);
 
     Map<String, Object> keys(String text);

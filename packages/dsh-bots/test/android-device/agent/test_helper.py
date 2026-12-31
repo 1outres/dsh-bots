@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path[:0] = sys.argv.pop(1).split(":")
 
@@ -17,6 +18,7 @@ from dsh_android_device.limits import CALL_BUDGET_S, HALT_WAIT_S, HELPER_CLIPBOA
 from dsh_android_device.pipes import LineProcess, ProcessEnded
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
+from dsh_android_device.watch import WatchService
 from fakes import Clock, Commands, Power, node
 
 JAR = b"the helper"
@@ -116,6 +118,7 @@ class HelperTest(unittest.TestCase):
         self.write(JAR)
         self.clock = Clock()
         self.boot = "boot-1\n"
+        self.ends_after = None
 
     def write(self, data):
         with open(os.path.join(self.directory, "dsh-android-helper.jar"), "wb") as jar:
@@ -125,7 +128,7 @@ class HelperTest(unittest.TestCase):
 
     def helper(self, lines, device=None):
         self.device = device or Device(JAR)
-        self.commands = Commands({"boot_id": lambda _: self.boot, "sha256sum": self.device.sum, " push ": self.device.push, "rm -f": ""})
+        self.commands = Commands({"boot_id": lambda _: self.boot, "sha256sum": self.device.sum, " push ": self.device.push, "mv -f": "", "find ": "", "rm -f": ""})
         self.bounded = BoundedCommands(self.commands, self.clock)
         self.bounded.begin(0, 60)
         self.spawned = []
@@ -135,7 +138,7 @@ class HelperTest(unittest.TestCase):
             return lines.pop(0)
 
         adb = Adb(self.bounded, "adb", "serial-1")
-        return Helper(HelperProcess(adb, self.bounded, HelperPackage(self.directory), spawn))
+        return Helper(HelperProcess(adb, self.bounded, HelperPackage(self.directory), spawn, self.ends_after))
 
     def refuses(self, code, work):
         with self.assertRaises(RpcError) as caught:
@@ -160,7 +163,6 @@ class HelperTest(unittest.TestCase):
             helper = self.helper([Line(lambda _: {"result": {"nodes": []}})], Device(content))
             helper.read()
             self.assertEqual(self.device.pushes, 1)
-            self.assertEqual(self.commands.sent(" push ")[0].split(" ")[-1], PLACE)
             self.assertEqual(len(self.commands.sent("rm -f")), 1)
 
     def test_never_starts_a_file_that_is_not_the_checked_one(self):
@@ -376,6 +378,67 @@ class HelperTest(unittest.TestCase):
         self.clock.time = 0
         self.assertIn("after at least 8 of 9", self.refuses("deadline_exceeded", lambda: self.helper([Line(slow)]).keys("hunter2 x")))
 
+    def test_takes_a_picture_and_checks_what_it_got(self):
+        good = {"data": "/9g=", "size": [480, 1067], "screen": [1080, 2400], "secure": True}
+        helper = self.helper([Line(lambda _: {"result": good})])
+        self.assertEqual(helper.still(), {"format": "jpeg", "width": 480, "height": 1067, "bytes": 2, "data": "/9g=",
+                                          "secure": True, "screen": {"width": 1080, "height": 2400}})
+        for wrong in ({}, {"data": 5}, {"data": "hunter2!"}, {"data": "aGk="}, {"size": [480]}, {"size": [0, 5]}, {"screen": [True, 2]},
+                      {"secure": None}, {"secure": 1}):
+            self.refuses("unexpected_output", self.helper([Line(lambda _: {"result": {**good, **wrong} if wrong else {}})]).still)
+        self.refuses("timed_out", self.helper([Line(lambda _: TimeoutError())]).still)
+        self.refuses("helper_crashed", self.helper([Line(lambda _: ProcessEnded("x"))]).still)
+
+    def test_counts_no_crash_of_a_glance_against_the_bot(self):
+        lines = [Line(lambda _: ProcessEnded("x")) for _ in range(2 * MAX_CRASHES)]
+        helper = self.helper([*lines, Line(lambda _: {"result": {"nodes": []}})])
+        for _ in range(MAX_CRASHES + 1):
+            self.refuses("helper_crashed", helper.glance)
+        for _ in range(MAX_CRASHES - 1):
+            self.refuses("helper_crashed", helper.read)
+        self.assertEqual(helper.read(), [])
+
+    def test_forgives_the_bot_nothing_because_of_a_glance(self):
+        glancing = Line(lambda request: {"result": {"nodes": []}} if len(glancing.sent) == 1 else ProcessEnded("x"))
+        lines = [Line(lambda _: ProcessEnded("x")) for _ in range(MAX_CRASHES - 1)]
+        helper = self.helper([*lines, glancing])
+        for _ in range(MAX_CRASHES - 1):
+            self.refuses("helper_crashed", helper.read)
+        self.assertEqual(helper.glance(), [])
+        self.refuses("helper_crashed", helper.read)
+        self.refuses("helper_unavailable", helper.read)
+
+    def test_starts_ahead_of_a_glance_only_when_it_must(self):
+        helper = self.helper([Line(lambda _: {"result": {"nodes": []}})])
+        helper.prepare()
+        helper.prepare()
+        helper.glance()
+        self.assertEqual(len(self.spawned), 1)
+
+    def test_clears_away_what_a_broken_push_left_but_not_a_push_that_runs(self):
+        helper = self.helper([Line(lambda _: {"result": {"nodes": []}})])
+        helper.read()
+        cleared = self.commands.sent("find /data/local/tmp")
+        self.assertEqual(len(cleared), 1)
+        self.assertIn("-name 'dsh-android-helper-*.jar.*' -mmin +10", cleared[0])
+
+    def test_can_be_told_to_end_when_nobody_needs_it(self):
+        self.ends_after = 60
+        helper = self.helper([Line(lambda _: {"result": {"nodes": []}})])
+        helper.read()
+        self.assertTrue(self.spawned[0][-1].endswith("dsh.helper.Main 60"))
+
+    def test_never_shows_half_of_its_file_to_another_helper_that_starts(self):
+        helper = self.helper([Line(lambda _: {"result": {"nodes": []}})], Device(None))
+        helper.read()
+        pushed = self.commands.sent(" push ")[0].split(" ")[-1]
+        self.assertTrue(pushed.startswith(PLACE + "."))
+        self.assertFalse(pushed.endswith(".jar"))
+        self.assertEqual(len(self.commands.sent(f"mv -f {pushed} {PLACE}")), 1)
+        again = self.helper([Line(lambda _: {"result": {"nodes": []}})], Device(None))
+        again.read()
+        self.assertNotEqual(self.commands.sent(" push ")[0].split(" ")[-1], pushed)
+
     def test_reads_and_sets_the_clipboard(self):
         line = Line(lambda request: {"result": {"text": "日本", "length": 5} if request["method"] == "clipboard_get" else {}})
         helper = self.helper([line])
@@ -512,6 +575,23 @@ esac
 """
 
 
+SLOW_ADB = """#!/bin/sh
+case "$4" in
+  *boot_id*) echo boot-1;;
+  sha256sum*) echo "%s  x";;
+  CLASSPATH*) echo x >> %s; exec %s -I -u -c '
+import json, sys, time
+time.sleep(%s)
+print(json.dumps({"protocol": %d}))
+for line in sys.stdin:
+    time.sleep(%s)
+    print(json.dumps({"id": json.loads(line)["id"], "result": {"nodes": []}}))
+';;
+  *) echo mCurrentFocus;;
+esac
+"""
+
+
 class StuckDeviceTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -530,7 +610,37 @@ class StuckDeviceTest(unittest.TestCase):
         device = Adb(commands, adb, "serial-1")
         self.helper = Helper(HelperProcess(device, commands, HelperPackage(place)))
         self.service = AndroidService(device, Power(), self.clock, SnapshotStore(), commands, self.helper)
+        self.watch = WatchService(Power(), self.clock, BoundedCommands(SystemCommands(), self.clock), None, self.service)
+        self.adb, self.starts = adb, os.path.join(place, "starts")
         self.text = "語" * MAX_CLIPBOARD_CHARS
+
+    def outline(self):
+        with mock.patch("dsh_android_device.service.GLANCE_S", 0.6):
+            return self.watch.call("outline", {}, self.clock.now())
+
+    def started(self):
+        with open(self.starts) as starts:
+            return len(starts.readlines())
+
+    def slow(self, start, read):
+        with open(self.adb, "w") as script:
+            script.write(SLOW_ADB % (SHA, self.starts, sys.executable, start, PROTOCOL, read))
+
+    def test_lists_the_elements_after_a_start_that_takes_longer_than_a_reading_may(self):
+        self.slow(1.2, 0)
+        self.assertEqual(self.outline()["state"], "read")
+        self.assertEqual(self.started(), 1)
+
+    def test_leaves_a_device_alone_that_reads_too_slowly_for_the_panel(self):
+        self.slow(0, 1.2)
+        self.assertIn("timed_out", self.outline()["problem"])
+        began = time.monotonic()
+        for _ in range(5):
+            self.assertIn("timed_out", self.outline()["problem"])
+        self.service.call("input", {"kind": "key", "keys": ["back"]}, self.clock.now())
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.started(), 1)
+        self.assertEqual(self.service.call("tree", {}, self.clock.now())["nodes"], 0)
 
     def set_clipboard(self, seconds):
         received = self.clock.now() - CALL_BUDGET_S["clipboard_set"] + seconds

@@ -88,6 +88,46 @@ describe("a phone lent to a bot with a VPN exit", () => {
   })
 })
 
+describe("the screen of a phone behind a VPN exit", () => {
+  const watched = async () => {
+    const world = await lent()
+    const { desk, phoneOf } = world
+    phoneOf().secure = true
+    expect(await desk.still("b1", signal())).toMatchObject({ state: "running", secure: true })
+    expect(await desk.outline("b1", signal())).toMatchObject({ state: "read" })
+    const asked = () => phoneOf().asked.filter((what) => what === "still" || what === "outline")
+    const seen = asked().length
+    const isHidden = async (reason: string) => {
+      expect(await desk.still("b1", signal())).toMatchObject({ state: "blocked", reason })
+      await expect(desk.outline("b1", signal())).rejects.toThrow()
+      expect(asked()).toHaveLength(seen)
+    }
+    return { ...world, isHidden }
+  }
+
+  it.each([
+    { addresses: [], gateway: null },
+    { addresses: ["192.168.1.20"], gateway: "192.168.1.1" },
+  ])(
+    "is hidden, with its elements, when its way is no longer the exit: $addresses",
+    async (way) => {
+      const { desk, phoneOf, isHidden } = await watched()
+      Object.assign(phoneOf(), way)
+      await sync(desk)
+      await isHidden("network")
+    },
+  )
+
+  it("is hidden while the connector is off, and after the phone was returned", async () => {
+    const { desk, bots, isHidden } = await watched()
+    bots.set("b1", { name: "Ada", on: false })
+    await sync(desk)
+    await isHidden("network")
+    await desk.act("b1", { type: "release", phoneId: "p1" })
+    await isHidden("unassigned")
+  })
+})
+
 describe("a phone is not lent to a bot with a VPN exit", () => {
   it.each<[string, (world: Awaited<ReturnType<typeof free>>) => void, RegExp]>([
     [

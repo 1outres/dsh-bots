@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 final class Reply {
-    static final int PROTOCOL = 3;
+    static final int PROTOCOL = 4;
 
     private Reply() {}
 
@@ -24,6 +24,7 @@ final class Reply {
         try {
             return switch (request.method()) {
                 case "read" -> reply(request.id(), "result", methods.read());
+                case "still" -> reply(request.id(), "result", methods.still());
                 case "type" -> reply(request.id(), "result", methods.type(request.text("text"), request.flag("replace")));
                 case "keys" -> reply(request.id(), "result", methods.keys(request.text("text")));
                 case "clipboard_get" -> reply(request.id(), "result", methods.clipboard(request.number("limit")));

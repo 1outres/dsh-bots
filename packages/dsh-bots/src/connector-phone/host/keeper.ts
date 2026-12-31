@@ -1,3 +1,4 @@
+import type { OutlineReading } from "../../android-device"
 import { AgentUnavailableError } from "../../vm-agent"
 import type { PhoneGuard } from "../shared/pool"
 import type {
@@ -137,6 +138,10 @@ export class PhoneKeeper {
     } finally {
       this.count(phoneId, -1)
     }
+  }
+
+  outline(phoneId: string, signal: AbortSignal): Promise<OutlineReading> {
+    return this.connection(phoneId, "operate").device.outline(signal)
   }
 
   async interrupt(phoneId: string): Promise<void> {

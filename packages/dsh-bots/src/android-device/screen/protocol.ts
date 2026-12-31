@@ -1,10 +1,15 @@
 import { INPUT_NOTES, type InputNote, KEYS, type ScreenSize } from "../contract"
 import {
   BLOCKED_REASONS,
+  ELEMENT_STATES,
+  type NamedElement,
+  OUTLINE_LIMITS,
+  type OutlineElement,
   type PicturePoint,
   type PictureSize,
   SCREEN_HOLDERS,
   type ScreenDown,
+  type ScreenOutline,
   type ScreenRequest,
   type ScreenUp,
 } from "./contract"
@@ -30,8 +35,30 @@ function unknown(): never {
   throw new Error("unknown screen item from the Host")
 }
 
+const isEdge = (value: unknown): value is number => Number.isSafeInteger(value)
+const isState = (value: unknown): value is OutlineElement["states"][number] =>
+  ELEMENT_STATES.some((state) => state === value)
+
+function parseElement(value: unknown): OutlineElement {
+  const { role, label, states, rect } = itemOf(value)
+  const { x, y, width, height } = itemOf(rect)
+  if (typeof role !== "string" || typeof label !== "string") return unknown()
+  if (!Array.isArray(states) || !states.every(isState)) return unknown()
+  if (!isEdge(x) || !isEdge(y) || !isEdge(width) || !isEdge(height)) return unknown()
+  return { role, label, states, rect: { x, y, width, height } }
+}
+
+function parseOutline(value: unknown): ScreenOutline | null {
+  if (value === null) return null
+  const { elements, omitted, current, problem } = itemOf(value)
+  if (!Array.isArray(elements) || elements.length > OUTLINE_LIMITS.elements) return unknown()
+  if (!isId(omitted) || typeof current !== "boolean") return unknown()
+  if (problem !== null && typeof problem !== "string") return unknown()
+  return { elements: elements.map(parseElement), omitted, current, problem }
+}
+
 function parseStill(item: Item): ScreenDown {
-  const { mediaType, data, width, height, takenAt } = item
+  const { mediaType, data, width, height, secure, takenAt, ageMs } = item
   const screen = itemOf(item.screen)
   if (
     mediaType !== "image/jpeg" ||
@@ -39,14 +66,28 @@ function parseStill(item: Item): ScreenDown {
     !BASE64.test(data) ||
     !isSide(width) ||
     !isSide(height) ||
+    typeof secure !== "boolean" ||
     !isSide(screen.width) ||
     !isSide(screen.height) ||
-    !isTime(takenAt)
+    !isTime(takenAt) ||
+    !isTime(ageMs)
   ) {
     return unknown()
   }
   const size = { width: screen.width, height: screen.height }
-  return { type: "still", mediaType, data, width, height, screen: size, takenAt }
+  const outline = parseOutline(item.outline)
+  return {
+    type: "still",
+    mediaType,
+    data,
+    width,
+    height,
+    secure,
+    screen: size,
+    outline,
+    takenAt,
+    ageMs,
+  }
 }
 
 function parseAbsent({ state, reason, detail }: Item): ScreenDown {
@@ -88,7 +129,9 @@ export function parseScreenDown(value: unknown): ScreenDown {
     case "still":
       return parseStill(item)
     case "same":
-      return isTime(item.takenAt) ? { type: "same", takenAt: item.takenAt } : unknown()
+      return isTime(item.takenAt) && isTime(item.ageMs)
+        ? { type: "same", takenAt: item.takenAt, ageMs: item.ageMs }
+        : unknown()
     case "absent":
       return parseAbsent(item)
     case "trouble":
@@ -155,6 +198,21 @@ function parseGesture(item: Item): ScreenUp {
   }
 }
 
+const isText = (value: unknown, longest: number): value is string =>
+  typeof value === "string" && value.length <= longest
+
+function elementFrom(value: unknown): NamedElement {
+  const element = itemOf(value)
+  const rect = itemOf(element.rect)
+  only(element, "role", "label", "rect")
+  only(rect, "x", "y", "width", "height")
+  const { role, label } = element
+  const { x, y, width, height } = rect
+  if (!isText(role, OUTLINE_LIMITS.role) || !isText(label, OUTLINE_LIMITS.label)) return malformed()
+  if (!isEdge(x) || !isEdge(y) || !isEdge(width) || !isEdge(height)) return malformed()
+  return { role, label, rect: { x, y, width, height } }
+}
+
 export function parseScreenUp(value: unknown): ScreenUp {
   const item = itemOf(value)
   switch (item.type) {
@@ -167,6 +225,9 @@ export function parseScreenUp(value: unknown): ScreenUp {
     case "tap":
     case "swipe":
       return parseGesture(item)
+    case "press":
+      only(item, "element", "screen")
+      return { type: "press", element: elementFrom(item.element), screen: sizeFrom(item.screen) }
     case "key": {
       only(item, "key")
       const key = KEYS.find((candidate) => candidate === item.key)

@@ -1,16 +1,36 @@
-import type { ScreenClock, ScreenDown, ScreenFeed, StillCapture, StillSource } from "./contract"
+import type {
+  ScreenCapture,
+  ScreenClock,
+  ScreenDown,
+  ScreenFeed,
+  ScreenPicture,
+  ScreenSource,
+} from "./contract"
 
 const PAUSE_MS = 1_000
 const STILL_PAUSE_MS = 3_000
 const SAME_BEFORE_STILL = 5
 const RETRY_MS = [2_000, 4_000, 8_000] as const
 
+const sameView = (one: ScreenPicture, other: ScreenPicture) =>
+  one.data === other.data && JSON.stringify(one.outline) === JSON.stringify(other.outline)
+
+type WithoutAge<Item> = Item extends ScreenDown ? Omit<Item, "ageMs"> : never
+type Shown = WithoutAge<ScreenDown>
+
+const aged = (item: Shown, now: number): ScreenDown =>
+  item.type === "still" || item.type === "same"
+    ? { ...item, ageMs: Math.max(0, now - item.takenAt) }
+    : item
+
 class Viewer {
-  private waiting: ScreenDown | undefined
+  private waiting: Shown | undefined
   private ending: { readonly error?: unknown } | undefined
   private wake: () => void = () => {}
 
-  show(item: ScreenDown): void {
+  constructor(private readonly clock: ScreenClock) {}
+
+  show(item: Shown): void {
     this.waiting =
       item.type === "same" && this.waiting?.type === "still"
         ? { ...this.waiting, takenAt: item.takenAt }
@@ -28,7 +48,7 @@ class Viewer {
       const item = this.waiting
       this.waiting = undefined
       if (item !== undefined) {
-        yield item
+        yield aged(item, this.clock.now())
       } else if (this.ending !== undefined) {
         if ("error" in this.ending) throw this.ending.error
         return
@@ -44,13 +64,13 @@ class Viewer {
 class Round {
   readonly giveUp = new AbortController()
   readonly viewers = new Set<Viewer>()
-  shown: ScreenDown | undefined
+  shown: Shown | undefined
   private nudged = false
   private unchanged = 0
   private goOn: () => void = () => {}
 
   constructor(
-    private readonly source: StillSource,
+    private readonly source: ScreenSource,
     private readonly clock: ScreenClock,
   ) {}
 
@@ -71,7 +91,7 @@ class Round {
       this.nudged = false
       let pause = PAUSE_MS
       try {
-        const capture = await this.source.still(this.giveUp.signal)
+        const capture = await this.source.look(this.giveUp.signal)
         if (this.giveUp.signal.aborted) return
         failures = 0
         this.publish(capture)
@@ -89,23 +109,23 @@ class Round {
     }
   }
 
-  private publish(capture: StillCapture): void {
+  private publish(capture: ScreenCapture): void {
     if (capture.state !== "running") {
       this.tell({ type: "absent", ...capture })
       return
     }
-    const { state: _state, ...picture } = capture
-    const takenAt = this.clock.now()
-    if (this.shown?.type === "still" && this.shown.data === picture.data) {
+    const { state: _state, takenAt, ...picture } = capture
+    const { shown } = this
+    if (shown?.type === "still" && sameView(shown, picture)) {
       this.unchanged += 1
-      this.shown = { ...this.shown, takenAt }
+      this.shown = { ...shown, takenAt }
       for (const viewer of this.viewers) viewer.show({ type: "same", takenAt })
       return
     }
     this.tell({ type: "still", takenAt, ...picture })
   }
 
-  private tell(item: ScreenDown): void {
+  private tell(item: Shown): void {
     this.unchanged = 0
     if (JSON.stringify(item) === JSON.stringify(this.shown)) return
     this.shown = item
@@ -123,7 +143,7 @@ class Round {
   }
 }
 
-export function createStillFeed(source: StillSource, clock: ScreenClock): ScreenFeed {
+export function createStillFeed(source: ScreenSource, clock: ScreenClock): ScreenFeed {
   let round: Round | undefined
 
   const begin = (): Round => {
@@ -140,7 +160,7 @@ export function createStillFeed(source: StillSource, clock: ScreenClock): Screen
   return {
     async *watch(signal) {
       if (signal.aborted) return
-      const viewer = new Viewer()
+      const viewer = new Viewer(clock)
       const joined = round ?? begin()
       joined.viewers.add(viewer)
       if (joined.shown !== undefined) viewer.show(joined.shown)

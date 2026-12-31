@@ -78,8 +78,18 @@ function onScreen({ width, height, screen }: PictureSize, point: PicturePoint) {
   return toScreen({ screen, region: { x: 0, y: 0, ...screen }, model: { width, height } }, point)
 }
 
-function inputOf(item: Extract<ScreenUp, { type: "tap" | "swipe" | "key" }>): DeviceInput {
+function inputOf(
+  item: Extract<ScreenUp, { type: "tap" | "swipe" | "press" | "key" }>,
+): DeviceInput {
   if (item.type === "key") return { kind: "key", keys: [item.key] }
+  if (item.type === "press") {
+    const { role, label, rect } = item.element
+    return {
+      kind: "press",
+      element: { role, label, rect: [rect.x, rect.y, rect.width, rect.height] },
+      expect_screen: item.screen,
+    }
+  }
   const { picture, durationMs } = item
   const expect_screen = picture.screen
   if (item.type === "swipe") {
@@ -131,6 +141,7 @@ export class PersonSeat {
         return
       case "tap":
       case "swipe":
+      case "press":
       case "key":
         void this.touch(item)
         return
@@ -241,7 +252,9 @@ export class PersonSeat {
     this.deps.nudge()
   }
 
-  private async touch(item: Extract<ScreenUp, { type: "tap" | "swipe" | "key" }>): Promise<void> {
+  private async touch(
+    item: Extract<ScreenUp, { type: "tap" | "swipe" | "press" | "key" }>,
+  ): Promise<void> {
     try {
       if (this.typing !== undefined) throw new Refusal("busy")
       await this.inLine(() => this.deps.device.input(inputOf(item), this.gate))

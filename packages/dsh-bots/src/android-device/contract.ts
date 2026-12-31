@@ -92,8 +92,15 @@ export interface FindResult {
 
 export type DevicePoint = { readonly x: number; readonly y: number } | { readonly element: string }
 
+export interface PressedElement {
+  readonly role: string
+  readonly label: string
+  readonly rect: readonly [x: number, y: number, width: number, height: number]
+}
+
 export type DeviceInput = (
   | { readonly kind: "tap"; readonly at: DevicePoint; readonly duration_ms?: number }
+  | { readonly kind: "press"; readonly element: PressedElement }
   | {
       readonly kind: "swipe"
       readonly from: DevicePoint
