@@ -41,6 +41,26 @@ does_not_reach() {
   in_vm "$1" ping -c 1 -W 1 "$2" || status=$?
   [[ $status == 1 ]]
 }
+stranger_with_the_hosts_address() {
+  ip netns add stranger
+  ip link add name stranger type veth peer name net0 netns stranger
+  ip link set dev stranger addrgenmode none
+  ip link set dev stranger master dshx-1
+  ip link set dev stranger up
+  ip netns exec stranger ip link set dev net0 addrgenmode none
+  ip netns exec stranger ip address add 10.240.81.1/32 dev net0
+  ip netns exec stranger ip link set dev net0 up
+  ip netns exec stranger ip route add 10.241.1.0/24 dev net0
+}
+with_more_links() {
+  local slot text
+  text=$(links 1 2)
+  text=${text%]\}}
+  for ((slot = 3; slot <= $1; slot++)); do
+    text+=$(printf ',{"slot":%d,"nic_mac":"%s","bot_mac":"10:66:6a:00:00:%02x"}' "$slot" "${EXTRA_NICS[$slot]}" "$slot")
+  done
+  printf '%s]}' "$text"
+}
 bridge_knows() { bridge fdb show br "dshx-$1" | grep -F "$2"; }
 bridge_does_not_know() {
   local known
@@ -112,6 +132,15 @@ for bot in bot1 bot2; do
   check "$bot leaves from the exit's address" leaves_from_the_exit "$bot"
 done
 check "the host takes nothing from the exit's network" says '"answered": [], "passed": []' probe_host
+
+say "What counts as an answer of the host"
+stranger_with_the_hosts_address
+listen stranger stranger
+check "another device with the host's address is not taken for the host" says '"answered": [], "passed": []' probe_host
+stop_last
+STRANGER=$(ip netns exec stranger cat /sys/class/net/net0/address)
+check "that device did answer the gateway" was_heard stranger "arp[6:2] = 2 and arp[14:4] = 0x0af05101 and ether src $STRANGER"
+remove_stranger
 
 say "Root in bot1 tries to get around it"
 in_vm bot1 mkdir -p /root/poc
@@ -195,6 +224,26 @@ setup 1 2 | gateway apply >/run/exit-poc.applied
 check "bot2 is back after a fresh start" leaves_from_the_exit bot2
 check "the gateway did not restart" says "$BOOT" boot_id
 
+say "Eight bots and no more"
+for slot in {3..8}; do
+  incus config device add "${p[@]}" "$GATEWAY" "lan$slot" nic "name=lan$slot" network=dshx-2 \
+    security.mac_filtering=true security.ipv6_filtering=true
+done
+EXTRA_NICS=([9]=10:66:6a:00:01:09)
+for slot in {3..8}; do EXTRA_NICS[slot]=$(mac_of "$GATEWAY" "lan$slot"); done
+with_more_links 8 | gateway links >/run/exit-poc.links
+check "the gateway takes eight links while it runs" grep -F '"state": "open"' /run/exit-poc.links
+check "it lists all eight" test "$(grep -o '"slot"' /run/exit-poc.links | wc -l)" = 8
+for bot in bot1 bot2; do check "$bot leaves from the exit's address beside six others" leaves_from_the_exit "$bot"; done
+with_more_links 9 | gateway links >/run/exit-poc.links
+check "it refuses a ninth" grep -F "the links must be a list of 1 to 8" /run/exit-poc.links
+check "the refusal changes nothing" says '"state": "open"' gateway status
+links 1 2 | gateway links >/run/exit-poc.links
+for slot in {3..8}; do incus config device remove "${p[@]}" "$GATEWAY" "lan$slot"; done
+check "it is still open with the two bots" says '"state": "open"' gateway status
+for bot in bot1 bot2; do check "$bot still leaves from the exit's address" leaves_from_the_exit "$bot"; done
+check "it did not restart for that" says "$BOOT" boot_id
+
 say "The gateway stops while a bot sends"
 in_vm bot2 sh -c "ping -i 0.5 $OUTSIDE >/dev/null 2>&1 &"
 incus restart "${p[@]}" --force "$GATEWAY"
@@ -235,7 +284,7 @@ for kind in "${SENT[@]}"; do
   check "the same attack leaves through the real uplink: $kind" was_heard control "$kind and dst host $ELSEWHERE"
   check "the host hears dshx-1: $kind" was_heard control-inside "$kind and dst host $ELSEWHERE"
 done
-check "the gateway sees it" says '"forward"' probe_host
+check "the gateway hears the host and gets through it" says '"answered": ["10.240.81.1"], "passed": ["forward", "input"]' probe_host
 for nic in all dshx-1; do cat "/run/exit-poc-rp-$nic" >"/proc/sys/net/ipv4/conf/$nic/rp_filter"; done
 host_rules
 

@@ -74,6 +74,9 @@ names_in() {
   incus query "/1.0/$1?project=$PROJECT" |
     python3 -c 'import json, sys; print(*(item.rsplit("/", 1)[1].split("?")[0] for item in json.load(sys.stdin)), sep="\n")'
 }
+remove_stranger() {
+  if ip netns list | grep -qw stranger; then ip netns delete stranger; fi
+}
 drop_host_rules() {
   nft -f - <<<"table inet dsh_exit_host
 delete table inet dsh_exit_host
@@ -82,6 +85,7 @@ delete table bridge dsh_exit_host_l2"
 }
 reset_lab() {
   local name
+  remove_stranger
   if ip netns list | grep -qw mull; then
     ip netns pids mull | xargs -r kill
     ip netns delete mull
