@@ -2,7 +2,9 @@ import type { BotEnvironment } from "@loutres/dsh-bot-core/capabilities"
 import {
   type AndroidDevice,
   createAgentDevice,
+  createInterrupter,
   createStillSource,
+  type Interrupter,
   type StillSource,
 } from "../../../android-device"
 import { createRpcClient, type RpcClientDeps, type VmUser } from "../../../vm-agent"
@@ -14,6 +16,7 @@ const MAX_AGENT_LINE_BYTES = 32 << 20
 export interface AgentConnection {
   readonly device: AndroidDevice
   readonly stills: StillSource
+  readonly interrupter: Interrupter
   readonly ended: Promise<unknown>
   close(): void
 }
@@ -44,6 +47,7 @@ export async function connectAgent(
   return {
     device,
     stills: createStillSource(rpc, ANDROID_AGENT),
+    interrupter: createInterrupter(rpc, ANDROID_AGENT),
     ended: Promise.race([process.done, rpc.closed]),
     close: () => process.terminate(),
   }

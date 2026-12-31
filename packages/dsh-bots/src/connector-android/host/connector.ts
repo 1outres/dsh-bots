@@ -47,8 +47,17 @@ export function createAndroidConnector(
       title: { en: "Android", ja: "Android" },
       icon: deps.icon,
       presentation: "popover",
-      streams: [screenStream()],
+      streams: [screenStream(deps.control)],
     },
-    tools: androidTools({ bootDeadline: () => deps.deadline(BOOT_TIMEOUT_MS) }),
+    status: {
+      read: (target) => (target.kind === "bot" ? deps.control.status(target.id) : undefined),
+      subscribe: (listener) => deps.control.subscribe((id) => listener({ kind: "bot", id })),
+    },
+    tools: androidTools({
+      control: deps.control,
+      deadline: deps.deadline,
+      now: deps.clock.now,
+      bootDeadline: () => deps.deadline(BOOT_TIMEOUT_MS),
+    }),
   }
 }

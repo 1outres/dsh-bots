@@ -8,3 +8,10 @@ export function firstTab({ pool, botId }: Pick<PoolState, "pool" | "botId">): Ph
   const lent = pool.phones.some((phone) => phone.botId === botId && phone.stage === "leased")
   return lent ? "screen" : "manage"
 }
+
+export type TabChange = "stay" | "switch" | "ask"
+
+export function tabChange(current: PhoneTab, wanted: PhoneTab, holding: boolean): TabChange {
+  if (wanted === current) return "stay"
+  return holding ? "ask" : "switch"
+}

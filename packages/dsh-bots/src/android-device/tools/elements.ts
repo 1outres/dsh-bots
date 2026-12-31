@@ -30,6 +30,7 @@ export function elementTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "tree",
+        kind: "observe",
         description:
           `Read what is on the ${wording.screen} screen as a tree of elements — start here, before any screenshot. Each line is ` +
           `[id] role "name" text="…" id=resource-id states; ids are for ${toolName(wording, "tap")} and ${toolName(wording, "swipe")}. ` +
@@ -67,6 +68,7 @@ export function elementTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "find",
+        kind: "observe",
         description: `Search the ${wording.screen} screen for elements by role (exact, like "Button", "EditText"), name, text and resource_id (parts; name and text in any case) and states (all of them: clickable, checked, disabled, focused, scrollable, selected…). Answers up to limit (default ${DEFAULTS.limit}) matches with ids. Only what is on the screen is found: scroll for the rest.`,
         parameters: {
           role: { type: "string" },

@@ -11,6 +11,7 @@ export function screenTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "screenshot",
+        kind: "observe",
         description: `Look at the whole ${wording.screen} screen as an image. Prefer ${tree}/${find} (they name what is on the screen, with ids to tap); take a screenshot when they cannot tell you (pictures, games, a screen that keeps moving). Coordinates for ${toolName(wording, "tap")} and ${toolName(wording, "swipe")} refer to the LATEST screenshot's image. Apps can forbid it, which shows as black.`,
         parameters: {},
         title: `Take a screenshot of ${wording.owned}?`,

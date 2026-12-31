@@ -7,13 +7,14 @@ import {
   createAndroidConnector,
 } from "../../src/connector-android/host/connector"
 import { apply, readAndroidIcon, readAndroidSources } from "../../src/connector-android/index"
-import { VAULT_KIT } from "./support"
+import { androidControl, VAULT_KIT } from "./support"
 
 const TOOLS = [
   "find",
   "install",
   "key",
   "launch",
+  "request_handoff",
   "screenshot",
   "status",
   "swipe",
@@ -29,16 +30,16 @@ const connector = async () =>
     deadline: (ms) => AbortSignal.timeout(ms),
     vaultKit: VAULT_KIT,
     clock: { now: () => 0, later: () => () => {} },
+    control: androidControl(),
   })
 
 describe("the android connector", () => {
-  it("has its tools, every one allowed and all but status one at a time", async () => {
+  it("has its tools, every one allowed and all but status and the handoff one at a time", async () => {
     const { tools } = await connector()
     expect(tools.map((tool) => tool.name).sort()).toEqual(TOOLS)
     expect(tools.every((tool) => tool.permission.default === "allow")).toBe(true)
-    expect(tools.filter((tool) => tool.exclusive !== "screen").map((tool) => tool.name)).toEqual([
-      "status",
-    ])
+    const free = tools.filter((tool) => tool.exclusive !== "screen").map((tool) => tool.name)
+    expect(free.sort()).toEqual(["request_handoff", "status"])
     for (const tool of tools) {
       const preview = tool.preview({ text: "x", keys: ["back"] } as never, undefined)
       expect(preview.title.length).toBeGreaterThan(0)
@@ -52,11 +53,13 @@ describe("the android connector", () => {
     expect(android.requires).toEqual({ capabilities: ["bot.environment"], targetKinds: ["bot"] })
   })
 
-  it("shows its screen in a panel that only watches", async () => {
+  it("shows its screen in a panel, and who operates it", async () => {
     const { panel } = await connector()
     expect(panel).toMatchObject({ presentation: "popover", title: { en: "Android" } })
     expect(panel?.streams.map((stream) => stream.name)).toEqual(["screen"])
-    expect(() => panel?.streams[0]?.parse({ type: "tap" })).toThrow(/only be watched/)
+    expect(panel?.streams[0]?.parse({ type: "take" })).toEqual({ type: "take" })
+    const { status } = await connector()
+    expect(status?.read({ kind: "bot", id: "b1" })).toMatchObject({ tone: "neutral" })
   })
 
   it("leaves the SDK license to the owner: off by default, and never the bot's to change", async () => {

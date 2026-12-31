@@ -16,37 +16,9 @@ from dsh_android_device.server import converse
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
-from fakes import Clock, Commands, Power
+from fakes import Clock, Commands, Pillow, Power
 
 JPEG = b"\xff\xd8\xff\xe0 the whole screen"
-
-
-class Picture:
-    def __init__(self, size):
-        self.size = size
-        self.reduced = None
-
-    def convert(self, _):
-        return self
-
-    def resize(self, size, reducing_gap):
-        self.reduced = (size, reducing_gap)
-        return Picture(size)
-
-    def save(self, out, form, quality):
-        out.write(b"\xff\xd8" + f"{form} {self.size} {quality}".encode())
-
-
-class Pillow:
-    def __init__(self, size=(1080, 2400), broken=False):
-        self.size = size
-        self.broken = broken
-
-    def open(self, data):
-        if self.broken:
-            raise OSError("cannot identify image file")
-        assert data.read().startswith(b"\xff\xd8")
-        return Picture(self.size)
 
 
 def lane(answers, clock, power=None, pillow=None):

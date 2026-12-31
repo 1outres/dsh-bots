@@ -1,6 +1,16 @@
 import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
-import type { ScreenClock, ScreenDown, StillFrame } from "../screen/contract"
+import type { DeviceKey } from "../contract"
+import type {
+  ScreenClock,
+  ScreenDown,
+  ScreenHolder,
+  ScreenRequest,
+  ScreenUp,
+  StillFrame,
+} from "../screen/contract"
 import { parseScreenDown } from "../screen/protocol"
+import { holdsControl } from "./abilities"
+import type { Gesture } from "./gesture"
 
 export interface ScreenState {
   readonly status: "connecting" | "connected" | "paused" | "disconnected"
@@ -10,6 +20,15 @@ export interface ScreenState {
   readonly heardAt: number
   readonly retryAt: number | null
   readonly failure: string | null
+  readonly holder: ScreenHolder
+  readonly request: ScreenRequest | null
+  readonly sending: {
+    readonly id: number
+    readonly startedAt: number
+    readonly cancelling: boolean
+  } | null
+  readonly typedId: number | null
+  readonly problem: { readonly code: string; readonly message: string } | null
 }
 
 export interface ScreenPage {
@@ -25,12 +44,14 @@ export interface ScreenSessionDeps {
 
 const FIRST_RETRY_MS = 2_000
 const MAX_RETRY_MS = 30_000
+const NOT_HOLDING = { holder: "agent", request: null, sending: null } as const
 
 export class ScreenSession {
   private state: ScreenState
   private stream: ConnectorPanelStream | undefined
   private cancelRetry: () => void = () => {}
   private retryMs = FIRST_RETRY_MS
+  private texts = 0
   private readonly offPage: () => void
   private readonly listeners = new Set<() => void>()
 
@@ -43,6 +64,9 @@ export class ScreenSession {
       heardAt: deps.clock.now(),
       retryAt: null,
       failure: null,
+      typedId: null,
+      problem: null,
+      ...NOT_HOLDING,
     }
     this.offPage = deps.page.onChange(() => this.visibility())
     if (deps.page.hidden()) this.set({ status: "paused" })
@@ -62,8 +86,59 @@ export class ScreenSession {
     this.disconnect()
     const stream = this.deps.open()
     this.stream = stream
-    this.set({ status: "connecting", retryAt: null, failure: null, trouble: null })
+    this.set({
+      status: "connecting",
+      retryAt: null,
+      failure: null,
+      trouble: null,
+      ...NOT_HOLDING,
+    })
     void this.follow(stream)
+  }
+
+  take(): void {
+    this.act({ type: "take" })
+  }
+
+  release(): void {
+    this.act({ type: "release" })
+  }
+
+  decline(): void {
+    this.act({ type: "decline" })
+  }
+
+  start(): void {
+    this.act({ type: "start" })
+  }
+
+  gesture(gesture: Gesture): void {
+    this.act(gesture)
+  }
+
+  key(key: DeviceKey): void {
+    this.act({ type: "key", key })
+  }
+
+  sendText(value: string): void {
+    if (this.state.sending !== null) return
+    this.texts += 1
+    const id = this.texts
+    this.act({ type: "text", id, value })
+    this.set({ sending: { id, startedAt: this.deps.clock.now(), cancelling: false } })
+  }
+
+  cancelText(): void {
+    const { sending } = this.state
+    if (sending === null || sending.cancelling) return
+    this.act({ type: "cancelText", id: sending.id })
+    this.set({ sending: { ...sending, cancelling: true } })
+  }
+
+  private act(item: ScreenUp): void {
+    if (this.stream === undefined) return
+    this.set({ problem: null })
+    this.stream.send(item)
   }
 
   dispose(): void {
@@ -94,6 +169,41 @@ export class ScreenSession {
   }
 
   private receive(item: ScreenDown): void {
+    switch (item.type) {
+      case "control":
+        this.controlled(item)
+        return
+      case "refused":
+        this.set({ problem: { code: item.code, message: item.message } })
+        return
+      case "typed":
+        this.set({ sending: null, typedId: item.id })
+        return
+      case "not-typed":
+        this.set({ sending: null, problem: { code: item.code, message: item.message } })
+        return
+      default:
+        this.pictured(item)
+    }
+  }
+
+  private controlled({ holder, request }: Extract<ScreenDown, { type: "control" }>): void {
+    this.set({ holder, request })
+    if (this.deps.page.hidden() && !this.holding()) this.pause()
+  }
+
+  private holding(): boolean {
+    return holdsControl(this.state)
+  }
+
+  private pause(): void {
+    this.disconnect()
+    this.set({ status: "paused", retryAt: null, failure: null, ...NOT_HOLDING })
+  }
+
+  private pictured(
+    item: Extract<ScreenDown, { type: "still" | "same" | "absent" | "trouble" }>,
+  ): void {
     if (item.type !== "trouble") this.retryMs = FIRST_RETRY_MS
     const heard = { status: "connected", heardAt: this.deps.clock.now() } as const
     switch (item.type) {
@@ -122,14 +232,20 @@ export class ScreenSession {
     this.disconnect()
     const wait = this.retryMs
     this.retryMs = Math.min(wait * 2, MAX_RETRY_MS)
-    this.set({ status: "disconnected", failure, retryAt: this.deps.clock.now() + wait })
+    const problem = this.state.sending === null ? null : { code: "lost", message: "" }
+    this.set({
+      status: "disconnected",
+      failure,
+      retryAt: this.deps.clock.now() + wait,
+      problem,
+      ...NOT_HOLDING,
+    })
     this.cancelRetry = this.deps.clock.later(wait, () => this.connect())
   }
 
   private visibility(): void {
     if (this.deps.page.hidden()) {
-      this.disconnect()
-      this.set({ status: "paused", retryAt: null, failure: null })
+      if (!this.holding()) this.pause()
     } else if (this.state.status === "paused") {
       this.connect()
     }

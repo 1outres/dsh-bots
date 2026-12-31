@@ -15,6 +15,7 @@ export function appTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "launch",
+        kind: "operate",
         description:
           "Open an installed Android app by its package name, like com.android.settings or com.android.vending (Google Play). Answers the app in front afterwards.",
         parameters: { package: { type: "string", required: true } },
@@ -32,6 +33,7 @@ export function appTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "install",
+        kind: "operate",
         description:
           "Install or update an Android app from one .apk file in your workspace; an update keeps the app's data. Not for split APKs (.apks, .xapk).",
         parameters: {

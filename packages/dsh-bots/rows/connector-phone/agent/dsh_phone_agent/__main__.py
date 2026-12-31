@@ -3,6 +3,7 @@ import sys
 
 from dsh_android_device.adb import Adb
 from dsh_android_device.commands import BoundedCommands, SystemClock, SystemCommands
+from dsh_android_device.interrupt import InterruptService
 from dsh_android_device.server import converse
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
@@ -26,7 +27,7 @@ def main():
     commands, adb, phone = lane()
     operate = PhoneService(adb, phone, clock, SnapshotStore(), commands)
     commands, adb, phone = lane()
-    converse((operate, WatchService(adb, phone, clock, commands)), sys.stdin.buffer, sys.stdout.buffer)
+    converse((operate, WatchService(adb, phone, clock, commands), InterruptService(operate, clock)), sys.stdin.buffer, sys.stdout.buffer)
 
 
 main()

@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url"
 import type { Context } from "@deepseek-ai/cordis"
 import { type Bot, checkTargetContract } from "@loutres/dsh-bot-core"
 import type { ConnectorHub, ConnectorIcon } from "@loutres/dsh-connectors/contract"
+import { HumanControl } from "../handoff"
 import { ANDROID_MINIMUM_SPEC, createAndroidConnector } from "./host/connector"
 import type { VmSourceFile } from "./host/vm/files"
+import { ANDROID_HANDOFF } from "./host/wording"
 import { ANDROID_CONNECTOR_ID } from "./shared/connector"
 
 export const name = "bot-connector-android"
@@ -64,6 +66,7 @@ export async function apply(ctx: Context): Promise<void> {
     icon: await readAndroidIcon(),
     deadline: (ms) => AbortSignal.timeout(ms),
     vaultKit: bot.vaultKit(),
+    control: new HumanControl(() => Date.now(), ANDROID_HANDOFF),
     clock: {
       now: () => Date.now(),
       later(ms, work) {

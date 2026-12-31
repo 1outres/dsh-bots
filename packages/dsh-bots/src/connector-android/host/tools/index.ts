@@ -7,12 +7,12 @@ import {
 } from "../../../android-device"
 import { ANDROID_WORDING } from "../wording"
 
-export function androidTools({
-  bootDeadline,
-}: Pick<DeviceToolDeps, "bootDeadline">): readonly DeviceTool[] {
+export function androidTools(
+  given: Omit<DeviceToolDeps, "wording" | "installApk">,
+): readonly DeviceTool[] {
   const deps: DeviceToolDeps = {
+    ...given,
     wording: ANDROID_WORDING,
-    bootDeadline,
     installApk(run, path) {
       const { workspace } = run.capability("bot.environment")
       return run.attachment.device.install(apkPath(workspace, path), run.signal)
@@ -25,6 +25,7 @@ function statusTool(deps: DeviceToolDeps): DeviceTool {
   return deviceTool(
     {
       name: "status",
+      kind: "observe",
       description:
         "Whether the bot's Android runs (stopped, booting or running), its version, screen size and the app in front. Does not start it: the other android tools do that when they need it, which can take minutes.",
       parameters: {},

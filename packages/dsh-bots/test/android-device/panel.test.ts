@@ -8,7 +8,12 @@ import {
   screenNotice,
 } from "../../src/android-device/entries/screen-panel"
 import { SCREEN_EN, SCREEN_JA } from "../../src/android-device/entries/screen-text"
+import { abilitiesOf } from "../../src/android-device/panel/abilities"
+import { gestureOf } from "../../src/android-device/panel/gesture"
+import { KNOWN_PROBLEMS } from "../../src/android-device/panel/problems"
+import type { ScreenActions } from "../../src/android-device/panel/ScreenView"
 import { SCREEN_CSS } from "../../src/android-device/panel/styles"
+import { sendsText, TextField, type TextFieldProps } from "../../src/android-device/panel/TextField"
 import type { ScreenDown } from "../../src/android-device/screen/contract"
 import { PANEL_CSS as ANDROID_CSS } from "../../src/connector-android/client/styles"
 import { PANEL_CSS as PHONE_CSS } from "../../src/connector-phone/client/styles"
@@ -31,9 +36,32 @@ const LIVE: ScreenState = {
   heardAt: 10_000,
   retryAt: null,
   failure: null,
+  holder: "agent",
+  request: null,
+  sending: null,
+  typedId: null,
+  problem: null,
 }
 const BLOCKED = { type: "absent", state: "blocked", reason: "network", detail: "no USB" } as const
 const NOW = 10_500
+const NO_ACTIONS: ScreenActions = {
+  onReconnect: () => {},
+  onTake: () => {},
+  onRelease: () => {},
+  onDecline: () => {},
+  onStart: () => {},
+  onGesture: () => {},
+  onKey: () => {},
+  onSend: () => {},
+  onCancel: () => {},
+}
+const textIn =
+  (texts: Readonly<Record<string, string>>) =>
+  (key: string, params: Record<string, unknown> = {}) => {
+    const text = texts[key]
+    if (text === undefined) throw new Error(`no text ${key}`)
+    return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+  }
 
 describe("what the panel says about the screen", () => {
   const keyOf = (change: Partial<ScreenState>, now = NOW) =>
@@ -91,6 +119,7 @@ function world() {
     down(item: unknown): Promise<void>
     fail(message: string): Promise<void>
     disposed: boolean
+    readonly sent: unknown[]
   }[] = []
   const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
   const open = () => {
@@ -99,6 +128,7 @@ function world() {
     let wake: () => void = () => {}
     const stream = {
       disposed: false,
+      sent: [] as unknown[],
       async down(item: unknown) {
         items.push(item)
         wake()
@@ -112,7 +142,9 @@ function world() {
     }
     streams.push(stream)
     return {
-      send() {},
+      send(item: unknown) {
+        stream.sent.push(item)
+      },
       end() {},
       dispose() {
         stream.disposed = true
@@ -276,14 +308,272 @@ describe("the session of a panel", () => {
   })
 })
 
-describe("the view of the screen", () => {
-  const textIn =
-    (texts: Readonly<Record<string, string>>) =>
-    (key: string, params: Record<string, unknown> = {}) => {
-      const text = texts[key]
-      if (text === undefined) throw new Error(`no text ${key}`)
-      return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+describe("operating through the session", () => {
+  const SELF = { type: "control", holder: "self", request: null } as const
+
+  it("sends what the person does and shows how it ended", async () => {
+    const { session, streams, at } = world()
+    const [stream] = streams
+    await stream?.down(STILL)
+    session.take()
+    await stream?.down(SELF)
+    expect(session.getSnapshot().holder).toBe("self")
+    session.key("back")
+    at(5_000)
+    session.sendText("hunter2")
+    expect(stream?.sent).toEqual([
+      { type: "take" },
+      { type: "key", key: "back" },
+      { type: "text", id: 1, value: "hunter2" },
+    ])
+    expect(session.getSnapshot().sending).toEqual({ id: 1, startedAt: 5_000, cancelling: false })
+    expect(JSON.stringify(session.getSnapshot())).not.toContain("hunter2")
+    session.cancelText()
+    session.cancelText()
+    expect(stream?.sent.slice(3)).toEqual([{ type: "cancelText", id: 1 }])
+    expect(session.getSnapshot().sending?.cancelling).toBe(true)
+    await stream?.down({ type: "not-typed", id: 1, code: "cancelled", message: "" })
+    expect(session.getSnapshot()).toMatchObject({ sending: null, problem: { code: "cancelled" } })
+    session.sendText("again")
+    expect(session.getSnapshot().problem).toBeNull()
+    await stream?.down({ type: "typed", id: 2 })
+    expect(session.getSnapshot()).toMatchObject({ sending: null, typedId: 2 })
+    await stream?.down({ type: "refused", code: "screen_changed", message: "x" })
+    expect(session.getSnapshot().problem).toEqual({ code: "screen_changed", message: "x" })
+    session.dispose()
+  })
+
+  it("keeps control while the person looks up a code in another tab, and only then", async () => {
+    const { session, streams, show } = world()
+    await streams[0]?.down(STILL)
+    await streams[0]?.down(SELF)
+    show(false)
+    expect(streams[0]?.disposed).toBe(false)
+    show(true)
+    expect(streams).toHaveLength(1)
+    await streams[0]?.down({ ...SELF, holder: "agent" })
+    show(false)
+    expect(streams[0]?.disposed).toBe(true)
+    session.dispose()
+  })
+
+  it("closes at the end of control in a hidden tab", async () => {
+    const { session, streams, show } = world()
+    await streams[0]?.down(SELF)
+    show(false)
+    await streams[0]?.down({ ...SELF, holder: "agent" })
+    expect(streams[0]?.disposed).toBe(true)
+    expect(session.getSnapshot().status).toBe("paused")
+    session.dispose()
+  })
+
+  it("holds nothing after the connection is lost", async () => {
+    const { session, streams } = world()
+    await streams[0]?.down(STILL)
+    await streams[0]?.down(SELF)
+    session.sendText("a")
+    await streams[0]?.fail("cut")
+    expect(session.getSnapshot()).toMatchObject({
+      holder: "agent",
+      sending: null,
+      problem: { code: "lost" },
+    })
+    session.dispose()
+  })
+})
+
+describe("what the person can do", () => {
+  const can = (change: Partial<ScreenState>) => abilitiesOf({ ...LIVE, ...change }, NOW)
+
+  it("depends on who operates and on the picture", () => {
+    expect(can({})).toEqual({
+      take: "take",
+      release: null,
+      start: false,
+      touch: false,
+      keys: false,
+      type: false,
+    })
+    expect(can({ holder: "other" }).take).toBe("take.other")
+    expect(can({ holder: "stopping" })).toMatchObject({ take: null, release: "release.stopping" })
+    expect(can({ holder: "self" })).toMatchObject({ release: "release", touch: true, type: true })
+    expect(can({ holder: "returning" })).toMatchObject({ take: null, release: null, touch: false })
+    expect(can({ holder: "self", frame: null })).toMatchObject({ touch: false, type: false })
+    expect(can({ status: "disconnected", holder: "self" })).toMatchObject({
+      take: null,
+      release: null,
+      touch: false,
+    })
+  })
+
+  it("is only waiting or cancelling while a text goes in", () => {
+    const sending = { id: 1, startedAt: 0, cancelling: false }
+    expect(can({ holder: "self", sending })).toMatchObject({
+      release: "release",
+      touch: false,
+      type: false,
+    })
+  })
+
+  it("takes no finger on a picture that may be out of date, but keys and text", () => {
+    const self = { ...LIVE, holder: "self" } as const
+    for (const [state, now] of [
+      [self, 99_000],
+      [{ ...self, trouble: "timed out" }, NOW],
+    ] as const) {
+      expect(abilitiesOf(state, now)).toMatchObject({ touch: false, keys: true, type: true })
+      expect(abilitiesOf(state, now).release).toBe("release")
     }
+  })
+
+  it("starts a stopped Android, and takes over only what runs", () => {
+    const stopped = { frame: null, absent: { type: "absent", state: "stopped" } } as const
+    expect(can(stopped)).toMatchObject({ start: true, take: null })
+    expect(can({ frame: null, absent: BLOCKED })).toMatchObject({ start: false, take: null })
+  })
+})
+
+describe("a finger on the picture", () => {
+  const box = { width: 240, height: 533.5 }
+  const picture = { width: 480, height: 1067, screen: { width: 1080, height: 2400 } }
+  const from = (x: number, y: number, at = 0) => ({ x, y, at })
+
+  it("taps, holds or swipes in the picture's own pixels", () => {
+    expect(gestureOf(from(120, 50), from(122, 51, 90), box, picture)).toEqual({
+      type: "tap",
+      x: 240,
+      y: 100,
+      durationMs: null,
+      picture,
+    })
+    expect(gestureOf(from(120, 50), from(120, 50, 900), box, picture)).toMatchObject({
+      type: "tap",
+      durationMs: 900,
+    })
+    expect(gestureOf(from(120, 400), from(120, 100, 250), box, picture)).toEqual({
+      type: "swipe",
+      from: { x: 240, y: 800 },
+      to: { x: 240, y: 200 },
+      durationMs: 250,
+      picture,
+    })
+  })
+
+  it("stays inside the picture and inside the limits of time", () => {
+    expect(gestureOf(from(10, 500), from(-50, 900, 90_000), box, picture)).toMatchObject({
+      to: { x: 0, y: 1066 },
+      durationMs: 3_000,
+    })
+    expect(gestureOf(from(1, 1), from(1, 1, 90_000), box, picture)).toMatchObject({
+      durationMs: 10_000,
+    })
+  })
+})
+
+describe("the text field", () => {
+  const press = (change: object) => ({
+    key: "Enter",
+    shiftKey: false,
+    isComposing: false,
+    keyCode: 13,
+    ...change,
+  })
+
+  it("sends with Enter, but not in the middle of a conversion or with Shift", () => {
+    expect(sendsText(press({}))).toBe(true)
+    expect(sendsText(press({ shiftKey: true }))).toBe(false)
+    expect(sendsText(press({ isComposing: true }))).toBe(false)
+    expect(sendsText(press({ keyCode: 229 }))).toBe(false)
+    expect(sendsText(press({ key: "a" }))).toBe(false)
+  })
+
+  const field = (value: string, change: Partial<TextFieldProps> = {}) =>
+    renderToStaticMarkup(
+      createElement(TextField, {
+        t: textIn(SCREEN_EN),
+        value,
+        enabled: true,
+        sending: null,
+        now: 0,
+        onValue: () => {},
+        onSend: () => {},
+        onCancel: () => {},
+        ...change,
+      }),
+    )
+  const sendDisabled = (html: string) => /<button[^>]*data-dsnd-send[^>]*disabled/.test(html)
+
+  it("counts the characters left and holds back what cannot be typed", () => {
+    expect(field("abc")).toContain("197")
+    expect(sendDisabled(field("abc"))).toBe(false)
+    expect(sendDisabled(field(""))).toBe(true)
+    expect(field("")).not.toContain('role="alert"')
+    for (const [value, key] of [
+      ["日本語", "text.unsupported"],
+      ["x".repeat(201), "text.too-long"],
+      ["\n".repeat(6), "text.too-many-lines"],
+    ] as const) {
+      const html = field(value)
+      expect(html).toContain(textIn(SCREEN_EN)(key, { characters: 200, lineBreaks: 5 }))
+      expect(sendDisabled(html)).toBe(true)
+    }
+    expect(sendDisabled(field("abc", { enabled: false }))).toBe(true)
+  })
+
+  it("shows how long it takes, and can be stopped once", () => {
+    const sending = { id: 1, startedAt: 1_000, cancelling: false }
+    const html = field("abc", { enabled: false, sending, now: 13_400 })
+    expect(html).toContain("12 s")
+    expect(html).toMatch(/<textarea[^>]*readOnly|<textarea[^>]*readonly/i)
+    expect(html).toMatch(/data-dsnd-cancel/)
+    const stopping = field("abc", { sending: { ...sending, cancelling: true }, now: 13_400 })
+    expect(stopping).toMatch(/<button[^>]*data-dsnd-cancel[^>]*disabled/)
+  })
+})
+
+describe("the view of the screen", () => {
+  it("shows who operates, the bot's request and what the person can use", () => {
+    const request = { id: "r1", reason: "Log in to the bank", since: 1 }
+    const asked = render({ ...LIVE, request })
+    expect(asked).toContain("Log in to the bank")
+    expect(asked).toContain(SCREEN_EN["holder.agent"])
+    expect(asked).toContain("data-dsnd-take")
+    expect(asked).toContain("data-dsnd-decline")
+    expect(asked).not.toContain("<textarea")
+    const self = render({ ...LIVE, request, holder: "self" })
+    expect(self).not.toContain("data-dsnd-decline")
+    expect(self).toContain("<textarea")
+    expect(self).toContain('data-dsnd-key="back"')
+    expect(self).toContain(SCREEN_EN["warning.vm"]?.replaceAll("'", "&#x27;"))
+    const busy = render({
+      ...LIVE,
+      holder: "self",
+      sending: { id: 1, startedAt: 0, cancelling: false },
+    })
+    expect(busy).toMatch(/<button[^>]*data-dsnd-key="back"[^>]*disabled/)
+  })
+
+  it("explains a known problem in its own words and an unknown one as it came", () => {
+    const known = render({
+      ...LIVE,
+      holder: "self",
+      problem: { code: "no_text_field", message: "raw" },
+    })
+    expect(known).toContain(SCREEN_EN["problem.no_text_field"]?.replaceAll("'", "&#x27;"))
+    expect(known).not.toContain("raw")
+    expect(render({ ...LIVE, problem: { code: "failed", message: "adb is gone" } })).toContain(
+      "adb is gone",
+    )
+    for (const texts of [SCREEN_EN, SCREEN_JA]) {
+      for (const code of KNOWN_PROBLEMS) {
+        expect(() => render({ ...LIVE, problem: { code, message: "" } }, texts)).not.toThrow()
+      }
+      for (const holder of ["agent", "stopping", "self", "returning", "other"] as const) {
+        expect(() => render({ ...LIVE, holder }, texts)).not.toThrow()
+      }
+    }
+  })
+
   const render = (state: ScreenState, texts = SCREEN_EN, now = NOW) =>
     renderToStaticMarkup(
       createElement(ScreenView, {
@@ -291,7 +581,8 @@ describe("the view of the screen", () => {
         state,
         now,
         frame: { presentation: "popover", bounds: { width: "400px", height: "800px" } },
-        onReconnect: () => {},
+        reaches: "vm",
+        actions: NO_ACTIONS,
       }),
     )
 
@@ -304,7 +595,7 @@ describe("the view of the screen", () => {
     expect(html).toContain(
       `${two(taken.getHours())}:${two(taken.getMinutes())}:${two(taken.getSeconds())}`,
     )
-    expect(html).not.toContain("<button")
+    expect(html).not.toContain(SCREEN_EN["screen.reconnect"])
   })
 
   it("has no picture without a screen, but the reason", () => {

@@ -1,10 +1,11 @@
 import type { ConnectorJson, ConnectorRun } from "@loutres/dsh-connectors/contract"
 import { describe, expect, it, vi } from "vitest"
 import type { DeviceSession } from "../../src/android-device"
+import type { ScreenDown, ScreenUp } from "../../src/android-device/screen/contract"
 import { createPhoneConnector } from "../../src/connector-phone/host/connector"
 import { AgentCallError } from "../../src/vm-agent"
 import { recordingEnvironment } from "../connector-android/support"
-import { fakeDesk, sync } from "./support"
+import { fakeDesk, phoneControl, sync } from "./support"
 
 const TOOLS = [
   "find",
@@ -13,6 +14,7 @@ const TOOLS = [
   "launch",
   "release",
   "request",
+  "request_handoff",
   "screenshot",
   "status",
   "swipe",
@@ -28,11 +30,13 @@ async function connected(botId = "b1") {
   await sync(desk)
   const reads: unknown[] = []
   const temporary: Uint8Array[] = []
+  const control = phoneControl()
   const connector = createPhoneConnector({
     desk,
     icon: { kind: "builtin", name: "phone" },
     deadline: (ms) => AbortSignal.timeout(ms),
     clock: { now: () => 0, later: () => () => {} },
+    control,
     async withTemporaryApk(data, use) {
       temporary.push(data)
       return use("/tmp/x/app.apk")
@@ -69,7 +73,7 @@ async function connected(botId = "b1") {
     await call("request", { reason: "sign in" })
     await desk.act("b1", { type: "route", phoneId: "p1" })
   }
-  return { ...world, desk, connector, call, callWith, toolOf, run, reads, temporary, lend }
+  return { ...world, desk, control, connector, call, callWith, toolOf, run, reads, temporary, lend }
 }
 
 describe("the phone connector", () => {
@@ -228,6 +232,123 @@ describe("the tools", () => {
   })
 })
 
+describe("a person who takes the phone over", () => {
+  type World = Awaited<ReturnType<typeof connected>>
+  async function watched(world: World) {
+    const stream = world.connector.panel?.streams.find((entry) => entry.name === "screen")
+    const closing = new AbortController()
+    const items: ScreenDown[] = []
+    const queue: ScreenUp[] = []
+    let wake: () => void = () => {}
+    async function* uplink() {
+      while (!closing.signal.aborted) {
+        const item = queue.shift()
+        if (item !== undefined) yield item
+        else
+          await new Promise<void>((resolve) => {
+            wake = resolve
+          })
+      }
+    }
+    const down = stream?.open({ ...world.run, uplink: uplink(), signal: closing.signal } as never)
+    const reading = (async () => {
+      for await (const item of down ?? []) items.push(item as ScreenDown)
+    })()
+    return {
+      items,
+      send(item: ScreenUp) {
+        queue.push(item)
+        wake()
+      },
+      holder: () => {
+        const last = items.filter((item) => item.type === "control").at(-1)
+        return last?.type === "control" ? last.holder : undefined
+      },
+      async close() {
+        closing.abort()
+        wake()
+        await reading
+      },
+    }
+  }
+  const TAP = {
+    type: "tap",
+    x: 1,
+    y: 1,
+    durationMs: null,
+    picture: { width: 480, height: 1067, screen: { width: 1080, height: 2400 } },
+  } as const
+
+  it("ends the bot's typing, operates, and gives the phone back when the panel closes", async () => {
+    const world = await connected()
+    const { call, lend, phoneOf, connector } = world
+    await lend()
+    const typing = call("type", { text: "long" })
+    typing.catch(() => undefined)
+    await vi.waitFor(() => expect(phoneOf().finishInput).toBeDefined())
+    const panel = await watched(world)
+    panel.send({ type: "take" })
+    await vi.waitFor(() => expect(panel.holder()).toBe("self"))
+    await expect(typing).rejects.toThrow(/^USER_IN_CONTROL/)
+    expect(phoneOf().interrupts).toBe(1)
+    expect(connector.status?.read({ kind: "bot", id: "b1" })).toMatchObject({
+      operatedBy: "person",
+    })
+    await expect(call("key", { keys: ["back"] })).rejects.toThrow(/^USER_IN_CONTROL/)
+    await expect(call("release")).rejects.toThrow(/^USER_IN_CONTROL/)
+    const before = phoneOf().calls.filter((made) => made === "input").length
+    panel.send(TAP)
+    await vi.waitFor(() =>
+      expect(phoneOf().calls.filter((made) => made === "input")).toHaveLength(before + 1),
+    )
+    await panel.close()
+    expect((await call("key", { keys: ["back"] })).text).toMatch(/a person operated/)
+    expect(phoneOf().stops).toBe(0)
+  })
+
+  it("keeps out a bot's call that was waiting for the check of the network", async () => {
+    const world = await connected()
+    const { call, lend, phoneOf, control } = world
+    await lend()
+    await call("key", { keys: ["back"] })
+    const calls = phoneOf().calls.length
+    phoneOf().duringNetwork = async () => {
+      if (control.view("b1").controller === "agent") control.take("b1", Symbol("viewer"))
+    }
+    await expect(call("key", { keys: ["back"] })).rejects.toThrow(/^USER_IN_CONTROL/)
+    expect(phoneOf().calls).toHaveLength(calls)
+  })
+
+  it("forgets the bot's screenshot once the person hands back", async () => {
+    const { call, lend, control, run } = await connected()
+    await lend()
+    await call("key", { keys: ["back"] })
+    const size = { width: 1080, height: 2400 }
+    run.attachment.frames.remember({ screen: size, region: { x: 0, y: 0, ...size }, model: size })
+    const viewer = Symbol("viewer")
+    control.take("b1", viewer)
+    control.release("b1", viewer, "handed-back")
+    await expect(call("tap", { x: 1, y: 1 })).rejects.toThrow(/SCREENSHOT_REQUIRED/)
+  })
+
+  it("is refused without a usable phone, and so is the bot's request", async () => {
+    const world = await connected()
+    const panel = await watched(world)
+    panel.send({ type: "take" })
+    await vi.waitFor(() =>
+      expect(panel.items).toContainEqual(
+        expect.objectContaining({ type: "refused", code: "take_failed" }),
+      ),
+    )
+    expect(panel.holder()).toBe("agent")
+    await expect(world.call("request_handoff", { reason: "log in" })).rejects.toThrow(
+      /phone_request/,
+    )
+    expect(world.control.view("b1").request).toBeUndefined()
+    await panel.close()
+  })
+})
+
 describe("the panel", () => {
   async function opened() {
     const world = await connected()
@@ -284,8 +405,10 @@ describe("the panel", () => {
     const stream = connector.panel?.streams.find((entry) => entry.name === "screen")
     const first = async () => {
       const closing = new AbortController()
-      const items = stream?.open({ ...run, signal: closing.signal } as never)
+      async function* uplink() {}
+      const items = stream?.open({ ...run, uplink: uplink(), signal: closing.signal } as never)
       for await (const item of items ?? []) {
+        if ((item as ScreenDown).type === "control") continue
         closing.abort()
         return item
       }

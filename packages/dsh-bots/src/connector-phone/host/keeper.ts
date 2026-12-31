@@ -117,6 +117,10 @@ export class PhoneKeeper {
     }
   }
 
+  async interrupt(phoneId: string): Promise<void> {
+    await this.connection(phoneId, "operate").device.interrupt()
+  }
+
   inTurn<T>(phoneId: string, work: () => Promise<T>): Promise<T> {
     const turn = (this.turns.get(phoneId) ?? Promise.resolve()).then(async () => {
       this.active.add(phoneId)

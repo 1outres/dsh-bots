@@ -2,7 +2,9 @@ import type { CSSProperties } from "react"
 import { ScreenPanel, type ScreenPanelProps } from "../../android-device/entries/screen-panel"
 import { PANEL_CSS } from "./styles"
 
-export function AndroidPanel(props: ScreenPanelProps) {
+export type AndroidPanelProps = Omit<ScreenPanelProps, "reaches">
+
+export function AndroidPanel(props: AndroidPanelProps) {
   const { frame } = props
   const style =
     frame.presentation === "side"
@@ -14,7 +16,7 @@ export function AndroidPanel(props: ScreenPanelProps) {
   return (
     <div className="dsan-panel" style={style}>
       <style>{PANEL_CSS}</style>
-      <ScreenPanel {...props} />
+      <ScreenPanel {...props} reaches="vm" />
     </div>
   )
 }

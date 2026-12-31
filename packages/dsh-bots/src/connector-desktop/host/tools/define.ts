@@ -6,6 +6,7 @@ import type {
   ParameterTool,
   ToolResult,
 } from "@loutres/dsh-connectors/contract"
+import { userInControl, withNotices } from "../../../handoff"
 import {
   AgentCallError,
   AgentResponseError,
@@ -50,7 +51,6 @@ export interface DesktopToolDeps {
 }
 
 export const EXCLUSIVE_DISPLAY = "display"
-export const USER_IN_CONTROL = "USER_IN_CONTROL"
 
 const NOTICES: Record<DesktopNotice, string> = {
   "control-returned":
@@ -84,15 +84,6 @@ export function explain(error: unknown, session: DesktopSession): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-function withNotices(result: ToolResult, notices: readonly DesktopNotice[]): ToolResult {
-  if (notices.length === 0) return result
-  const lines = notices.map((notice) => NOTICES[notice])
-  return {
-    ...result,
-    text: [...lines, ...(result.text === undefined ? [] : [result.text])].join("\n\n"),
-  }
-}
-
 export function argumentFields(args: object): ConnectorPreview["fields"] {
   return Object.entries(args)
     .filter(([, value]) => value !== undefined)
@@ -119,9 +110,7 @@ export function desktopTool<const S extends Parameters>(
       const typed = args as ArgsOf<S>
       const kind = typeof spec.kind === "function" ? spec.kind(typed) : spec.kind
       if (kind === "operate" && deps.control.view(run.target.id).controller === "human") {
-        throw new Error(
-          `${USER_IN_CONTROL}: a person is operating this desktop now. Do not retry in a loop; continue with other work or ask them to hand it back.`,
-        )
+        throw userInControl("this desktop")
       }
       const desktopRun = desktopRunOf(run, spec.vault === true)
       let result: ToolResult
@@ -130,7 +119,7 @@ export function desktopTool<const S extends Parameters>(
       } catch (error) {
         throw explain(error, desktopRun.attachment)
       }
-      return withNotices(result, deps.control.takeNotices(desktopRun.subject.id))
+      return withNotices(result, deps.control.takeNotices(desktopRun.subject.id), NOTICES)
     },
   }
   return tool

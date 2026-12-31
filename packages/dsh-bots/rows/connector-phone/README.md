@@ -24,13 +24,13 @@ The settings hold what is fixed about a phone. Who has it is state, in the stora
 - **Desk** (`src/host/desk.ts`): carries out the owner's commands and the bots' calls.
 - **Keeper** (`src/host/keeper.ts`): brings each phone's network to what the pool says. It checks before and after every call and every 30 seconds, and closes at once, ending a running call, when the connector goes off, the phone is released, DSH ends or the settings change. DSH kills itself 5 seconds after it begins to stop, so the keeper then sends the command to go offline before anything else and gives up after 4 seconds.
 - **Agents** (`src/host/device/`, `agent/`): two Python processes on the Host for each phone, one for control and one for the bot's calls, with the shared agent of [android-device](../android-device/README.md). They speak JSON-RPC over their standard input and output only, so nothing listens on a port. adb's own server is the Host's and listens on 127.0.0.1:5037, where every local user of the Host can reach it.
-- **Panel** (`src/client/`): two tabs in the Phone panel of every bot that has the connector on. **Screen** shows the bot's phone in still pictures while it is lent, routed and online, and otherwise why not; it only watches. **Manage phones** is the pool with the owner's commands.
+- **Panel** (`src/client/`): two tabs in the Phone panel of every bot that has the connector on. **Screen** shows the bot's phone in still pictures while it is lent, routed and online, and otherwise why not, and lets a person take over and operate it as in the [Android panel](../connector-android/README.md). **Manage phones** is the pool with the owner's commands.
 
 The bot's VM gets neither USB nor adb. Installing an app copies the `.apk` from the VM into a private temporary folder of the Host.
 
 ## Tools
 
-All `allow` except `phone_request` and `phone_install`, which ask the owner, in every session of the bot. An `.apk` that changed after the approval is refused. The tools that operate the phone are those of the `android` connector with the prefix `phone_`: tree, find, tap, swipe, type, key, screenshot, launch and install. No tool takes a phone as an argument.
+All `allow` except `phone_request` and `phone_install`, which ask the owner, in every session of the bot. An `.apk` that changed after the approval is refused. The tools that operate the phone are those of the `android` connector with the prefix `phone_`: tree, find, tap, swipe, type, key, screenshot, launch, install and request_handoff. No tool takes a phone as an argument.
 
 | Tool            | What it does                                                                                               |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |

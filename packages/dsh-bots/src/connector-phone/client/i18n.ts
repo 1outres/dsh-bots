@@ -2,6 +2,9 @@ const EN = {
   title: "Real phones",
   "tab.screen": "Screen",
   "tab.manage": "Manage phones",
+  "leave.question":
+    "Leaving the screen hands the phone back to the bot and stops what you are sending.",
+  "leave.confirm": "Hand back and go",
   "status.connecting": "Connecting…",
   "status.disconnected": "Disconnected",
   reconnect: "Reconnect",
@@ -67,6 +70,8 @@ const JA: { readonly [Key in MessageKey]: string } = {
   title: "実機",
   "tab.screen": "画面",
   "tab.manage": "端末の管理",
+  "leave.question": "画面を離れると、操作をボットに返し、送信中の文字も止まります。",
+  "leave.confirm": "返して移る",
   "status.connecting": "接続しています…",
   "status.disconnected": "切断しました",
   reconnect: "再接続",

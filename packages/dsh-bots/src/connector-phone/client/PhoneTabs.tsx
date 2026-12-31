@@ -33,3 +33,25 @@ export function PhoneTabs({ t, tab, onTab, children }: PhoneTabsProps) {
     </>
   )
 }
+
+export interface LeaveQuestionProps {
+  readonly t: Translate
+  onLeave(): void
+  onStay(): void
+}
+
+export function LeaveQuestion({ t, onLeave, onStay }: LeaveQuestionProps) {
+  return (
+    <div className="dsph-line" role="alert">
+      <p className="dsph-meta" data-tone="warning">
+        {t("leave.question")}
+      </p>
+      <button type="button" className="dsph-button" data-primary="" onClick={onLeave}>
+        {t("leave.confirm")}
+      </button>
+      <button type="button" className="dsph-button" onClick={onStay}>
+        {t("cancel")}
+      </button>
+    </div>
+  )
+}

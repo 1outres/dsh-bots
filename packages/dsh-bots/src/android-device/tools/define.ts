@@ -5,6 +5,7 @@ import type {
   ParameterTool,
   ToolResult,
 } from "@loutres/dsh-connectors/contract"
+import { type HumanControl, USER_IN_CONTROL, withNotices } from "../../handoff"
 import {
   AgentCallError,
   AgentResponseError,
@@ -12,6 +13,7 @@ import {
   ScreenshotRequiredError,
 } from "../../vm-agent"
 import type { InstallResult } from "../contract"
+import { requireBotInControl } from "../guard"
 import { ensureRunning } from "../running"
 import type { DeviceSession } from "../session"
 import { type DeviceWording, screenshotTool, toolName } from "../wording"
@@ -26,22 +28,42 @@ export interface DeviceToolSpec<S extends Parameters> {
   readonly name: string
   readonly description: string
   readonly parameters: S
+  readonly kind: "observe" | "operate"
   readonly stopped?: true
+  readonly concurrent?: true
   readonly maxResultChars?: number
   readonly title: string
+  check?(args: ArgsOf<S>): void
   run(args: ArgsOf<S>, run: DeviceRun): Promise<ToolResult>
 }
 
 export interface DeviceToolDeps {
   readonly wording: DeviceWording
+  readonly control: HumanControl
+  deadline(ms: number): AbortSignal
+  now(): number
   bootDeadline(): AbortSignal
   installApk(run: DeviceRun, path: string): Promise<InstallResult>
 }
 
 const EXCLUSIVE_SCREEN = "screen"
 
-function explain(error: unknown, session: DeviceSession, wording: DeviceWording): Error {
+function interruption(kind: DeviceToolSpec<Parameters>["kind"], { owned }: DeviceWording): Error {
+  return new Error(
+    kind === "operate"
+      ? `${USER_IN_CONTROL}: a person took over ${owned} and stopped this call; part of it may have been done. Do not retry in a loop; continue with other work or ask them to hand it back.`
+      : `interrupted: a person operates ${owned} and stopped this reading; call it again.`,
+  )
+}
+
+function explain(
+  error: unknown,
+  kind: DeviceToolSpec<Parameters>["kind"],
+  session: DeviceSession,
+  wording: DeviceWording,
+): Error {
   if (error instanceof AgentCallError) {
+    if (error.code === "interrupted") return interruption(kind, wording)
     if (error.code === "screen_changed") {
       session.frames.forget()
       return new ScreenshotRequiredError(
@@ -63,6 +85,14 @@ function explain(error: unknown, session: DeviceSession, wording: DeviceWording)
     )
   }
   return error instanceof Error ? error : new Error(String(error))
+}
+
+function noticesOf(wording: DeviceWording) {
+  const look = `Look again (${toolName(wording, "tree")} or ${screenshotTool(wording)}) before using earlier element ids or coordinates.`
+  return {
+    "control-returned": `Note: a person operated ${wording.owned} since your last action, and may not have finished. ${look}`,
+    reconnected: `Note: the connection to ${wording.owned} was opened again. ${look}`,
+  }
 }
 
 function argumentFields(args: object): ConnectorPreview["fields"] {
@@ -99,15 +129,21 @@ export function deviceTool<const S extends Parameters>(
     description: spec.description,
     parameters: spec.parameters,
     permission: { default: "allow" },
-    ...(spec.stopped === true ? {} : { exclusive: EXCLUSIVE_SCREEN }),
+    ...(spec.stopped === true || spec.concurrent === true ? {} : { exclusive: EXCLUSIVE_SCREEN }),
     ...(spec.maxResultChars === undefined ? {} : { maxResultChars: spec.maxResultChars }),
     preview: (args) => ({ title: spec.title, fields: argumentFields(args) }),
     async execute(args, run) {
+      const { control, wording } = deps
+      const botId = run.target.id
+      if (spec.kind === "operate") requireBotInControl(control, botId, wording)
+      spec.check?.(args as ArgsOf<S>)
+      let result: ToolResult
       try {
-        return await runNow(args as ArgsOf<S>, run)
+        result = await runNow(args as ArgsOf<S>, run)
       } catch (error) {
-        throw explain(error, run.attachment, deps.wording)
+        throw explain(error, spec.kind, run.attachment, wording)
       }
+      return withNotices(result, control.takeNotices(botId), noticesOf(wording))
     },
   } satisfies DeviceTool
 }

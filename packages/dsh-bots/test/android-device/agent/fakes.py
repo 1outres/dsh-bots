@@ -33,10 +33,16 @@ class Commands:
     def __init__(self, answers):
         self.answers = answers
         self.calls = []
+        self.argvs = []
         self.timeouts = []
+        self.kills = 0
 
-    def run(self, argv, timeout):
-        line = " ".join(argv)
+    def kill(self):
+        self.kills += 1
+
+    def run(self, argv, timeout, stdin=b"", lasts=0):
+        line = " ".join([*argv[:-1], stdin.decode().removesuffix(" </dev/null\n")] if stdin else argv)
+        self.argvs.append(argv)
         self.calls.append(line)
         self.timeouts.append(timeout)
         for part, answer in self.answers.items():
@@ -80,3 +86,48 @@ class Field:
         text = words[2].replace("%s", " ")
         self.content += text[:int(self.STALE_AFTER_S / self.seconds_per_key)]
         return ""
+
+
+class LateField(Field):
+    def __init__(self, clock, seconds_per_key):
+        super().__init__(seconds_per_key=seconds_per_key)
+        self.clock = clock
+        self.arrivals = []
+
+    def xml(self, _=None):
+        self.content = "".join(char for at, char in sorted(self.arrivals, key=lambda key: key[0]) if at <= self.clock.now())
+        return super().xml()
+
+    def deliver(self, line):
+        text = shlex.split(line.split("shell ", 1)[1])[2].replace("%s", " ")
+        now = self.clock.now()
+        self.arrivals += [(now + (index + 1) * self.seconds_per_key, char) for index, char in enumerate(text)]
+        return len(text) * self.seconds_per_key
+
+
+class Picture:
+    def __init__(self, size):
+        self.size = size
+        self.reduced = None
+
+    def convert(self, _):
+        return self
+
+    def resize(self, size, reducing_gap):
+        self.reduced = (size, reducing_gap)
+        return Picture(size)
+
+    def save(self, out, form, quality):
+        out.write(b"\xff\xd8" + f"{form} {self.size} {quality}".encode())
+
+
+class Pillow:
+    def __init__(self, size=(1080, 2400), broken=False):
+        self.size = size
+        self.broken = broken
+
+    def open(self, data):
+        if self.broken:
+            raise OSError("cannot identify image file")
+        assert data.read().startswith(b"\xff\xd8")
+        return Picture(self.size)

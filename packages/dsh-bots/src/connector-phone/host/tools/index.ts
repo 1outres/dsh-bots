@@ -7,7 +7,9 @@ import {
   type DeviceToolDeps,
   deviceTools,
   type InstallResult,
+  type ScreenClock,
 } from "../../../android-device"
+import type { HumanControl } from "../../../handoff"
 import type { PhoneDesk } from "../desk"
 import { PHONE_WORDING } from "../wording"
 import { assignmentTools } from "./assignment"
@@ -17,6 +19,8 @@ const BOOT_TIMEOUT_MS = 3 * 60_000
 
 export interface PhoneToolsDeps {
   readonly desk: PhoneDesk
+  readonly clock: ScreenClock
+  readonly control: HumanControl
   deadline(ms: number): AbortSignal
   withTemporaryApk<T>(data: Uint8Array, use: (path: string) => Promise<T>): Promise<T>
 }
@@ -64,6 +68,9 @@ function withApproval(tool: DeviceTool, desk: PhoneDesk): DeviceTool {
 export function phoneTools(deps: PhoneToolsDeps): readonly DeviceTool[] {
   const shared: DeviceToolDeps = {
     wording: PHONE_WORDING,
+    control: deps.control,
+    deadline: deps.deadline,
+    now: deps.clock.now,
     bootDeadline: () => deps.deadline(BOOT_TIMEOUT_MS),
     installApk: (run, path) => installFromVm(deps, run, path),
   }

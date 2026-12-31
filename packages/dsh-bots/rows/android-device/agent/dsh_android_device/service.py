@@ -10,6 +10,7 @@ FORMATS = ("text", "json")
 INPUT_KINDS = ("tap", "swipe", "type", "key")
 START_WAIT_MS = 10_000
 SETTLE_S = 0.3
+HALT_POLL_S = 0.1
 DEFAULTS = TreeLimits()
 
 
@@ -26,8 +27,22 @@ class AndroidService:
 
     def call(self, method: str, p: dict, received: float) -> dict:
         with self._lock:
-            self._commands.end_at(received + self.budgets[method])
+            self._commands.begin(received, self.budgets[method])
             return getattr(self, method)(p)
+
+    def halt(self, seconds: float) -> bool:
+        deadline = self.clock.now() + seconds
+        self._commands.stop()
+        while not self._lock.acquire(timeout=HALT_POLL_S):
+            if self.clock.now() >= deadline:
+                return False
+            self._commands.kill()
+        self._lock.release()
+        settles_at = self._commands.settles_at
+        if settles_at > deadline:
+            return False
+        self.clock.sleep(max(0, settles_at - self.clock.now()))
+        return True
 
     def status(self, _: dict) -> dict:
         state = self._power.state()
@@ -83,12 +98,14 @@ class AndroidService:
             inputs.key(self._adb, params.strings(p, "keys"))
         elif kind == "tap":
             point = self._point(p, "at", self._screen(p))
-            inputs.tap(self._adb, point, params.integer(p, "duration_ms", None, 1, 10_000))
+            duration = params.integer(p, "duration_ms", None, 1, 10_000)
+            inputs.tap(self._adb, point, duration)
             done["point"] = {"x": point[0], "y": point[1]}
         else:
             size = self._screen(p)
-            inputs.swipe(self._adb, self._point(p, "from", size), self._point(p, "to", size),
-                         params.integer(p, "duration_ms", 300, 1, 10_000))
+            start, end = self._point(p, "from", size), self._point(p, "to", size)
+            duration = params.integer(p, "duration_ms", 300, 1, 10_000)
+            inputs.swipe(self._adb, start, end, duration)
         return {**done, "foreground": self._settled_foreground()}
 
     def screenshot(self, _: dict) -> dict:

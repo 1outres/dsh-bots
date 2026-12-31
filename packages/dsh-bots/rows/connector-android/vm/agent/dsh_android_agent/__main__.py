@@ -4,6 +4,7 @@ import socket
 
 from dsh_android_device.adb import Adb
 from dsh_android_device.commands import BoundedCommands, SystemClock, SystemCommands
+from dsh_android_device.interrupt import InterruptService
 from dsh_android_device.server import serve
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
@@ -36,7 +37,7 @@ def main():
     commands, adb, emulator = lane()
     operate = AndroidService(adb, emulator, clock, SnapshotStore(), commands)
     commands, adb, emulator = lane()
-    server = serve(args.socket, (operate, WatchService(adb, emulator, clock, commands)))
+    server = serve(args.socket, (operate, WatchService(adb, emulator, clock, commands), InterruptService(operate, clock)))
     notify_ready()
     server.serve_forever()
 

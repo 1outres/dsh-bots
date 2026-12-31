@@ -193,8 +193,8 @@ describe("the package kinds", () => {
     expect([UI_ROW, ...plugins, ...libraries].sort()).toEqual(rowDirectoryNames(root))
   })
 
-  it("list the Android device and the VM agent parts as the library rows", () => {
-    expect(libraries).toEqual(["android-device", "vm-agent"])
+  it("list the Android device, the handoff and the VM agent parts as the library rows", () => {
+    expect(libraries).toEqual(["android-device", "handoff", "vm-agent"])
   })
 
   it("keep the row ids of the packages they replace", () => {

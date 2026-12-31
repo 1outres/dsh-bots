@@ -10,6 +10,7 @@ export function keyboardTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "type",
+        kind: "operate",
         description: `Type text into the focused field of ${wording.name} (tap the field first). At most ${TYPED_TEXT_LIMITS.characters} characters of printable ASCII and ${TYPED_TEXT_LIMITS.lineBreaks} line breaks (Enter), slowly: up to a second per character. The field is read before and after, so success means that it holds the text; text_unconfirmed means that characters may be missing. Without a focused text field nothing is typed (no_text_field). Not supported: other text, such as Japanese (unsupported_text). Never type a password you were not given in this conversation.`,
         parameters: { text: { type: "string", required: true } },
         title: `Type on ${wording.owned}?`,
@@ -30,6 +31,7 @@ export function keyboardTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "key",
+        kind: "operate",
         description: `Press ${wording.name}'s keys in order, 1 to ${MAX_KEYS} of them, like ["back"] or ["home"]. wake turns the screen on.`,
         parameters: {
           keys: { type: "array", items: { type: "string", enum: KEYS }, required: true },

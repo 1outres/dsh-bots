@@ -2,10 +2,10 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { en, ja } from "../../src/connector-phone/client/i18n"
-import { PhoneTabs } from "../../src/connector-phone/client/PhoneTabs"
+import { LeaveQuestion, PhoneTabs } from "../../src/connector-phone/client/PhoneTabs"
 import { PoolPanelView } from "../../src/connector-phone/client/PoolPanelView"
 import { PoolSession } from "../../src/connector-phone/client/pool-session"
-import { firstTab } from "../../src/connector-phone/client/tabs"
+import { firstTab, tabChange } from "../../src/connector-phone/client/tabs"
 import type { PhoneView, PoolDown } from "../../src/connector-phone/shared/pool"
 import { fakeDesk, sync } from "./support"
 
@@ -103,6 +103,18 @@ describe("the tabs of the panel", () => {
     expect(firstTab({ pool: pool({ stage: "leased", botId: "b1" }), botId: "b1" })).toBe("screen")
     expect(firstTab({ pool: pool({ stage: "leased", botId: "b2" }), botId: "b1" })).toBe("manage")
     expect(firstTab({ pool: pool({ stage: "kept", botId: "b1" }), botId: "b1" })).toBe("manage")
+  })
+
+  it("ask before they end the person's control", () => {
+    expect(tabChange("screen", "manage", true)).toBe("ask")
+    expect(tabChange("screen", "manage", false)).toBe("switch")
+    expect(tabChange("screen", "screen", true)).toBe("stay")
+    expect(tabChange("manage", "screen", false)).toBe("switch")
+    const html = renderToStaticMarkup(
+      createElement(LeaveQuestion, { t, onLeave: () => {}, onStay: () => {} }),
+    )
+    expect(html).toContain(en["leave.question"])
+    expect(html.match(/<button/g)).toHaveLength(2)
   })
 
   it("name both parts and mark the open one", () => {

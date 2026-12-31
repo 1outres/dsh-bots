@@ -17,7 +17,7 @@ class WatchService:
 
     def call(self, method: str, p: dict, received: float) -> dict:
         with self._lock:
-            self._commands.end_at(received + self.budgets[method])
+            self._commands.begin(received, self.budgets[method])
             return getattr(self, method)(p)
 
     def still(self, _: dict) -> dict:

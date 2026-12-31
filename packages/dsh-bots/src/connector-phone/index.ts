@@ -7,6 +7,7 @@ import z from "@deepseek-ai/schemastery"
 import { type Bot, checkTargetContract } from "@loutres/dsh-bot-core"
 import type { ConnectorHub, ConnectorIcon } from "@loutres/dsh-connectors/contract"
 import type { ScreenClock } from "../android-device"
+import { HumanControl } from "../handoff"
 import { phoneBots } from "./host/bots"
 import { createPhoneConnector } from "./host/connector"
 import { PhoneDesk } from "./host/desk"
@@ -15,6 +16,7 @@ import { checkInventory, type PhoneSpec } from "./host/inventory"
 import { PHONE_DOMAIN } from "./host/pool/domain"
 import { openPoolStore, type PoolRecords } from "./host/pool/store"
 import { createTicker } from "./host/ticker"
+import { PHONE_HANDOFF } from "./host/wording"
 import { withTemporaryApk } from "./node/files"
 import { startProcess } from "./node/process"
 
@@ -133,6 +135,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return () => clearTimeout(timer)
     },
   }
+  const control = new HumanControl(clock.now, PHONE_HANDOFF)
   const ticker = createTicker({
     everyMs: CHECK_EVERY_MS,
     async work() {
@@ -154,7 +157,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.effect(
     () =>
       hub.registerConnector(
-        createPhoneConnector({ desk, icon, clock, deadline, withTemporaryApk }),
+        createPhoneConnector({ desk, control, icon, clock, deadline, withTemporaryApk }),
       ),
     "phone: connector",
   )

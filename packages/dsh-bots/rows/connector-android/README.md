@@ -41,20 +41,21 @@ Turning the connector off stops the emulator (`vm/bin/emulator-stop`: it powers 
 
 ## Tools
 
-All `allow`, in every session of the bot. All but `android_status` are `exclusive: "screen"` and start Android when it is stopped, waiting up to 10 minutes (measured: 135 to 200 s the first time, then 35 to 150 s); the result then says that it was started.
+All `allow`, in every session of the bot. All but `android_status` and `android_request_handoff` are `exclusive: "screen"`; all but `android_status` start Android when it is stopped, waiting up to 10 minutes (measured: 135 to 200 s the first time, then 35 to 150 s); the result then says that it was started.
 
-| Tool                 | What it does                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `android_status`     | stopped, booting or running; version, screen size, the app in front. Starts nothing |
-| `android_tree`       | The screen's elements as lines `[id] role "name" text=… id=… states`; start here    |
-| `android_find`       | Elements by role, name, text, resource id, states                                   |
-| `android_tap`        | Tap or long-press an element's centre, or a point of the latest screenshot          |
-| `android_swipe`      | Scroll or drag between two such points                                              |
-| `android_type`       | Printable ASCII into the focused text field, confirmed by reading it back           |
-| `android_key`        | back, home, recents, enter, wake and other keys                                     |
-| `android_screenshot` | The whole screen as an image                                                        |
-| `android_launch`     | Open an app by its package name                                                     |
-| `android_install`    | Install or update one `.apk` of the workspace                                       |
+| Tool                      | What it does                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `android_status`          | stopped, booting or running; version, screen size, the app in front. Starts nothing |
+| `android_tree`            | The screen's elements as lines `[id] role "name" text=… id=… states`; start here    |
+| `android_find`            | Elements by role, name, text, resource id, states                                   |
+| `android_tap`             | Tap or long-press an element's centre, or a point of the latest screenshot          |
+| `android_swipe`           | Scroll or drag between two such points                                              |
+| `android_type`            | Printable ASCII into the focused text field, confirmed by reading it back           |
+| `android_key`             | back, home, recents, enter, wake and other keys                                     |
+| `android_screenshot`      | The whole screen as an image                                                        |
+| `android_launch`          | Open an app by its package name                                                     |
+| `android_install`         | Install or update one `.apk` of the workspace                                       |
+| `android_request_handoff` | Ask a person to take over, and wait until they hand back (10 minutes, at most 30)   |
 
 Element ids hold a random part made when the agent starts, and their numbers never start again while it runs, so an old id never names another element. An element id is tapped only while the same element is at the same place; the agent reads the screen again first and otherwise fails with `stale_element`. A screen that keeps moving cannot be read (`ui_not_idle`), and text beyond ASCII cannot be typed (`unsupported_text`); there is no silent substitute.
 
@@ -64,7 +65,7 @@ Every call has a time limit in the shared agent (`limits.py`), counted from when
 
 ## Panel
 
-The Android panel shows the screen while it is open, about one picture every two seconds and every three while the bot types; it cannot operate the device yet. It never starts Android. Watching costs CPU: on the VM named above an unchanged home screen took 53% of one CPU watched and 40% unwatched; a changing one took about 200%. Typing took as long as before, and no character was lost (two runs each). Apps that forbid screenshots show as black.
+The Android panel shows the screen while it is open, about one picture every two seconds and every three while the bot types. Opening it never starts Android; a button does. A person takes over there, taps, swipes, presses keys and sends text (printable ASCII only, as slowly as `android_type`), and hands back; closing the panel hands back too, looking at another browser tab does not. Meanwhile the tools that change the screen fail with `USER_IN_CONTROL`, and the bot can still read it. On the VM named above a take during a long `android_type` took up to 5 seconds, because the characters Android already got come first; a take during a swipe waits for its end. A picture that is late takes no taps, only keys and text. Watching costs CPU: on the VM named above an unchanged home screen took 53% of one CPU watched and 40% unwatched; a changing one took about 200%. Typing took as long as before, and no character was lost (two runs each). Apps that forbid screenshots show as black.
 
 ## Adding settings of the device
 

@@ -3,21 +3,31 @@ import {
   type AndroidDevice,
   createStillFeed,
   type DeviceSession,
+  forgetOnReturn,
+  guardedDevice,
+  type PersonDevice,
+  requireBotInControl,
   type ScreenClock,
   screenshotTool,
+  typedByAdb,
 } from "../../android-device"
+import type { HumanControl } from "../../handoff"
 import { FrameMemory } from "../../vm-agent"
 import type { PhoneDesk } from "./desk"
 import { PHONE_WORDING } from "./wording"
 
-export function deviceOfBot(desk: Pick<PhoneDesk, "look" | "use">, botId: string): AndroidDevice {
+export function deviceOfBot(
+  desk: Pick<PhoneDesk, "look" | "use">,
+  botId: string,
+  allowed: () => void,
+): AndroidDevice {
   let known: string | undefined
   const onSame = <T>(signal: AbortSignal, work: (device: AndroidDevice) => Promise<T>) =>
     desk.use(botId, signal, async ({ device, epoch }) => {
       if (epoch !== known) {
         throw new Error("the connection to the phone changed during this call; look at it again")
       }
-      return work(device)
+      return work(guardedDevice(device, allowed))
     })
   return {
     status: (signal) => desk.look(botId, signal),
@@ -37,19 +47,53 @@ export function deviceOfBot(desk: Pick<PhoneDesk, "look" | "use">, botId: string
   }
 }
 
-export function phoneAttachment(
-  desk: PhoneDesk,
-  clock: ScreenClock,
-): ConnectorAttachmentSource<DeviceSession> {
+export function personOfBot(
+  desk: Pick<PhoneDesk, "interrupt" | "use">,
+  botId: string,
+): PersonDevice {
+  const whole = new AbortController().signal
+  const input: PersonDevice["input"] = (what, gate) =>
+    desk.use(botId, whole, async ({ device }) => {
+      gate()
+      await device.start(whole)
+      gate()
+      return device.input(what, whole)
+    })
+  return {
+    interrupt: () => desk.interrupt(botId),
+    start: () => desk.use(botId, whole, ({ device }) => device.start(whole)),
+    input,
+    text: typedByAdb(input),
+  }
+}
+
+export interface PhoneAttachmentDeps {
+  readonly desk: PhoneDesk
+  readonly clock: ScreenClock
+  readonly control: HumanControl
+}
+
+export function phoneAttachment({
+  desk,
+  clock,
+  control,
+}: PhoneAttachmentDeps): ConnectorAttachmentSource<DeviceSession> {
   return {
     async open({ target }) {
+      const frames = new FrameMemory(screenshotTool(PHONE_WORDING))
+      const off = forgetOnReturn(frames, control, target.id)
       return {
         value: {
-          device: deviceOfBot(desk, target.id),
-          frames: new FrameMemory(screenshotTool(PHONE_WORDING)),
+          device: deviceOfBot(desk, target.id, () =>
+            requireBotInControl(control, target.id, PHONE_WORDING),
+          ),
+          frames,
+          person: personOfBot(desk, target.id),
           screen: createStillFeed({ still: (signal) => desk.still(target.id, signal) }, clock),
         },
-        async dispose() {},
+        async dispose() {
+          off()
+        },
       }
     },
   }

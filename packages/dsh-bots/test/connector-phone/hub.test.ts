@@ -7,7 +7,7 @@ import { createPhoneConnector } from "../../src/connector-phone/host/connector"
 import { PhoneDesk } from "../../src/connector-phone/host/desk"
 import { openPoolStore } from "../../src/connector-phone/host/pool/store"
 import { recordingEnvironment } from "../connector-android/support"
-import { FakePhone, P1, signal, sync } from "./support"
+import { FakePhone, P1, phoneControl, signal, sync } from "./support"
 
 const TARGET = { kind: "bot", id: "b1" } as const
 
@@ -72,6 +72,7 @@ describe("the phone connector on the real connector platform", () => {
         icon: { kind: "builtin", name: "phone" },
         deadline: (ms) => AbortSignal.timeout(ms),
         clock: { now: () => 0, later: () => () => {} },
+        control: phoneControl(),
         withTemporaryApk: (_data, use) => use("/tmp/app.apk"),
       }),
     )

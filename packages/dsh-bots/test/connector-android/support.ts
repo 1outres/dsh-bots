@@ -19,6 +19,8 @@ import {
   type DeviceTool,
 } from "../../src/android-device"
 import { androidTools } from "../../src/connector-android/host/tools"
+import { ANDROID_HANDOFF } from "../../src/connector-android/host/wording"
+import { HumanControl } from "../../src/handoff"
 import { FrameMemory } from "../../src/vm-agent"
 
 export { VAULT_KIT }
@@ -52,9 +54,17 @@ export function fakeAgent(answers: Partial<Record<AgentMethod, Answer | Error>>)
   return { device, calls, sent: () => calls.filter((call) => call.method !== "start") }
 }
 
+export const androidControl = () => new HumanControl(() => 0, ANDROID_HANDOFF)
+
 export function session(device: DeviceSession["device"]): DeviceSession {
   return {
     device,
+    person: {
+      async interrupt() {},
+      async start() {},
+      async input() {},
+      text: { async enter() {} },
+    },
     frames: new FrameMemory("android_screenshot"),
     screen: {
       watch() {
@@ -117,8 +127,15 @@ export function runOf(
   } as unknown as ConnectorRun<unknown, DeviceSession> & { readonly admitted: ImageInput[] }
 }
 
-export function toolNamed(name: string, bootDeadline = () => new AbortController().signal) {
-  const tool = androidTools({ bootDeadline }).find((entry) => entry.name === name)
+export function toolNamed(
+  name: string,
+  bootDeadline = () => new AbortController().signal,
+  control = androidControl(),
+  deadline = () => new AbortController().signal,
+) {
+  const tool = androidTools({ bootDeadline, control, deadline, now: () => 0 }).find(
+    (entry) => entry.name === name,
+  )
   if (tool === undefined) throw new Error(`no tool ${name}`)
   return tool
 }

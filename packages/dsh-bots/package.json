@@ -33,6 +33,7 @@
     "./discord": "./lib/discord/index.js",
     "./discord/icon": "./rows/discord/icon.svg",
     "./discord/locale/*.json": "./rows/discord/locale/*.json",
+    "./handoff": "./lib/handoff/index.js",
     "./matrix": "./lib/matrix/index.js",
     "./matrix/icon": "./rows/matrix/icon.svg",
     "./matrix/locale/*.json": "./rows/matrix/locale/*.json",

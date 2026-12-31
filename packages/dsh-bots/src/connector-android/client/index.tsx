@@ -1,8 +1,8 @@
 import type { ConnectorPanelSlot } from "@loutres/dsh-bot-core"
 import { lazy, Suspense } from "react"
-import type { ScreenPanelProps } from "../../android-device/entries/screen-panel"
 import { SCREEN_EN, SCREEN_JA } from "../../android-device/entries/screen-text"
 import { ANDROID_CONNECTOR_ID } from "../shared/connector"
+import type { AndroidPanelProps } from "./AndroidPanel"
 import type { ClientContext } from "./dsh"
 
 export const inject = ["slots", "locale"]
@@ -13,7 +13,7 @@ const LazyAndroidPanel = lazy(() =>
   import("./AndroidPanel").then((module) => ({ default: module.AndroidPanel })),
 )
 
-function AndroidPanel(props: ScreenPanelProps) {
+function AndroidPanel(props: AndroidPanelProps) {
   return (
     <Suspense fallback={null}>
       <LazyAndroidPanel {...props} />

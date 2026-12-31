@@ -1,4 +1,5 @@
 import type { ConnectorStatus, ConnectorStatusSource } from "@loutres/dsh-connectors/contract"
+import type { HumanControl } from "../../handoff"
 import type { PhoneView } from "../shared/pool"
 import type { PhoneDesk } from "./desk"
 
@@ -33,12 +34,25 @@ function statusOf(desk: PhoneDesk, botId: string): ConnectorStatus {
   return { tone: "neutral", text: { en: model, ja: model } }
 }
 
-export function phoneStatus(desk: PhoneDesk): ConnectorStatusSource {
+export function phoneStatus(desk: PhoneDesk, control: HumanControl): ConnectorStatusSource {
   return {
-    read: (target) => (target.kind === "bot" ? statusOf(desk, target.id) : undefined),
-    subscribe: (listener) =>
-      desk.subscribe(() => {
-        for (const id of desk.botIds()) listener({ kind: "bot", id })
-      }),
+    read(target) {
+      if (target.kind !== "bot") return undefined
+      const { controller, request } = control.view(target.id)
+      return controller === "human" || request !== undefined
+        ? control.status(target.id)
+        : statusOf(desk, target.id)
+    },
+    subscribe(listener) {
+      const offs = [
+        desk.subscribe(() => {
+          for (const id of desk.botIds()) listener({ kind: "bot", id })
+        }),
+        control.subscribe((id) => listener({ kind: "bot", id })),
+      ]
+      return () => {
+        for (const off of offs) off()
+      }
+    },
   }
 }

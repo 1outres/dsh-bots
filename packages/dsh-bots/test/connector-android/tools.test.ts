@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { AgentCallError } from "../../src/vm-agent"
 import { png } from "../vm-agent/png"
-import { execute, fakeAgent, HERE, RUNNING, runOf, session, toolNamed } from "./support"
+import {
+  androidControl,
+  execute,
+  fakeAgent,
+  HERE,
+  RUNNING,
+  runOf,
+  session,
+  toolNamed,
+} from "./support"
 
 const SCREEN = { width: 1080, height: 2400 }
 const shot = () => {
@@ -298,5 +307,112 @@ describe("the agent's answers", () => {
     ).rejects.toThrow(
       /the android agent answered something unexpected: input\.foreground\.package.*may have taken effect/,
     )
+  })
+})
+
+describe("while a person operates Android", () => {
+  const OPERATING = [
+    ["tap", { x: 1, y: 1 }],
+    ["swipe", { from_x: 1, from_y: 9, to_x: 1, to_y: 1 }],
+    ["type", { text: "a" }],
+    ["key", { keys: ["back"] }],
+    ["launch", { package: "com.x" }],
+    ["install", { path: "a.apk" }],
+  ] as const
+
+  it("lets the bot look, but not operate", async () => {
+    const control = androidControl()
+    control.take("b1", Symbol("viewer"))
+    const { device, sent } = fakeAgent({
+      tree: () => ({ snapshot: 1, nodes: 0, tree: "" }),
+      status: () => ({ state: "running" }),
+    })
+    const run = runOf(session(device))
+    for (const [name, args] of OPERATING) {
+      await expect(execute(toolNamed(name, undefined, control), args, run)).rejects.toThrow(
+        /^USER_IN_CONTROL: a person is operating the bot's Android now/,
+      )
+    }
+    expect(sent()).toEqual([])
+    await execute(toolNamed("tree", undefined, control), {}, run)
+    await execute(toolNamed("status", undefined, control), {}, run)
+    expect(sent().map((call) => call.method)).toEqual(["tree", "status"])
+  })
+
+  it("says why a call that ran at the takeover ended", async () => {
+    const stopped = new AgentCallError("interrupted", "stopped")
+    const { device } = fakeAgent({ input: stopped, tree: stopped })
+    const run = runOf(session(device))
+    await expect(execute(toolNamed("key"), { keys: ["back"] }, run)).rejects.toThrow(
+      /^USER_IN_CONTROL: .*part of it may have been done/,
+    )
+    await expect(execute(toolNamed("tree"), {}, run)).rejects.toThrow(/^interrupted: .*again/)
+  })
+
+  it("tells the bot once, on its next result, to look again", async () => {
+    const control = androidControl()
+    const viewer = Symbol("viewer")
+    control.take("b1", viewer)
+    control.release("b1", viewer, "viewer-left")
+    const { device } = fakeAgent({ input: () => HERE })
+    const run = runOf(session(device))
+    const key = () => execute(toolNamed("key", undefined, control), { keys: ["back"] }, run)
+    expect((await key()).text).toMatch(/a person operated .*may not have finished.*android_tree/)
+    expect((await key()).text).toBeUndefined()
+  })
+})
+
+describe("asking a person to take over", () => {
+  it("starts Android first, waits, and tells how it ended", async () => {
+    const control = androidControl()
+    const order: string[] = []
+    control.subscribe((_bot, change) => order.push(change.kind))
+    const { device } = fakeAgent({
+      start: () => {
+        order.push("start")
+        return RUNNING
+      },
+    })
+    const tool = toolNamed("request_handoff", undefined, control)
+    const asked = execute(tool, { reason: "log in" }, runOf(session(device)))
+    await vi.waitFor(() => expect(order).toEqual(["start", "requested"]))
+    const viewer = Symbol("viewer")
+    control.take("b1", viewer)
+    control.release("b1", viewer, "handed-back")
+    const result = await asked
+    expect(result.data).toEqual({ outcome: "returned" })
+    expect(result.text).toMatch(/handed Android back/)
+  })
+
+  it("says when the time ran out, and whether the person still operates", async () => {
+    for (const taken of [false, true]) {
+      const control = androidControl()
+      const time = new AbortController()
+      const { device } = fakeAgent({})
+      const tool = toolNamed("request_handoff", undefined, control, () => time.signal)
+      const asked = execute(tool, { reason: "log in" }, runOf(session(device)))
+      await vi.waitFor(() => expect(control.view("b1").request).toBeDefined())
+      if (taken) control.take("b1", Symbol("viewer"))
+      time.abort()
+      const { text, data } = await asked
+      expect(data).toEqual({ outcome: "timed-out" })
+      expect(text).toContain("android_request_handoff")
+      if (taken) expect(text).toMatch(/still operates Android.*USER_IN_CONTROL/)
+      else expect(text).toMatch(/^Nobody took over/)
+      expect(control.view("b1").request).toBeUndefined()
+    }
+  })
+
+  it("asks nobody when Android does not start, or without a reason", async () => {
+    const control = androidControl()
+    const { device } = fakeAgent({ start: new Error("no KVM") })
+    const tool = toolNamed("request_handoff", undefined, control)
+    const run = runOf(session(device))
+    await expect(execute(tool, { reason: "log in" }, run)).rejects.toThrow("no KVM")
+    const idle = fakeAgent({})
+    const working = runOf(session(idle.device))
+    await expect(execute(tool, { reason: " " }, working)).rejects.toThrow(/reason/)
+    expect(idle.calls).toEqual([])
+    expect(control.view("b1").request).toBeUndefined()
   })
 })

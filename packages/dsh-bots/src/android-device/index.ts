@@ -6,6 +6,7 @@ export {
   type InstallResult,
   TYPED_TEXT_LIMITS,
 } from "./contract"
+export { forgetOnReturn, guardedDevice, requireBotInControl } from "./guard"
 export { type AgentMethod, METHOD_TIMEOUT_MS } from "./protocol"
 export type {
   AbsentScreen,
@@ -13,6 +14,8 @@ export type {
   StillCapture,
   StillSource,
 } from "./screen/contract"
+export { createInterrupter, type Interrupter } from "./screen/interrupter"
+export { type PersonDevice, personDevice, typedByAdb } from "./screen/person"
 export { createStillFeed } from "./screen/still-feed"
 export { createStillSource } from "./screen/still-source"
 export { screenStream } from "./screen/stream"

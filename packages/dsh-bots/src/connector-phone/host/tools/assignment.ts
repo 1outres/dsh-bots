@@ -4,6 +4,7 @@ import {
   type DeviceTool,
   type DeviceToolDeps,
   deviceTool,
+  requireBotInControl,
 } from "../../../android-device"
 import type { PhoneView } from "../../shared/pool"
 import type { PhoneDesk } from "../desk"
@@ -35,6 +36,7 @@ function statusTool(desk: PhoneDesk, deps: DeviceToolDeps): DeviceTool {
   return deviceTool(
     {
       name: "status",
+      kind: "observe",
       description:
         "Whether the bot has a real Android phone (assignment: none, waiting, being_prepared, assigned, released with its data kept, or out_of_service), whether it can be used now and why not, in_use while another call operates it, its battery, Android version, screen size and the app in front. This phone is another device than the android connector's emulator.",
       parameters: {},
@@ -114,7 +116,7 @@ function requestTool(desk: PhoneDesk): DeviceTool {
   }
 }
 
-function releaseTool(desk: PhoneDesk): DeviceTool {
+function releaseTool(desk: PhoneDesk, { control, wording }: DeviceToolDeps): DeviceTool {
   return {
     name: "release",
     description:
@@ -124,6 +126,7 @@ function releaseTool(desk: PhoneDesk): DeviceTool {
     exclusive: "screen",
     preview: () => ({ title: "Give the bot's phone back?", fields: [] }),
     async execute(_args, run) {
+      requireBotInControl(control, run.target.id, wording)
       await desk.release(run.target.id)
       return {
         text: "Released. The phone keeps the bot's data until the owner gives it to another bot.",
@@ -133,5 +136,5 @@ function releaseTool(desk: PhoneDesk): DeviceTool {
 }
 
 export function assignmentTools(desk: PhoneDesk, deps: DeviceToolDeps): readonly DeviceTool[] {
-  return [statusTool(desk, deps), requestTool(desk), releaseTool(desk)]
+  return [statusTool(desk, deps), requestTool(desk), releaseTool(desk, deps)]
 }

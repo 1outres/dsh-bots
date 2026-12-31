@@ -22,6 +22,7 @@ export function touchTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "tap",
+        kind: "operate",
         description: `Tap an element from ${tree} or ${find} (its centre), or x and y in the latest ${image}'s image. duration_ms (1 to 10000) holds the finger down: about 800 is a long press. Answers the app in front afterwards.`,
         parameters: {
           ...pointParameters(wording, "", "the tap"),
@@ -56,6 +57,7 @@ export function touchTools(deps: DeviceToolDeps): DeviceTool[] {
     deviceTool(
       {
         name: "swipe",
+        kind: "operate",
         description: `Move a finger from one point to another, to scroll (swipe up to see what is below) or drag. duration_ms 1 to 10000, default ${SWIPE_MS}; slower swipes scroll without a fling.`,
         parameters: {
           ...pointParameters(wording, "from_", "the start"),

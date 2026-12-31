@@ -181,6 +181,10 @@ export class PhoneDesk {
     )
   }
 
+  async interrupt(botId: string): Promise<void> {
+    await this.keeper.interrupt(this.usable(botId).phoneId)
+  }
+
   inUse(botId: string): boolean {
     return this.keeper.busy(this.leasedTo(botId).phoneId)
   }

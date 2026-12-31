@@ -4,7 +4,7 @@ from typing import Callable, Optional
 from . import inputs
 from .errors import RpcError, invalid_params
 from .hierarchy import MASK, Element, walk
-from .limits import MAX_LINE_BREAKS, MAX_TYPED_CHARS, TYPE_CHUNK
+from .limits import CHAR_LASTS_S, MAX_LINE_BREAKS, MAX_TYPED_CHARS, TYPE_CHUNK
 
 TEXT_FIELDS = ("EditText", "AutoCompleteTextView")
 
@@ -41,11 +41,11 @@ def _enter_row(adb, read: Callable[[], list[Element]], row: str):
     if not row:
         return
     for part in _parts(row):
-        adb.shell_private("input text " + shlex.quote(part.replace(" ", "%s")))
+        adb.act_private("input text " + shlex.quote(part.replace(" ", "%s")), len(part) * CHAR_LASTS_S)
     try:
         after = _focused_field(read())
     except RpcError as error:
-        if error.code == "deadline_exceeded":
+        if error.code in ("deadline_exceeded", "interrupted"):
             raise
         raise _unconfirmed(f"the screen could not be read afterwards ({error.code})") from None
     if after is None or not _same_field(before, after):

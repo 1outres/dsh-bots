@@ -7,7 +7,9 @@ import type {
 import type { PhoneSpec } from "../../src/connector-phone/host/inventory"
 import type { Pool } from "../../src/connector-phone/host/pool/domain"
 import { openPoolStore } from "../../src/connector-phone/host/pool/store"
-import { AgentUnavailableError } from "../../src/vm-agent"
+import { PHONE_HANDOFF } from "../../src/connector-phone/host/wording"
+import { HumanControl } from "../../src/handoff"
+import { AgentCallError, AgentUnavailableError } from "../../src/vm-agent"
 
 export const P1: PhoneSpec = {
   id: "p1",
@@ -37,6 +39,7 @@ export class FakePhone {
   failOnline: ((error: Error) => void) | undefined
   refusesOffline = false
   slowOffline = false
+  duringNetwork: (() => Promise<unknown>) | undefined
   duringStill: (() => Promise<unknown>) | undefined
   epoch = 1
   stops = 0
@@ -86,11 +89,19 @@ export class FakePhone {
     if (this.connection !== "ready") throw new Error(`phone_${this.connection}`)
   }
 
+  interrupts = 0
+
   readonly device: PhoneDevice = {
+    interrupt: async () => {
+      this.reachable()
+      this.interrupts += 1
+      this.failInput?.(new AgentCallError("interrupted", "a person stopped this call"))
+    },
     network: async () => {
       this.reachable()
       this.asked.push("network")
       this.networkReads += 1
+      await this.duringNetwork?.()
       return this.network()
     },
     inspect: async () => {
@@ -256,5 +267,7 @@ export function fakeDesk(
 export const sync = async (desk: PhoneDesk) => {
   await Promise.all(await desk.sweep())
 }
+
+export const phoneControl = () => new HumanControl(() => 0, PHONE_HANDOFF)
 
 export const signal = () => new AbortController().signal
