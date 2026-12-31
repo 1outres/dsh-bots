@@ -15,6 +15,7 @@ export interface PhoneAgentsDeps extends RpcClientDeps {
   readonly python: string
   readonly adb: string
   readonly script: string
+  readonly helper: string
   readonly env: Readonly<Record<string, string>>
   start(process: ProcessStart): BotEnvironmentProcess
 }
@@ -43,7 +44,10 @@ export function createPhoneAgents(deps: PhoneAgentsDeps): PhoneAgents {
 
   const begin = (key: string, serial: string): Running => {
     const process = deps.start({
-      argv: [deps.python, "-E", "-s", "-B", deps.script, "--adb", deps.adb, "--serial", serial],
+      argv: [
+        ...[deps.python, "-E", "-s", "-B", deps.script],
+        ...["--adb", deps.adb, "--serial", serial, "--helper", deps.helper],
+      ],
       env: deps.env,
     })
     const rpc = createRpcClient({ stdin: process.stdin, stdout: untilItEnds(process) }, deps, {

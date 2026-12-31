@@ -55,7 +55,7 @@ export const METHOD_TIMEOUT_MS: Record<AgentMethod, number> = {
   start: 150_000,
   tree: 90_000,
   find: 90_000,
-  input: 330_000,
+  input: 90_000,
   screenshot: 60_000,
   launch: 180_000,
   install: 420_000,

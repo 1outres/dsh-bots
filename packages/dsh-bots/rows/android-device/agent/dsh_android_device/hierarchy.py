@@ -1,15 +1,12 @@
-import re
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from itertools import takewhile
 from typing import Callable, Iterator, Optional
 
 from .errors import unexpected_output
 
-BOUNDS = re.compile(r"\[(-?\d{1,6}),(-?\d{1,6})\]\[(-?\d{1,6}),(-?\d{1,6})\]")
-STATES = ("checkable", "checked", "clickable", "focused", "long-clickable", "password", "scrollable", "selected")
-MEANINGFUL = set(STATES)
-MASK = "\u2022"
+STATES = ("disabled", "checkable", "checked", "clickable", "focused", "long-clickable", "password", "scrollable", "selected")
+MEANINGFUL = set(STATES) - {"disabled"}
+TEXTS = ("package", "class", "id", "text", "name")
 
 
 @dataclass(frozen=True)
@@ -37,7 +34,6 @@ class Identity:
 class Element:
     identity: Identity
     states: tuple[str, ...]
-    content: Optional[str]
     children: list["Element"] = field(default_factory=list)
 
     @property
@@ -91,48 +87,38 @@ class Query:
                 and set(self.states).issubset(element.states))
 
 
-def parse(text: str) -> list[Element]:
-    if "<!DOCTYPE" in text:
-        raise unexpected_output("the UI hierarchy has a document type")
-    try:
-        root = ET.fromstring(text)
-    except ET.ParseError as error:
-        raise unexpected_output(f"the UI hierarchy is not XML: {error}")
-    if root.tag != "hierarchy":
-        raise unexpected_output(f"the UI hierarchy starts with <{root.tag[:40]}>")
-    return [_element(node) for node in root.findall("node")]
+def parse(nodes) -> list[Element]:
+    if not isinstance(nodes, list):
+        raise unexpected_output("the screen is not a list of elements")
+    roots: list[Element] = []
+    open_elements: list[Element] = []
+    for node in nodes:
+        depth, element = _element(node)
+        if depth > len(open_elements):
+            raise unexpected_output("an element of the screen has no parent")
+        del open_elements[depth:]
+        (open_elements[-1].children if open_elements else roots).append(element)
+        open_elements.append(element)
+    return roots
 
 
-def _content(node: ET.Element, password: bool) -> Optional[str]:
-    text = node.get("text", "")
-    if text in ("", node.get("hint")):
-        return ""
-    if password and set(text) != {MASK}:
-        return None
-    return text
-
-
-def _element(node: ET.Element) -> Element:
-    bounds = BOUNDS.fullmatch(node.get("bounds", ""))
-    if bounds is None:
-        raise unexpected_output("an element of the UI hierarchy has no bounds")
-    x0, y0, x1, y1 = (int(value) for value in bounds.groups())
-    states = [state for state in STATES if node.get(state) == "true"]
-    if node.get("enabled") == "false":
-        states.insert(0, "disabled")
-    return Element(
-        Identity(
-            package=node.get("package", ""),
-            cls=node.get("class", ""),
-            resource_id=node.get("resource-id", ""),
-            text="" if "password" in states else node.get("text", ""),
-            name=node.get("content-desc", ""),
-            rect=Rect(x0, y0, max(0, x1 - x0), max(0, y1 - y0)),
-        ),
-        tuple(states),
-        _content(node, "password" in states),
-        [_element(child) for child in node.findall("node")],
-    )
+def _element(node) -> tuple[int, Element]:
+    if not isinstance(node, dict):
+        raise unexpected_output("an element of the screen is not an object")
+    texts = [node.get(key) for key in TEXTS]
+    bounds, states, depth = node.get("bounds"), node.get("states"), node.get("depth")
+    if not all(isinstance(text, str) for text in texts):
+        raise unexpected_output("an element of the screen has no texts")
+    if not isinstance(bounds, list) or len(bounds) != 4 or not all(type(edge) is int for edge in bounds):
+        raise unexpected_output("an element of the screen has no bounds")
+    if not isinstance(states, list) or not all(state in STATES for state in states):
+        raise unexpected_output("an element of the screen has unknown states")
+    if type(depth) is not int or depth < 0:
+        raise unexpected_output("an element of the screen has no depth")
+    package, cls, resource_id, text, name = texts
+    x0, y0, x1, y1 = bounds
+    rect = Rect(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
+    return depth, Element(Identity(package, cls, resource_id, "" if "password" in states else text, name, rect), tuple(states))
 
 
 def walk(elements: list[Element]) -> Iterator[Element]:

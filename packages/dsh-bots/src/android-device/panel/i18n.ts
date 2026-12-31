@@ -40,7 +40,7 @@ const EN = {
   "text.cancelling": "Stopping… {seconds} s",
   "text.send": "Send",
   "text.cancel": "Cancel",
-  "text.unsupported": "Only English letters, digits and common symbols can be sent yet",
+  "text.unsupported": "Tabs and other control characters cannot be sent",
   "text.too-long": "At most {characters} characters",
   "text.too-many-lines": "At most {lineBreaks} line breaks",
   "problem.not_in_control": "You are not operating, so nothing was sent",
@@ -53,8 +53,20 @@ const EN = {
     "No text field is selected. Tap one and send again. With several lines, the first ones may have gone in",
   "problem.text_unconfirmed":
     "The field does not hold the text exactly. Check it, and clear it before you send again",
+  "problem.unsupported_field":
+    "This field does not take text sent from here. Use the keyboard on the device's screen",
+  "problem.password_not_empty":
+    "The password field is not empty, so nothing was sent. Clear it and send again",
+  "problem.helper_unavailable":
+    "The helper that types on the device does not start. Taps and keys still work",
+  "problem.helper_incompatible":
+    "The helper that types does not work with this device. Taps and keys still work",
+  "problem.helper_crashed":
+    "The helper that types stopped. Part of the text may be in the field. Check it and try again",
+  "problem.helper_failed":
+    "The device answered with an error. Part of the text may be in the field. Check it and try again",
+  "problem.automation_busy": "Another tool is reading this device's screen. Stop it and try again",
   "problem.screen_changed": "The screen turned or changed its size. Look at the new picture",
-  "problem.ui_not_idle": "The screen keeps moving, so the field cannot be read. Try again later",
   "problem.ui_not_ready": "The screen is just changing. Try again in a moment",
   "warning.vm": "What you type here, passwords included, reaches the bot's VM.",
   "warning.phone":
@@ -105,7 +117,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "text.cancelling": "止めています… {seconds} 秒",
   "text.send": "送る",
   "text.cancel": "取り消す",
-  "text.unsupported": "日本語や絵文字はまだ送れません。半角の英数字と記号だけを使ってください",
+  "text.unsupported": "タブなどの制御文字は送れません",
   "text.too-long": "{characters} 文字までです",
   "text.too-many-lines": "改行は {lineBreaks} 個までです",
   "problem.not_in_control": "操作を引き継いでいないため、送りませんでした",
@@ -118,8 +130,21 @@ const JA: { readonly [Key in MessageKey]: string } = {
     "入力欄が選ばれていません。欄をタップしてから送ってください。複数行の場合は、前の行が入っていることがあります",
   "problem.text_unconfirmed":
     "欄の内容が送った文字と一致しません。確かめて、消してから送り直してください",
+  "problem.unsupported_field":
+    "この欄には、ここから文字を送れません。画面のキーボードをタップして入力してください",
+  "problem.password_not_empty":
+    "パスワード欄が空ではないため、送りませんでした。消してから送り直してください",
+  "problem.helper_unavailable":
+    "文字を入力する補助プログラムを端末で起動できません。タップとキーは使えます",
+  "problem.helper_incompatible":
+    "文字を入力する補助プログラムが、この端末では動きません。タップとキーは使えます",
+  "problem.helper_crashed":
+    "文字を入力する補助プログラムが止まりました。文字が途中まで入っている場合があります。確かめてからやり直してください",
+  "problem.helper_failed":
+    "端末がエラーを返しました。文字が途中まで入っている場合があります。確かめてからやり直してください",
+  "problem.automation_busy":
+    "ほかのツールがこの端末の画面を読んでいます。止めてからやり直してください",
   "problem.screen_changed": "画面の向きか大きさが変わりました。新しい画面を見て操作してください",
-  "problem.ui_not_idle": "画面が動き続けていて、入力欄を読めません。後でやり直してください",
   "problem.ui_not_ready": "画面が切り替わっている途中です。少し待ってからやり直してください",
   "warning.vm": "ここで入力したもの（パスワードも）はボットの VM に届きます",
   "warning.phone":

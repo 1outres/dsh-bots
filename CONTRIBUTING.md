@@ -7,6 +7,7 @@ There are two npm packages under `packages/`: `@loutres/dsh-bot-core` (the bots 
 - DeepSeek Harness `>=0.3.0-rc.1 <0.5.0-0` (every package's `engines.dsh`). The tree is checked against 0.4.0-rc.2: every `@deepseek-ai/dsh-*` dependency, `UPSTREAM_DSH_VERSION` and `DSH_VERSION` in `infra/release.env` name it, and it must be inside that range
 - Node.js 24.22.3 or a newer 24.x, pnpm 12 (`nix develop` provides Node 24 and pnpm)
 - Python 3.11 or newer with Pillow (`python3-pil` on Debian and Ubuntu; `nix develop` provides both), for the tests of the agents written in Python
+- A JDK 21 (`nix develop` provides it), for the tests of the helper that runs in Android and to build it; see `packages/dsh-bots/rows/android-device/README.md`
 
 ## Development
 

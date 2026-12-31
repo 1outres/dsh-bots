@@ -4,7 +4,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from .errors import RpcError
+from .errors import RpcError, interrupted
 from .limits import SETTLE_MARGIN_S
 
 MAX_OUTPUT = 32 << 20
@@ -34,12 +34,11 @@ class SystemCommands:
         if child is not None:
             child.kill()
 
-    def run(self, argv: list[str], timeout: float, stdin: bytes = b"") -> Result:
+    def run(self, argv: list[str], timeout: float) -> Result:
         name = os.path.basename(argv[0])
-        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
             self._child = child
             try:
-                _give(child, stdin)
                 out, err = self._collect(child, name, time.monotonic() + timeout)
                 code = child.wait(timeout)
             except subprocess.TimeoutExpired:
@@ -71,14 +70,6 @@ class SystemCommands:
         return bytes(taken[child.stdout]), bytes(taken[child.stderr])
 
 
-def _give(child, stdin: bytes):
-    try:
-        with child.stdin as pipe:
-            pipe.write(stdin)
-    except BrokenPipeError:
-        return
-
-
 class BoundedCommands:
     def __init__(self, commands, clock):
         self._commands = commands
@@ -91,7 +82,7 @@ class BoundedCommands:
     def begin(self, asked: float, seconds: float):
         self._asked = asked
         self._end = asked + seconds
-        self._refuse_stopped()
+        self.checkpoint()
 
     def stop(self):
         self._stopped = self._clock.now()
@@ -100,25 +91,29 @@ class BoundedCommands:
     def kill(self):
         self._commands.kill()
 
-    def run(self, argv: list[str], timeout: float, stdin: bytes = b"", lasts: float = 0) -> Result:
-        self._refuse_stopped()
+    def left(self) -> float:
+        self.checkpoint()
         left = self._end - self._clock.now()
         if left <= 0:
             raise RpcError("deadline_exceeded", "the call took too long and was stopped; part of it may have been done, "
                                                 "so check the screen before repeating it")
+        return left
+
+    def run(self, argv: list[str], timeout: float, lasts: float = 0) -> Result:
+        left = self.left()
         if lasts > 0:
             self.settles_at = self._clock.now() + lasts + SETTLE_MARGIN_S
         try:
-            result = self._commands.run(argv, min(timeout, left), stdin)
+            result = self._commands.run(argv, min(timeout, left))
         finally:
-            self._refuse_stopped()
+            self.checkpoint()
         if lasts > 0 and result.code == 0:
             self.settles_at = float("-inf")
         return result
 
-    def _refuse_stopped(self):
+    def checkpoint(self):
         if self._asked <= self._stopped:
-            raise RpcError("interrupted", "a person operates the device and stopped this call; part of it may have been done")
+            raise interrupted()
 
 
 class SystemClock:

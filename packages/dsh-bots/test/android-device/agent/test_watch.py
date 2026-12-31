@@ -16,7 +16,7 @@ from dsh_android_device.server import converse
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
-from fakes import Clock, Commands, Pillow, Power
+from fakes import Clock, Commands, Helper, Pillow, Power
 
 JPEG = b"\xff\xd8\xff\xe0 the whole screen"
 
@@ -83,7 +83,7 @@ class LanesTest(unittest.TestCase):
             return ""
 
         commands = BoundedCommands(Commands({"shell input ": slow, "dumpsys activity": ""}), clock)
-        operate = AndroidService(Adb(commands, "adb", "serial-1"), Power(), clock, SnapshotStore(), commands)
+        operate = AndroidService(Adb(commands, "adb", "serial-1"), Power(), clock, SnapshotStore(), commands, Helper())
         requests, replies, talk = self.talk((operate, lane({"screencap -j": JPEG}, clock)))
         requests.put(1, "input", {"kind": "key", "keys": ["back"]})
         self.assertTrue(began.wait(10))
@@ -101,7 +101,7 @@ class LanesTest(unittest.TestCase):
         clock = Clock()
         seen = Commands({"shell input ": "", "dumpsys activity": "", "screencap -j": JPEG})
         operating, watching = BoundedCommands(seen, clock), BoundedCommands(seen, clock)
-        operate = AndroidService(Adb(operating, "adb", "s"), Power(), clock, SnapshotStore(), operating)
+        operate = AndroidService(Adb(operating, "adb", "s"), Power(), clock, SnapshotStore(), operating, Helper())
         watch = WatchService(Adb(watching, "adb", "s"), Power(), clock, watching, Pillow())
         watch.call("still", {}, clock.now())
         clock.time += WATCH_BUDGET_S["still"] + 1

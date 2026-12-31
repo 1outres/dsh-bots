@@ -62,6 +62,15 @@ describe("a take from another person that does not succeed", () => {
     expect(control.holds("b1", a)).toBe(true)
   })
 
+  it("counts as handing back when the person who operated takes it back in vain", () => {
+    const { control, a, b } = setup()
+    control.take("b1", b)
+    control.take("b1", a)
+    control.abandon("b1", a)
+    expect(control.view("b1").controller).toBe("agent")
+    expect(control.takeNotices("b1")).toEqual(["control-returned"])
+  })
+
   it("tells the bot that a person operated when that person is gone", async () => {
     const { control, a, b } = setup()
     const deps = { control, deadline: () => new AbortController().signal, now: () => 1 }

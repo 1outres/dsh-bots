@@ -49,6 +49,7 @@ export async function readAndroidSources(rows: string = ROWS_DIRECTORY): Promise
   return [
     ...(await sourcesIn(join(rows, "connector-android", "vm"), "")),
     ...(await sourcesIn(join(rows, "android-device", "agent"), "agent/")),
+    ...(await sourcesIn(join(rows, "android-device", "helper"), "helper/")),
   ]
 }
 

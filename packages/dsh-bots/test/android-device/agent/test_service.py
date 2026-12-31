@@ -19,23 +19,20 @@ from dsh_android_device.limits import CALL_BUDGET_S, MAX_LINE_BREAKS, MAX_TYPED_
 from dsh_android_device.server import serve
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
-from fakes import Clock, Commands, Field, Power
+from fakes import Clock, Commands, Helper, Power, node
 
 
-def xml(label="OK", top=100):
-    return (f'<hierarchy rotation="0"><node class="android.widget.Button" package="com.x" text="{label}" '
-            f'resource-id="com.x:id/ok" content-desc="" enabled="true" clickable="true" '
-            f'bounds="[0,{top}][200,{top + 100}]"/></hierarchy>')
+def button(label="OK", top=100):
+    return [node(cls="android.widget.Button", package="com.x", text=label, resource_id="com.x:id/ok", states=["clickable"],
+                 bounds=(0, top, 200, top + 100))]
 
 
 PNG = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 1080, 2400) + b"rest"
 
 
-def service(power=None, **answers):
+def service(power=None, screen=None, **answers):
     base = {
         "getprop ro.build.version.release": "16\n",
-        "uiautomator dump": "UI hierchary dumped to: /data/local/tmp/dsh-android-ui.xml\n",
-        "exec-out cat": xml(),
         "dumpsys window displays": "  init=1080x2400 420dpi cur=1080x2400 app=1080x2274\n",
         "dumpsys activity activities": "  topResumedActivity=ActivityRecord{1a u0 com.x/.Main t9}\n",
         "shell input ": "",
@@ -45,7 +42,8 @@ def service(power=None, **answers):
     clock = Clock()
     bounded = BoundedCommands(commands, clock)
     adb = Adb(bounded, "adb", "serial-1")
-    return AndroidService(adb, power or Power(), clock, SnapshotStore(), bounded), commands
+    return AndroidService(adb, power or Power(), clock, SnapshotStore(), bounded,
+                          Helper(button() if screen is None else screen)), commands
 
 
 ONE_ID = re.compile(r"[0-9a-f]{6}-[0-9]+:[0-9]+")
@@ -84,15 +82,6 @@ class ServiceTest(unittest.TestCase):
         self.assertNotEqual(id_of(found), id_of(tree))
         self.refuses("invalid_params", agent.find, {})
 
-    def test_says_when_the_screen_does_not_come_to_rest(self):
-        agent, _ = service(**{"uiautomator dump": Result(0, b"", "ERROR: could not get idle state.")})
-        self.assertIn("{screenshot}", self.refuses("ui_not_idle", agent.tree, {}))
-        agent, _ = service(**{"uiautomator dump":
-                              Result(0, b"", "ERROR: null root node returned by UiTestAutomationBridge.")})
-        self.assertIn("try again", self.refuses("ui_not_ready", agent.tree, {}))
-        agent, _ = service(**{"uiautomator dump": Result(137, b"", "Killed")})
-        self.assertIn("Killed", self.refuses("command_failed", agent.tree, {}))
-
     def test_taps_the_centre_of_an_element_that_is_still_there(self):
         agent, commands = service()
         element = id_of(agent.tree({}))
@@ -101,8 +90,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(len(commands.sent("shell input tap 100 150")), 1)
 
     def test_does_not_tap_when_the_element_moved_or_changed(self):
-        screens = [xml(), xml(top=300)]
-        agent, commands = service(**{"exec-out cat": lambda _: screens.pop(0)})
+        screens = [button(), button(top=300)]
+        agent, commands = service(screen=lambda: screens.pop(0))
         element = id_of(agent.tree({}))
         self.refuses("stale_element", agent.input, {"kind": "tap", "at": {"element": element}})
         self.assertEqual(commands.sent("shell input"), [])
@@ -121,11 +110,22 @@ class ServiceTest(unittest.TestCase):
         self.refuses("invalid_params", agent.input, {"kind": "tap", "at": {"x": 1080, "y": 1}})
         self.assertEqual(commands.sent("shell input"), [])
 
-    def test_refuses_text_it_cannot_type(self):
+    def test_gives_the_helper_the_text_and_no_command(self):
         agent, commands = service()
-        for text in ("日本", "a\tb", "é"):
+        longest = "語" * (MAX_TYPED_CHARS - MAX_LINE_BREAKS) + "\n" * MAX_LINE_BREAKS
+        for text in ("日本語 😀 it's 9%s", longest):
+            self.assertEqual(agent.input({"kind": "type", "text": text}), {"foreground": HERE})
+        agent.input({"kind": "type", "text": "new", "replace": True})
+        self.assertEqual(agent.helper.typed, [("日本語 😀 it's 9%s", False), (longest, False), ("new", True)])
+        self.assertEqual([line for line in commands.calls if "dumpsys activity" not in line], [])
+
+    def test_refuses_text_it_cannot_type(self):
+        agent, _ = service()
+        for text in ("a\tb", "a\r\nb", "\x1b", "\ud83d"):
             self.refuses("unsupported_text", agent.input, {"kind": "type", "text": text})
-        self.assertEqual(commands.sent("shell input"), [])
+        for text in ("", "\n" * (MAX_LINE_BREAKS + 1), "x" * (MAX_TYPED_CHARS + 1)):
+            self.refuses("invalid_params", agent.input, {"kind": "type", "text": text})
+        self.assertEqual(agent.helper.typed, [])
 
     def test_presses_known_keys_only(self):
         agent, commands = service()
@@ -168,7 +168,7 @@ class ServiceTest(unittest.TestCase):
     def test_an_id_never_means_another_element_after_android_started_again(self):
         power = Power()
         state = {"label": "Cancel"}
-        agent, commands = service(power, **{"exec-out cat": lambda _: xml(state["label"])})
+        agent, commands = service(power, lambda: button(state["label"]))
         cancel = id_of(agent.tree({}))
         power.now = "stopped"
         state["label"] = "Delete all"
@@ -179,22 +179,12 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(commands.sent("shell input"), [])
 
     def test_an_id_never_means_another_element_after_the_agent_started_again(self):
-        before, _ = service(**{"exec-out cat": xml("Cancel")})
-        after, commands = service(**{"exec-out cat": xml("Delete all")})
+        before, _ = service(screen=button("Cancel"))
+        after, commands = service(screen=button("Delete all"))
         cancel = id_of(before.tree({}))
         after.tree({})
         self.refuses("stale_element", after.input, {"kind": "tap", "at": {"element": cancel}})
         self.assertEqual(commands.sent("shell input"), [])
-
-    def test_refuses_text_that_takes_too_many_commands_before_typing_any(self):
-        agent, commands = service()
-        for text in ("\n" * 6, "x" * 201):
-            self.refuses("invalid_params", agent.input, {"kind": "type", "text": text})
-        self.assertEqual(commands.sent("shell input"), [])
-
-    def test_never_puts_typed_text_into_an_error(self):
-        agent, _ = service(**{"exec-out cat": Field().xml(), "shell input ": Result(1, b"", "sh: hunt: not found")})
-        self.assertNotIn("hunt", self.refuses("command_failed", agent.input, {"kind": "type", "text": "hunter2"}))
 
     def test_opens_an_app_whose_activity_is_named_error(self):
         agent, _ = service(**{"cmd package resolve-activity": "com.x/.ErrorReportActivity\n",
@@ -202,9 +192,9 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(agent.launch({"package": "com.x"})["component"], "com.x/.ErrorReportActivity")
 
     def test_keeps_the_largest_answer_the_arguments_allow_within_the_hosts_limit(self):
-        nodes = "".join(f'<node class="a.TextView" package="p" text="{chr(92) * 4000}" resource-id="{"r" * 4000}" '
-                        f'content-desc="{"d" * 4000}" enabled="true" bounds="[0,{i}][9,{i + 9}]"/>' for i in range(200))
-        agent, _ = service(**{"exec-out cat": f"<hierarchy>{nodes}</hierarchy>"})
+        nodes = [node(cls="a.TextView", package="p", text=chr(92) * 4000, resource_id="r" * 4000, name="d" * 4000,
+                      bounds=(0, i, 9, i + 9)) for i in range(200)]
+        agent, _ = service(screen=nodes)
         for form in ("text", "json"):
             most = {"format": form, "max_text": 4000, "geometry": True}
             tree = agent.tree({**most, "max_nodes": 2000, "max_depth": 64})
@@ -228,27 +218,6 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, "deadline_exceeded")
         self.assertEqual(len(commands.sent("shell input")), 3)
         self.assertEqual(commands.timeouts, [30, 30, 20])
-
-    def test_has_time_for_the_longest_text_it_takes_on_a_slow_screen(self):
-        field = Field(seconds_per_key=1)
-        agent, commands = service(**{"exec-out cat": field.xml})
-
-        def slow_input(line):
-            words = line.split(" ")
-            agent.clock.time += len(words[-1]) if "input text" in line else 1
-            return field.input(line)
-
-        def slow_dump(_):
-            agent.clock.time += 3
-            return "dumped to: x"
-
-        commands.answers["shell input "] = slow_input
-        commands.answers["uiautomator dump"] = slow_dump
-        width = (MAX_TYPED_CHARS - MAX_LINE_BREAKS) // (MAX_LINE_BREAKS + 1)
-        text = "\n".join(["x" * width] * MAX_LINE_BREAKS + ["x" * (MAX_TYPED_CHARS - MAX_LINE_BREAKS * (width + 1))])
-        self.assertEqual((len(text), text.count("\n")), (MAX_TYPED_CHARS, MAX_LINE_BREAKS))
-        agent.call("input", {"kind": "type", "text": text}, agent.clock.now())
-        self.assertEqual(field.content, text)
 
     def test_does_not_begin_a_call_that_waited_too_long(self):
         agent, commands = service()

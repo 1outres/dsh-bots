@@ -36,7 +36,7 @@ export function elementTools(deps: DeviceToolDeps): DeviceTool[] {
           `[id] role "name" text="…" id=resource-id states; ids are for ${toolName(wording, "tap")} and ${toolName(wording, "swipe")}. ` +
           `Containers without content are folded, passwords are left out. Ids stay valid for the 8 latest ${tree}/${find} calls, as long as the element does not move or change (else stale_element). ` +
           `Defaults: max_nodes ${DEFAULTS.maxNodes}, max_depth ${DEFAULTS.maxDepth}, max_text ${DEFAULTS.maxText}. ` +
-          `A screen that keeps moving cannot be read (ui_not_idle): use ${image} there.`,
+          `Right after a change part of the screen can be missing, and a web page can be missing whole after its browser came back to the front: tap the page once and read again, or use ${image}.`,
         parameters: {
           format: FORMAT,
           max_nodes: { type: "integer", description: "1 to 2000." },

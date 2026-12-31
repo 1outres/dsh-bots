@@ -11,8 +11,11 @@ export function keyboardTools(deps: DeviceToolDeps): DeviceTool[] {
       {
         name: "type",
         kind: "operate",
-        description: `Type text into the focused field of ${wording.name} (tap the field first). At most ${TYPED_TEXT_LIMITS.characters} characters of printable ASCII and ${TYPED_TEXT_LIMITS.lineBreaks} line breaks (Enter), slowly: up to a second per character. The field is read before and after, so success means that it holds the text; text_unconfirmed means that characters may be missing. Without a focused text field nothing is typed (no_text_field). Not supported: other text, such as Japanese (unsupported_text). Never type a password you were not given in this conversation.`,
-        parameters: { text: { type: "string", required: true } },
+        description: `Type text into the focused field of ${wording.name} (tap the field first), where the caret is: any language and emoji, at most ${TYPED_TEXT_LIMITS.characters} characters and ${TYPED_TEXT_LIMITS.lineBreaks} line breaks. A line break is Enter in a field of one line. The field is read afterwards, so success means that it holds the text; after text_unconfirmed look at the field before anything else. replace: true replaces all that the field holds; a password field that is not empty needs it (password_not_empty). Nothing is typed without a focused text field, as in most games and terminals (no_text_field), or in some editors of web pages (unsupported_field). Other rich editors of web pages end with text_unconfirmed: the page does not know of the text, and formatting that was there is lost, so do not type into them. Never type a password you were not given in this conversation.`,
+        parameters: {
+          text: { type: "string", required: true },
+          replace: { type: "boolean", description: "Replace all that the field holds." },
+        },
         title: `Type on ${wording.owned}?`,
         async run(args, run) {
           if (args.text.length === 0 || args.text.length > TYPED_TEXT_LIMITS.characters) {
@@ -23,7 +26,11 @@ export function keyboardTools(deps: DeviceToolDeps): DeviceTool[] {
               `text must have at most ${TYPED_TEXT_LIMITS.lineBreaks} line breaks; type it in parts`,
             )
           }
-          return sendInput(run.attachment.device, { kind: "type", text: args.text }, run.signal)
+          return sendInput(
+            run.attachment.device,
+            { kind: "type", text: args.text, replace: args.replace ?? false },
+            run.signal,
+          )
         },
       },
       deps,

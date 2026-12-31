@@ -16,6 +16,7 @@
             pkgs.nodejs_24
             pkgs.pnpm
             pkgs.git
+            pkgs.jdk21_headless
             (pkgs.python3.withPackages (python: [ python.pillow ]))
           ];
         };

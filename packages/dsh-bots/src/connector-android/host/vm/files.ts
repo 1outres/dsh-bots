@@ -4,6 +4,7 @@ import {
   androidHome,
   avdHome,
   ENV_FILE,
+  HELPER_DIR,
   KVM_RULE,
   LIB_DIR,
   SDK_DIR,
@@ -25,6 +26,7 @@ const PLACEMENTS = [
   { from: "agent/dsh_android_agent/", to: `${AGENT_DIR}/dsh_android_agent/`, mode: 0o644 },
   { from: "agent/dsh_android_device/", to: `${AGENT_DIR}/dsh_android_device/`, mode: 0o644 },
   { from: "agent/", to: `${AGENT_DIR}/`, mode: 0o644 },
+  { from: "helper/", to: `${HELPER_DIR}/`, mode: 0o644 },
   { from: "bin/", to: `${LIB_DIR}/`, mode: 0o755 },
   { from: "systemd/", to: `${USER_UNIT_DIR}/`, mode: 0o644 },
 ] as const

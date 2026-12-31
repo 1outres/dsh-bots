@@ -9,7 +9,7 @@ import {
   requireBotInControl,
   type ScreenClock,
   screenshotTool,
-  typedByAdb,
+  typedByDevice,
 } from "../../android-device"
 import type { HumanControl } from "../../handoff"
 import { FrameMemory } from "../../vm-agent"
@@ -63,7 +63,7 @@ export function personOfBot(
     interrupt: () => desk.interrupt(botId),
     start: () => desk.use(botId, whole, ({ device }) => device.start(whole)),
     input,
-    text: typedByAdb(input),
+    text: typedByDevice(input),
   }
 }
 

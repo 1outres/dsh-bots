@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import { METHOD_TIMEOUT_MS, TYPED_TEXT_LIMITS } from "../../src/android-device"
 import { avdConfig, BOT_PROFILE } from "../../src/connector-android/host/emulator/profile"
@@ -25,6 +26,14 @@ describe("the files put into the bot's environment", () => {
     expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/service.py")).toBe(true)
     expect(files.has("/usr/local/lib/dsh-android/agent/dsh_android_device/watch.py")).toBe(true)
     expect(ANDROID_PACKAGES).toContain("python3-pil")
+    const helper = "/usr/local/lib/dsh-android/helper"
+    expect(files.get(`${helper}/dsh-android-helper.jar`)?.mode).toBe(0o644)
+    const jar = files.get(`${helper}/dsh-android-helper.jar`)?.data ?? new Uint8Array()
+    expect(JSON.parse(textOf(`${helper}/helper.json`))).toEqual({
+      jar: "dsh-android-helper.jar",
+      sha256: createHash("sha256").update(jar).digest("hex"),
+    })
+    expect(textOf("/etc/systemd/user/dsh-android-agent.service")).toContain(`--helper ${helper}\n`)
     for (const script of ["emulator-run", "emulator-stop", "sdk-install"]) {
       expect(files.get(`/usr/local/lib/dsh-android/${script}`)?.mode).toBe(0o755)
     }

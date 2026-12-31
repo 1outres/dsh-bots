@@ -248,16 +248,28 @@ describe("reading the screen", () => {
 describe("text, keys and apps", () => {
   it("passes text on, and the agent's refusal of what it cannot type", async () => {
     const { device } = fakeAgent({
-      input: new AgentCallError("unsupported_text", "only printable ASCII"),
+      input: new AgentCallError("password_not_empty", "nothing was typed"),
     })
     const run = runOf(session(device))
-    await expect(execute(toolNamed("type"), { text: "日本" }, run)).rejects.toThrow(
-      "unsupported_text: only printable ASCII",
+    await expect(execute(toolNamed("type"), { text: "x" }, run)).rejects.toThrow(
+      "password_not_empty: nothing was typed",
     )
-    await expect(execute(toolNamed("type"), { text: "" }, run)).rejects.toThrow(/1 to 200/)
-    await expect(execute(toolNamed("type"), { text: "\n".repeat(6) }, run)).rejects.toThrow(
-      /at most 5 line breaks/,
+    await expect(execute(toolNamed("type"), { text: "" }, run)).rejects.toThrow(/1 to 2000/)
+    await expect(execute(toolNamed("type"), { text: "\n".repeat(51) }, run)).rejects.toThrow(
+      /at most 50 line breaks/,
     )
+  })
+
+  it("sends Japanese and emoji, and replaces only when asked", async () => {
+    const { device, sent } = fakeAgent({ input: () => HERE })
+    const run = runOf(session(device))
+    const text = `${"日本語😀".repeat(390)}\n終わり`
+    await execute(toolNamed("type"), { text }, run)
+    await execute(toolNamed("type"), { text: "new", replace: true }, run)
+    expect(sent().map(({ params }) => params)).toEqual([
+      { kind: "type", text, replace: false },
+      { kind: "type", text: "new", replace: true },
+    ])
   })
 
   it("refuses no keys and too many keys", async () => {

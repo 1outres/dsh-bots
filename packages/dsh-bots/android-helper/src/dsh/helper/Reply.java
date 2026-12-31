@@ -1,0 +1,60 @@
+package dsh.helper;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+final class Reply {
+    static final int PROTOCOL = 1;
+
+    private Reply() {}
+
+    static String hello() {
+        return Json.write(Map.of("protocol", PROTOCOL));
+    }
+
+    static String to(String line, Methods methods) {
+        Request request = Request.parse(line);
+        Map<String, Object> reply = answer(request, methods);
+        if (methods.lost()) reply.put("last", true);
+        return Json.write(reply);
+    }
+
+    private static Map<String, Object> answer(Request request, Methods methods) {
+        try {
+            return switch (request.method()) {
+                case "read" -> reply(request.id(), "result", methods.read());
+                case "type" -> reply(request.id(), "result", methods.type(request.text("text"), request.flag("replace")));
+                default -> throw Request.invalid("unknown method");
+            };
+        } catch (Failure failure) {
+            return refusal(request.id(), failure);
+        } catch (RuntimeException error) {
+            methods.rest();
+            return refusal(request.id(), new Failure("helper_failed", "Android answered the helper with an error ("
+                    + error.getClass().getName() + "); part of the call may have been done, so look at the screen before "
+                    + "repeating it"));
+        }
+    }
+
+    static String of(long id, Map<String, ?> result) {
+        return Json.write(reply(id, "result", result));
+    }
+
+    static String failed(long id, Failure failure) {
+        return Json.write(refusal(id, failure));
+    }
+
+    private static Map<String, Object> refusal(long id, Failure failure) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("code", failure.code);
+        error.put("message", failure.getMessage());
+        return reply(id, "error", error);
+    }
+
+    private static Map<String, Object> reply(long id, String key, Object value) {
+        Map<String, Object> reply = new LinkedHashMap<>();
+        reply.put("id", id);
+        reply.put(key, value);
+        return reply;
+    }
+}

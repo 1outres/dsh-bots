@@ -6,20 +6,22 @@ sys.path[:0] = sys.argv.pop(1).split(":")
 from dsh_android_device import hierarchy, render
 from dsh_android_device.errors import RpcError
 from dsh_android_device.snapshots import SnapshotStore
+from fakes import node
 
-XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
-<hierarchy rotation="0">
-<node text="" resource-id="" class="android.widget.FrameLayout" package="com.x" content-desc="" enabled="true" bounds="[0,0][1080,2400]">
-<node text="" resource-id="com.x:id/list" class="androidx.recyclerview.widget.RecyclerView" package="com.x" content-desc="" enabled="true" scrollable="true" bounds="[0,200][1080,2400]">
-<node text="Wi-Fi &quot;home&quot;" resource-id="" class="android.widget.TextView" package="com.x" content-desc="" enabled="true" clickable="true" bounds="[0,200][1080,400]" />
-<node text="hunter2" resource-id="com.x:id/pw" class="android.widget.EditText" package="com.x" content-desc="Password" enabled="false" password="true" focused="true" bounds="[0,400][1080,600]" />
-<node text="gone" resource-id="" class="android.widget.TextView" package="com.x" content-desc="" enabled="true" bounds="[0,0][0,0]" />
-</node></node></hierarchy>"""
+SCREEN = [
+    node(cls="android.widget.FrameLayout", package="com.x", bounds=(0, 0, 1080, 2400)),
+    node(1, ["scrollable"], (0, 200, 1080, 2400), cls="androidx.recyclerview.widget.RecyclerView", package="com.x",
+         resource_id="com.x:id/list"),
+    node(2, ["clickable"], (0, 200, 1080, 400), cls="android.widget.TextView", package="com.x", text='Wi-Fi "home"'),
+    node(2, ["disabled", "focused", "password"], (0, 400, 1080, 600), cls="android.widget.EditText", package="com.x",
+         resource_id="com.x:id/pw", name="Password", text="hunter2"),
+    node(2, cls="android.widget.TextView", package="com.x", text="gone", bounds=(0, 0, 0, 0)),
+]
 
 
 def build(limits=hierarchy.TreeLimits()):
     snapshot = SnapshotStore("a1b2c3").create()
-    return hierarchy.build(hierarchy.parse(XML), snapshot, limits, lambda *_: True), snapshot
+    return hierarchy.build(hierarchy.parse(SCREEN), snapshot, limits, lambda *_: True), snapshot
 
 
 class HierarchyTest(unittest.TestCase):
@@ -49,26 +51,25 @@ class HierarchyTest(unittest.TestCase):
         self.assertEqual(render.as_dict(tree, 8, True)["elements"][0]["children"][0]["rect"], [0, 200, 1080, 200])
 
     def test_finds_by_every_given_property(self):
-        roots = hierarchy.parse(XML)
+        roots = hierarchy.parse(SCREEN)
         found, truncated = hierarchy.search(roots, hierarchy.Query(role="TextView", text="wi-fi"), 20, lambda *_: True)
         self.assertEqual([e.text for e in found], ['Wi-Fi "home"'])
         self.assertFalse(truncated)
         self.assertEqual(hierarchy.search(roots, hierarchy.Query(resource_id="com.x:id/pw", states=("clickable",)), 20, lambda *_: True)[0], [])
         self.assertTrue(hierarchy.search(roots, hierarchy.Query(resource_id="com.x"), 1, lambda *_: True)[1])
 
-    def test_keeps_what_a_field_holds_apart_from_its_hint_and_never_a_password(self):
-        for attributes, content in (('text="Search" hint="Search"', ""), ('text="" hint="Search"', ""), ('text="ab" hint="Search"', "ab"),
-                                    ('text="" hint="Password" password="true"', ""), ('text="\u2022\u2022" password="true"', "\u2022\u2022"),
-                                    ('text="hunter2" password="true"', None)):
-            field = hierarchy.parse(f'<hierarchy><node {attributes} bounds="[0,0][9,9]"/></hierarchy>')[0]
-            self.assertEqual(field.content, content)
-            self.assertNotIn("hunter2", repr(field))
+    def test_builds_the_tree_from_the_depth_of_each_element(self):
+        roots = hierarchy.parse([node(name="a"), node(1, name="b"), node(2, name="c"), node(1, name="d"), node(name="e")])
+        shape = lambda elements: [(each.identity.name, shape(each.children)) for each in elements]
+        self.assertEqual(shape(roots), [("a", [("b", [("c", [])]), ("d", [])]), ("e", [])])
 
-    def test_refuses_what_is_not_a_hierarchy(self):
-        for text in ("", "<html/>", "<!DOCTYPE x><hierarchy/>", "<hierarchy><node bounds='x'/></hierarchy>"):
+    def test_refuses_what_is_no_screen(self):
+        for screen in (None, {}, [5], [{}], [node(1)], [node(), node(2)], [{**node(), "bounds": [0, 0, 1]}],
+                       [{**node(), "text": None}], [node(states=["hunter2"])], [{**node(), "depth": True}]):
             with self.assertRaises(RpcError) as caught:
-                hierarchy.parse(text)
+                hierarchy.parse(screen)
             self.assertEqual(caught.exception.code, "unexpected_output")
+            self.assertNotIn("hunter2", caught.exception.message)
 
 
 class SnapshotTest(unittest.TestCase):

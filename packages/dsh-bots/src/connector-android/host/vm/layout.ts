@@ -3,6 +3,7 @@ import { AVD_NAME } from "../emulator/profile"
 
 export const LIB_DIR = "/usr/local/lib/dsh-android"
 export const AGENT_DIR = `${LIB_DIR}/agent`
+export const HELPER_DIR = `${LIB_DIR}/helper`
 export const SDK_INSTALL = `${LIB_DIR}/sdk-install`
 export const SDK_DIR = "/opt/dsh-android/sdk"
 export const ADB = `${SDK_DIR}/platform-tools/adb`

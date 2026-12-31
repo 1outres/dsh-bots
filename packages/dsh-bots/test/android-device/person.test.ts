@@ -214,6 +214,16 @@ describe("a take from another window that is called off or fails", () => {
     }
   })
 
+  it("does not go on stopping for a person who took it back in vain", async () => {
+    const { first, second, interrupts, control } = await taken()
+    await first.send({ type: "take" })
+    interrupts[1]?.fail(new Error("too slow"))
+    await turn()
+    expect([first.holder(), second.holder()]).toEqual(["agent", "agent"])
+    expect(first.problems()).toEqual(["take_failed"])
+    expect(control.takeNotices("b1")).toEqual(["control-returned"])
+  })
+
   it("tells the bot when the first person has gone meanwhile", async () => {
     const { first, second, control } = await taken()
     await first.leave()
@@ -373,7 +383,7 @@ describe("what the browser may send", () => {
         picture: PICTURE,
       },
       { type: "key", key: "back" },
-      { type: "text", id: 3, value: "a\nb" },
+      { type: "text", id: 3, value: "日本 😀\nb" },
       { type: "cancelText", id: 3 },
     ]
     for (const item of items) expect(parseScreenUp(structuredClone(item))).toEqual(item)
@@ -389,9 +399,9 @@ describe("what the browser may send", () => {
       { ...TAP, picture: { width: 480, height: 1067 } },
       { type: "key", key: "power" },
       { type: "text", id: 1, value: "" },
-      { type: "text", id: 1, value: "x".repeat(201) },
-      { type: "text", id: 1, value: "\n".repeat(6) },
-      { type: "text", id: 1, value: "日本" },
+      { type: "text", id: 1, value: "x".repeat(2001) },
+      { type: "text", id: 1, value: "\n".repeat(51) },
+      { type: "text", id: 1, value: "a\tb" },
       { type: "text", id: -1, value: "a" },
     ]) {
       expect(() => parseScreenUp(item)).toThrow()
@@ -399,7 +409,7 @@ describe("what the browser may send", () => {
   })
 
   it("never shows up in the error about it", () => {
-    const wrong = { type: "text", id: 1, value: `hunter2${"日".repeat(3)}` }
+    const wrong = { type: "text", id: 1, value: "hunter2\t" }
     expect(() => parseScreenUp(wrong)).toThrow(/^(?!.*hunter2)/)
   })
 })

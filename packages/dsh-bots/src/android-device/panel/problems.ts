@@ -7,8 +7,14 @@ export const KNOWN_PROBLEMS = [
   "lost",
   "no_text_field",
   "text_unconfirmed",
+  "unsupported_field",
+  "password_not_empty",
+  "helper_unavailable",
+  "helper_incompatible",
+  "helper_crashed",
+  "helper_failed",
+  "automation_busy",
   "screen_changed",
-  "ui_not_idle",
   "ui_not_ready",
 ] as const
 

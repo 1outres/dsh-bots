@@ -10,7 +10,7 @@ import {
 import { SCREEN_EN, SCREEN_JA } from "../../src/android-device/entries/screen-text"
 import { abilitiesOf } from "../../src/android-device/panel/abilities"
 import { gestureOf } from "../../src/android-device/panel/gesture"
-import { KNOWN_PROBLEMS } from "../../src/android-device/panel/problems"
+import { KNOWN_PROBLEMS, knownProblem } from "../../src/android-device/panel/problems"
 import type { ScreenActions } from "../../src/android-device/panel/ScreenView"
 import { SCREEN_CSS } from "../../src/android-device/panel/styles"
 import { sendsText, TextField, type TextFieldProps } from "../../src/android-device/panel/TextField"
@@ -504,17 +504,19 @@ describe("the text field", () => {
   const sendDisabled = (html: string) => /<button[^>]*data-dsnd-send[^>]*disabled/.test(html)
 
   it("counts the characters left and holds back what cannot be typed", () => {
-    expect(field("abc")).toContain("197")
-    expect(sendDisabled(field("abc"))).toBe(false)
+    expect(field("abc")).toContain("1997")
+    for (const value of ["abc", "日本語 😀", "é\nñ", "x".repeat(2000)]) {
+      expect(sendDisabled(field(value))).toBe(false)
+    }
     expect(sendDisabled(field(""))).toBe(true)
     expect(field("")).not.toContain('role="alert"')
     for (const [value, key] of [
-      ["日本語", "text.unsupported"],
-      ["x".repeat(201), "text.too-long"],
-      ["\n".repeat(6), "text.too-many-lines"],
+      ["a\tb", "text.unsupported"],
+      ["x".repeat(2001), "text.too-long"],
+      ["\n".repeat(51), "text.too-many-lines"],
     ] as const) {
       const html = field(value)
-      expect(html).toContain(textIn(SCREEN_EN)(key, { characters: 200, lineBreaks: 5 }))
+      expect(html).toContain(textIn(SCREEN_EN)(key, { characters: 2000, lineBreaks: 50 }))
       expect(sendDisabled(html)).toBe(true)
     }
     expect(sendDisabled(field("abc", { enabled: false }))).toBe(true)
@@ -551,6 +553,22 @@ describe("the view of the screen", () => {
       sending: { id: 1, startedAt: 0, cancelling: false },
     })
     expect(busy).toMatch(/<button[^>]*data-dsnd-key="back"[^>]*disabled/)
+  })
+
+  it("has its own words for every refusal of the helper", () => {
+    for (const code of [
+      "unsupported_field",
+      "password_not_empty",
+      "helper_unavailable",
+      "helper_incompatible",
+      "helper_crashed",
+      "helper_failed",
+      "automation_busy",
+    ]) {
+      expect(knownProblem(code)).toBe(code)
+      const html = render({ ...LIVE, holder: "self", problem: { code, message: "raw" } })
+      expect(html).not.toContain("raw")
+    }
   })
 
   it("explains a known problem in its own words and an unknown one as it came", () => {

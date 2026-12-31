@@ -3,18 +3,19 @@ CALL_BUDGET_S = {
     "start": 120,
     "tree": 75,
     "find": 75,
-    "input": 300,
+    "input": 60,
     "screenshot": 45,
     "launch": 120,
     "install": 360,
 }
 WATCH_BUDGET_S = {"still": 15}
-INTERRUPT_BUDGET_S = {"interrupt": 15}
-HALT_WAIT_S = 10
+INTERRUPT_BUDGET_S = {"interrupt": 18}
+HALT_WAIT_S = 12
 SETTLE_MARGIN_S = 1
 KEY_LASTS_S = 0.5
-CHAR_LASTS_S = 1
-MAX_LINE_BREAKS = 5
-MAX_TYPED_CHARS = 200
-TYPE_CHUNK = 4
+HELPER_START_S = 20
+HELPER_READ_S = 30
+HELPER_TYPE_S = 25
+MAX_LINE_BREAKS = 50
+MAX_TYPED_CHARS = 2000
 MAX_RENDERED_CHARS = 300_000

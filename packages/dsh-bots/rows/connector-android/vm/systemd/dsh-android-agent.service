@@ -7,7 +7,7 @@ EnvironmentFile=/etc/dsh-android/android.env
 RuntimeDirectory=dsh-android-agent
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
-ExecStart=/usr/bin/python3 -E -s /usr/local/lib/dsh-android/agent/run.py --socket %t/dsh-android-agent/agent.sock --emulator-log %t/dsh-android-agent/emulator.log
+ExecStart=/usr/bin/python3 -E -s /usr/local/lib/dsh-android/agent/run.py --socket %t/dsh-android-agent/agent.sock --emulator-log %t/dsh-android-agent/emulator.log --helper /usr/local/lib/dsh-android/helper
 Restart=always
 RestartSec=2
 

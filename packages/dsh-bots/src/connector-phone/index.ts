@@ -31,6 +31,7 @@ const CLOSE_WITHIN_MS = 4_000
 const AGENT_SCRIPT = fileURLToPath(
   new URL("../../rows/connector-phone/agent/run.py", import.meta.url),
 )
+const HELPER_DIRECTORY = fileURLToPath(new URL("../../rows/android-device/helper", import.meta.url))
 const ICON_URL = new URL("../../rows/connector-phone/icon.svg", import.meta.url)
 
 export interface Config {
@@ -117,6 +118,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     python: config.python,
     adb: config.adb,
     script: AGENT_SCRIPT,
+    helper: HELPER_DIRECTORY,
     env: hostEnvironment(),
     deadline,
     vaultKit: bot.vaultKit(),

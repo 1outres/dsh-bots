@@ -16,9 +16,9 @@ export interface PersonDevice extends Interrupter {
   readonly text: TextEntry
 }
 
-export const typedByAdb = (input: PersonDevice["input"]): TextEntry => ({
+export const typedByDevice = (input: PersonDevice["input"]): TextEntry => ({
   async enter(value, gate) {
-    await input({ kind: "type", text: value }, gate)
+    await input({ kind: "type", text: value, replace: false }, gate)
   },
 })
 
@@ -35,7 +35,7 @@ export function personDevice(
     interrupt: () => interrupter.interrupt(),
     start: () => device.start(whole),
     input,
-    text: typedByAdb(input),
+    text: typedByDevice(input),
   }
 }
 

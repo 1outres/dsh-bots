@@ -17,12 +17,13 @@ DEFAULTS = TreeLimits()
 class AndroidService:
     budgets = CALL_BUDGET_S
 
-    def __init__(self, adb, power, clock, snapshots, commands):
+    def __init__(self, adb, power, clock, snapshots, commands, helper):
         self._adb = adb
         self._power = power
         self.clock = clock
         self._snapshots = snapshots
         self._commands = commands
+        self.helper = helper
         self._lock = threading.Lock()
 
     def call(self, method: str, p: dict, received: float) -> dict:
@@ -33,6 +34,7 @@ class AndroidService:
     def halt(self, seconds: float) -> bool:
         deadline = self.clock.now() + seconds
         self._commands.stop()
+        self.helper.stop_reading()
         while not self._lock.acquire(timeout=HALT_POLL_S):
             if self.clock.now() >= deadline:
                 return False
@@ -65,7 +67,7 @@ class AndroidService:
         max_text = params.integer(p, "max_text", 80, 8, 4000)
         show = render.as_lines if params.choice(p, "format", FORMATS, "text") == "text" else render.as_dict
         geometry = params.flag(p, "geometry")
-        roots = self._read()
+        roots = self.helper.read()
         snapshot = self._snapshots.create()
         tree = hierarchy.build(roots, snapshot, limits, render.Room(max_text).take)
         return {"snapshot": snapshot.number, "nodes": snapshot.count, "ms": _ms(started),
@@ -81,7 +83,7 @@ class AndroidService:
         max_text = params.integer(p, "max_text", 80, 8, 4000)
         lines = params.choice(p, "format", FORMATS, "text") == "text"
         geometry = params.flag(p, "geometry")
-        found, truncated = hierarchy.search(self._read(), query, limit, render.Room(max_text).take)
+        found, truncated = hierarchy.search(self.helper.read(), query, limit, render.Room(max_text).take)
         snapshot = self._snapshots.create()
         nodes = [Node(snapshot.add(element), element) for element in found]
         results = ("\n".join(render.line(node, max_text, geometry) for node in nodes) if lines
@@ -93,7 +95,7 @@ class AndroidService:
         kind = params.choice(p, "kind", INPUT_KINDS)
         done: dict = {}
         if kind == "type":
-            text_entry.enter(self._adb, self._read, params.text(p, "text"))
+            text_entry.enter(self.helper, params.text(p, "text"), params.flag(p, "replace"))
         elif kind == "key":
             inputs.key(self._adb, params.strings(p, "keys"))
         elif kind == "tap":
@@ -118,9 +120,6 @@ class AndroidService:
     def install(self, p: dict) -> dict:
         return {"changed": apps.install(self._adb, params.text(p, "path"))}
 
-    def _read(self) -> list:
-        return hierarchy.parse(screen.hierarchy_xml(self._adb))
-
     def _settled_foreground(self):
         self.clock.sleep(SETTLE_S)
         return screen.foreground(self._adb)
@@ -143,7 +142,7 @@ class AndroidService:
 
     def _center(self, element_id: str) -> tuple[int, int]:
         known = self._snapshots.resolve(element_id).identity
-        if all(element.identity != known for element in hierarchy.walk(self._read())):
+        if all(element.identity != known for element in hierarchy.walk(self.helper.read())):
             raise stale_element(element_id)
         return known.rect.center()
 

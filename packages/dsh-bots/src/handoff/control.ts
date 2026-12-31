@@ -126,7 +126,7 @@ export class HumanControl {
   abandon(botId: string, viewer: ViewerId): void {
     const entry = this.entry(botId)
     if (entry.holder !== viewer) return
-    if (entry.before !== undefined) {
+    if (entry.before !== undefined && entry.before !== viewer) {
       entry.holder = entry.before
       entry.before = undefined
       this.publish(botId, { kind: "taken" })

@@ -59,7 +59,7 @@ class Device:
         })
         bounded = BoundedCommands(self.commands, self.clock)
         adb = Adb(bounded, "adb", "S1")
-        self.service = PhoneService(adb, Phone(adb, self.clock), self.clock, SnapshotStore(), bounded)
+        self.service = PhoneService(adb, Phone(adb, self.clock), self.clock, SnapshotStore(), bounded, None)
 
     def wake(self, _):
         self.awake = True

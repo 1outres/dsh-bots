@@ -21,6 +21,10 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: pnpm install --frozen-lockfile
       - name: Install Pillow for the Python tests
         run: |
@@ -30,6 +34,22 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+
+  android-helper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21.0.13"
+      - name: Build the Android helper again and compare it
+        run: node packages/dsh-bots/scripts/android-helper/build.mjs --check
 
   shell-and-workflows:
     runs-on: ubuntu-latest

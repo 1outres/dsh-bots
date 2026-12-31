@@ -169,7 +169,7 @@ async function typing(specs = [P1]) {
   const phone = world.phoneOf()
   const run = new AbortController()
   const call = world.desk.use("b1", run.signal, ({ device }) =>
-    device.input({ kind: "type", text: "long" }, run.signal),
+    device.input({ kind: "type", text: "long", replace: false }, run.signal),
   )
   call.catch(() => undefined)
   await vi.waitFor(() => expect(phone.finishInput).toBeDefined())

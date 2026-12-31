@@ -13,7 +13,7 @@ from dsh_android_device.limits import HALT_WAIT_S, INTERRUPT_BUDGET_S
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
-from fakes import Clock, Commands, Field, LateField, Pillow, Power
+from fakes import Clock, Commands, Helper, Pillow, Power
 
 
 class Slow(Commands):
@@ -37,9 +37,10 @@ class Slow(Commands):
 
 
 class InterruptTest(unittest.TestCase):
-    def lane(self, slow, clock):
+    def lane(self, slow, clock, helper=None):
         commands = BoundedCommands(slow, clock)
-        service = AndroidService(Adb(commands, "adb", "serial-1"), Power(), clock, SnapshotStore(), commands)
+        service = AndroidService(Adb(commands, "adb", "serial-1"), Power(), clock, SnapshotStore(), commands,
+                                 helper or Helper())
         return service, InterruptService(service, clock)
 
     def begin(self, service, params, received):
@@ -55,45 +56,59 @@ class InterruptTest(unittest.TestCase):
         thread.start()
         return thread, failure
 
-    def test_ends_a_long_text_and_sends_no_more_of_it(self):
-        clock, field = Clock(), Field()
-        slow = Slow({"exec-out cat": field.xml, "uiautomator dump": "dumped to: x", "dumpsys activity": ""})
-        slow.answers["shell input "] = slow.wait
-        service, stop = self.lane(slow, clock)
-        thread, failure = self.begin(service, {"kind": "type", "text": "abcdefghij\nmore"}, 1)
-        self.assertTrue(slow.began.wait(10))
+    def test_lets_a_text_that_runs_come_to_its_end_and_types_no_more(self):
+        clock, helper = Clock(), Helper()
+        typing, typed = threading.Event(), threading.Event()
+        slow = Slow({"dumpsys activity": ""})
+        service, stop = self.lane(slow, clock, helper)
+
+        def type_slowly(text, replace):
+            typing.set()
+            assert typed.wait(10)
+            service._commands.checkpoint()
+
+        helper.type = type_slowly
+        thread, failure = self.begin(service, {"kind": "type", "text": "BOT"}, 1)
+        self.assertTrue(typing.wait(10))
+        clock.time = 5
+        answers = []
+        stopping = threading.Thread(target=lambda: answers.append(stop.call("interrupt", {}, 5)), daemon=True)
+        stopping.start()
+        stopping.join(0.3)
+        self.assertEqual(answers, [])
+        typed.set()
+        stopping.join(10)
+        thread.join(10)
+        self.assertEqual(answers, [{"idle": True}])
+        self.assertEqual([error.code for error in failure], ["interrupted"])
+        self.assertEqual(clock.time, 5)
+
+    def test_ends_a_reading_instead_of_waiting_for_it(self):
+        clock, helper = Clock(), Helper()
+        reading, stopped = threading.Event(), threading.Event()
+        service, stop = self.lane(Slow({}), clock, helper)
+
+        def read():
+            reading.set()
+            assert stopped.wait(10)
+            service._commands.checkpoint()
+
+        helper.read, helper.stop_reading = read, stopped.set
+        failure = []
+
+        def look():
+            try:
+                service.call("tree", {}, 1)
+            except RpcError as error:
+                failure.append(error.code)
+
+        looking = threading.Thread(target=look, daemon=True)
+        looking.start()
+        self.assertTrue(reading.wait(10))
         clock.time = 5
         self.assertEqual(stop.call("interrupt", {}, 5), {"idle": True})
-        thread.join(10)
-        self.assertEqual([error.code for error in failure], ["interrupted"])
-        self.assertNotIn("abcd", failure[0].message)
-        self.assertEqual(len(slow.sent("shell input")), 1)
-
-    def test_lets_no_leftover_of_the_bot_into_what_the_person_types(self):
-        for seconds in (0.1, 0.6, 1):
-            clock = Clock()
-            field = LateField(clock, seconds)
-            slow = Slow({"exec-out cat": field.xml, "uiautomator dump": "dumped to: x", "dumpsys activity": ""})
-
-            def bot(line):
-                field.deliver(line)
-                return slow.wait(line)
-
-            def person(line):
-                clock.time += field.deliver(line)
-                return ""
-
-            slow.answers["shell input "] = bot
-            service, stop = self.lane(slow, clock)
-            thread, _ = self.begin(service, {"kind": "type", "text": "BOTBOTBOT"}, -1)
-            self.assertTrue(slow.began.wait(10))
-            self.assertEqual(stop.call("interrupt", {}, 0), {"idle": True})
-            thread.join(10)
-            slow.answers["shell input "] = person
-            service.call("input", {"kind": "type", "text": "me"}, clock.now())
-            clock.time += 60
-            field.xml()
-            self.assertEqual(field.content, "BOTBme")
+        looking.join(10)
+        self.assertEqual((failure, clock.time), (["interrupted"], 5))
 
     def test_waits_for_nothing_after_a_call_that_ended_by_itself(self):
         clock = Clock()
@@ -138,6 +153,17 @@ class InterruptTest(unittest.TestCase):
         self.assertTrue(slow.began.wait(10))
         self.assertEqual(stop.call("interrupt", {}, 0), {"idle": True})
         self.assertGreaterEqual(clock.time, 6.5)
+        thread.join(10)
+
+    def test_waits_for_the_end_of_the_longest_swipe(self):
+        clock = Clock()
+        slow = Slow({"dumpsys window displays": "cur=1080x2400", "dumpsys activity": ""})
+        slow.answers["shell input "] = slow.wait
+        service, stop = self.lane(slow, clock)
+        swipe = {"kind": "swipe", "from": {"x": 1, "y": 9}, "to": {"x": 1, "y": 1}, "duration_ms": 10_000}
+        thread, _ = self.begin(service, swipe, 1)
+        self.assertTrue(slow.began.wait(10))
+        self.assertEqual(stop.call("interrupt", {}, 0), {"idle": True})
         thread.join(10)
 
     def test_leaves_a_picture_alone_that_is_taken_meanwhile(self):
@@ -206,26 +232,6 @@ class SystemCommandsTest(unittest.TestCase):
         commands.stop()
         thread.join(5)
         self.assertEqual(failure, ["interrupted"])
-
-    def test_gives_a_command_its_input(self):
-        self.assertEqual(SystemCommands().run(["cat"], 10, b"typed").stdout, b"typed")
-        self.assertEqual(SystemCommands().run(["cat"], 10).stdout, b"")
-
-
-class PrivateTextTest(unittest.TestCase):
-    def test_puts_no_typed_text_into_the_arguments_of_a_process(self):
-        field = Field()
-        commands = Commands({"shell input ": field.input, "exec-out cat": field.xml, "uiautomator dump": "dumped to: x",
-                             "dumpsys activity": ""})
-        clock = Clock()
-        bounded = BoundedCommands(commands, clock)
-        service = AndroidService(Adb(bounded, "adb", "serial-1"), Power(), clock, SnapshotStore(), bounded)
-        service.call("input", {"kind": "type", "text": "hunter2 it's"}, 0)
-        self.assertEqual(field.content, "hunter2 it's")
-        for argv in commands.argvs:
-            for part in ("hunt", "er2", "it'"):
-                self.assertNotIn(part, " ".join(argv))
-        self.assertIn(["adb", "-s", "serial-1", "shell", "sh"], commands.argvs)
 
 
 unittest.main()

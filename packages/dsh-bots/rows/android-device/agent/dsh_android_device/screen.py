@@ -2,9 +2,8 @@ import base64
 import re
 import struct
 
-from .errors import RpcError, unexpected_output
+from .errors import unexpected_output
 
-DUMP_FILE = "/data/local/tmp/dsh-android-ui.xml"
 SIZE = re.compile(r"\bcur=(\d{1,5})x(\d{1,5})\b")
 RESUMED = re.compile(r"ResumedActivity[=:].*? ([A-Za-z][\w.]*)/([\w.$]+)")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -20,20 +19,6 @@ def size(adb) -> tuple[int, int]:
 def foreground(adb):
     found = RESUMED.search(adb.shell("dumpsys activity activities"))
     return None if found is None else {"package": found[1], "activity": found[2]}
-
-
-def hierarchy_xml(adb) -> str:
-    result = adb.attempt("shell", f"rm -f {DUMP_FILE} && uiautomator dump {DUMP_FILE}", timeout=40)
-    said = result.detail()
-    if "could not get idle state" in said:
-        raise RpcError("ui_not_idle", "the screen keeps changing (an animation or a video), so its elements cannot be "
-                                      "read now; wait and try again, or use {screenshot} and coordinates")
-    if "null root node" in said:
-        raise RpcError("ui_not_ready", "Android has no screen to read at this moment, as while it changes between two; "
-                                       "wait a second and try again")
-    if result.code != 0 or "dumped to" not in said:
-        raise RpcError("command_failed", f"uiautomator could not read the screen: {said}")
-    return adb.read(f"cat {DUMP_FILE}").decode("utf-8", "replace")
 
 
 def capture(adb) -> dict:

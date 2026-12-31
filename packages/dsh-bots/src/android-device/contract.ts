@@ -23,7 +23,7 @@ export const KEYS = [
   "volume_down",
   "wake",
 ] as const
-export const TYPED_TEXT_LIMITS = { characters: 200, lineBreaks: 5 } as const
+export const TYPED_TEXT_LIMITS = { characters: 2_000, lineBreaks: 50 } as const
 export const ELEMENT_ID = /^[0-9a-f]{6}-[0-9]{1,9}:[0-9]{1,9}$/
 
 export type DeviceState = (typeof DEVICE_STATES)[number]
@@ -95,7 +95,7 @@ export type DeviceInput = (
       readonly to: DevicePoint
       readonly duration_ms: number
     }
-  | { readonly kind: "type"; readonly text: string }
+  | { readonly kind: "type"; readonly text: string; readonly replace: boolean }
   | { readonly kind: "key"; readonly keys: readonly DeviceKey[] }
 ) & { readonly expect_screen?: ScreenSize }
 
