@@ -21,15 +21,17 @@ export const routeRecordSchema = z.union([
   }),
 ]) satisfies z.ZodType<BotRouteRecord>
 
+const relaySchema = z.strictObject({
+  address: z.ipv4(),
+  port: z.number().int().min(1).max(65535),
+  publicKey: wireguardKey,
+})
+
 export const exitRecordSchema = z.strictObject({
   label: id,
   publicKey: wireguardKey,
   address: z.ipv4(),
-  relay: z.strictObject({
-    address: z.ipv4(),
-    port: z.number().int().min(1).max(65535),
-    publicKey: wireguardKey,
-  }),
+  relay: relaySchema,
   links: z
     .array(
       z
@@ -43,6 +45,19 @@ export const exitRecordSchema = z.strictObject({
     .readonly(),
   quarantine: holdSchema,
   abandoned: z.array(z.strictObject({ place: id, url: id, at }).readonly()).readonly(),
+  rotation: z
+    .strictObject({
+      publicKey: wireguardKey,
+      address: z.ipv4(),
+      relay: relaySchema,
+      at,
+      failure: id.nullable(),
+    })
+    .optional(),
+  retired: z
+    .array(z.strictObject({ publicKey: wireguardKey, at }).readonly())
+    .readonly()
+    .optional(),
   createdAt: at,
 }) satisfies z.ZodType<ExitRecord>
 

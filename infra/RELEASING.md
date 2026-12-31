@@ -5,7 +5,7 @@ A release is the two npm packages `@loutres/dsh-bot-core` and `@loutres/dsh-bots
 uploads the image, which is too large for Actions (about 1.6 GiB).
 
 Users add `@loutres/dsh-bots@<version>` to DSH, which brings `@loutres/dsh-bot-core@<version>` with it; the VM row builds the VM host with the
-`host-setup.sh` it ships (a copy of `infra/vm/`, `infra/incus/objects.sh` and `release.env` made
+`host-setup.sh` it ships (a copy of `infra/vm/`, `infra/incus/objects.sh`, `infra/incus/exit-host.sh` and `release.env` made
 by `pnpm build`) and imports the image `release.env` names into the VM host's project. Nothing
 reads `main`: an Incus administrator takes `infra/incus/create-project.sh` from the source of
 the tag `v<version>` of the plugin they pair with (the README's and the settings' command). So
@@ -37,6 +37,17 @@ the tag `v<version>` of the plugin they pair with (the README's and the settings
    `export-image.sh` also writes them into `packages/dsh-bots/src/vm/host/image/release-env.ts`
    (a test keeps both equal). A DSH that should use the local build instead of the release's
    image turns off `manageImage` of `bot-vm`.
+   **Exit image** (optional; the gateways of VPN exits, `docs/specs/bot-exit.md`): the same way with
+   `--exit`. It sets `EXIT_IMAGE_TAG` and `EXIT_IMAGE_MANIFEST_SHA256`. While both are empty, the
+   plugin uses the image an administrator built on the VM host. Export it again when `engines.dsh`
+   changes.
+
+   ```sh
+   infra/vm/build-exit-image.sh
+   infra/vm/export-image.sh --exit exit-image-YYYYMMDD
+   infra/vm/publish-image.sh --exit
+   ```
+
 2. **Versions**: give every `packages/*/package.json` the new `version`, the peers on
    bot-core `workspace:^<version>`, `DSH_BOTS_VERSION` in `infra/release.env` and the
    `dsh plugin … add` lines in `README.md` the same value (for a new

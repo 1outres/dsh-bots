@@ -12,12 +12,14 @@ const env = (version: string) => ({
   DSH_VERSION: "0.3.0-rc.1",
   IMAGE_TAG: "",
   IMAGE_MANIFEST_SHA256: "",
+  EXIT_IMAGE_TAG: "",
+  EXIT_IMAGE_MANIFEST_SHA256: "",
 })
 
 describe("parseReleaseEnv", () => {
   it("reads KEY=value lines and skips comments", () => {
     const text =
-      "# c\nDSH_BOTS_VERSION=1.2.3\nDSH_VERSION=0.3.0-rc.1\nIMAGE_TAG=\nIMAGE_MANIFEST_SHA256=\n"
+      "# c\nDSH_BOTS_VERSION=1.2.3\nDSH_VERSION=0.3.0-rc.1\nIMAGE_TAG=\nIMAGE_MANIFEST_SHA256=\nEXIT_IMAGE_TAG=\nEXIT_IMAGE_MANIFEST_SHA256=\n"
     expect(parseReleaseEnv(text)).toEqual(env("1.2.3"))
   })
 

@@ -118,7 +118,7 @@ describe("linking a bot to an exit", () => {
     botId: string,
     exitId = "tokyo",
     present: Parameters<typeof linkBot>[0]["present"] = NOTHING,
-  ) => linkBot({ exits, exitId, botId, present })
+  ) => linkBot({ exits, exitId, botId, present, assignable: present.exitNetworks })
 
   it("gives every bot a network of its own, also across exits", () => {
     const exits = new Map([
@@ -189,6 +189,7 @@ describe("linking a bot to an exit", () => {
         exitId: "tokyo",
         botId: "a1",
         present: { ...NOTHING, exitNetworks: many },
+        assignable: many,
       }),
     ).toMatchObject({ ok: false, code: "full" })
   })

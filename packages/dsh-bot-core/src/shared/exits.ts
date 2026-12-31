@@ -41,6 +41,19 @@ export interface AbandonedGateway {
   readonly at: number
 }
 
+export interface KeyRotation {
+  readonly publicKey: string
+  readonly address: string
+  readonly relay: ExitRelay
+  readonly at: number
+  readonly failure: string | null
+}
+
+export interface RetiredKey {
+  readonly publicKey: string
+  readonly at: number
+}
+
 export interface ExitRecord {
   readonly label: string
   readonly publicKey: string
@@ -49,6 +62,8 @@ export interface ExitRecord {
   readonly links: readonly ExitLinkRecord[]
   readonly quarantine: Hold | null
   readonly abandoned: readonly AbandonedGateway[]
+  readonly rotation?: KeyRotation
+  readonly retired?: readonly RetiredKey[]
   readonly createdAt: number
 }
 
@@ -81,6 +96,47 @@ export const quarantineExit = (record: ExitRecord, quarantine: Hold): ExitRecord
 
 export const clearQuarantine = (record: ExitRecord): ExitRecord => ({ ...record, quarantine: null })
 
+export const startRotation = (record: ExitRecord, rotation: KeyRotation): ExitRecord => ({
+  ...record,
+  rotation,
+})
+
+export function dropRotation({ rotation: _, ...record }: ExitRecord): ExitRecord {
+  return record
+}
+
+function requireRotation({ rotation }: ExitRecord): KeyRotation {
+  if (rotation === undefined) throw new Error("the exit has no new key")
+  return rotation
+}
+
+export const failRotation = (record: ExitRecord, failure: string): ExitRecord => ({
+  ...record,
+  rotation: { ...requireRotation(record), failure },
+})
+
+export const retryRotation = (record: ExitRecord): ExitRecord => ({
+  ...record,
+  rotation: { ...requireRotation(record), failure: null },
+})
+
+export function finishRotation(record: ExitRecord, now: number): ExitRecord {
+  const { publicKey, address, relay, at } = requireRotation(record)
+  const next = { ...dropRotation(record), publicKey, address, relay }
+  if (publicKey === record.publicKey) return next
+  const earlier = (record.retired ?? []).filter((key) => key.publicKey !== publicKey)
+  return {
+    ...next,
+    abandoned: record.abandoned.filter((gateway) => gateway.at >= at),
+    retired: [...earlier, { publicKey: record.publicKey, at: now }],
+  }
+}
+
+export const forgetRetired = (record: ExitRecord, publicKey: string): ExitRecord => ({
+  ...record,
+  retired: (record.retired ?? []).filter((key) => key.publicKey !== publicKey),
+})
+
 export type ExitChange =
   | { readonly kind: "route"; readonly botId: string }
   | { readonly kind: "exit"; readonly exitId: string }
@@ -92,6 +148,10 @@ export type ExitStateView =
   | { readonly kind: "down"; readonly reason: string }
   | { readonly kind: "quarantined"; readonly reason: string }
 
+export type ExitImageState = "ready" | "missing" | "downloadable" | "misconfigured"
+
+export const DEVICES_PER_ACCOUNT = 5
+
 export type ExitSupport =
   | { readonly kind: "no-environment" }
   | { readonly kind: "unsupported" }
@@ -100,7 +160,8 @@ export type ExitSupport =
       readonly kind: "ready"
       readonly networks: { readonly total: number; readonly free: number }
       readonly unconfirmed: readonly string[]
-      readonly imageMissing: boolean
+      readonly image: ExitImageState
+      readonly botsPerExit: number
     }
 
 export type ConnectorTraffic = "environment"
@@ -110,6 +171,15 @@ export interface ExitAddRequest {
   readonly config: string
 }
 
+interface NewKey {
+  readonly publicKey: string
+  readonly relay: string
+}
+
+export type KeyChangeView =
+  | (NewKey & { readonly state: "checking" })
+  | (NewKey & { readonly state: "failed"; readonly reason: string })
+
 export interface ExitView {
   readonly id: string
   readonly label: string
@@ -118,6 +188,8 @@ export interface ExitView {
   readonly state: ExitStateView
   readonly setupCommand: string | null
   readonly abandoned: readonly string[]
+  readonly keyChange: KeyChangeView | null
+  readonly retired: readonly RetiredKey[]
 }
 
 export interface BotRouteView {
@@ -140,6 +212,10 @@ export interface BotExitsApi {
   removeExit(exitId: string): Promise<BotExitsView>
   clearExit(exitId: string): Promise<BotExitsView>
   forgetAbandonedGateways(exitId: string): Promise<BotExitsView>
+  retryExitKey(exitId: string): Promise<BotExitsView>
+  cancelExitKey(exitId: string): Promise<BotExitsView>
+  forgetRetiredKey(exitId: string, publicKey: string): Promise<BotExitsView>
+  rebuildExitGateway(exitId: string): Promise<BotExitsView>
   checkExits(): Promise<BotExitsView>
   setRoute(botId: string, route: BotRoute): Promise<BotExitsView>
 }

@@ -426,6 +426,9 @@ setup | sed 's/10:66:6a:00:00:b2/10:66:6a:00:00:cc/' | gateway apply >/run/refus
 check "an unknown NIC is refused" grep -qF '"code": "no_nic"' /run/refused
 check "the gateway is locked" says '"state": "locked"' gateway status
 check "the refusal has no private key" refused grep -qF "$KEY" /run/refused
+in_ns gw ip link delete dev lan2
+check "it stays locked when it loses the NIC of a bot" says '"state": "locked"' gateway status
+check "the other bot has no connection" refused fetch bot1
 captured
 check "nothing left the host outside the tunnel" none_astray failed
 

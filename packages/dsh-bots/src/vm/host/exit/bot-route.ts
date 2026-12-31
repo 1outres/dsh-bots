@@ -138,6 +138,10 @@ export function createBotRoutes({ exits, log }: BotRoutesDeps): BotRoutes {
     if (code !== 0) {
       throw new Error(`the route check inside ${vm.name} failed (exit ${code}): ${stderr.trim()}`)
     }
+    const now = exits.state(attachment.exitId)
+    if (now.kind !== "up" || now.address !== address) {
+      throw new Error("the exit changed while the bot was checked")
+    }
     return { verdict: combined([wiring, judgeBot(botCheckOf(stdout), address)]), stdout }
   }
 

@@ -1,7 +1,31 @@
 import type { BotEnvironmentImageRelease, ImageProblem } from "@loutres/dsh-bot-core"
-import { IMAGE_TAG, MANIFEST_SHA256 } from "./release-env"
+import { EXIT_IMAGE_TAG, EXIT_MANIFEST_SHA256, IMAGE_TAG, MANIFEST_SHA256 } from "./release-env"
 
 export const RELEASE_REPOSITORY = "1outres/dsh-bots"
+
+export interface ManagedImage {
+  readonly what: string
+  readonly tag: string
+  readonly manifestSha256: string
+  readonly build: string
+  readonly managedBy: string
+}
+
+export const BASE_IMAGE: ManagedImage = {
+  what: "base image",
+  tag: IMAGE_TAG,
+  manifestSha256: MANIFEST_SHA256,
+  build: "infra/vm/build-base-image.sh",
+  managedBy: "manageImage",
+}
+
+export const EXIT_IMAGE: ManagedImage = {
+  what: "exit image",
+  tag: EXIT_IMAGE_TAG,
+  manifestSha256: EXIT_MANIFEST_SHA256,
+  build: "infra/vm/build-exit-image.sh",
+  managedBy: "manageExitImage",
+}
 
 export interface ReleaseOverride {
   readonly baseUrl: string
@@ -14,7 +38,7 @@ export type ReleaseChoice =
 
 const SHA256 = /^[0-9a-f]{64}$/
 
-export function releaseOf(override: ReleaseOverride): ReleaseChoice {
+export function releaseOf(image: ManagedImage, override: ReleaseOverride): ReleaseChoice {
   const { baseUrl, manifestSha256 } = override
   if ((baseUrl === "") !== (manifestSha256 === "")) {
     return {
@@ -39,25 +63,25 @@ export function releaseOf(override: ReleaseOverride): ReleaseChoice {
     }
     return {
       ok: true,
-      release: { tag: IMAGE_TAG, manifestSha256, baseUrl: baseUrl.replace(/\/+$/, "") },
+      release: { tag: image.tag, manifestSha256, baseUrl: baseUrl.replace(/\/+$/, "") },
     }
   }
-  if (IMAGE_TAG.length === 0 || !SHA256.test(MANIFEST_SHA256)) {
+  if (image.tag === "" || !SHA256.test(image.manifestSha256)) {
     return {
       ok: false,
       problem: {
         code: "release-unset",
-        message: "this version of dsh-bots names no published base image",
-        fix: "build one with infra/vm/build-base-image.sh and turn manageImage off, or set imageBaseUrl and imageManifestSha256",
+        message: `this version of dsh-bots names no published ${image.what}`,
+        fix: `build one with ${image.build} and turn ${image.managedBy} off, or set the URL and the manifest's sha256 of a mirror`,
       },
     }
   }
   return {
     ok: true,
     release: {
-      tag: IMAGE_TAG,
-      manifestSha256: MANIFEST_SHA256,
-      baseUrl: `https://github.com/${RELEASE_REPOSITORY}/releases/download/${IMAGE_TAG}`,
+      tag: image.tag,
+      manifestSha256: image.manifestSha256,
+      baseUrl: `https://github.com/${RELEASE_REPOSITORY}/releases/download/${image.tag}`,
     },
   }
 }

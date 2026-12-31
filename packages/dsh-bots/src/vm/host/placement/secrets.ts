@@ -34,8 +34,13 @@ export const proxmoxTokenRecord = (plugin: string): SecretRecord => ({
   field: "tokenSecret",
 })
 
-export const exitKeyRecord = (plugin: string, exitId: string): SecretRecord => ({
-  key: `${plugin}/exit-${exitId}`,
+const KEY_ID_LENGTH = 16
+
+const keyIdOf = (publicKey: string) =>
+  publicKey.replaceAll(/[^A-Za-z0-9]/g, "").slice(0, KEY_ID_LENGTH)
+
+export const exitKeyRecord = (plugin: string, exitId: string, publicKey: string): SecretRecord => ({
+  key: `${plugin}/exit-${exitId}-${keyIdOf(publicKey)}`,
   field: "wireguardKey",
 })
 

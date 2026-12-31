@@ -31,6 +31,14 @@
         "required": true,
         "type": "{ place: string; url: string; at: number }[]"
       },
+      "rotation": {
+        "required": false,
+        "type": "{ publicKey: string; address: string; relay: { address: string; port: number; publicKey: string }; at: number; failure: string | null }"
+      },
+      "retired": {
+        "required": false,
+        "type": "{ publicKey: string; at: number }[]"
+      },
       "createdAt": {
         "required": true,
         "type": "number"

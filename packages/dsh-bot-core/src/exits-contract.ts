@@ -26,6 +26,10 @@ export interface BotEnvironmentExits {
   remove(exitId: string): Promise<void>
   clear(exitId: string): Promise<void>
   forgetAbandoned(exitId: string): Promise<void>
+  retryKey(exitId: string): Promise<void>
+  cancelKey(exitId: string): Promise<void>
+  forgetRetired(exitId: string, publicKey: string): Promise<void>
+  rebuildGateway(exitId: string): Promise<void>
   check(): Promise<void>
   heldExit(botId: string): Promise<string | null>
   subscribe(listener: () => void): () => void

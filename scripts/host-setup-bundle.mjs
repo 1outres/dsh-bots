@@ -8,6 +8,7 @@ export const HOST_SETUP_FILES = [
   { path: "vm/host-setup.sh", source: "infra/vm/host-setup.sh", mode: 0o755 },
   { path: "vm/lib.sh", source: "infra/vm/lib.sh", mode: 0o644 },
   { path: "incus/objects.sh", source: "infra/incus/objects.sh", mode: 0o644 },
+  { path: "incus/exit-host.sh", source: "infra/incus/exit-host.sh", mode: 0o755 },
   { path: "release.env", source: "infra/release.env", mode: 0o644 },
 ]
 

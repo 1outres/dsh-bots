@@ -22,7 +22,8 @@ const READY: ExitSupport = {
   kind: "ready",
   networks: { total: 3, free: 2 },
   unconfirmed: [],
-  imageMissing: false,
+  image: "ready",
+  botsPerExit: 2,
 }
 
 async function setup(options: { support?: ExitSupport; without?: true } = {}) {
@@ -56,6 +57,18 @@ async function setup(options: { support?: ExitSupport; without?: true } = {}) {
     },
     async clear(exitId) {
       calls.push(`clear ${exitId}`)
+    },
+    async retryKey(exitId) {
+      calls.push(`retry ${exitId}`)
+    },
+    async cancelKey(exitId) {
+      calls.push(`cancel ${exitId}`)
+    },
+    async forgetRetired(exitId, publicKey) {
+      calls.push(`retired ${exitId} ${publicKey}`)
+    },
+    async rebuildGateway(exitId) {
+      calls.push(`rebuild ${exitId}`)
     },
     async forgetAbandoned(exitId) {
       calls.push(`forget ${exitId}`)
@@ -107,6 +120,8 @@ describe("the exits panel", () => {
           state: { kind: "up", address: "198.51.100.7", at: 5 },
           setupCommand: "acl tokyo",
           abandoned: [],
+          keyChange: null,
+          retired: [],
         },
       ],
       routes: [
@@ -163,6 +178,56 @@ describe("the exits panel", () => {
     expect(store.route("a1")?.revision).toBe(2)
   })
 
+  it("shows a key that is being checked or failed, and the keys to remove at Mullvad", async () => {
+    const { store, panel } = await setup()
+    const rotation = {
+      publicKey: "NEXT",
+      address: "10.64.1.3",
+      relay: { address: "192.0.2.9", port: 51820, publicKey: KEY },
+      at: 4,
+    }
+    await store.changeExit("tokyo", (record) => ({
+      ...record,
+      rotation: { ...rotation, failure: null },
+      retired: [{ publicKey: "OLD", at: 3 }],
+    }))
+    expect(panel.view().exits[0]).toMatchObject({
+      keyChange: { state: "checking", publicKey: "NEXT", relay: "192.0.2.9:51820" },
+      retired: [{ publicKey: "OLD", at: 3 }],
+    })
+    await store.changeExit("tokyo", (record) => ({
+      ...record,
+      rotation: { ...rotation, failure: "no handshake" },
+    }))
+    expect(panel.view().exits[0]?.keyChange).toMatchObject({
+      state: "failed",
+      reason: "no handshake",
+    })
+  })
+
+  it("refuses an exit that has no room or no network left, before the VM is touched", async () => {
+    const full = await setup()
+    const linkOf = (botId: string, slot: number) => ({ botId, network: `dshx-${slot}`, slot })
+    await full.store.changeExit("tokyo", (record) => ({
+      ...record,
+      links: [linkOf("x1", 1), linkOf("x2", 2)],
+    }))
+    await expect(full.panel.setRoute("a1", { kind: "exit", exitId: "tokyo" })).rejects.toThrow(
+      /at most 2 bots/,
+    )
+    const dry = await setup({
+      support: { ...READY, networks: { total: 3, free: 0 } } as ExitSupport,
+    })
+    await expect(dry.panel.setRoute("a1", { kind: "exit", exitId: "tokyo" })).rejects.toThrow(
+      /no free network/,
+    )
+    expect(dry.store.route("a1")?.revision).toBe(1)
+    expect(dry.calls).toEqual([])
+    await dry.store.changeExit("tokyo", (record) => ({ ...record, links: [linkOf("a1", 1)] }))
+    await dry.panel.setRoute("a1", { kind: "exit", exitId: "tokyo" })
+    expect(dry.calls).toEqual(["reroute a1"])
+  })
+
   it("refuses a quarantined exit, an unknown bot and a route it cannot read", async () => {
     const { panel, states } = await setup()
     states.set("tokyo", { kind: "quarantined", reason: "leak" })
@@ -185,6 +250,10 @@ describe("the exits panel", () => {
     await panel.replaceKey("tokyo", "[Interface]")
     await panel.clear("tokyo")
     await panel.forgetAbandoned("tokyo")
+    await panel.retryKey("tokyo")
+    await panel.cancelKey("tokyo")
+    await panel.forgetRetired("tokyo", KEY)
+    await panel.rebuildGateway("tokyo")
     await panel.check()
     await panel.remove("tokyo")
     expect(calls).toEqual([
@@ -192,6 +261,10 @@ describe("the exits panel", () => {
       "replace tokyo",
       "clear tokyo",
       "forget tokyo",
+      "retry tokyo",
+      "cancel tokyo",
+      `retired tokyo ${KEY}`,
+      "rebuild tokyo",
       "check",
       "remove tokyo",
     ])

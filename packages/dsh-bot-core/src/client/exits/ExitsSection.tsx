@@ -1,5 +1,11 @@
 import { useState } from "react"
-import type { BotExitsView, ExitStateView, ExitSupport, ExitView } from "../../shared/exits"
+import {
+  type BotExitsView,
+  DEVICES_PER_ACCOUNT,
+  type ExitStateView,
+  type ExitSupport,
+  type ExitView,
+} from "../../shared/exits"
 import type { GlobalSettingsSectionProps } from "../global-settings/sections"
 import { useObservable } from "../hooks"
 import type { Translate } from "../types"
@@ -17,7 +23,16 @@ import {
 import type { RowTone } from "../ui/Row"
 import type { ExitsClient } from "./client"
 import { ExitForm } from "./ExitForm"
-import { detailOf, EXIT_TONE, exitUsers, messageOf, supportText } from "./model"
+import { KeyRows } from "./KeyRows"
+import {
+  detailOf,
+  devicesOf,
+  EXIT_TONE,
+  exitUsers,
+  gatewayImageUsable,
+  messageOf,
+  supportText,
+} from "./model"
 
 export interface ExitsSectionProps extends GlobalSettingsSectionProps {
   readonly exits: ExitsClient
@@ -55,6 +70,7 @@ function ExitsBody(props: ExitsSectionProps & { readonly view: BotExitsView }) {
       <SupportGroup
         t={t}
         support={view.support}
+        devices={devicesOf(view)}
         onCheck={() => void run(() => exits.checkExits())}
       />
       {view.exits.map((exit) => (
@@ -77,10 +93,12 @@ function ExitsBody(props: ExitsSectionProps & { readonly view: BotExitsView }) {
 function SupportGroup({
   t,
   support,
+  devices,
   onCheck,
 }: {
   readonly t: Translate
   readonly support: ExitSupport
+  readonly devices: number
   onCheck(): void
 }) {
   const check = (
@@ -116,7 +134,20 @@ function SupportGroup({
           text={t("exits.networks.unconfirmed", { networks: support.unconfirmed.join(", ") })}
         />
       )}
-      {support.imageMissing && <NoteRow tone="warning" text={t("exits.image.missing")} />}
+      {support.image !== "ready" && (
+        <NoteRow
+          tone={support.image === "downloadable" ? undefined : "warning"}
+          text={t(`exits.image.${support.image}`)}
+        />
+      )}
+      <Row
+        label={t("exits.devices")}
+        {...detailOf(
+          t("exits.devices.detail", { count: devices, limit: DEVICES_PER_ACCOUNT }),
+          devices > DEVICES_PER_ACCOUNT ? "warning" : undefined,
+        )}
+        marks={devices > DEVICES_PER_ACCOUNT ? { "data-dshb-exits-devices-over": "" } : undefined}
+      />
       <NoteRow text={t("exits.limits")} />
     </Group>
   )
@@ -156,6 +187,7 @@ function ExitGroup({
   run(work: () => Promise<unknown>): Promise<void>
 }) {
   const [replacing, setReplacing] = useState(false)
+  const [rebuilding, setRebuilding] = useState(false)
   const users = exitUsers(view, exit.id)
   const detail = stateText(t, exit)
   const clear = async () => {
@@ -175,6 +207,18 @@ function ExitGroup({
       tone: "danger",
     })
     if (confirmed) await run(() => exits.forgetAbandonedGateways(exit.id))
+  }
+  const rebuild = async () => {
+    const confirmed = await confirm({
+      title: t("exits.rebuild.title", { exit: exit.label }),
+      description: t("exits.rebuild.description"),
+      confirm: t("exits.rebuild"),
+      tone: "danger",
+    })
+    if (!confirmed) return
+    setRebuilding(true)
+    await run(() => exits.rebuildExitGateway(exit.id))
+    setRebuilding(false)
   }
   const remove = async () => {
     const confirmed = await confirm({
@@ -228,7 +272,13 @@ function ExitGroup({
         <Row
           label={t("exits.users")}
           meta={users.length === 0 ? t("exits.users.none") : users.join(", ")}
+          trailing={
+            view.support.kind === "ready"
+              ? t("exits.users.count", { count: users.length, limit: view.support.botsPerExit })
+              : undefined
+          }
         />
+        <KeyRows t={t} exit={exit} exits={exits} confirm={confirm} run={run} />
         {exit.setupCommand !== null && (
           <BlockRow
             label={t("exits.acl")}
@@ -245,12 +295,28 @@ function ExitGroup({
           </BlockRow>
         )}
         <Row
+          label={t("exits.gateway")}
+          detail={t("exits.gateway.detail", { vm: `dsh-exit-${exit.id}` })}
+          trailing={
+            <Button
+              variant="secondary"
+              disabled={rebuilding || !gatewayImageUsable(view.support)}
+              onClick={() => void rebuild()}
+              marks={{ "data-dshb-exit-rebuild": "" }}
+            >
+              {t("exits.rebuild")}
+            </Button>
+          }
+        />
+        <Row
           label={t("exits.key")}
           trailing={
             <>
               <Button
                 variant="secondary"
-                disabled={replacing || view.support.kind !== "ready"}
+                disabled={
+                  replacing || view.support.kind !== "ready" || exit.keyChange?.state === "checking"
+                }
                 onClick={() => setReplacing(true)}
                 marks={{ "data-dshb-exit-replace": "" }}
               >

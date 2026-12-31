@@ -1,22 +1,31 @@
 import {
   type BotExitRecords,
   clearQuarantine,
+  dropRotation,
   type ExitAddRequest,
+  type ExitImageState,
   type ExitRecord,
   type ExitStateView,
   type ExitSupport,
+  failRotation,
+  finishRotation,
+  forgetRetired,
+  type KeyRotation,
   quarantineExit,
+  retryRotation,
+  startRotation,
 } from "@loutres/dsh-bot-core"
 import type { VmBackend } from "../backend/contract"
 import { listOf } from "../lists"
 import type { SecretStore } from "../placement/secrets"
 import { createSerializer } from "../serial"
+import { MAX_LINKS } from "./addressing"
 import type { ExitGateway, ExitLink, ExitLinks, GatewayStatus } from "./contract"
 import { createExitGateway } from "./gateway"
 import type { ExitHost, ExitsHere, GatewayVm, GatewayWish } from "./host"
 import type { GatewayWiring } from "./nics"
 import { PrivateKey } from "./private-key"
-import { linkBot, planExit } from "./registry"
+import { linkBot, planExit, usesKey } from "./registry"
 import { type ExitEvent, type ExitState, initialExit, reduceExit, usable } from "./state"
 import { parseTunnelConfig, type TunnelConfig } from "./tunnel-config"
 import {
@@ -36,6 +45,7 @@ const HANDSHAKE_MS = 30_000
 const POLL_MS = 2_000
 const HOST_CHECK_MS = 3_600_000
 const LEAVE_MS = 45_000
+const IMAGE_MS = 3_600_000
 
 export class ExitUnavailable extends Error {
   override readonly name = "ExitUnavailable"
@@ -57,11 +67,17 @@ export interface ExitManagerSettings {
   readonly image: string
 }
 
+export interface ExitImage {
+  state(signal?: AbortSignal): Promise<ExitImageState>
+  ready(signal?: AbortSignal): Promise<void>
+}
+
 export interface ExitManagerDeps {
   backend(): Promise<VmBackend>
   place(): Promise<string>
   readonly records: BotExitRecords
-  secretOf(exitId: string): SecretStore
+  secretOf(exitId: string, publicKey: string): SecretStore
+  readonly image: ExitImage
   publicKeyOf(key: PrivateKey): string
   newId(): string
   sleep(ms: number, signal?: AbortSignal): Promise<void>
@@ -84,11 +100,16 @@ export interface ExitManager {
   remove(exitId: string): Promise<void>
   clear(exitId: string): Promise<void>
   check(): Promise<void>
+  watch(): Promise<void>
   reserve(exitId: string, botId: string, signal?: AbortSignal): Promise<void>
   open(exitId: string, signal?: AbortSignal): Promise<string>
   tidy(): Promise<void>
   heldExit(vm: string): Promise<string | null>
   forgetAbandoned(exitId: string): Promise<void>
+  retryKey(exitId: string): Promise<void>
+  cancelKey(exitId: string): Promise<void>
+  forgetRetired(exitId: string, publicKey: string): Promise<void>
+  rebuildGateway(exitId: string): Promise<void>
   leave(from: LeftHost): Promise<void>
   rehome(): void
   subscribe(listener: () => void): () => void
@@ -106,6 +127,8 @@ interface Live {
   applied: Applied | undefined
   hostSeen: { readonly networks: string; readonly at: number } | undefined
   queued: Promise<void> | undefined
+  looking: boolean
+  trying: number | undefined
 }
 
 type Checked =
@@ -113,6 +136,7 @@ type Checked =
   | { readonly kind: "checked"; readonly verdict: Verdict; readonly address: string | undefined }
 
 const IDLE: Checked = { kind: "idle" }
+const checking = ({ rotation }: ExitRecord): boolean => rotation?.failure === null
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const reasonOf = (verdict: Exclude<Verdict, { kind: "pass" }>) => verdict.problems.join("; ")
 const failed = (verdict: Verdict): Checked => ({ kind: "checked", verdict, address: undefined })
@@ -166,6 +190,7 @@ export function createExitManager(
   const work = createSerializer()
   const listeners = new Set<() => void>()
   const standingListeners = new Set<(exitId: string) => void>()
+  const cleaned = new Set<string>()
   let uplink: string | undefined
   let leaving = false
   let support: ExitSupport = {
@@ -178,6 +203,10 @@ export function createExitManager(
   const onExit = <T>(exitId: string, task: () => Promise<T>) => work.run(`exit ${exitId}`, task)
   const tell = () => {
     for (const listener of [...listeners]) listener()
+  }
+
+  const tellStanding = (exitId: string) => {
+    for (const listener of [...standingListeners]) listener(exitId)
   }
 
   function requireRecord(exitId: string): ExitRecord {
@@ -194,6 +223,8 @@ export function createExitManager(
       applied: undefined,
       hostSeen: undefined,
       queued: undefined,
+      looking: false,
+      trying: undefined,
     }
     lives.set(exitId, made)
     return made
@@ -222,12 +253,49 @@ export function createExitManager(
     createExitGateway(host.runner(exitId), () => within(LOCK_MS))
 
   async function keyOf(exitId: string, record: ExitRecord): Promise<PrivateKey> {
-    const text = await deps.secretOf(exitId).read()
+    const text = await deps.secretOf(exitId, record.publicKey).read()
     const key = text === undefined ? undefined : PrivateKey.parse(text)
     if (key === undefined || deps.publicKeyOf(key) !== record.publicKey) {
       throw new Error("its key in DSH's secret store is missing or is another one; replace the key")
     }
     return key
+  }
+
+  async function dropKey(exitId: string, publicKey: string): Promise<void> {
+    const record = records.exits().get(exitId)
+    if (record !== undefined && usesKey(record, publicKey)) return
+    await deps.secretOf(exitId, publicKey).clear()
+  }
+
+  async function refuseSameKey(
+    exitId: string,
+    record: ExitRecord,
+    next: Pick<KeyRotation, "publicKey" | "address" | "relay">,
+  ): Promise<void> {
+    const others = [...records.exits()].filter(([id]) => id !== exitId)
+    if (others.some(([, other]) => usesKey(other, next.publicKey))) {
+      throw new Error("another exit has this WireGuard key, and one key cannot be used twice")
+    }
+    const same =
+      record.publicKey === next.publicKey &&
+      record.address === next.address &&
+      record.relay.address === next.relay.address &&
+      record.relay.port === next.relay.port &&
+      record.relay.publicKey === next.relay.publicKey
+    if (!same) return
+    const stored = await keyOf(exitId, record).catch(() => undefined)
+    if (stored !== undefined) throw new Error("the exit already uses this configuration")
+  }
+
+  async function dropRetiredKeys(): Promise<void> {
+    for (const [exitId, { retired = [] }] of records.exits()) {
+      for (const { publicKey } of retired) {
+        const slot = `${exitId} ${publicKey}`
+        if (cleaned.has(slot)) continue
+        await dropKey(exitId, publicKey)
+        cleaned.add(slot)
+      }
+    }
   }
 
   async function lockGateway(host: ExitHost, exitId: string): Promise<void> {
@@ -248,10 +316,16 @@ export function createExitManager(
 
   async function quarantine(exitId: string, reason: string): Promise<void> {
     deps.log(`the exit ${exitId} is in quarantine: ${reason}`)
-    liveOf(exitId).applied = undefined
+    const live = liveOf(exitId)
+    live.applied = undefined
     dispatch(exitId, { type: "leak", reason })
+    const stop = (record: ExitRecord) => {
+      const tried = checking(record) && record.rotation?.at === live.trying
+      const failed = tried ? failRotation(record, reason) : record
+      return quarantineExit(failed, { reason, at: deps.now() })
+    }
     const outcomes = await Promise.allSettled([
-      records.changeExit(exitId, (record) => quarantineExit(record, { reason, at: deps.now() })),
+      records.changeExit(exitId, stop),
       hostOf().then((host) => closeGateway(host, exitId)),
     ])
     for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason
@@ -394,13 +468,13 @@ export function createExitManager(
     }
     if (!record.links.some((link) => here.macs.has(link.botId))) {
       live.applied = undefined
-      await closeGateway(host, exitId)
+      await keepClosed(host, exitId, record)
       return IDLE
     }
     if (live.state.kind !== "up") dispatch(exitId, { type: "start" })
     if (record.abandoned.length > 0) {
       live.applied = undefined
-      await closeGateway(host, exitId)
+      await keepClosed(host, exitId, record)
       const urls = record.abandoned.map((gateway) => gateway.url).join(", ")
       return failed({
         kind: "outage",
@@ -412,7 +486,7 @@ export function createExitManager(
     const rules = judgeHostRules(project.confirmed, record.links)
     if (rules.kind !== "pass") {
       live.applied = undefined
-      await closeGateway(host, exitId)
+      await keepClosed(host, exitId, record)
       return failed(rules)
     }
     const wish = {
@@ -455,7 +529,95 @@ export function createExitManager(
     dispatch(exitId, { type: "passed", attempt, address, relay, at: deps.now() })
   }
 
-  async function look(exitId: string): Promise<void> {
+  async function finish(exitId: string): Promise<ExitRecord> {
+    const before = requireRecord(exitId)
+    const after = await records.changeExit(exitId, (record) => finishRotation(record, deps.now()))
+    if (after.publicKey === before.publicKey) return after
+    deps.log(`the exit ${exitId} has a new key`)
+    await dropKey(exitId, before.publicKey)
+    cleaned.add(`${exitId} ${before.publicKey}`)
+    const host = await hostOf()
+    if ((await host.gateway(exitId, owner, within(COMMAND_MS))) !== undefined) {
+      await host.tagGateway(exitId, after.publicKey, within(COMMAND_MS))
+    }
+    return after
+  }
+
+  async function tryKey(exitId: string, candidate: ExitRecord): Promise<Checked> {
+    try {
+      return await drive(exitId, candidate)
+    } catch (error) {
+      if (deps.signal.aborted) throw error
+      return failed({ kind: "outage", problems: [messageOf(error)] })
+    }
+  }
+
+  async function rotate(exitId: string, record: ExitRecord): Promise<void> {
+    await (await hostOf()).project(within(COMMAND_MS))
+    const live = liveOf(exitId)
+    live.applied = undefined
+    live.trying = record.rotation?.at
+    dispatch(exitId, { type: "start" })
+    const candidate = dropRotation(finishRotation(record, deps.now()))
+    const checked = await tryKey(exitId, candidate)
+    live.applied = checked.kind === "checked" ? live.applied : undefined
+    const passed = checked.kind === "idle" || checked.verdict.kind === "pass"
+    if (passed) {
+      try {
+        await finish(exitId)
+      } catch (error) {
+        live.applied = undefined
+        throw error
+      }
+      await settle(exitId, candidate, checked)
+      return
+    }
+    live.applied = undefined
+    const { verdict } = checked
+    const reason = verdict.kind === "pass" ? "it has no address" : reasonOf(verdict)
+    deps.log(`the new key of the exit ${exitId} does not work: ${reason}`)
+    if (verdict.kind === "leak") return quarantine(exitId, reason)
+    const back = await records.changeExit(exitId, (current) => failRotation(current, reason))
+    await settle(exitId, back, await drive(exitId, back))
+  }
+
+  async function keepClosed(host: ExitHost, exitId: string, record: ExitRecord): Promise<void> {
+    await closeGateway(host, exitId)
+    const { gateways } = await host.present(owner, within(COMMAND_MS))
+    const gateway = gateways.find((candidate) => candidate.exitId === exitId)
+    if (gateway === undefined) return
+    if (record.links.length === 0) {
+      await host.removeGateway(exitId, owner, within(COMMAND_MS))
+      return
+    }
+    const own = new Set<string | undefined>(record.links.map((link) => link.network))
+    if (gateway.networks.every((network) => own.has(network))) return
+    const vm = await host.gateway(exitId, owner, within(COMMAND_MS))
+    if (vm === undefined) return
+    const { uplink: wan } = await host.project(within(COMMAND_MS))
+    await wire(host, { exitId, publicKey: record.publicKey, uplink: wan, links: record.links }, vm)
+    await closeGateway(host, exitId)
+  }
+
+  async function gatewayImage(exitId: string): Promise<Error | undefined> {
+    const record = records.exits().get(exitId)
+    if (record === undefined || record.quarantine !== null || record.links.length === 0) {
+      return undefined
+    }
+    try {
+      const host = await hostOf()
+      if ((await host.gateway(exitId, owner, within(COMMAND_MS))) !== undefined) return undefined
+      const before = standingOf(liveOf(exitId).state)
+      if (before !== "quarantined") dispatch(exitId, { type: "start" })
+      if (before === "usable") tellStanding(exitId)
+      await deps.image.ready(within(IMAGE_MS))
+      return undefined
+    } catch (error) {
+      return error instanceof Error ? error : new Error(String(error))
+    }
+  }
+
+  async function look(exitId: string, imageProblem: Error | undefined): Promise<void> {
     const record = records.exits().get(exitId)
     if (record === undefined) {
       lives.delete(exitId)
@@ -463,14 +625,22 @@ export function createExitManager(
     }
     const live = liveOf(exitId)
     const before = standingOf(live.state)
+    let rotated = false
     try {
       if (record.quarantine !== null) {
         live.applied = undefined
-        await closeGateway(await hostOf(), exitId)
+        if (checking(record)) await finish(exitId)
+        await keepClosed(await hostOf(), exitId, requireRecord(exitId))
         return
       }
       if (live.state.kind === "quarantined") {
         await quarantine(exitId, live.state.reason)
+        return
+      }
+      if (imageProblem !== undefined) throw imageProblem
+      if (checking(record)) {
+        await rotate(exitId, record)
+        rotated = usable(live.state)
         return
       }
       await settle(exitId, record, await drive(exitId, record))
@@ -482,18 +652,25 @@ export function createExitManager(
       }
       dispatch(exitId, { type: "outage", attempt: live.state.attempt, reason })
     } finally {
-      if (standingOf(live.state) !== before) {
-        for (const listener of [...standingListeners]) listener(exitId)
+      if (rotated || standingOf(live.state) !== before) {
+        tellStanding(exitId)
       }
     }
   }
 
   function refresh(exitId: string): Promise<void> {
     const live = liveOf(exitId)
-    live.queued ??= onExit(exitId, () => {
-      live.queued = undefined
-      return look(exitId)
-    })
+    live.queued ??= gatewayImage(exitId).then((problem) =>
+      onExit(exitId, async () => {
+        live.queued = undefined
+        live.looking = true
+        try {
+          await look(exitId, problem)
+        } finally {
+          live.looking = false
+        }
+      }),
+    )
     return live.queued
   }
 
@@ -503,13 +680,14 @@ export function createExitManager(
     let changed = false
     for (const exitId of here.leaving) {
       if (exits.has(exitId)) continue
-      await deps.secretOf(exitId).clear()
+      const tagged = here.gateways.find((gateway) => gateway.exitId === exitId)?.publicKey
+      if (tagged !== undefined) await dropKey(exitId, tagged)
       await host.removeGateway(exitId, owner, within(COMMAND_MS))
       changed = true
     }
     for (const { exitId, publicKey } of here.gateways) {
       const record = exits.get(exitId)
-      if (record === undefined || record.publicKey === publicKey) continue
+      if (record === undefined || record.publicKey === publicKey || checking(record)) continue
       try {
         await keyOf(exitId, record)
         await host.tagGateway(exitId, record.publicKey, within(COMMAND_MS))
@@ -528,7 +706,6 @@ export function createExitManager(
 
   async function readSupport(host: ExitHost, here: ExitsHere): Promise<void> {
     const project = await host.project(within(COMMAND_MS))
-    const { images } = await backendHere()
     uplink = project.uplink
     const confirmed = listOf(project.confirmed)
     const taken = new Set([
@@ -540,10 +717,12 @@ export function createExitManager(
       kind: "ready",
       networks: {
         total: project.networks.length,
-        free: project.networks.filter((name) => !taken.has(name)).length,
+        free: project.networks.filter((name) => confirmed.includes(name) && !taken.has(name))
+          .length,
       },
       unconfirmed: project.networks.filter((name) => !confirmed.includes(name)),
-      imageMissing: (await images.target(settings.image, within(COMMAND_MS))) === undefined,
+      image: await deps.image.state(within(COMMAND_MS)),
+      botsPerExit: MAX_LINKS,
     }
   }
 
@@ -625,11 +804,13 @@ export function createExitManager(
         await dropLinks({ bots: [] })
         return
       }
-      for (const exitId of await dropLinks(await sweep(host))) await refresh(exitId)
+      for (const exitId of await dropLinks(await sweep(host))) {
+        inBackground(`checking ${exitId}`, refresh(exitId))
+      }
     })
   }
 
-  async function check(): Promise<void> {
+  async function readHost(): Promise<void> {
     try {
       const { exits: host } = await backendHere()
       if (host === undefined) {
@@ -638,8 +819,9 @@ export function createExitManager(
       }
       await onRecords(async () => {
         await forgetPlacesWeAreAt()
+        await dropRetiredKeys()
         const here = await sweep(host)
-        for (const exitId of await dropLinks(here)) await refresh(exitId)
+        await dropLinks(here)
         await readSupport(host, here)
       })
     } catch (error) {
@@ -647,17 +829,31 @@ export function createExitManager(
     } finally {
       tell()
     }
+  }
+
+  async function check(): Promise<void> {
+    await readHost()
     await Promise.all([...records.exits().keys()].map(refresh))
+  }
+
+  async function watch(): Promise<void> {
+    await readHost()
+    for (const exitId of records.exits().keys()) {
+      const live = liveOf(exitId)
+      if (!live.looking) inBackground(`checking ${exitId}`, refresh(exitId))
+    }
   }
 
   return {
     support: () => support,
     state: (exitId) => viewOf(liveOf(exitId).state),
     setupCommand(exitId) {
-      const relay = records.exits().get(exitId)?.relay
-      return uplink === undefined || relay === undefined
-        ? undefined
-        : `infra/incus/exit-host.sh relay-acl ${exitId} "$(incus network get ${uplink} ipv4.address | cut -d/ -f1)" ${relay.address}:${relay.port}`
+      const record = records.exits().get(exitId)
+      if (uplink === undefined || record === undefined) return undefined
+      const { relay, rotation } = record
+      const relays = [relay, ...(rotation === undefined ? [] : [rotation.relay])]
+      const ends = new Set(relays.map(({ address, port }) => `${address}:${port}`))
+      return `infra/incus/exit-host.sh relay-acl ${exitId} "$(incus network get ${uplink} ipv4.address | cut -d/ -f1)" ${[...ends].join(" ")}`
     },
 
     async add({ label, config }) {
@@ -671,7 +867,7 @@ export function createExitManager(
         const now = deps.now()
         const plan = planExit({ id, label, config: tunnel, publicKey, exits, present, now })
         if (!plan.ok) throw new Error(plan.reason)
-        const secret = deps.secretOf(id)
+        const secret = deps.secretOf(id, publicKey)
         await tunnel.privateKey.use((text) => secret.write(text))
         try {
           await records.addExit(id, plan.record)
@@ -686,33 +882,23 @@ export function createExitManager(
     async replaceKey(exitId, config) {
       const tunnel = parseTunnelConfig(config)
       const publicKey = deps.publicKeyOf(tunnel.privateKey)
+      const { address, relay } = tunnel
+      await hostOf()
       await onRecords(async () => {
-        requireRecord(exitId)
-        const others = [...records.exits()].filter(([id]) => id !== exitId)
-        if (others.some(([, other]) => other.publicKey === publicKey)) {
-          throw new Error("another exit has this WireGuard key, and one key cannot be used twice")
+        const record = requireRecord(exitId)
+        if (checking(record)) throw new Error("another new key is being checked")
+        await refuseSameKey(exitId, record, { publicKey, address, relay })
+        const rotation: KeyRotation = { publicKey, address, relay, at: deps.now(), failure: null }
+        await tunnel.privateKey.use((text) => deps.secretOf(exitId, publicKey).write(text))
+        try {
+          await records.changeExit(exitId, (current) => startRotation(current, rotation))
+        } catch (error) {
+          await dropKey(exitId, publicKey)
+          throw error
         }
-        const host = await hostOf()
-        await onExit(exitId, async () => {
-          const live = liveOf(exitId)
-          live.applied = undefined
-          live.hostSeen = undefined
-          await lockGateway(host, exitId)
-          dispatch(exitId, { type: "lock" })
-          await tunnel.privateKey.use((text) => deps.secretOf(exitId).write(text))
-          await records.changeExit(exitId, (record) => ({
-            ...record,
-            publicKey,
-            address: tunnel.address,
-            relay: tunnel.relay,
-          }))
-          if ((await host.gateway(exitId, owner, within(COMMAND_MS))) !== undefined) {
-            await host.tagGateway(exitId, publicKey, within(COMMAND_MS))
-          }
-        })
+        if (record.rotation !== undefined) await dropKey(exitId, record.rotation.publicKey)
       })
-      for (const listener of [...standingListeners]) listener(exitId)
-      inBackground(`opening ${exitId}`, refresh(exitId))
+      inBackground(`checking the new key of ${exitId}`, refresh(exitId))
     },
 
     async remove(exitId) {
@@ -720,7 +906,7 @@ export function createExitManager(
       await tidy()
       await onRecords(async () => {
         const { exits: host } = await backendHere()
-        const { publicKey } = requireRecord(exitId)
+        const { publicKey, rotation } = requireRecord(exitId)
         await host?.leaveGateway(exitId, owner, within(COMMAND_MS))
         try {
           await records.removeExit(exitId)
@@ -732,7 +918,8 @@ export function createExitManager(
         }
         await onExit(exitId, async () => {
           lives.delete(exitId)
-          await deps.secretOf(exitId).clear()
+          await dropKey(exitId, publicKey)
+          if (rotation !== undefined) await dropKey(exitId, rotation.publicKey)
           await host?.removeGateway(exitId, owner, within(COMMAND_MS))
         })
       })
@@ -742,11 +929,12 @@ export function createExitManager(
     async clear(exitId) {
       await records.changeExit(exitId, clearQuarantine)
       dispatch(exitId, { type: "cleared" })
-      for (const listener of [...standingListeners]) listener(exitId)
+      tellStanding(exitId)
       inBackground(`opening ${exitId}`, refresh(exitId))
     },
 
     check,
+    watch,
     tidy,
 
     reserve: (exitId, botId, signal) =>
@@ -754,11 +942,14 @@ export function createExitManager(
         onRecords(async () => {
           const host = await hostOf()
           const here = await sweep(host)
+          const confirmed = listOf((await host.project(within(COMMAND_MS))).confirmed)
+          const present = presentFor(here)
+          const assignable = present.exitNetworks.filter((name) => confirmed.includes(name))
           const exits = records.exits()
-          const plan = linkBot({ exits, exitId, botId, present: presentFor(here) })
+          const plan = linkBot({ exits, exitId, botId, present, assignable })
           if (!plan.ok) throw new Error(plan.reason)
           const network = plan.record.links.find((link) => link.botId === botId)?.network ?? ""
-          if (!presentFor(here).exitNetworks.includes(network)) {
+          if (!present.exitNetworks.includes(network)) {
             throw new Error(
               `the network ${network} of bot ${botId} is not one this VM host keeps for exits, or another VM uses it`,
             )
@@ -791,6 +982,47 @@ export function createExitManager(
     async forgetAbandoned(exitId) {
       await records.changeExit(exitId, (record) => ({ ...record, abandoned: [] }))
       tell()
+      inBackground(`opening ${exitId}`, refresh(exitId))
+    },
+
+    async retryKey(exitId) {
+      await onExit(exitId, async () => {
+        const record = requireRecord(exitId)
+        if (record.quarantine !== null || liveOf(exitId).state.kind === "quarantined") {
+          throw new Error("the exit is in quarantine; use it again before you try the new key")
+        }
+        await records.changeExit(exitId, retryRotation)
+      })
+      inBackground(`checking the new key of ${exitId}`, refresh(exitId))
+    },
+
+    async cancelKey(exitId) {
+      await onExit(exitId, async () => {
+        const record = requireRecord(exitId)
+        if (record.rotation === undefined) throw new Error("the exit has no new key")
+        if (checking(record)) throw new Error("the new key is being checked")
+        await records.changeExit(exitId, dropRotation)
+        await dropKey(exitId, record.rotation.publicKey)
+      })
+      tell()
+    },
+
+    async forgetRetired(exitId, publicKey) {
+      await records.changeExit(exitId, (record) => forgetRetired(record, publicKey))
+      tell()
+    },
+
+    async rebuildGateway(exitId) {
+      requireRecord(exitId)
+      await deps.image.ready(within(IMAGE_MS))
+      const host = await hostOf()
+      await onExit(exitId, async () => {
+        liveOf(exitId).applied = undefined
+        dispatch(exitId, { type: "lock" })
+        await closeGateway(host, exitId)
+        await host.removeGateway(exitId, owner, within(COMMAND_MS))
+      })
+      tellStanding(exitId)
       inBackground(`opening ${exitId}`, refresh(exitId))
     },
 

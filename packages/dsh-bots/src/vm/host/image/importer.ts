@@ -16,6 +16,7 @@ export interface ImporterDeps {
   readonly sha256: () => Hasher
   readonly dir: string
   readonly runtimeDshVersion: string
+  readonly what: string
   readonly log: (message: string) => void
 }
 
@@ -115,8 +116,8 @@ export function createImporter(deps: ImporterDeps): Importer {
       throw problem(
         "manifest",
         "manifest-dsh-version",
-        `the base image of ${release.tag} supports DSH ${reading.manifest.dshRange}, this DSH is ${deps.runtimeDshVersion}`,
-        "use a dsh-bots version whose base image supports this DSH",
+        `the ${deps.what} of ${release.tag} supports DSH ${reading.manifest.dshRange}, this DSH is ${deps.runtimeDshVersion}`,
+        `use a dsh-bots version whose ${deps.what} supports this DSH`,
       )
     }
     return reading.manifest
@@ -318,7 +319,7 @@ export function createImporter(deps: ImporterDeps): Importer {
       throw problem(
         "download",
         "disk-space",
-        `${dir} has ${gib(free)} free, the base image needs ${gib(needed)} more`,
+        `${dir} has ${gib(free)} free, the ${deps.what} needs ${gib(needed)} more`,
         "free space on that file system, or set stateDir to one with room",
       )
     }

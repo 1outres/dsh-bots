@@ -14,8 +14,11 @@ Usage:
   exit-host.sh show                                       nft commands: the rules in the kernel, to read
   exit-host.sh confirm <project> <exit network>...        a script for bash: when the kernel has the
                                                           rules of every network, it tells DSH so
-  exit-host.sh relay-acl <exit id> <uplink gateway> <relay ip>:<port>
-                                                          incus commands: the ACL of one exit's uplink
+  exit-host.sh verify <exit network>...                   a script for bash: it fails when the kernel
+                                                          lacks a rule, and changes nothing
+  exit-host.sh relay-acl <exit id> <uplink gateway> <relay ip>:<port>...
+                                                          incus commands: the ACL of one exit's uplink;
+                                                          two relays while its key changes
 EOF
   exit 2
 }
@@ -113,14 +116,11 @@ print_networks() {
     "$project" "$now,$(joined "$@")" "$(joined "$@")"
 }
 
-print_confirm() {
-  (($#)) || usage "confirm needs the project"
-  local project=$1
-  shift
-  check_project "$project"
-  check_networks "$@"
+print_check() {
+  local label=$1 project=$2
+  shift 2
   cat <<EOF
-bash -euo pipefail <<'CONFIRM'
+bash -euo pipefail <<'$label'
 input=\$(nft list chain inet dsh_exit_host input)
 forward=\$(nft list chain inet dsh_exit_host forward)
 output=\$(nft list chain inet dsh_exit_host output)
@@ -140,9 +140,23 @@ for net in $*; do
   need "\$link_input" "meta ibrname .*\"\$net\".* drop\$"
   need "\$link_output" "meta obrname .*\"\$net\".* drop\$"
 done
-incus project set $project user.dsh-bots.exit-rules=$(joined "$@") </dev/null
-CONFIRM
 EOF
+  [[ -z $project ]] || printf 'incus project set %s user.dsh-bots.exit-rules=%s </dev/null\n' "$project" "$(joined "$@")"
+  printf '%s\n' "$label"
+}
+
+print_confirm() {
+  (($#)) || usage "confirm needs the project"
+  local project=$1
+  shift
+  check_project "$project"
+  check_networks "$@"
+  print_check CONFIRM "$project" "$@"
+}
+
+print_verify() {
+  check_networks "$@"
+  print_check VERIFY "" "$@"
 }
 
 print_show() {
@@ -157,25 +171,33 @@ check_ipv4() {
   for octet in "${octets[@]}"; do ((10#$octet <= 255)) || usage "$2 is not an IPv4 address"; done
 }
 
-print_relay_acl() {
-  (($# == 3)) || usage "relay-acl needs the exit, the uplink's gateway and the relay"
-  local acl="dsh-exit-$1" uplink=$2 relay=${3%:*} port=${3##*:}
-  [[ $1 =~ ^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage "that is not an exit's id"
-  [[ $3 == *:* && $port =~ ^[1-9][0-9]{0,4}$ ]] || usage "the relay needs a port"
+relay_rule() {
+  local relay=${1%:*} port=${1##*:}
+  [[ $1 == *:* && $port =~ ^[1-9][0-9]{0,4}$ ]] || usage "the relay needs a port"
   ((port <= 65535)) || usage "the relay needs a port"
-  check_ipv4 "$uplink" "the uplink's gateway"
   check_ipv4 "$relay" "the relay"
-  printf 'incus network acl show %s >/dev/null 2>&1 || incus network acl create %s\n' "$acl" "$acl"
   cat <<EOF
-incus network acl edit $acl <<'ACL'
-description: "The uplink of the exit $1: its relay and DHCP only"
-egress:
 - action: allow
   state: enabled
   protocol: udp
   destination: $relay/32
   destination_port: "$port"
-- action: allow
+EOF
+}
+
+print_relay_acl() {
+  (($# >= 3)) || usage "relay-acl needs the exit, the uplink's gateway and the relay"
+  local exit_id=$1 uplink=$2 acl="dsh-exit-$1" relay rules=""
+  shift 2
+  [[ $exit_id =~ ^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage "that is not an exit's id"
+  check_ipv4 "$uplink" "the uplink's gateway"
+  for relay in "$@"; do rules+=$(relay_rule "$relay")$'\n'; done
+  printf 'incus network acl show %s >/dev/null 2>&1 || incus network acl create %s\n' "$acl" "$acl"
+  cat <<EOF
+incus network acl edit $acl <<'ACL'
+description: "The uplink of the exit $exit_id: its relay and DHCP only"
+egress:
+$rules- action: allow
   state: enabled
   protocol: udp
   destination: $uplink/32,255.255.255.255/32
@@ -194,6 +216,7 @@ case $command in
   networks) print_networks "$@" ;;
   show) print_show "$@" ;;
   confirm) print_confirm "$@" ;;
+  verify) print_verify "$@" ;;
   relay-acl) print_relay_acl "$@" ;;
   *) usage "unknown command ${command:-(none)}" ;;
 esac

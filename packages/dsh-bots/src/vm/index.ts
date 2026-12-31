@@ -24,11 +24,12 @@ import {
   type EnvironmentSettings,
   type RunCommand,
 } from "./host/environment"
-import { createExitManager } from "./host/exit/manager"
+import { createExitManager, type ExitImage } from "./host/exit/manager"
 import { BOT_VM_SERVICE, type BotVmFaults } from "./host/fault"
-import { createImporter } from "./host/image/importer"
+import { createExitImage } from "./host/image/exit-image"
+import { createImporter, type Importer } from "./host/image/importer"
 import { createImageManager, type ImageManager } from "./host/image/manager"
-import { releaseOf } from "./host/image/release"
+import { BASE_IMAGE, EXIT_IMAGE, type ManagedImage, releaseOf } from "./host/image/release"
 import { createLocalHostFinder } from "./host/local-host"
 import { decideOwner, OWNER_FILE } from "./host/owner"
 import {
@@ -99,6 +100,9 @@ export interface Config {
   imageManifestSha256: string
   imageUploadTimeoutMs: number
   exitImage: string
+  manageExitImage: boolean
+  exitImageBaseUrl: string
+  exitImageManifestSha256: string
   exitCheckIntervalMs: number
   rootDiskGiB: number
   instancePrefix: string
@@ -173,8 +177,24 @@ export const Config: z<Config> = z.object({
     .string()
     .default("dsh-bot-exit")
     .description(
-      "Name of the image the gateways of VPN exits start from (an image alias in Incus). It is built and imported by hand: docs/specs/bot-exit.md.",
+      "Name of the image the gateways of VPN exits start from (an image alias in Incus). DSH imports the one this version names, or you build it: docs/specs/bot-exit.md.",
     ),
+  manageExitImage: z
+    .boolean()
+    .default(true)
+    .description(
+      "Import the exit image this version or exitImageBaseUrl names when the first gateway is made. With no such image, the image of the name exitImage is used as it is (one you built).",
+    ),
+  exitImageBaseUrl: z
+    .string()
+    .default("")
+    .description(
+      "Where manifest.txt and the parts of the exit image are, set together with exitImageManifestSha256. Empty: the GitHub release this version names.",
+    ),
+  exitImageManifestSha256: z
+    .string()
+    .default("")
+    .description("sha256 of the manifest.txt under exitImageBaseUrl."),
   exitCheckIntervalMs: z
     .number()
     .default(60_000)
@@ -454,6 +474,28 @@ function credentialRecords(records: () => SecretRecords | undefined): SecretReco
 
 const IMAGE_STALL_MS = 60_000
 
+function importerOf(
+  image: ManagedImage,
+  dir: string,
+  images: () => Promise<ImageBackend>,
+  log: (message: string) => void,
+): Importer {
+  const runtimeDshVersion = getDshRuntimeVersion()
+  return createImporter({
+    images,
+    files: nodeImageFiles,
+    http: nodeImageHttp({
+      stallMs: IMAGE_STALL_MS,
+      userAgent: `dsh-bot-vm/${runtimeDshVersion}`,
+    }),
+    sha256,
+    dir,
+    runtimeDshVersion,
+    what: image.what,
+    log,
+  })
+}
+
 export function imageManagerOf(
   config: Config,
   stateDir: string,
@@ -461,34 +503,52 @@ export function imageManagerOf(
   place: () => string | undefined,
   log: (message: string) => void,
 ): ImageManager {
-  const runtimeDshVersion = getDshRuntimeVersion()
   return createImageManager(
     {
+      image: BASE_IMAGE,
       alias: config.image,
       managed: config.manageImage,
-      release: releaseOf({
+      release: releaseOf(BASE_IMAGE, {
         baseUrl: config.imageBaseUrl,
         manifestSha256: config.imageManifestSha256,
       }),
     },
     {
-      importer: createImporter({
-        images,
-        files: nodeImageFiles,
-        http: nodeImageHttp({
-          stallMs: IMAGE_STALL_MS,
-          userAgent: `dsh-bot-vm/${runtimeDshVersion}`,
-        }),
-        sha256,
-        dir: join(stateDir, "images"),
-        runtimeDshVersion,
-        log,
-      }),
+      importer: importerOf(BASE_IMAGE, join(stateDir, "images"), images, log),
       place,
       now: Date.now,
       log,
     },
   )
+}
+
+export function exitImageOf(
+  config: Config,
+  stateDir: string,
+  images: () => Promise<ImageBackend>,
+  place: () => string | undefined,
+  log: (message: string) => void,
+): { readonly image: ExitImage; close(): void } {
+  const release = releaseOf(EXIT_IMAGE, {
+    baseUrl: config.exitImageBaseUrl,
+    manifestSha256: config.exitImageManifestSha256,
+  })
+  const mirrored = config.exitImageBaseUrl !== "" || config.exitImageManifestSha256 !== ""
+  const misconfigured = config.manageExitImage && mirrored && !release.ok
+  const managed = config.manageExitImage && (release.ok || misconfigured)
+  const gate = createImageManager(
+    { image: EXIT_IMAGE, alias: config.exitImage, managed, release },
+    {
+      importer: importerOf(EXIT_IMAGE, join(stateDir, "exit-images"), images, log),
+      place,
+      now: Date.now,
+      log,
+    },
+  )
+  return {
+    image: createExitImage({ images, alias: config.exitImage, managed, misconfigured, gate }),
+    close: () => gate.close(),
+  }
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -608,6 +668,14 @@ export function apply(ctx: Context, config: Config): void {
     log,
   )
   ctx.effect(() => () => images.close(), "bot-vm: base image")
+  const exitImages = exitImageOf(
+    config,
+    stateDir,
+    async () => (await scope.backend()).images,
+    () => scope.place(),
+    log,
+  )
+  ctx.effect(() => () => exitImages.close(), "bot-vm: exit image")
   const lifetime = new AbortController()
   ctx.effect(() => () => lifetime.abort(), "bot-vm: upkeep")
   const bot = botOf(ctx)
@@ -617,10 +685,11 @@ export function apply(ctx: Context, config: Config): void {
       backend: () => scope.backend(),
       place: async () => placeIdOf((await scope.current()).placement),
       records: bot.exitRecords(),
-      secretOf: (exitId) =>
+      image: exitImages.image,
+      secretOf: (exitId, publicKey) =>
         recordSecretStore(
           credentialRecords(() => records),
-          exitKeyRecord(name, exitId),
+          exitKeyRecord(name, exitId, publicKey),
         ),
       publicKeyOf,
       newId: () => `vpn-${randomBytes(2).toString("hex")}`,
@@ -768,7 +837,11 @@ export function apply(ctx: Context, config: Config): void {
       bot.registerEnvironment({
         ...environment,
         host: vmHost,
-        exits: { ...exits, heldExit: (botId) => exits.heldExit(environment.instanceOf(botId)) },
+        exits: {
+          ...exits,
+          check: () => exits.watch(),
+          heldExit: (botId) => exits.heldExit(environment.instanceOf(botId)),
+        },
       }),
     "bot-vm: environment",
   )
@@ -810,17 +883,23 @@ export function apply(ctx: Context, config: Config): void {
       "bot-vm: clean-up",
     )
   }
-  let checking = false
+  const oneAtATime = (what: string, work: () => Promise<void>) => {
+    let running = false
+    return () => {
+      if (running) return
+      running = true
+      void work()
+        .catch(warn(`checking ${what} failed`))
+        .finally(() => {
+          running = false
+        })
+    }
+  }
+  const watchExits = oneAtATime("the VPN exits", () => exits.watch())
+  const watchRoutes = oneAtATime("the bots' routes", () => environment.checkRoutes())
   const checkExits = () => {
-    if (checking) return
-    checking = true
-    void exits
-      .check()
-      .then(() => environment.checkRoutes())
-      .catch(warn("checking the VPN exits failed"))
-      .finally(() => {
-        checking = false
-      })
+    watchExits()
+    watchRoutes()
   }
   checkExits()
   const exitTimer = setInterval(checkExits, config.exitCheckIntervalMs)

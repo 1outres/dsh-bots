@@ -26,6 +26,8 @@ export function fakeGateway(publicKeyOf: (privateKey: string) => string) {
     handshakeAgeS: 1 as number | null,
     fails: new Set<string>(),
     reachable: true,
+    deadKeys: new Set<string>(),
+    leakingKeys: new Set<string>(),
   }
   const linksOf = (body: { readonly links: readonly Record<string, unknown>[] }) =>
     body.links.map((link) => ({
@@ -51,7 +53,7 @@ export function fakeGateway(publicKeyOf: (privateKey: string) => string) {
             nic_mac: link.nicMac,
             bot_mac: link.botMac,
           })),
-          handshake_age_s: answers.handshakeAgeS,
+          handshake_age_s: answers.deadKeys.has(value.publicKey) ? null : answers.handshakeAgeS,
           default_route: value.defaultRoute,
           dhcp: value.dhcp,
         }
@@ -83,7 +85,10 @@ export function fakeGateway(publicKeyOf: (privateKey: string) => string) {
       status = { ...status, links, rules: rulesOf(links) }
       return wire(status)
     },
-    "probe-exit": () => answers.exit,
+    "probe-exit": () =>
+      status.state === "open" && answers.leakingKeys.has(status.publicKey)
+        ? { kind: "answered", ip: "203.0.113.5", mullvad: false }
+        : answers.exit,
     "probe-host": () => ({ answered: answers.host.answered, passed: answers.host.passed }),
   }
   const run: RunInGateway = async ([, command = ""], stdin) => {

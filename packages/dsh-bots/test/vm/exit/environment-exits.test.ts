@@ -106,6 +106,7 @@ async function setup(patch: Partial<EnvironmentDeps> = {}, supported = true) {
       },
       now: () => clock.now,
       place: async () => "here",
+      image: { state: async () => "ready", ready: async () => {} },
       log: (message) => logs.push(message),
       signal: new AbortController().signal,
     },

@@ -19,6 +19,8 @@ HTTPS_SCOPE=${HTTPS_SCOPE:-all}
 CLIENT_NAME=${CLIENT_NAME:-dsh-bots}
 REPLACE_CLIENT=${REPLACE_CLIENT:-}
 OWNER=${OWNER:-}
+EXIT_COUNT=${EXIT_COUNT:-16}
+MAX_EXITS=64
 GW_IP=${NET_CIDR%/*}
 MIN_INCUS=6.0.4
 MIN_FREE_GIB=20
@@ -26,12 +28,16 @@ INCUS_DEFAULT_PORT=8443
 ZABBLY_FINGERPRINT=4EFC590696CB15B87C73A3AD82CC8797C838DCFD
 MODULES_FILE=$SYSROOT/etc/modules-load.d/dsh-bots.conf
 DOCKER_UNIT=$SYSROOT/etc/systemd/system/dsh-bots-docker-forward.service
+EXIT_HOST=$HERE/../incus/exit-host.sh
+EXIT_RULES=/etc/dsh-bots/exit-host.nft
+EXIT_UNIT_NAME=dsh-bots-exit-rules.service
+EXIT_UNIT=$SYSROOT/etc/systemd/system/$EXIT_UNIT_NAME
 ZABBLY_KEY=$SYSROOT/etc/apt/keyrings/zabbly.asc
 ZABBLY_LIST=$SYSROOT/etc/apt/sources.list.d/zabbly-incus-lts-6.0.sources
 
 usage() {
   printf 'host-setup.sh: %s\n' "$1" >&2
-  printf 'Usage: host-setup.sh [--events] <phase>...\n  phases: preflight packages incus firewall https token, all (= packages incus firewall)\n' >&2
+  printf 'Usage: host-setup.sh [--events] <phase>...\n  phases: preflight packages incus firewall https token exits, all (= packages incus firewall)\n' >&2
   exit 2
 }
 
@@ -348,6 +354,103 @@ phase_firewall() {
     "Allow forwarding from and to $NET in that firewall, then run this again."
 }
 
+exit_unit_text() {
+  cat <<EOF
+# Managed by dsh-bots infra/vm/host-setup.sh
+[Unit]
+Description=dsh-bots: keep the networks of VPN exits away from this host
+After=nftables.service
+Before=incus.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$1 -f $EXIT_RULES
+ExecReload=$1 -f $EXIT_RULES
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+exit_networks() {
+  local names=() name number listed
+  listed=$(incus project get "$PROJECT" user.dsh-bots.exit-networks)
+  IFS=, read -ra names <<<"$listed"
+  for ((number = 1; number <= EXIT_COUNT; number++)); do
+    name=dshx-$number
+    [[ " ${names[*]} " == *" $name "* ]] || names+=("$name")
+  done
+  EXIT_NETWORKS=("${names[@]}")
+}
+
+exit_rules_loaded() { bash "$EXIT_HOST" verify "${EXIT_NETWORKS[@]}" | bash; }
+
+no_exit_rules() {
+  [[ -z $(incus project get "$PROJECT" user.dsh-bots.exit-rules) ]] || incus project unset "$PROJECT" user.dsh-bots.exit-rules
+  fail exit-rules-missing "The kernel does not have the rules for the networks of VPN exits, so no bot may use them." \
+    "See systemctl status $EXIT_UNIT_NAME; the kernel needs nftables with the bridge family."
+}
+
+ensure_exit_rules() {
+  local rules nft before=$PHASE_CHANGED
+  rules=$(bash "$EXIT_HOST" rules inet "${EXIT_NETWORKS[@]}")$'\n'$(bash "$EXIT_HOST" rules bridge "${EXIT_NETWORKS[@]}")
+  nft=$(command -v nft)
+  install -d -m 0755 "$SYSROOT${EXIT_RULES%/*}"
+  PHASE_CHANGED=0
+  write_file "$SYSROOT$EXIT_RULES" "$rules"
+  write_file "$EXIT_UNIT" "$(exit_unit_text "$nft")"
+  ((!PHASE_CHANGED)) || systemctl daemon-reload
+  enable_unit "$EXIT_UNIT_NAME"
+  if ((PHASE_CHANGED)) || ! exit_rules_loaded 2>/dev/null; then
+    mark_changed
+    systemctl restart "$EXIT_UNIT_NAME" || no_exit_rules
+  fi
+  ((!before)) || mark_changed
+  exit_rules_loaded || no_exit_rules
+}
+
+ensure_exit_bridge() {
+  local net=$1 address
+  if ! incus network show "$net" >/dev/null 2>&1; then
+    incus network create "$net" --type=bridge ipv4.address=none ipv6.address=none \
+      ipv4.dhcp=false ipv6.dhcp=false dns.mode=none
+    mark_changed
+    return 0
+  fi
+  address=$(incus network get "$net" ipv4.address)
+  [[ $address == none && $(incus network get "$net" ipv6.address) == none ]] ||
+    fail network-unusable "The network $net exists and has an address (${address:-unset}), so it is not one for a VPN exit." \
+      "Rename or delete it, then run this again."
+}
+
+phase_exits() {
+  require_root
+  log "Networks of VPN exits"
+  detect_os
+  [[ $OS_FAMILY != unsupported ]] || fail os-unsupported "This phase cannot set up ${OS_NAME:-$OS_ID}." \
+    "Use what infra/incus/exit-host.sh prints (docs/specs/bot-exit.md)."
+  local net before after access joined
+  before=$(incus project show "$PROJECT" 2>/dev/null) ||
+    fail project-missing "There is no project $PROJECT." "Run host-setup.sh all first."
+  net=$(incus project get "$PROJECT" user.dsh-bots.network)
+  [[ -n $net ]] || fail project-missing "The project $PROJECT names no network." "Run host-setup.sh all first."
+  exit_networks
+  ensure_exit_rules
+  local name
+  for name in "${EXIT_NETWORKS[@]}"; do ensure_exit_bridge "$name"; done
+  joined=$(printf '%s,' "${EXIT_NETWORKS[@]}")
+  incus project set "$PROJECT" user.dsh-bots.exit-networks="${joined%,}"
+  access=$(allowed_networks "$PROJECT" "$net")
+  incus project set "$PROJECT" restricted.networks.access="$access"
+  bash "$EXIT_HOST" confirm "$PROJECT" "${EXIT_NETWORKS[@]}" | bash || no_exit_rules
+  after=$(incus project show "$PROJECT")
+  [[ $after == "$before" ]] || mark_changed
+  note "${#EXIT_NETWORKS[@]} networks for bots with a VPN exit"
+}
+
 phase_https() {
   require_root
   log "HTTPS API"
@@ -407,11 +510,13 @@ SELECTED=()
 for phase in "$@"; do
   case $phase in
     all) SELECTED+=(packages incus firewall) ;;
-    preflight | packages | incus | firewall | https | token) SELECTED+=("$phase") ;;
+    preflight | packages | incus | firewall | https | token | exits) SELECTED+=("$phase") ;;
     *) usage "unknown phase $phase" ;;
   esac
 done
 [[ $HTTPS_SCOPE == loopback || $HTTPS_SCOPE == all ]] || usage "HTTPS_SCOPE is $HTTPS_SCOPE, not loopback or all"
+[[ $EXIT_COUNT =~ ^[1-9][0-9]{0,2}$ ]] || usage "EXIT_COUNT is $EXIT_COUNT, not 1 to $MAX_EXITS"
+((EXIT_COUNT <= MAX_EXITS)) || usage "EXIT_COUNT is $EXIT_COUNT, not 1 to $MAX_EXITS"
 valid_port "$HTTPS_PORT" || usage "HTTPS_PORT is $HTTPS_PORT, not a port"
 [[ -z $REPLACE_CLIENT || $REPLACE_CLIENT =~ ^[0-9a-f]{12,64}$ ]] || usage "REPLACE_CLIENT is not a certificate fingerprint"
 [[ -z $OWNER || $OWNER =~ ^[0-9a-f]{16,64}$ ]] || usage "OWNER is not 16 to 64 lowercase hex digits"

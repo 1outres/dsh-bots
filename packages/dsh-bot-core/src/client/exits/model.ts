@@ -46,6 +46,30 @@ export function routeOfChoice(choice: RouteChoice): BotRoute {
     : { kind: "exit", exitId: choice.slice(EXIT.length) }
 }
 
+export function roomIn(
+  view: BotExitsView,
+  exitId: string,
+  botId: string,
+): "yes" | "full" | "no-network" {
+  const { support } = view
+  if (support.kind !== "ready") return "yes"
+  const route = routeOf(view, botId)?.route
+  if (route?.kind === "exit" && route.exitId === exitId) return "yes"
+  if (exitUsers(view, exitId).length >= support.botsPerExit) return "full"
+  return support.networks.free === 0 ? "no-network" : "yes"
+}
+
+export function devicesOf(view: BotExitsView): number {
+  const keys = view.exits.flatMap(({ publicKey, keyChange, id, retired }) => [
+    `${id} ${publicKey}`,
+    ...(keyChange === null || keyChange.publicKey === publicKey
+      ? []
+      : [`${id} ${keyChange.publicKey}`]),
+    ...retired.map((key) => `${id} ${key.publicKey}`),
+  ])
+  return keys.length
+}
+
 export function routeChoices(
   t: Translate,
   view: BotExitsView,
@@ -56,11 +80,18 @@ export function routeChoices(
     ...(missing ? [{ value: "none" as const, label: t("exits.route.none"), disabled: true }] : []),
     { value: "direct", label: t("exits.route.direct") },
     ...view.exits.map((exit) => {
-      const quarantined = exit.state.kind === "quarantined"
+      const room = roomIn(view, exit.id, botId)
+      const label =
+        exit.state.kind === "quarantined"
+          ? t("exits.route.stoppedExit", { exit: exit.label })
+          : room === "full"
+            ? t("exits.route.fullExit", { exit: exit.label })
+            : exit.label
       return {
         value: `exit:${exit.id}` as const,
-        label: quarantined ? t("exits.route.stoppedExit", { exit: exit.label }) : exit.label,
-        disabled: quarantined || view.support.kind !== "ready",
+        label,
+        disabled:
+          exit.state.kind === "quarantined" || view.support.kind !== "ready" || room !== "yes",
       }
     }),
   ]
@@ -73,6 +104,9 @@ export const exitUsers = (view: BotExitsView, exitId: string): readonly string[]
 
 export const sharersOf = (view: BotExitsView, exitId: string, botId: string): readonly string[] =>
   exitUsers({ ...view, routes: view.routes.filter((route) => route.botId !== botId) }, exitId)
+
+export const gatewayImageUsable = (support: ExitSupport): boolean =>
+  support.kind === "ready" && (support.image === "ready" || support.image === "downloadable")
 
 export function supportText(t: Translate, support: ExitSupport): string | undefined {
   switch (support.kind) {

@@ -7,7 +7,7 @@ import type {
 } from "@loutres/dsh-bot-core"
 import { ImageStepError, type Importer } from "./importer"
 import type { ImageManifest } from "./manifest"
-import type { ReleaseChoice } from "./release"
+import type { ManagedImage, ReleaseChoice } from "./release"
 
 export interface ImageGate {
   ready(signal: AbortSignal | undefined, importing: () => void): Promise<void>
@@ -18,6 +18,7 @@ export interface ImageManager extends BotEnvironmentImageHost, ImageGate {
 }
 
 export interface ImageManagerSettings {
+  readonly image: Pick<ManagedImage, "what" | "build" | "managedBy">
   readonly alias: string
   readonly managed: boolean
   readonly release: ReleaseChoice
@@ -40,6 +41,7 @@ export function createImageManager(
 ): ImageManager {
   const { importer } = deps
   const { alias, managed } = settings
+  const { what, build, managedBy } = settings.image
   const listeners = new Set<(view: BotEnvironmentImageView) => void>()
   const placeField = () => {
     const place = deps.place()
@@ -132,7 +134,7 @@ export function createImageManager(
       if ((await importer.target(alias, signal)) === fingerprint) {
         await importer.clearDownloads()
       } else {
-        deps.log(`importing the base image ${chosen.tag} (${fingerprint}) into ${place}`)
+        deps.log(`importing the ${what} ${chosen.tag} (${fingerprint}) into ${place}`)
         await importer.run(
           chosen,
           manifest,
@@ -150,7 +152,7 @@ export function createImageManager(
           },
           signal,
         )
-        deps.log(`the base image ${chosen.tag} is imported as ${alias}`)
+        deps.log(`the ${what} ${chosen.tag} is imported as ${alias}`)
       }
       publish({}, { kind: "ready", fingerprint })
     } catch (error) {
@@ -183,7 +185,7 @@ export function createImageManager(
 
   const notReady = (error: ImageStepError) =>
     new Error(
-      `the base image "${alias}" of ${deps.place() ?? "no VM host"} is not ready: ${error.message}`,
+      `the ${what} "${alias}" of ${deps.place() ?? "no VM host"} is not ready: ${error.message}`,
     )
 
   return {
@@ -212,7 +214,7 @@ export function createImageManager(
     start() {
       if (!managed) {
         throw new Error(
-          `the base image is not managed (manageImage is off): "${alias}" is used as it is`,
+          `the ${what} is not managed (${managedBy} is off): "${alias}" is used as it is`,
         )
       }
       void begin()
@@ -241,7 +243,7 @@ export function createImageManager(
           const failure = new ImageStepError("check", {
             code: "alias-missing",
             message: `the image alias "${alias}" does not exist`,
-            fix: "build the base image (infra/vm/build-base-image.sh) into the project, or turn manageImage on",
+            fix: `build the ${what} (${build}) into the project, or turn ${managedBy} on`,
           })
           failed(failure.step, failure.problem)
           throw notReady(failure)

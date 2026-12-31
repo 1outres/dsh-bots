@@ -34,11 +34,15 @@ export interface ExitRequest {
   readonly now: number
 }
 
+export const usesKey = ({ publicKey, rotation }: ExitRecord, key: string): boolean =>
+  publicKey === key || rotation?.publicKey === key
+
 export interface LinkRequest {
   readonly exits: Exits
   readonly exitId: string
   readonly botId: string
   readonly present: PresentExits
+  readonly assignable: readonly string[]
 }
 
 export type ExitPlan =
@@ -115,7 +119,8 @@ export function recordProblem(exits: Exits, present: PresentExits): string | und
   for (const { exitId, publicKey, networks } of present.gateways) {
     const record = exits.get(exitId)
     if (record === undefined) return `the gateway of the exit "${exitId}" has no record`
-    if (record.publicKey !== publicKey) return `the gateway of the exit "${exitId}" has another key`
+    if (publicKey === undefined || !usesKey(record, publicKey))
+      return `the gateway of the exit "${exitId}" has another key`
     const own = new Set<string | undefined>(record.links.map((link) => link.network))
     if (networks.some((network) => !own.has(network))) {
       return `the gateway of the exit "${exitId}" is on a network its record does not name`
@@ -140,7 +145,7 @@ export function planExit(request: ExitRequest): ExitPlan {
   if (exits.has(id)) return refused("same-id")
   const problem = recordProblem(exits, request.present)
   if (problem !== undefined) return refused("unrecorded", problem)
-  if ([...exits.values()].some((other) => other.publicKey === publicKey)) return refused("same-key")
+  if ([...exits.values()].some((other) => usesKey(other, publicKey))) return refused("same-key")
   return {
     ok: true,
     record: {
@@ -162,7 +167,7 @@ function linkProblem(
   { network }: ExitLinkRecord,
 ): string | undefined {
   const own = present.gateways.find((gateway) => gateway.exitId === exitId)
-  if (own !== undefined && own.publicKey !== record.publicKey) {
+  if (own !== undefined && (own.publicKey === undefined || !usesKey(record, own.publicKey))) {
     return `the gateway of the exit "${exitId}" has another key`
   }
   const beside = [
@@ -185,7 +190,7 @@ function freeSlot(taken: readonly ExitLinkRecord[]): number | undefined {
 }
 
 export function linkBot(request: LinkRequest): ExitPlan {
-  const { exits, exitId, botId, present } = request
+  const { exits, exitId, botId, present, assignable } = request
   const record = exits.get(exitId)
   if (record === undefined) return refused("no-exit")
   const link = record.links.find((candidate) => candidate.botId === botId)
@@ -199,7 +204,7 @@ export function linkBot(request: LinkRequest): ExitPlan {
     ...taken.map((link) => link.network),
     ...[...present.gateways, ...present.bots].flatMap((vm) => vm.networks),
   ])
-  const network = present.exitNetworks.find((name) => !inUse.has(name))
+  const network = assignable.find((name) => !inUse.has(name))
   const slot = freeSlot(taken)
   if (network === undefined || slot === undefined) return refused("no-network")
   return { ok: true, record: { ...record, links: [...record.links, { botId, network, slot }] } }

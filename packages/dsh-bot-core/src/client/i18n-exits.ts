@@ -15,7 +15,38 @@ export const EXITS_EN = {
   "exits.networks.unconfirmed":
     "The administrator has not confirmed the VM host's rules for {networks}. Bots cannot use these networks (docs/specs/bot-exit.md).",
   "exits.image.missing":
-    "The VM host has no image for the exits. Build and import it first (docs/specs/bot-exit.md).",
+    "The VM host has no image for the exits, and this version names none to download. Build it first (docs/specs/bot-exit.md).",
+  "exits.image.downloadable":
+    "The image for the exits is downloaded when a bot uses an exit for the first time.",
+  "exits.image.misconfigured":
+    "The mirror of the image for the exits is set wrong, so no gateway can be made. Set exitImageBaseUrl (an http or https URL) and exitImageManifestSha256 together, or neither.",
+  "exits.devices": "Mullvad devices",
+  "exits.devices.detail":
+    "{count} of {limit} devices of one account, with old keys you did not remove yet. DSH does not see the other devices of the account.",
+  "exits.users.count": "{count} of {limit}",
+  "exits.gateway": "Gateway",
+  "exits.gateway.detail":
+    "The VM {vm}. Make it again when it does not recover, or to use a newer image.",
+  "exits.rebuild": "Make again",
+  "exits.rebuild.title": "Make the gateway of {exit} again?",
+  "exits.rebuild.description":
+    "Every bot of this exit has no network for a few minutes. They do not use the usual line. The key and the IP stay.",
+  "exits.key.checking":
+    "DSH is trying the new key ({relay}). The bots of this exit have no network until it is done. If the key does not work, DSH goes back to the earlier key.",
+  "exits.key.failed": "The new key does not work",
+  "exits.key.failed.detail":
+    "{reason}. DSH went back to the earlier key. If the VPN server is new ({relay}), the administrator runs the command below first. Then try again.",
+  "exits.key.retry": "Try again",
+  "exits.key.cancel": "Drop the new key",
+  "exits.retired": "Old key",
+  "exits.retired.detail":
+    "DSH does not use this key any more, but it still works at Mullvad and takes one of 5 devices. Sign in at mullvad.net, open Devices, and remove the device with this public key.",
+  "exits.retired.title": "Did you remove the old key at Mullvad?",
+  "exits.retired.description": "DSH cannot remove it for you. The public key is {key}",
+  "exits.retired.accept": "I removed it",
+  "exits.route.fullExit": "{exit} (full)",
+  "exits.route.noNetwork":
+    "The VM host has no free network, so this bot cannot use an exit. Its administrator must add one (docs/specs/bot-exit.md).",
   "exits.limits":
     "With a VPN exit, the bot's VM and its Android emulator use the VPN. Web search, web fetch, connectors that run on the DSH Host and sessions in DSH Workspaces cannot be used. Real phones (phone) cannot use an exit yet. Model APIs, Discord, Matrix and password managers still use the usual line. So do Host tools the administrator allowed (allowedHostTools), sessions in DSH Workspaces that already run, and any other bot this bot asks for help when that bot is on the usual line.",
   "exits.state": "State",
@@ -104,7 +135,38 @@ export const EXITS_JA: Record<keyof typeof EXITS_EN, string> = {
   "exits.networks.unconfirmed":
     "VM ホストの規則を管理者がまだ確認していない網があります: {networks}。確認するまで使えません（docs/specs/bot-exit.md）。",
   "exits.image.missing":
-    "VM ホストに出口用のイメージがありません。先に作って取り込んでください（docs/specs/bot-exit.md）。",
+    "VM ホストに出口用のイメージがなく、この版にはダウンロード先もありません。先に作ってください（docs/specs/bot-exit.md）。",
+  "exits.image.downloadable":
+    "出口用のイメージは、ボットが初めて出口を使うときにダウンロードします。",
+  "exits.image.misconfigured":
+    "出口用のイメージの取得元の設定が誤っているため、ゲートウェイを作れません。exitImageBaseUrl（http か https の URL）と exitImageManifestSha256 は、両方を設定するか、どちらも空にしてください。",
+  "exits.devices": "Mullvad の端末の枠",
+  "exits.devices.detail":
+    "1 契約 {limit} 台のうち {count} 台分です。まだ消していない古い鍵も含みます。同じ契約のほかの端末は、DSH からは見えません。",
+  "exits.users.count": "{limit} 台中 {count} 台",
+  "exits.gateway": "ゲートウェイ",
+  "exits.gateway.detail":
+    "VM {vm} です。直らないときと、新しいイメージに替えるときに作り直します。",
+  "exits.rebuild": "作り直す",
+  "exits.rebuild.title": "{exit} のゲートウェイを作り直しますか？",
+  "exits.rebuild.description":
+    "この出口のボットは、数分間通信できません。通常の回線には出ません。鍵と IP は変わりません。",
+  "exits.key.checking":
+    "新しい鍵（{relay}）を試しています。終わるまで、この出口のボットは通信できません。使えなければ元の鍵に戻します。",
+  "exits.key.failed": "新しい鍵を使えませんでした",
+  "exits.key.failed.detail":
+    "{reason}。元の鍵に戻しました。VPN サーバー（{relay}）が新しい場合は、先に下のコマンドを管理者が実行してから、もう一度試してください。",
+  "exits.key.retry": "もう一度試す",
+  "exits.key.cancel": "新しい鍵をやめる",
+  "exits.retired": "古い鍵",
+  "exits.retired.detail":
+    "DSH はもう使いませんが、Mullvad ではまだ有効で、5 台の枠を 1 つ使います。mullvad.net にログインし、端末の一覧でこの公開鍵の端末を消してください。",
+  "exits.retired.title": "古い鍵を Mullvad で消しましたか？",
+  "exits.retired.description": "DSH からは消せません。公開鍵は {key} です。",
+  "exits.retired.accept": "消しました",
+  "exits.route.fullExit": "{exit}（満員）",
+  "exits.route.noNetwork":
+    "VM ホストに空いている網がないため、このボットは出口を使えません。管理者が網を足す必要があります（docs/specs/bot-exit.md）。",
   "exits.limits":
     "VPN の出口を使うのは、ボットの VM と Android エミュレーターです。Web 検索、Web ページの取得、DSH のホストで動くコネクター、DSH のワークスペースのセッションは使えなくなります。実機（phone）は出口にまだ対応していません。モデルの API、Discord、Matrix、パスワード管理は通常の回線のままです。管理者が許可したホストのツール（allowedHostTools）、すでに動いている DSH ワークスペースのセッション、通常の回線を使う別のボットに頼んだ作業も、通常の回線を使います。",
   "exits.state": "状態",

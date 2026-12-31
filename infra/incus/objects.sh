@@ -57,6 +57,15 @@ gateway_of() {
 
 PROJECT_FEATURES=(features.images=true features.profiles=true features.storage.volumes=true features.networks=false)
 
+allowed_networks() {
+  local project=$1 access=$2 key kept
+  for key in user.dsh-bots.exit-networks user.dsh-bots.phone-networks; do
+    kept=$(incus project get "$(at "$project")" "$key")
+    [[ -z $kept ]] || access+=",$kept"
+  done
+  printf '%s' "$access"
+}
+
 ensure_project() {
   local project=$1 pool=$2 net=$3 acl=$4 setting key value current before
   [[ $project != default ]] || fail project-conflict "The project for bot VMs cannot be \"default\"." "Give another project name."
@@ -73,11 +82,8 @@ ensure_project() {
     [[ $current == "$value" ]] || fail project-conflict "The project $project exists with $key=${current:-unset}; bot VMs need $value." \
       "Use a project made for dsh-bots: give another name, or delete $project if nothing uses it."
   done
-  local kept access=$net
-  for key in user.dsh-bots.exit-networks user.dsh-bots.phone-networks; do
-    kept=$(incus project get "$(at "$project")" "$key")
-    [[ -z $kept ]] || access+=",$kept"
-  done
+  local access
+  access=$(allowed_networks "$project" "$net")
   local settings=(
     restricted=true
     restricted.networks.access="$access"

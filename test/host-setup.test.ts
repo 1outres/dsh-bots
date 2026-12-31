@@ -1,4 +1,9 @@
-import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process"
+import {
+  type ChildProcessWithoutNullStreams,
+  execFileSync,
+  spawn,
+  spawnSync,
+} from "node:child_process"
 import {
   chmodSync,
   existsSync,
@@ -73,6 +78,8 @@ interface FakeState {
   firewalld: { running: boolean; interfaces: string[]; ports: string[] }
   dockerUser: boolean
   nftChains: string
+  nftRules?: string
+  rulesIgnored?: boolean
   incus: {
     clientVersion: string
     serverVersion: string
@@ -482,6 +489,170 @@ describe("host-setup.sh --events", { timeout: 60_000 }, () => {
       "https done changed=false",
     ])
     expect(host.read().calls.filter((call) => call.startsWith("apt-get install"))).toHaveLength(1)
+  })
+
+  describe("the phase exits", () => {
+    const RULES = "etc/dsh-bots/exit-host.nft"
+    const UNIT = "etc/systemd/system/dsh-bots-exit-rules.service"
+    const NETS = ["dshx-1", "dshx-2", "dshx-3"]
+    const three = { ...SETUP_ENV, EXIT_COUNT: "3" }
+    const made = async (options: HostOptions = {}) => {
+      const host = fakeHost(options)
+      await host.run(["--events", "all"], SETUP_ENV)
+      const config = () => host.read().incus.projects["dsh-bots"].config
+      return { host, config }
+    }
+
+    it("is not part of all", async () => {
+      const { host, config } = await made()
+      expect(config()).not.toHaveProperty("user.dsh-bots.exit-networks")
+      expect(existsSync(join(host.sysroot, UNIT))).toBe(false)
+    })
+
+    it("loads the rules, then makes the networks, and confirms at the end", async () => {
+      const { host, config } = await made()
+      host.update((state) => {
+        state.calls = []
+      })
+      const run = await host.run(["--events", "exits"], three)
+      expect(run.code, run.stderr).toBe(0)
+      expect(config()).toMatchObject({
+        "restricted.networks.access": "dshbr0,dshx-1,dshx-2,dshx-3",
+        "user.dsh-bots.exit-networks": "dshx-1,dshx-2,dshx-3",
+        "user.dsh-bots.exit-rules": "dshx-1,dshx-2,dshx-3",
+      })
+      const { networks } = host.read().incus
+      for (const net of NETS) {
+        expect(networks[net]?.config).toMatchObject({
+          "ipv4.address": "none",
+          "ipv6.address": "none",
+        })
+      }
+      const calls = host.read().calls
+      const at = (part: string) => calls.findIndex((call) => call.includes(part))
+      expect(at("systemctl restart dsh-bots-exit-rules.service")).toBeGreaterThan(-1)
+      expect(at("systemctl restart dsh-bots-exit-rules.service")).toBeLessThan(
+        at("network create dshx-1"),
+      )
+      expect(at("network create dshx-3")).toBeLessThan(at("user.dsh-bots.exit-rules="))
+      const rules = readFileSync(join(host.sysroot, RULES), "utf8")
+      expect(rules).toContain("table inet dsh_exit_host")
+      expect(rules).toContain("table bridge dsh_exit_host_l2")
+      const unit = readFileSync(join(host.sysroot, UNIT), "utf8")
+      expect(unit).toMatch(/^Before=incus\.service$/m)
+      expect(unit).toMatch(/^PartOf=nftables\.service$/m)
+      expect(unit).toMatch(/^ReloadPropagatedFrom=nftables\.service$/m)
+      expect(host.read().units["dsh-bots-exit-rules.service"]).toEqual({
+        enabled: true,
+        active: true,
+      })
+
+      const again = await host.run(["--events", "exits"], three)
+      expect(phases(again.events)).toEqual(["exits start", "exits done changed=false"])
+    })
+
+    it("is ordered at boot without a cycle, before Incus", async () => {
+      const { host } = await made()
+      await host.run(["--events", "exits"], three)
+      const units = join(host.dir, "units")
+      mkdirSync(join(units, "sockets.target.wants"), { recursive: true })
+      mkdirSync(join(units, "multi-user.target.wants"))
+      const unit = (name: string, text: string) => writeFileSync(join(units, name), text)
+      unit("sysinit.target", "[Unit]\nDefaultDependencies=no\n")
+      unit("sockets.target", "[Unit]\nDescription=sockets\n")
+      unit(
+        "basic.target",
+        "[Unit]\nRequires=sysinit.target\nWants=sockets.target\nAfter=sysinit.target sockets.target\n",
+      )
+      unit("multi-user.target", "[Unit]\nRequires=basic.target\nAfter=basic.target\n")
+      unit("shutdown.target", "[Unit]\nDefaultDependencies=no\n")
+      unit("incus.socket", "[Socket]\nListenStream=/run/incus/unix.socket\n")
+      unit(
+        "incus.service",
+        `[Unit]\nRequires=incus.socket\nAfter=incus.socket\n[Service]\nExecStart=${process.execPath}\n`,
+      )
+      unit(
+        "nftables.service",
+        `[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nExecStart=${process.execPath}\n`,
+      )
+      symlinkSync("../incus.socket", join(units, "sockets.target.wants/incus.socket"))
+      for (const name of ["incus.service", "dsh-bots-exit-rules.service"])
+        symlinkSync(`../${name}`, join(units, "multi-user.target.wants", name))
+      const rules = readFileSync(join(host.sysroot, UNIT), "utf8")
+      const verified = (text: string) => {
+        unit("dsh-bots-exit-rules.service", text)
+        const result = spawnSync("systemd-analyze", ["verify", "--man=no", "multi-user.target"], {
+          encoding: "utf8",
+          env: { ...process.env, SYSTEMD_UNIT_PATH: units },
+        })
+        expect(result.error).toBeUndefined()
+        return result.stderr
+      }
+      expect(rules).toMatch(/^Before=incus\.service$/m)
+      expect(verified(rules)).not.toContain("ordering cycle")
+      const looped = rules.replace(/^Before=.*$/m, "Before=incus.service incus.socket")
+      expect(verified(looped)).toContain("Found ordering cycle")
+    })
+
+    it("adds networks later, and never takes one away", async () => {
+      const { host, config } = await made()
+      await host.run(["--events", "exits"], three)
+      const more = await host.run(["--events", "exits"], { ...SETUP_ENV, EXIT_COUNT: "4" })
+      expect(more.code, more.stderr).toBe(0)
+      await host.run(["--events", "exits"], { ...SETUP_ENV, EXIT_COUNT: "1" })
+      expect(config()["user.dsh-bots.exit-rules"]).toBe("dshx-1,dshx-2,dshx-3,dshx-4")
+      await host.run(["--events", "all"], SETUP_ENV)
+      expect(config()["restricted.networks.access"]).toBe("dshbr0,dshx-1,dshx-2,dshx-3,dshx-4")
+    })
+
+    it("takes the confirmation back when the kernel lacks the rules", async () => {
+      const { host, config } = await made()
+      await host.run(["--events", "exits"], three)
+      host.update((state) => {
+        state.nftRules = ""
+        state.rulesIgnored = true
+      })
+      const run = await host.run(["--events", "exits"], three)
+      expect(run.code).toBe(1)
+      expect(failure(run.events)).toMatchObject({ phase: "exits", code: "exit-rules-missing" })
+      expect(config()).not.toHaveProperty("user.dsh-bots.exit-rules")
+    })
+
+    it("stops before any network when the rules do not load", async () => {
+      const { host } = await made()
+      host.update((state) => {
+        state.failOn = ["systemctl restart dsh-bots-exit-rules.service"]
+      })
+      const run = await host.run(["--events", "exits"], three)
+      expect(failure(run.events)).toMatchObject({ code: "exit-rules-missing" })
+      expect(Object.keys(host.read().incus.networks)).toEqual(["dshbr0"])
+    })
+
+    it("does not take a network that has an address", async () => {
+      const { host } = await made()
+      host.update((state) => {
+        state.incus.networks["dshx-2"] = { config: { "ipv4.address": "10.9.0.1/24" } }
+      })
+      const run = await host.run(["--events", "exits"], three)
+      expect(failure(run.events)).toMatchObject({ code: "network-unusable" })
+      expect(host.read().incus.projects["dsh-bots"].config).not.toHaveProperty(
+        "user.dsh-bots.exit-rules",
+      )
+    })
+
+    it("needs the project, and says what to use on another system", async () => {
+      const bare = fakeHost()
+      const run = await bare.run(["--events", "exits"], three)
+      expect(failure(run.events)).toMatchObject({ code: "project-missing" })
+      const nixos = await made()
+      writeFileSync(join(nixos.host.sysroot, "etc/os-release"), "ID=nixos\nVERSION_ID=26.05\n")
+      const other = await nixos.host.run(["--events", "exits"], three)
+      expect(failure(other.events)).toMatchObject({
+        code: "os-unsupported",
+        fix: expect.stringContaining("exit-host.sh"),
+      })
+      expect((await bare.run(["exits"], { EXIT_COUNT: "x" })).code).toBe(2)
+    })
   })
 
   it("keeps the networks of exits and phones when it repairs the project, and no other", async () => {

@@ -13,8 +13,13 @@ import { createImporter, ImageStepError, type Importer } from "../../src/vm/host
 import type { ImageFiles } from "../../src/vm/host/image/io"
 import { createImageManager } from "../../src/vm/host/image/manager"
 import { parseManifest } from "../../src/vm/host/image/manifest"
-import { releaseOf } from "../../src/vm/host/image/release"
-import { IMAGE_TAG, MANIFEST_SHA256 } from "../../src/vm/host/image/release-env"
+import { BASE_IMAGE, EXIT_IMAGE, releaseOf } from "../../src/vm/host/image/release"
+import {
+  EXIT_IMAGE_TAG,
+  EXIT_MANIFEST_SHA256,
+  IMAGE_TAG,
+  MANIFEST_SHA256,
+} from "../../src/vm/host/image/release-env"
 import { nodeImageFiles, nodeImageHttp, sha256 } from "../../src/vm/node/image-io"
 import { incusWith } from "./support/incus"
 
@@ -25,10 +30,12 @@ describe("base image release", () => {
     const env = readReleaseEnv(join(import.meta.dirname, "../../../.."))
     expect(IMAGE_TAG).toBe(env.IMAGE_TAG)
     expect(MANIFEST_SHA256).toBe(env.IMAGE_MANIFEST_SHA256)
+    expect(EXIT_IMAGE_TAG).toBe(env.EXIT_IMAGE_TAG)
+    expect(EXIT_MANIFEST_SHA256).toBe(env.EXIT_IMAGE_MANIFEST_SHA256)
   })
 
   it("is the GitHub release, or a mirror given with its manifest's sha256", () => {
-    expect(releaseOf({ baseUrl: "", manifestSha256: "" })).toEqual({
+    expect(releaseOf(BASE_IMAGE, { baseUrl: "", manifestSha256: "" })).toEqual({
       ok: true,
       release: {
         tag: IMAGE_TAG,
@@ -37,7 +44,7 @@ describe("base image release", () => {
       },
     })
     expect(
-      releaseOf({ baseUrl: "http://mirror/x/", manifestSha256: "a".repeat(64) }),
+      releaseOf(BASE_IMAGE, { baseUrl: "http://mirror/x/", manifestSha256: "a".repeat(64) }),
     ).toMatchObject({
       ok: true,
       release: { baseUrl: "http://mirror/x", manifestSha256: "a".repeat(64) },
@@ -48,8 +55,33 @@ describe("base image release", () => {
       { baseUrl: "ftp://mirror", manifestSha256: "a".repeat(64) },
       { baseUrl: "http://mirror", manifestSha256: "xyz" },
     ]) {
-      expect(releaseOf(override)).toMatchObject({ ok: false, problem: { code: "release-unset" } })
+      expect(releaseOf(BASE_IMAGE, override)).toMatchObject({
+        ok: false,
+        problem: { code: "release-unset" },
+      })
     }
+  })
+})
+
+describe("the release of the exits' image", () => {
+  const nothing = { baseUrl: "", manifestSha256: "" }
+
+  it("is named by this version, by a mirror, or not at all", () => {
+    const named = { ...EXIT_IMAGE, tag: "exit-image-1", manifestSha256: "a".repeat(64) }
+    expect(releaseOf(named, nothing)).toMatchObject({
+      ok: true,
+      release: { tag: "exit-image-1", baseUrl: expect.stringContaining("exit-image-1") },
+    })
+    const none = { ...EXIT_IMAGE, tag: "", manifestSha256: "" }
+    expect(releaseOf(none, nothing)).toMatchObject({
+      ok: false,
+      problem: {
+        message: expect.stringContaining("exit image"),
+        fix: expect.stringContaining("build-exit-image.sh"),
+      },
+    })
+    const mirror = { baseUrl: "https://mirror", manifestSha256: "b".repeat(64) }
+    expect(releaseOf(none, mirror)).toMatchObject({ ok: true })
   })
 })
 
@@ -282,6 +314,7 @@ describe("image import", () => {
       sha256,
       dir,
       runtimeDshVersion,
+      what: "base image",
       log: (message) => logs.push(message),
     })
 
@@ -563,6 +596,7 @@ describe("image manager", () => {
     const views: BotEnvironmentImageView[] = []
     const manager = createImageManager(
       {
+        image: BASE_IMAGE,
         alias: "dsh-bot-base",
         managed: options.managed ?? true,
         release: { ok: true, release: view },

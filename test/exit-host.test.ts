@@ -136,6 +136,19 @@ describe("infra/incus/exit-host.sh", () => {
     })
   })
 
+  it("lets a gateway reach two relays while its key changes", () => {
+    const text = printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820", "192.0.2.9:443")
+    const [, body] = /<<'ACL'\n([\s\S]*)\nACL\n/.exec(text) as unknown as [string, string]
+    const { egress } = parse(body) as {
+      egress: { destination: string; destination_port: string }[]
+    }
+    expect(egress.map((rule) => `${rule.destination} ${rule.destination_port}`)).toEqual([
+      "192.0.2.1/32 51820",
+      "192.0.2.9/32 443",
+      "10.240.81.1/32,255.255.255.255/32 67",
+    ])
+  })
+
   it("prints an ACL that lets a gateway reach only its relay and DHCP", () => {
     const text = printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820")
     expect(text).toContain(

@@ -533,7 +533,17 @@ export {
   PROXMOX_PROBLEM_CODES,
 } from "./shared/environment-host"
 export type * from "./shared/exits"
-export { clearQuarantine, EnvironmentHeldError, quarantineExit } from "./shared/exits"
+export {
+  clearQuarantine,
+  dropRotation,
+  EnvironmentHeldError,
+  failRotation,
+  finishRotation,
+  forgetRetired,
+  quarantineExit,
+  retryRotation,
+  startRotation,
+} from "./shared/exits"
 export type * from "./shared/files"
 export { BOT_FILE_ERROR_CODES } from "./shared/files"
 export type * from "./shared/managed-sessions"

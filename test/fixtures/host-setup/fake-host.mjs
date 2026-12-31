@@ -247,7 +247,15 @@ const commands = {
       return
     }
     if (verb === "enable") unit.enabled = true
-    if (verb === "start" || verb === "restart") unit.active = true
+    if (verb === "start" || verb === "restart") {
+      unit.active = true
+      const unitFile = join(process.env.DSH_BOTS_SYSROOT, "etc/systemd/system", unitName)
+      const rules = existsSync(unitFile)
+        ? /^ExecStart=\S*nft -f (\S+)$/m.exec(readFileSync(unitFile, "utf8"))?.[1]
+        : undefined
+      if (rules !== undefined && !state.rulesIgnored)
+        state.nftRules = readFileSync(join(process.env.DSH_BOTS_SYSROOT, rules), "utf8")
+    }
   },
   ufw: () => {
     if (args[0] === "status") {
@@ -273,7 +281,15 @@ const commands = {
     state.dockerUser
       ? print("-N DOCKER-USER")
       : fail("iptables: No chain/target/match by that name."),
-  nft: () => print(state.nftChains),
+  nft: () => {
+    if (args[0] !== "list" || args[1] !== "chain") return print(state.nftChains)
+    const [, , family, table, chain] = args
+    const tables = (state.nftRules ?? "").split(/^table /m)
+    const body = tables.find((text) => text.startsWith(`${family} ${table} {`))
+    const found = body?.split(/^\tchain /m).find((text) => text.startsWith(`${chain} {`))
+    if (found === undefined) fail("Error: No such file or directory")
+    else print(found)
+  },
 }
 
 const call = [name, ...args].join(" ")

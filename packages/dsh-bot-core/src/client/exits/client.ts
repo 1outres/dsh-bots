@@ -10,6 +10,10 @@ export interface ExitsClient extends Observable<FeedState<BotExitsView>> {
   removeExit(exitId: string): Promise<BotExitsView>
   clearExit(exitId: string): Promise<BotExitsView>
   forgetAbandonedGateways(exitId: string): Promise<BotExitsView>
+  retryExitKey(exitId: string): Promise<BotExitsView>
+  cancelExitKey(exitId: string): Promise<BotExitsView>
+  forgetRetiredKey(exitId: string, publicKey: string): Promise<BotExitsView>
+  rebuildExitGateway(exitId: string): Promise<BotExitsView>
   checkExits(): Promise<BotExitsView>
   setRoute(botId: string, route: BotRoute): Promise<BotExitsView>
 }
@@ -33,6 +37,11 @@ export function createExitsClient(mount: Promise<RemoteMount>): ExitsClient {
     removeExit: (exitId) => call((remote) => remote.removeExit(exitId)),
     clearExit: (exitId) => call((remote) => remote.clearExit(exitId)),
     forgetAbandonedGateways: (exitId) => call((remote) => remote.forgetAbandonedGateways(exitId)),
+    retryExitKey: (exitId) => call((remote) => remote.retryExitKey(exitId)),
+    cancelExitKey: (exitId) => call((remote) => remote.cancelExitKey(exitId)),
+    forgetRetiredKey: (exitId, publicKey) =>
+      call((remote) => remote.forgetRetiredKey(exitId, publicKey)),
+    rebuildExitGateway: (exitId) => call((remote) => remote.rebuildExitGateway(exitId)),
     checkExits: () => call((remote) => remote.checkExits()),
     setRoute: (botId, route) => call((remote) => remote.setRoute(botId, route)),
   }

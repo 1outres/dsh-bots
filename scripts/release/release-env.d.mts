@@ -1,5 +1,10 @@
 export type ReleaseEnv = Record<
-  "DSH_BOTS_VERSION" | "DSH_VERSION" | "IMAGE_TAG" | "IMAGE_MANIFEST_SHA256",
+  | "DSH_BOTS_VERSION"
+  | "DSH_VERSION"
+  | "IMAGE_TAG"
+  | "IMAGE_MANIFEST_SHA256"
+  | "EXIT_IMAGE_TAG"
+  | "EXIT_IMAGE_MANIFEST_SHA256",
   string
 >
 

@@ -1234,6 +1234,26 @@ export class BotExitsRemoteService extends TypertRemoteService implements BotExi
   }
 
   @Remote
+  retryExitKey(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].retryKey(exitId)
+  }
+
+  @Remote
+  cancelExitKey(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].cancelKey(exitId)
+  }
+
+  @Remote
+  forgetRetiredKey(exitId: string, publicKey: string): Promise<BotExitsView> {
+    return this[EXITS].forgetRetired(exitId, publicKey)
+  }
+
+  @Remote
+  rebuildExitGateway(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].rebuildGateway(exitId)
+  }
+
+  @Remote
   checkExits(): Promise<BotExitsView> {
     return this[EXITS].check()
   }

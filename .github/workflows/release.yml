@@ -32,11 +32,13 @@ jobs:
             echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main. Merge the release to main and tag a commit of main."
             exit 1
           fi
-      - name: Check the base image release that infra/release.env names
+      - name: Check the image releases that infra/release.env names
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: infra/vm/check-image-release.sh
+        run: |
+          infra/vm/check-image-release.sh
+          infra/vm/check-image-release.sh --exit
 
   check:
     permissions:

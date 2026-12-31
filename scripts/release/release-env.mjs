@@ -7,6 +7,8 @@ export const RELEASE_ENV_KEYS = [
   "DSH_VERSION",
   "IMAGE_TAG",
   "IMAGE_MANIFEST_SHA256",
+  "EXIT_IMAGE_TAG",
+  "EXIT_IMAGE_MANIFEST_SHA256",
 ]
 
 const LINE = /^([A-Z0-9_]+)=([A-Za-z0-9._-]*)$/

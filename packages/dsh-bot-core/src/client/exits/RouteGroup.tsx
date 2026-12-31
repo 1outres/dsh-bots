@@ -128,6 +128,15 @@ function RouteBody({
             marks={{ "data-dshb-route-held": "" }}
           />
         )}
+        {view.support.kind === "ready" &&
+          view.support.networks.free === 0 &&
+          route?.kind !== "exit" && (
+            <NoteRow
+              tone="warning"
+              text={t("exits.route.noNetwork")}
+              marks={{ "data-dshb-route-no-network": "" }}
+            />
+          )}
         {route !== null && (
           <RecheckRow
             t={t}

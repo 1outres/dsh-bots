@@ -46,9 +46,12 @@ describe("the host setup bundle", () => {
     expect(bundle.files.map((file) => file.path)).toEqual(HOST_SETUP_FILES.map((file) => file.path))
   })
 
-  it("holds every file host-setup.sh sources, in the same layout", () => {
+  it("holds every file host-setup.sh sources or runs, in the same layout", () => {
     const sources = new Set(HOST_SETUP_FILES.map((file) => file.source))
-    const pending = ["infra/vm/host-setup.sh"]
+    const pending = ["infra/vm/host-setup.sh", "infra/incus/exit-host.sh"]
+    expect(readFileSync(join(root, "infra/vm/host-setup.sh"), "utf8")).toContain(
+      "EXIT_HOST=$HERE/../incus/exit-host.sh",
+    )
     const seen = new Set<string>()
     while (pending.length > 0) {
       const file = pending.pop() as string

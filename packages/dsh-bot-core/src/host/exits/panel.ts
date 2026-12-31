@@ -1,5 +1,13 @@
 import type { BotEnvironmentExits } from "../../exits-contract"
-import type { BotExitsView, BotRoute, ExitAddRequest, ExitSupport } from "../../shared/exits"
+import type {
+  BotExitsView,
+  BotRoute,
+  ExitAddRequest,
+  ExitRecord,
+  ExitRelay,
+  ExitSupport,
+  KeyChangeView,
+} from "../../shared/exits"
 import type { ExitStore } from "./store"
 
 const MAX_CONFIG = 16_384
@@ -22,6 +30,10 @@ export interface ExitsPanel {
   remove(exitId: unknown): Promise<BotExitsView>
   clear(exitId: unknown): Promise<BotExitsView>
   forgetAbandoned(exitId: unknown): Promise<BotExitsView>
+  retryKey(exitId: unknown): Promise<BotExitsView>
+  cancelKey(exitId: unknown): Promise<BotExitsView>
+  forgetRetired(exitId: unknown, publicKey: unknown): Promise<BotExitsView>
+  rebuildGateway(exitId: unknown): Promise<BotExitsView>
   check(): Promise<BotExitsView>
   setRoute(botId: unknown, route: unknown): Promise<BotExitsView>
 }
@@ -69,6 +81,31 @@ function supportProblem(support: ExitSupport): string | undefined {
   }
 }
 
+const relayText = ({ address, port }: ExitRelay) => `${address}:${port}`
+
+function keyChangeOf({ rotation }: ExitRecord): KeyChangeView | null {
+  if (rotation === undefined) return null
+  const key = { publicKey: rotation.publicKey, relay: relayText(rotation.relay) }
+  return rotation.failure === null
+    ? { state: "checking", ...key }
+    : { state: "failed", ...key, reason: rotation.failure }
+}
+
+function roomProblem(
+  support: ExitSupport,
+  record: ExitRecord | undefined,
+  botId: string,
+): string | undefined {
+  if (support.kind !== "ready" || record === undefined) return undefined
+  if (record.links.some((link) => link.botId === botId)) return undefined
+  if (record.links.length >= support.botsPerExit) {
+    return `one exit takes at most ${support.botsPerExit} bots`
+  }
+  return support.networks.free === 0
+    ? "the VM host has no free network for another bot; its administrator must add one"
+    : undefined
+}
+
 export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
   const { store } = deps
 
@@ -86,10 +123,12 @@ export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
         id,
         label: record.label,
         publicKey: record.publicKey,
-        relay: `${record.relay.address}:${record.relay.port}`,
+        relay: relayText(record.relay),
         state: exits?.state(id) ?? { kind: "absent" },
         setupCommand: exits?.setupCommand(id) ?? null,
         abandoned: record.abandoned.map((gateway) => gateway.url),
+        keyChange: keyChangeOf(record),
+        retired: record.retired ?? [],
       })),
       routes: [...deps.bots()].map(({ id, name }) => {
         const record = store.route(id)
@@ -98,8 +137,10 @@ export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
     }
   }
 
-  const checkExit = (exits: BotEnvironmentExits, exitId: string) => {
-    const problem = supportProblem(exits.support())
+  const checkExit = (exits: BotEnvironmentExits, exitId: string, botId: string) => {
+    const support = exits.support()
+    const problem =
+      supportProblem(support) ?? roomProblem(support, store.exits().get(exitId), botId)
     if (problem !== undefined) throw new Error(problem)
     const state = exits.state(exitId)
     if (state.kind === "quarantined") throw new Error(`the exit is in quarantine: ${state.reason}`)
@@ -145,6 +186,25 @@ export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
       await requireExits().forgetAbandoned(exitIdOf(exitId))
       return view()
     },
+    async retryKey(exitId) {
+      await requireExits().retryKey(exitIdOf(exitId))
+      return view()
+    },
+    async cancelKey(exitId) {
+      await requireExits().cancelKey(exitIdOf(exitId))
+      return view()
+    },
+    async forgetRetired(exitId, publicKey) {
+      await requireExits().forgetRetired(
+        exitIdOf(exitId),
+        text(publicKey, "the public key", MAX_LABEL),
+      )
+      return view()
+    },
+    async rebuildGateway(exitId) {
+      await requireExits().rebuildGateway(exitIdOf(exitId))
+      return view()
+    },
     async check() {
       await requireExits().check()
       return view()
@@ -154,7 +214,7 @@ export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
       if (bot === undefined) throw new Error("the bot does not exist")
       const route = routeOf(value)
       const exits = requireExits()
-      if (route.kind === "exit") checkExit(exits, route.exitId)
+      if (route.kind === "exit") checkExit(exits, route.exitId, bot.id)
       await store.choose(bot.id, route, await exits.heldExit(bot.id))
       deps.reroute(bot.id)
       return view()

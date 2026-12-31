@@ -5,6 +5,7 @@ import { changeRoute, recheckRoute, switchText } from "../src/client/exits/actio
 import type { ExitsClient } from "../src/client/exits/client"
 import { ExitsSection } from "../src/client/exits/ExitsSection"
 import {
+  devicesOf,
   exitsBadge,
   exitUsers,
   routeChoices,
@@ -14,7 +15,7 @@ import {
 import { RecheckRow, RouteGroup } from "../src/client/exits/RouteGroup"
 import { en } from "../src/client/i18n"
 import { constant } from "../src/client/observable"
-import type { BotExitsView, ExitStateView } from "../src/shared/exits"
+import type { BotExitsView, ExitStateView, ExitView } from "../src/shared/exits"
 import { translateWith } from "./support/client"
 
 const t = translateWith(en)
@@ -27,6 +28,8 @@ const exit = (id: string, label: string, state: ExitStateView) => ({
   state,
   setupCommand: `exit-host.sh relay-acl ${id}`,
   abandoned: [] as readonly string[],
+  keyChange: null,
+  retired: [] as ExitView["retired"],
 })
 const DIRECT = { kind: "direct" } as const
 const TOKYO = { kind: "exit", exitId: "tokyo" } as const
@@ -35,7 +38,8 @@ const VIEW: BotExitsView = {
     kind: "ready",
     networks: { total: 16, free: 14 },
     unconfirmed: [],
-    imageMissing: false,
+    image: "ready",
+    botsPerExit: 32,
   },
   exits: [
     exit("tokyo", "Tokyo", { kind: "up", address: "198.51.100.7", at: 5 }),
@@ -57,6 +61,10 @@ const clientOf = (view: BotExitsView): ExitsClient => ({
   removeExit: unused,
   clearExit: unused,
   forgetAbandonedGateways: unused,
+  retryExitKey: unused,
+  cancelExitKey: unused,
+  forgetRetiredKey: unused,
+  rebuildExitGateway: unused,
   checkExits: unused,
   setRoute: unused,
 })
@@ -98,6 +106,23 @@ describe("the routes a bot can have", () => {
     expect(choices.slice(1).every((choice) => choice.disabled === true)).toBe(true)
   })
 
+  it("offer no other exit when no network is left, but keep the one the bot has", () => {
+    const { support } = VIEW
+    if (support.kind !== "ready") throw new Error("not ready")
+    const dry = { ...VIEW, support: { ...support, networks: { total: 2, free: 0 } } }
+    const tokyoFor = (view: BotExitsView, botId: string) =>
+      routeChoices(t, view, botId).find((choice) => choice.value === "exit:tokyo")
+    expect(tokyoFor(dry, "b2")).toMatchObject({ disabled: true })
+    expect(tokyoFor(dry, "a1")).toMatchObject({ disabled: false })
+    expect(group(dry, "b2", "Bea")).toContain("data-dshb-route-no-network")
+    const full = { ...VIEW, support: { ...support, botsPerExit: 1 } }
+    expect(tokyoFor(full, "b2")).toMatchObject({
+      disabled: true,
+      label: expect.stringContaining("full"),
+    })
+    expect(tokyoFor(full, "a1")).toMatchObject({ disabled: false })
+  })
+
   it("name the bots that share an exit's address", () => {
     expect(sharersOf(VIEW, "tokyo", "b2")).toEqual(["Ada"])
     expect(sharersOf(VIEW, "tokyo", "a1")).toEqual([])
@@ -128,11 +153,90 @@ describe("the exits section", () => {
         kind: "ready",
         networks: { total: 2, free: 0 },
         unconfirmed: ["dshx-2"],
-        imageMissing: true,
+        image: "missing",
+        botsPerExit: 32,
       },
     })
     expect(html).toContain("dshx-2")
     expect(html).toContain("bot-exit.md")
+  })
+
+  it("counts the devices one Mullvad account may have, with the keys not removed yet", () => {
+    const [tokyo, osaka] = VIEW.exits
+    if (tokyo === undefined || osaka === undefined) throw new Error("no exit")
+    expect(devicesOf(VIEW)).toBe(2)
+    const old = { ...tokyo, retired: [{ publicKey: "OLDKEY", at: 1 }] }
+    const checking = {
+      ...osaka,
+      keyChange: { state: "checking" as const, publicKey: "NEXT", relay: "192.0.2.9:51820" },
+    }
+    const view = { ...VIEW, exits: [old, checking] }
+    expect(devicesOf(view)).toBe(4)
+    const html = section(view)
+    expect(html).toContain("4 of 5")
+    expect(html).toContain("OLDKEY")
+    expect(html).toContain("data-dshb-exit-retired")
+    const six = {
+      ...VIEW,
+      exits: Array.from({ length: 6 }, (_, at) => ({ ...tokyo, id: `e${at}` })),
+    }
+    expect(section(six)).toContain("data-dshb-exits-devices-over")
+  })
+
+  it("follows a new key: being checked, or failed with what to do", () => {
+    const [tokyo] = VIEW.exits
+    if (tokyo === undefined) throw new Error("no exit")
+    const withKey = (keyChange: ExitView["keyChange"]) =>
+      section({ ...VIEW, exits: [{ ...tokyo, keyChange }] })
+    const next = { publicKey: "NEXT", relay: "192.0.2.9:51820" }
+    const checking = withKey({ state: "checking", ...next })
+    expect(checking).toContain("data-dshb-exit-key-checking")
+    expect(checking).not.toContain("data-dshb-exit-key-retry")
+    const failed = withKey({ state: "failed", ...next, reason: "no recent handshake" })
+    for (const part of [
+      "no recent handshake",
+      "192.0.2.9:51820",
+      "earlier key",
+      "data-dshb-exit-key-retry",
+      "data-dshb-exit-key-cancel",
+    ]) {
+      expect(failed).toContain(part)
+    }
+  })
+
+  it("offers no retry in quarantine, and no new gateway without an image", () => {
+    const [tokyo] = VIEW.exits
+    if (tokyo === undefined || VIEW.support.kind !== "ready") throw new Error("no exit")
+    const buttonOf = (view: BotExitsView, mark: string) =>
+      new RegExp(`<button[^>]*${mark}[^>]*>`).exec(section(view))?.[0] ?? ""
+    const keyChange = {
+      state: "failed" as const,
+      publicKey: "NEXT",
+      relay: "192.0.2.9:51820",
+      reason: "a leak",
+    }
+    const withState = (state: ExitStateView) => ({
+      ...VIEW,
+      exits: [{ ...tokyo, keyChange, state }],
+    })
+    const up = withState(tokyo.state)
+    const held = withState({ kind: "quarantined", reason: "a leak" })
+    expect(buttonOf(up, "data-dshb-exit-key-retry")).not.toContain("disabled")
+    expect(buttonOf(held, "data-dshb-exit-key-retry")).toContain("disabled")
+    expect(buttonOf(held, "data-dshb-exit-key-cancel")).not.toContain("disabled")
+    expect(buttonOf(up, "data-dshb-exit-rebuild")).not.toContain("disabled")
+    for (const image of ["missing", "misconfigured"] as const) {
+      const view = { ...up, support: { ...VIEW.support, image } }
+      expect(buttonOf(view, "data-dshb-exit-rebuild")).toContain("disabled")
+    }
+    const wrong = section({ ...VIEW, support: { ...VIEW.support, image: "misconfigured" } })
+    expect(wrong).toContain("exitImageManifestSha256")
+  })
+
+  it("says how many bots one exit takes and offers to make its gateway again", () => {
+    const html = section(VIEW)
+    expect(html).toContain("1 of 32")
+    expect(html).toContain("data-dshb-exit-rebuild")
   })
 
   it("tells the owner to stop a gateway left on another VM host", () => {
