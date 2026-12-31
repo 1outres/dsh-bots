@@ -77,7 +77,7 @@ export function session(device: DeviceSession["device"]): DeviceSession {
 
 export function contextOf(
   environment: BotEnvironment,
-  settings: ConnectorSettingValues = { accept_sdk_license: true },
+  settings: ConnectorSettingValues = { acceptSdkLicense: true },
 ): ConnectorContext {
   return {
     target: { kind: "bot", id: "b1", title: "Bot" },

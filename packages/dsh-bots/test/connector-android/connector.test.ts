@@ -67,7 +67,7 @@ describe("the android connector", () => {
   it("leaves the SDK license to the owner: off by default, and never the bot's to change", async () => {
     expect((await connector()).settings).toEqual([
       expect.objectContaining({
-        key: "accept_sdk_license",
+        key: "acceptSdkLicense",
         kind: "toggle",
         default: false,
         agent: expect.objectContaining({ change: "never" }),

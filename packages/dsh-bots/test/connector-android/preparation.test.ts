@@ -77,9 +77,8 @@ const preparation = createAndroidPreparation({
 
 async function prepare(machine: ReturnType<typeof vm>, accept = true) {
   const steps: string[] = []
-  await preparation.prepare(
-    contextOf(machine.environment, { accept_sdk_license: accept }),
-    (step) => steps.push(step),
+  await preparation.prepare(contextOf(machine.environment, { acceptSdkLicense: accept }), (step) =>
+    steps.push(step),
   )
   return { steps, lines: machine.commands.map(lineOf) }
 }
@@ -88,7 +87,7 @@ const downloads = (lines: readonly string[]) => lines.filter((line) => line.incl
 
 describe("what must hold before anything is downloaded", () => {
   it("refuses without the owner's agreement to the SDK license, and touches nothing", async () => {
-    const refused: ConnectorSettingValues[] = [{ accept_sdk_license: false }, {}]
+    const refused: ConnectorSettingValues[] = [{ acceptSdkLicense: false }, {}]
     for (const settings of refused) {
       const machine = vm({ sdk: false, installed: false })
       await expect(

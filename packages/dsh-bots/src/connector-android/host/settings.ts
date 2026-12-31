@@ -4,7 +4,7 @@ import type {
 } from "@loutres/dsh-connectors/contract"
 
 export const SDK_LICENSE_URL = "https://developer.android.com/studio/terms"
-const ACCEPT_SDK_LICENSE = "accept_sdk_license"
+const ACCEPT_SDK_LICENSE = "acceptSdkLicense"
 
 export const ANDROID_SETTINGS: readonly ConnectorSettingField[] = [
   {
