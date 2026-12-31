@@ -4,7 +4,7 @@ import time
 from . import apps, hierarchy, inputs, params, render, screen, text_entry
 from .errors import RpcError, invalid_params, stale_element
 from .hierarchy import Node, Query, TreeLimits
-from .limits import CALL_BUDGET_S
+from .limits import CALL_BUDGET_S, MAX_CLIPBOARD_CHARS, MAX_CLIPBOARD_READ
 
 FORMATS = ("text", "json")
 INPUT_KINDS = ("tap", "swipe", "type", "key")
@@ -34,7 +34,7 @@ class AndroidService:
     def halt(self, seconds: float) -> bool:
         deadline = self.clock.now() + seconds
         self._commands.stop()
-        self.helper.stop_reading()
+        self.helper.stop()
         while not self._lock.acquire(timeout=HALT_POLL_S):
             if self.clock.now() >= deadline:
                 return False
@@ -95,7 +95,10 @@ class AndroidService:
         kind = params.choice(p, "kind", INPUT_KINDS)
         done: dict = {}
         if kind == "type":
-            text_entry.enter(self.helper, params.text(p, "text"), params.flag(p, "replace"))
+            way = text_entry.WAYS[params.choice(p, "how", tuple(text_entry.WAYS), "field")]
+            notes = way(self.helper, params.text(p, "text"), params.flag(p, "replace"))
+            if notes:
+                done["notes"] = notes
         elif kind == "key":
             inputs.key(self._adb, params.strings(p, "keys"))
         elif kind == "tap":
@@ -119,6 +122,16 @@ class AndroidService:
 
     def install(self, p: dict) -> dict:
         return {"changed": apps.install(self._adb, params.text(p, "path"))}
+
+    def clipboard_get(self, p: dict) -> dict:
+        return self.helper.clipboard(params.integer(p, "limit", MAX_CLIPBOARD_READ, 1, MAX_CLIPBOARD_READ))
+
+    def clipboard_set(self, p: dict) -> dict:
+        text = params.text(p, "text", max_len=MAX_CLIPBOARD_CHARS)
+        if any("\ud800" <= char <= "\udfff" for char in text):
+            raise RpcError("unsupported_text", "the text has half of a character; the clipboard was not changed")
+        self.helper.set_clipboard(text)
+        return {}
 
     def _settled_foreground(self):
         self.clock.sleep(SETTLE_S)

@@ -63,7 +63,7 @@ export function session(device: DeviceSession["device"]): DeviceSession {
       async interrupt() {},
       async start() {},
       async input() {},
-      text: { async enter() {} },
+      text: { enter: async () => [] },
     },
     frames: new FrameMemory("android_screenshot"),
     screen: {

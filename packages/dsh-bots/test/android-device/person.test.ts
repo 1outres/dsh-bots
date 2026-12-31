@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import type { InputNote } from "../../src/android-device/contract"
 import type { ScreenDown, ScreenUp } from "../../src/android-device/screen/contract"
 import {
   createInterrupter,
@@ -26,7 +27,11 @@ function world() {
   const sent: unknown[] = []
   const running: { fail(error: Error): void; done(): void }[] = []
   const interrupts: { done(): void; fail(error: Error): void }[] = []
-  const flags = { hold: false, holdInterrupt: false }
+  const flags: { hold: boolean; holdInterrupt: boolean; notes: InputNote[] } = {
+    hold: false,
+    holdInterrupt: false,
+    notes: [],
+  }
   const run = (what: unknown, gate: () => void) => {
     gate()
     sent.push(what)
@@ -46,7 +51,7 @@ function world() {
     },
     start: () => run("start", () => {}),
     input: (input, gate) => run(input, gate),
-    text: { enter: (value, gate) => run({ text: value }, gate) },
+    text: { enter: (value, gate) => run({ text: value }, gate).then(() => flags.notes) },
   }
   const seat = () => {
     const items: ScreenDown[] = []
@@ -315,6 +320,19 @@ describe("the person's input", () => {
     other.flags.hold = true
     await eager.send(...Array.from({ length: 10 }, () => TAP))
     expect(eager.problems()).toEqual(["busy", "busy"])
+  })
+
+  it("passes on what sending a text cost", async () => {
+    const { flags, seat } = world()
+    const me = seat()
+    await me.send({ type: "take" })
+    await me.send({ type: "text", id: 1, value: "a" })
+    flags.notes = ["clipboard_cleared"]
+    await me.send({ type: "text", id: 2, value: "b" })
+    expect(me.items.filter((item) => item.type === "typed")).toEqual([
+      { type: "typed", id: 1, notes: [] },
+      { type: "typed", id: 2, notes: ["clipboard_cleared"] },
+    ])
   })
 
   it("reports why a text did not go in, and never the text", async () => {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
-import { METHOD_TIMEOUT_MS, TYPED_TEXT_LIMITS } from "../../src/android-device"
+import { CLIPBOARD_LIMITS, METHOD_TIMEOUT_MS, TYPED_TEXT_LIMITS } from "../../src/android-device"
 import { avdConfig, BOT_PROFILE } from "../../src/connector-android/host/emulator/profile"
 import { SDK_ARCHIVES } from "../../src/connector-android/host/emulator/release"
 import { installedFiles, placementOf } from "../../src/connector-android/host/vm/files"
@@ -75,6 +75,9 @@ describe("the limits of typed text", () => {
     )
     expect(limits).toContain(`\nMAX_TYPED_CHARS = ${TYPED_TEXT_LIMITS.characters}\n`)
     expect(limits).toContain(`\nMAX_LINE_BREAKS = ${TYPED_TEXT_LIMITS.lineBreaks}\n`)
+    expect(limits).toContain(`\nMAX_KEYED_CHARS = ${TYPED_TEXT_LIMITS.keyed}\n`)
+    expect(limits).toContain(`\nMAX_CLIPBOARD_READ = ${CLIPBOARD_LIMITS.read}\n`)
+    expect(limits).toContain(`\nMAX_CLIPBOARD_CHARS = ${CLIPBOARD_LIMITS.set}\n`)
   })
 })
 

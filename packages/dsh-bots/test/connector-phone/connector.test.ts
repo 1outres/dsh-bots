@@ -8,6 +8,8 @@ import { recordingEnvironment } from "../connector-android/support"
 import { fakeDesk, phoneControl, sync } from "./support"
 
 const TOOLS = [
+  "clipboard_get",
+  "clipboard_set",
   "find",
   "install",
   "key",
@@ -84,6 +86,7 @@ describe("the phone connector", () => {
     const asks = connector.tools.filter((tool) => tool.permission.default !== "allow")
     expect(asks.map((tool) => [tool.name, tool.permission.default])).toEqual([
       ["request", "ask"],
+      ["clipboard_get", "ask"],
       ["install", "ask"],
     ])
     expect(connector.preparation).toBeUndefined()
@@ -159,6 +162,26 @@ describe("the tools", () => {
     )
   })
 
+  it("read the clipboard only for the owner's yes, and never while a person operates", async () => {
+    const { call, lend, toolOf, run, control, phoneOf } = await connected()
+    const tool = toolOf("clipboard_get")
+    expect(tool.description).toContain("owner")
+    await expect(tool.snapshot?.({} as never, run)).rejects.toThrow()
+    await lend()
+    await tool.snapshot?.({} as never, run)
+    expect(tool.preview({} as never, undefined).title).toMatch(/real phone/)
+    const viewer = Symbol("viewer")
+    control.take("b1", viewer)
+    await expect(tool.snapshot?.({} as never, run)).rejects.toThrow(/USER_IN_CONTROL/)
+    await expect(call("clipboard_get")).rejects.toThrow(/USER_IN_CONTROL/)
+    control.release("b1", viewer, "handed-back")
+    phoneOf().duringNetwork = async () => {
+      control.take("b1", viewer)
+    }
+    await expect(call("clipboard_get")).rejects.toThrow(/USER_IN_CONTROL/)
+    expect(phoneOf().clipboardReads).toBe(0)
+  })
+
   it("operate the bot's phone", async () => {
     const { call, lend, phoneOf } = await connected()
     await lend()
@@ -169,6 +192,9 @@ describe("the tools", () => {
       battery: 80,
       device: { state: "running", android: "16" },
     })
+    expect((await call("clipboard_get")).text).toBe("held")
+    await call("clipboard_set", { text: "new" })
+    expect((await call("clipboard_get")).text).toBe("new")
     const result = await call("key", { keys: ["home"] })
     expect(result.text).toBeUndefined()
     expect(phoneOf().calls).toContain("input")

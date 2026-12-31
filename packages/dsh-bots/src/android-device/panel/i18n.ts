@@ -52,7 +52,7 @@ const EN = {
   "problem.no_text_field":
     "No text field is selected. Tap one and send again. With several lines, the first ones may have gone in",
   "problem.text_unconfirmed":
-    "The field does not hold the text exactly. Check it, and clear it before you send again",
+    "The text could not be confirmed. Look at the picture: when the text is there, just go on; when it is not, send it again. The device's clipboard may be empty now",
   "problem.unsupported_field":
     "This field does not take text sent from here. Use the keyboard on the device's screen",
   "problem.password_not_empty":
@@ -66,6 +66,11 @@ const EN = {
   "problem.helper_failed":
     "The device answered with an error. Part of the text may be in the field. Check it and try again",
   "problem.automation_busy": "Another tool is reading this device's screen. Stop it and try again",
+  "typed.not_confirmed": "Sent, but not confirmed. Look at the picture",
+  "typed.clipboard_cleared":
+    "The text is in. What the device's clipboard held before could not be put back, so it is empty now",
+  "typed.spacing_changed":
+    "The text is in, but the field arranged its spaces or line breaks in another way",
   "problem.screen_changed": "The screen turned or changed its size. Look at the new picture",
   "problem.ui_not_ready": "The screen is just changing. Try again in a moment",
   "warning.vm": "What you type here, passwords included, reaches the bot's VM.",
@@ -129,7 +134,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "problem.no_text_field":
     "入力欄が選ばれていません。欄をタップしてから送ってください。複数行の場合は、前の行が入っていることがあります",
   "problem.text_unconfirmed":
-    "欄の内容が送った文字と一致しません。確かめて、消してから送り直してください",
+    "文字が入ったことを確認できませんでした。画像を見て、文字が入っていれば、そのまま続けてください。入っていなければ送り直してください。端末のクリップボードは空になっている場合があります",
   "problem.unsupported_field":
     "この欄には、ここから文字を送れません。画面のキーボードをタップして入力してください",
   "problem.password_not_empty":
@@ -144,6 +149,9 @@ const JA: { readonly [Key in MessageKey]: string } = {
     "端末がエラーを返しました。文字が途中まで入っている場合があります。確かめてからやり直してください",
   "problem.automation_busy":
     "ほかのツールがこの端末の画面を読んでいます。止めてからやり直してください",
+  "typed.not_confirmed": "送りましたが、確認はできていません。画像を見てください",
+  "typed.clipboard_cleared": "文字は入りました。端末のクリップボードは元に戻せず、空になりました",
+  "typed.spacing_changed": "文字は入りましたが、空白か改行の位置が変わりました",
   "problem.screen_changed": "画面の向きか大きさが変わりました。新しい画面を見て操作してください",
   "problem.ui_not_ready": "画面が切り替わっている途中です。少し待ってからやり直してください",
   "warning.vm": "ここで入力したもの（パスワードも）はボットの VM に届きます",

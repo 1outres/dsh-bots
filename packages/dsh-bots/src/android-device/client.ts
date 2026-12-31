@@ -21,5 +21,9 @@ export function createAgentDevice(rpc: Pick<RpcClient, "call">, agent: string): 
     screenshot: (signal) => call("screenshot", {}, signal),
     launch: (packageName, signal) => call("launch", { package: packageName }, signal),
     install: (path, signal) => call("install", { path }, signal),
+    clipboardGet: (limit, signal) => call("clipboard_get", { limit }, signal),
+    async clipboardSet(text, signal) {
+      await call("clipboard_set", { text }, signal)
+    },
   }
 }

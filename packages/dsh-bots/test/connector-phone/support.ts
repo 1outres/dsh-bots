@@ -90,6 +90,8 @@ export class FakePhone {
   }
 
   interrupts = 0
+  clipboard = "held"
+  clipboardReads = 0
 
   readonly device: PhoneDevice = {
     interrupt: async () => {
@@ -166,6 +168,15 @@ export class FakePhone {
         height: 1067,
         screen: { width: 1080, height: 2400 },
       }
+    },
+    clipboardGet: async (limit) => {
+      this.reachable()
+      this.clipboardReads += 1
+      return { text: this.clipboard.slice(0, limit), length: this.clipboard.length }
+    },
+    clipboardSet: async (text) => {
+      this.reachable()
+      this.clipboard = text
     },
     status: async () => {
       this.reachable()

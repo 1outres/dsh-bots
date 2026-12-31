@@ -7,16 +7,28 @@ import { expect, it } from "vitest"
 
 const directory = fileURLToPath(new URL("../../android-helper/", import.meta.url))
 const PURE = [
+  "Clip",
+  "ClipboardStore",
+  "Clips",
   "Connection",
   "EditPlan",
   "Failure",
   "Field",
+  "Focus",
+  "Held",
   "Json",
+  "KeySender",
+  "KeyTarget",
+  "Lender",
   "Link",
   "Methods",
+  "Pace",
+  "PastePlan",
   "Reply",
   "Request",
+  "Row",
   "Target",
+  "Typed",
   "Typist",
 ]
 

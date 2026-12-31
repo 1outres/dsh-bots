@@ -10,11 +10,14 @@ import unittest
 sys.path[:0] = sys.argv.pop(1).split(":")
 
 from dsh_android_device.adb import Adb
-from dsh_android_device.commands import BoundedCommands, Result
+from dsh_android_device.commands import BoundedCommands, Result, SystemClock, SystemCommands
 from dsh_android_device.errors import RpcError
 from dsh_android_device.helper import MAX_CRASHES, PROTOCOL, Helper, HelperPackage, HelperProcess
+from dsh_android_device.limits import CALL_BUDGET_S, HALT_WAIT_S, HELPER_CLIPBOARD_S, MAX_CLIPBOARD_CHARS
 from dsh_android_device.pipes import LineProcess, ProcessEnded
-from fakes import Clock, Commands, node
+from dsh_android_device.service import AndroidService
+from dsh_android_device.snapshots import SnapshotStore
+from fakes import Clock, Commands, Power, node
 
 JAR = b"the helper"
 SHA = hashlib.sha256(JAR).hexdigest()
@@ -48,13 +51,24 @@ class Line:
         self.closed = False
         self.said = "s_gl noise"
         self.killed = threading.Event()
+        self.writing = threading.Event()
+        self.stuck = False
+        self.stops = []
 
     @property
     def alive(self):
         return not self.ended and not self.closed
 
-    def send(self, line):
+    def send(self, line, timeout):
+        if self.stuck:
+            self.writing.set()
+            if not self.killed.wait(0 if timeout < 1 else 10):
+                raise TimeoutError
+            raise ProcessEnded("exit -9: hunter2")
         request = json.loads(line)
+        if "stop" in request:
+            self.stops.append(request["stop"])
+            return
         self.sent.append(request)
         answer = self.answers(request)
         if isinstance(answer, Exception):
@@ -236,7 +250,7 @@ class HelperTest(unittest.TestCase):
             self.clock.time = number + 1
             if number % 2 == 0:
                 self.bounded.stop()
-            helper.stop_reading()
+            helper.stop()
             reading.join(10)
             self.assertEqual([error.code for error in failure], ["interrupted"])
             self.assertNotIn("hunter2", failure[0].message)
@@ -245,9 +259,9 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(helper.read(), [])
 
     def test_lets_a_text_and_an_idle_helper_be_when_a_reading_is_to_stop(self):
-        line = Line(lambda request: helper.stop_reading() or {"result": {"lines": 1} if request["method"] == "type" else {"nodes": []}})
+        line = Line(lambda request: helper.stop() or {"result": {"lines": 1, "clipboard_kept": True, "exact": True} if request["method"] == "type" else {"nodes": []}})
         helper = self.helper([line])
-        helper.stop_reading()
+        helper.stop()
         helper.type("x", False)
         self.assertFalse(line.killed.is_set())
 
@@ -260,8 +274,41 @@ class HelperTest(unittest.TestCase):
             self.assertTrue(line.closed)
         self.assertEqual(helper.read(), [])
 
+    def test_tells_the_helper_to_stop_only_the_text_it_puts_in(self):
+        line = Line(lambda request: helper.stop() or {"error": {"code": "interrupted", "message": "stopped"}})
+        helper = self.helper([line])
+        self.refuses("interrupted", lambda: helper.type("hunter2", False))
+        self.assertEqual(line.stops, [line.sent[0]["id"]])
+        self.assertFalse(line.killed.is_set())
+        helper.stop()
+        self.assertEqual(len(line.stops), 1)
+
+    def test_ends_a_helper_that_does_not_take_its_request_when_a_person_takes_over(self):
+        line = Line(None)
+        helper = self.helper([line, Line(lambda _: {"result": {"nodes": []}})])
+        line.stuck = True
+        failure = []
+
+        def work():
+            try:
+                helper.set_clipboard("hunter2")
+            except RpcError as error:
+                failure.append(error)
+
+        setting = threading.Thread(target=work, daemon=True)
+        setting.start()
+        self.assertTrue(line.writing.wait(10))
+        self.clock.time = 1
+        self.bounded.stop()
+        helper.stop()
+        setting.join(10)
+        self.assertEqual([error.code for error in failure], ["interrupted"])
+        self.assertNotIn("hunter2", failure[0].message)
+        self.bounded.begin(2, 60)
+        self.assertEqual(helper.read(), [])
+
     def test_uses_no_helper_again_that_was_ended_as_its_answer_came(self):
-        ended = Line(lambda _: helper.stop_reading() or {"result": {"nodes": []}})
+        ended = Line(lambda _: helper.stop() or {"result": {"nodes": []}})
         helper = self.helper([ended, Line(lambda _: {"result": {"nodes": []}})])
         self.assertEqual(helper.read(), [])
         self.assertTrue(ended.closed)
@@ -281,20 +328,67 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(self.refuses("automation_busy", helper.read), "another tool")
 
     def test_types_line_by_line_where_the_field_has_one_line(self):
-        line = Line(lambda _: {"result": {"lines": 1}})
+        line = Line(lambda _: {"result": {"lines": 1, "clipboard_kept": True, "exact": True}})
         helper = self.helper([line])
         helper.type("ab\n\ncd\n", True)
         self.assertEqual([request["params"] for request in line.sent],
                          [{"text": "ab\n\ncd\n", "replace": True}, {"text": "\ncd\n", "replace": False},
                           {"text": "cd\n", "replace": False}])
-        line = Line(lambda _: {"result": {"lines": 3}})
+        line = Line(lambda _: {"result": {"lines": 3, "clipboard_kept": True, "exact": True}})
         self.helper([line]).type("ab\ncd\n", False)
         self.assertEqual(len(line.sent), 1)
         for lines in (0, 4, None, True):
-            self.refuses("unexpected_output", lambda: self.helper([Line(lambda _: {"result": {"lines": lines}})]).type("a\nb", False))
+            self.refuses("unexpected_output", lambda: self.helper([Line(lambda _: {"result": {"lines": lines, "clipboard_kept": True, "exact": True}})]).type("a\nb", False))
+
+    def test_says_when_any_line_cost_the_clipboard(self):
+        kept = [True, False, True]
+        helper = self.helper([Line(lambda _: {"result": {"lines": 1, "clipboard_kept": kept.pop(0), "exact": True}})])
+        self.assertEqual(helper.type("a\nb\nc", False), ["clipboard_cleared"])
+        exact = [True, False]
+        helper = self.helper([Line(lambda _: {"result": {"lines": 1, "clipboard_kept": True, "exact": exact.pop(0)}})])
+        self.assertEqual(helper.type("a\nb", False), ["spacing_changed"])
+        self.assertEqual(self.helper([Line(lambda _: {"result": {"lines": 1, "clipboard_kept": True, "exact": True}})]).type("a", False), [])
+        self.refuses("unexpected_output", lambda: self.helper([Line(lambda _: {"result": {"lines": 1, "clipboard_kept": True}})]).type("a", False))
+
+    def test_sends_keys_in_turns_until_all_are_sent(self):
+        line = Line(lambda request: {"result": {"sent": min(4, len(request["params"]["text"]))}})
+        self.helper([line]).keys("hunter2 x")
+        self.assertEqual([(request["method"], request["params"]["text"]) for request in line.sent],
+                         [("keys", "hunter2 x"), ("keys", "er2 x"), ("keys", "x")])
+        for sent in (0, 10, None, True):
+            self.refuses("unexpected_output", lambda: self.helper([Line(lambda _: {"result": {"sent": sent}})]).keys("hunter2 x"))
+
+    def test_says_how_many_keys_were_sent_when_it_ends_early(self):
+        def stopped(_):
+            self.clock.time = 5
+            self.bounded.stop()
+            return {"result": {"sent": 4}}
+
+        def slow(_):
+            self.clock.time += 40
+            return {"result": {"sent": 4}}
+
+        answers = [{"result": {"sent": 4}}, {"error": {"code": "keys_refused", "message": "Android took no key"}}]
+        self.assertIn("after at least 4 of 9", self.refuses("keys_refused", lambda: self.helper([Line(lambda _: answers.pop(0))]).keys("hunter2 x")))
+        line = Line(stopped)
+        self.refuses("interrupted", lambda: self.helper([line]).keys("hunter2 x"))
+        self.assertEqual(len(line.sent), 1)
+        self.clock.time = 0
+        self.assertIn("after at least 8 of 9", self.refuses("deadline_exceeded", lambda: self.helper([Line(slow)]).keys("hunter2 x")))
+
+    def test_reads_and_sets_the_clipboard(self):
+        line = Line(lambda request: {"result": {"text": "日本", "length": 5} if request["method"] == "clipboard_get" else {}})
+        helper = self.helper([line])
+        self.assertEqual(helper.clipboard(2), {"text": "日本", "length": 5})
+        helper.set_clipboard("hunter2")
+        self.assertEqual([request["method"] for request in line.sent], ["clipboard_get", "clipboard_set"])
+        self.assertNotIn("hunter2", json.dumps([self.spawned, self.commands.argvs]))
+        self.refuses("helper_crashed", lambda: self.helper([Line(lambda _: ProcessEnded("hunter2"))]).set_clipboard("hunter2"))
+        for wrong in ({}, {"text": 5, "length": 1}, {"text": "hunter2", "length": 7}, {"text": "ab", "length": 1}):
+            self.refuses("unexpected_output", lambda: self.helper([Line(lambda _: {"result": wrong})]).clipboard(2))
 
     def test_says_which_line_did_not_go_in(self):
-        answers = [{"result": {"lines": 1}}, {"error": {"code": "no_text_field", "message": "nothing was typed here"}}]
+        answers = [{"result": {"lines": 1, "clipboard_kept": True, "exact": True}}, {"error": {"code": "no_text_field", "message": "nothing was typed here"}}]
         helper = self.helper([Line(lambda _: answers.pop(0))])
         message = self.refuses("no_text_field", lambda: helper.type("ab\nhunter2", False))
         self.assertTrue(message.startswith("line 2: "))
@@ -304,7 +398,7 @@ class HelperTest(unittest.TestCase):
         def stopped(_):
             self.clock.time = 5
             self.bounded.stop()
-            return {"result": {"lines": 1}}
+            return {"result": {"lines": 1, "clipboard_kept": True, "exact": True}}
 
         line = Line(stopped)
         helper = self.helper([line])
@@ -321,7 +415,7 @@ class HelperTest(unittest.TestCase):
         helper.read()
         self.clock.time = 57
         helper.read()
-        self.assertEqual(waits[-1], 3)
+        self.assertAlmostEqual(waits[-1], 3, 1)
         self.clock.time = 60
         self.refuses("deadline_exceeded", helper.read)
         self.assertTrue(line.alive)
@@ -337,7 +431,7 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(helper.read(), [])
 
     def test_puts_no_typed_text_into_the_arguments_of_a_process(self):
-        helper = self.helper([Line(lambda _: {"result": {"lines": 1}})])
+        helper = self.helper([Line(lambda _: {"result": {"lines": 1, "clipboard_kept": True, "exact": True}})])
         helper.type("hunter2", False)
         self.assertNotIn("hunter2", json.dumps([self.spawned, self.commands.argvs]))
 
@@ -347,7 +441,7 @@ class LineProcessTest(unittest.TestCase):
         line = LineProcess([sys.executable, "-I", "-c", "import sys\nfor line in sys.stdin:\n"
                             " sys.stderr.write('aside\\n'); sys.stderr.flush(); sys.stdout.write(line * 2); sys.stdout.flush()"])
         self.assertTrue(line.alive)
-        line.send("日本 😀")
+        line.send("日本 😀", 10)
         self.assertEqual((line.receive(10), line.receive(10)), ("日本 😀", "日本 😀"))
         with self.assertRaises(TimeoutError):
             line.receive(0.05)
@@ -361,7 +455,40 @@ class LineProcessTest(unittest.TestCase):
         self.assertIn("why", str(caught.exception))
         self.assertFalse(line.alive)
         with self.assertRaises(ProcessEnded):
-            line.send("x")
+            line.send("x", 10)
+        line.close()
+
+    def test_waits_no_longer_than_told_for_a_process_that_does_not_read(self):
+        line = LineProcess(["sleep", "20"])
+        started = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            line.send("語" * 300_000, 0.3)
+        self.assertLess(time.monotonic() - started, 3)
+        line.close()
+        line = LineProcess(["sleep", "20"])
+        ended = []
+
+        def write():
+            try:
+                line.send("語" * 300_000, 20)
+            except ProcessEnded:
+                ended.append(True)
+
+        writing = threading.Thread(target=write, daemon=True)
+        writing.start()
+        time.sleep(0.2)
+        with self.assertRaises(TimeoutError):
+            line.send("stop", 0.2)
+        line.kill()
+        writing.join(10)
+        self.assertEqual(ended, [True])
+        line.close()
+
+    def test_sends_a_long_line_whole_to_a_process_that_reads_slowly(self):
+        line = LineProcess([sys.executable, "-I", "-c", "import sys, time\ntime.sleep(0.3)\n"
+                            "print(len(sys.stdin.buffer.readline()), flush=True)"])
+        line.send("語" * 300_000, 10)
+        self.assertEqual(line.receive(10), "900001")
         line.close()
 
     def test_ends_a_process_that_says_too_much_or_ignores_its_input(self):
@@ -373,6 +500,61 @@ class LineProcessTest(unittest.TestCase):
         line.close()
         self.assertFalse(line.alive)
         self.assertLess(time.monotonic() - started, 5)
+
+
+STUCK_ADB = """#!/bin/sh
+case "$4" in
+  *boot_id*) echo boot-1;;
+  sha256sum*) echo "%s  x";;
+  CLASSPATH*) echo '{"protocol": %d}'; exec sleep 60;;
+  *) echo mCurrentFocus;;
+esac
+"""
+
+
+class StuckDeviceTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        place = directory.name
+        with open(os.path.join(place, "h.jar"), "wb") as jar:
+            jar.write(JAR)
+        with open(os.path.join(place, "helper.json"), "w") as facts:
+            json.dump({"jar": "h.jar", "sha256": SHA}, facts)
+        adb = os.path.join(place, "adb")
+        with open(adb, "w") as script:
+            script.write(STUCK_ADB % (SHA, PROTOCOL))
+        os.chmod(adb, 0o755)
+        self.clock = SystemClock()
+        commands = BoundedCommands(SystemCommands(), self.clock)
+        device = Adb(commands, adb, "serial-1")
+        self.helper = Helper(HelperProcess(device, commands, HelperPackage(place)))
+        self.service = AndroidService(device, Power(), self.clock, SnapshotStore(), commands, self.helper)
+        self.text = "語" * MAX_CLIPBOARD_CHARS
+
+    def set_clipboard(self, seconds):
+        received = self.clock.now() - CALL_BUDGET_S["clipboard_set"] + seconds
+        with self.assertRaises(RpcError) as caught:
+            self.service.call("clipboard_set", {"text": self.text}, received)
+        return caught.exception.code
+
+    def test_gives_up_in_time_and_takes_the_next_call(self):
+        started = time.monotonic()
+        self.assertEqual(self.set_clipboard(1), "timed_out")
+        self.assertLess(time.monotonic() - started, 5)
+        self.service.call("input", {"kind": "key", "keys": ["back"]}, self.clock.now())
+
+    def test_lets_a_person_take_over_meanwhile(self):
+        self.assertLess(HELPER_CLIPBOARD_S, HALT_WAIT_S)
+        codes = []
+        setting = threading.Thread(target=lambda: codes.append(self.set_clipboard(30)), daemon=True)
+        setting.start()
+        time.sleep(0.4)
+        started = time.monotonic()
+        self.assertTrue(self.service.halt(HALT_WAIT_S))
+        self.assertLess(time.monotonic() - started, 4)
+        setting.join(10)
+        self.assertEqual(codes, ["interrupted"])
 
 
 unittest.main()

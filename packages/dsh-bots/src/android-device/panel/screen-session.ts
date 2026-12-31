@@ -1,5 +1,5 @@
 import type { ConnectorPanelStream } from "@loutres/dsh-bot-core"
-import type { DeviceKey } from "../contract"
+import type { DeviceKey, InputNote } from "../contract"
 import type {
   ScreenClock,
   ScreenDown,
@@ -28,6 +28,7 @@ export interface ScreenState {
     readonly cancelling: boolean
   } | null
   readonly typedId: number | null
+  readonly typedNotes: readonly InputNote[]
   readonly problem: { readonly code: string; readonly message: string } | null
 }
 
@@ -65,6 +66,7 @@ export class ScreenSession {
       retryAt: null,
       failure: null,
       typedId: null,
+      typedNotes: [],
       problem: null,
       ...NOT_HOLDING,
     }
@@ -137,7 +139,7 @@ export class ScreenSession {
 
   private act(item: ScreenUp): void {
     if (this.stream === undefined) return
-    this.set({ problem: null })
+    this.set({ problem: null, typedNotes: [] })
     this.stream.send(item)
   }
 
@@ -177,7 +179,7 @@ export class ScreenSession {
         this.set({ problem: { code: item.code, message: item.message } })
         return
       case "typed":
-        this.set({ sending: null, typedId: item.id })
+        this.set({ sending: null, typedId: item.id, typedNotes: item.notes })
         return
       case "not-typed":
         this.set({ sending: null, problem: { code: item.code, message: item.message } })

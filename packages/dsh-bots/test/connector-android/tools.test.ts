@@ -267,9 +267,79 @@ describe("text, keys and apps", () => {
     await execute(toolNamed("type"), { text }, run)
     await execute(toolNamed("type"), { text: "new", replace: true }, run)
     expect(sent().map(({ params }) => params)).toEqual([
-      { kind: "type", text, replace: false },
-      { kind: "type", text: "new", replace: true },
+      { kind: "type", text, how: "field", replace: false },
+      { kind: "type", text: "new", how: "field", replace: true },
     ])
+  })
+
+  it("sends keys only when asked, and says what is not certain", async () => {
+    const { device, sent } = fakeAgent({
+      input: (params) => ({
+        ...HERE,
+        notes:
+          (params as { how: string }).how === "keys" ? ["not_confirmed"] : ["clipboard_cleared"],
+      }),
+    })
+    const run = runOf(session(device))
+    const keyed = await execute(toolNamed("type"), { text: "ls -l\n", how: "keys" }, run)
+    expect(keyed.text).toMatch(/not confirmed.*android_screenshot/)
+    expect(sent()[0]?.params).toEqual({
+      kind: "type",
+      text: "ls -l\n",
+      how: "keys",
+      replace: false,
+    })
+    const pasted = await execute(toolNamed("type"), { text: "日本" }, run)
+    expect(pasted.text).toMatch(/clipboard.*empty now/)
+    const { device: arranging } = fakeAgent({
+      input: () => ({ ...HERE, notes: ["spacing_changed"] }),
+    })
+    const code = { text: "if x:\n    y" }
+    const arranged = await execute(toolNamed("type"), code, runOf(session(arranging)))
+    expect(arranged.text).toMatch(/spaces or line breaks/)
+    expect(toolNamed("type").description).toMatch(/spaces or line breaks/)
+    for (const args of [
+      { text: "日本", how: "keys", replace: false },
+      { text: "x".repeat(101), how: "keys", replace: false },
+      { text: "x", how: "keys", replace: true },
+    ]) {
+      await expect(execute(toolNamed("type"), args, run)).rejects.toThrow(/how: "keys"/)
+    }
+    expect(sent()).toHaveLength(2)
+  })
+
+  it("reads and sets the clipboard within its limits", async () => {
+    const { device, sent } = fakeAgent({
+      clipboard_get: () => ({ text: "日本", length: 5 }),
+      clipboard_set: () => ({}),
+    })
+    const run = runOf(session(device))
+    expect(await execute(toolNamed("clipboard_get"), { limit: 2 }, run)).toMatchObject({
+      text: "日本",
+      data: { length: 5, truncated: true },
+    })
+    await execute(toolNamed("clipboard_get"), {}, run)
+    const text = "語".repeat(100_000)
+    expect((await execute(toolNamed("clipboard_set"), { text }, run)).data).toEqual({
+      length: 100_000,
+    })
+    expect(sent().map(({ params }) => params)).toEqual([{ limit: 2 }, { limit: 20_000 }, { text }])
+    await expect(execute(toolNamed("clipboard_set"), { text: `${text}x` }, run)).rejects.toThrow(
+      /at most 100000/,
+    )
+    for (const limit of [0, 20_001]) {
+      await expect(execute(toolNamed("clipboard_get"), { limit }, run)).rejects.toThrow(/limit/)
+    }
+    expect(sent()).toHaveLength(3)
+  })
+
+  it("passes on that the clipboard is sensitive, without what it holds", async () => {
+    const { device } = fakeAgent({
+      clipboard_get: new AgentCallError("clipboard_sensitive", "marked as sensitive"),
+    })
+    await expect(execute(toolNamed("clipboard_get"), {}, runOf(session(device)))).rejects.toThrow(
+      "clipboard_sensitive: marked as sensitive",
+    )
   })
 
   it("refuses no keys and too many keys", async () => {
@@ -328,6 +398,7 @@ describe("while a person operates Android", () => {
     ["swipe", { from_x: 1, from_y: 9, to_x: 1, to_y: 1 }],
     ["type", { text: "a" }],
     ["key", { keys: ["back"] }],
+    ["clipboard_set", { text: "a" }],
     ["launch", { package: "com.x" }],
     ["install", { path: "a.apk" }],
   ] as const
@@ -338,6 +409,7 @@ describe("while a person operates Android", () => {
     const { device, sent } = fakeAgent({
       tree: () => ({ snapshot: 1, nodes: 0, tree: "" }),
       status: () => ({ state: "running" }),
+      clipboard_get: () => ({ text: "", length: 0 }),
     })
     const run = runOf(session(device))
     for (const [name, args] of OPERATING) {
@@ -348,7 +420,8 @@ describe("while a person operates Android", () => {
     expect(sent()).toEqual([])
     await execute(toolNamed("tree", undefined, control), {}, run)
     await execute(toolNamed("status", undefined, control), {}, run)
-    expect(sent().map((call) => call.method)).toEqual(["tree", "status"])
+    await execute(toolNamed("clipboard_get", undefined, control), {}, run)
+    expect(sent().map((call) => call.method)).toEqual(["tree", "status", "clipboard_get"])
   })
 
   it("says why a call that ran at the takeover ended", async () => {

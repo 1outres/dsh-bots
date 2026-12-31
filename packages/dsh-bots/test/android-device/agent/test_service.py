@@ -15,7 +15,8 @@ sys.path[:0] = sys.argv.pop(1).split(":")
 from dsh_android_device.adb import Adb
 from dsh_android_device.commands import BoundedCommands, Result, SystemCommands
 from dsh_android_device.errors import RpcError
-from dsh_android_device.limits import CALL_BUDGET_S, MAX_LINE_BREAKS, MAX_TYPED_CHARS
+from dsh_android_device.limits import (CALL_BUDGET_S, MAX_CLIPBOARD_CHARS, MAX_CLIPBOARD_READ, MAX_KEYED_CHARS,
+                                       MAX_LINE_BREAKS, MAX_TYPED_CHARS)
 from dsh_android_device.server import serve
 from dsh_android_device.service import AndroidService
 from dsh_android_device.snapshots import SnapshotStore
@@ -118,6 +119,38 @@ class ServiceTest(unittest.TestCase):
         agent.input({"kind": "type", "text": "new", "replace": True})
         self.assertEqual(agent.helper.typed, [("日本語 😀 it's 9%s", False), (longest, False), ("new", True)])
         self.assertEqual([line for line in commands.calls if "dumpsys activity" not in line], [])
+
+    def test_says_when_the_clipboard_could_not_be_kept(self):
+        agent, _ = service()
+        agent.helper.notes = ["clipboard_cleared"]
+        self.assertEqual(agent.input({"kind": "type", "text": "x"}), {"foreground": HERE, "notes": ["clipboard_cleared"]})
+
+    def test_sends_keys_only_when_asked_and_says_that_nothing_is_confirmed(self):
+        agent, _ = service()
+        self.assertEqual(agent.input({"kind": "type", "text": "ls -l\n", "how": "keys"}),
+                         {"foreground": HERE, "notes": ["not_confirmed"]})
+        self.assertEqual((agent.helper.pressed, agent.helper.typed), (["ls -l\n"], []))
+        agent.input({"kind": "type", "text": "x", "how": "field"})
+        self.assertEqual(agent.helper.typed, [("x", False)])
+        for params, code in (({"text": "日本"}, "unsupported_text"), ({"text": "x" * (MAX_KEYED_CHARS + 1)}, "invalid_params"),
+                             ({"text": "x", "replace": True}, "invalid_params"), ({"text": ""}, "invalid_params")):
+            self.refuses(code, agent.input, {"kind": "type", "how": "keys", **params})
+        self.refuses("invalid_params", agent.input, {"kind": "type", "text": "x", "how": "paste"})
+        self.assertEqual(len(agent.helper.pressed), 1)
+
+    def test_has_time_for_the_most_keys_at_the_speed_of_a_slow_device(self):
+        self.assertLessEqual(MAX_KEYED_CHARS * 0.5, CALL_BUDGET_S["input"] - 10)
+
+    def test_reads_and_sets_the_clipboard_within_limits(self):
+        agent, _ = service()
+        longest = "語" * MAX_CLIPBOARD_CHARS
+        self.assertEqual(agent.call("clipboard_set", {"text": longest}, 0), {})
+        self.assertEqual(agent.call("clipboard_get", {"limit": 3}, 0), {"text": "語語語", "length": MAX_CLIPBOARD_CHARS})
+        self.assertEqual(agent.call("clipboard_set", {"text": ""}, 0), {})
+        for method, params in (("clipboard_set", {"text": longest + "x"}), ("clipboard_set", {}), ("clipboard_get", {"limit": 0}),
+                               ("clipboard_get", {"limit": MAX_CLIPBOARD_READ + 1})):
+            self.refuses("invalid_params", lambda p: agent.call(method, p, 0), params)
+        self.refuses("unsupported_text", lambda p: agent.call("clipboard_set", p, 0), {"text": "a\ud83d"})
 
     def test_refuses_text_it_cannot_type(self):
         agent, _ = service()

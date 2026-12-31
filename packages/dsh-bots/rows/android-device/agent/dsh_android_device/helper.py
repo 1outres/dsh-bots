@@ -2,19 +2,21 @@ import hashlib
 import json
 import os
 import threading
+import time
 
 from . import hierarchy
 from .errors import RpcError, interrupted, unexpected_output
 from .hierarchy import Element
-from .limits import HELPER_READ_S, HELPER_START_S, HELPER_TYPE_S
+from .limits import HELPER_CLIPBOARD_S, HELPER_KEYS_S, HELPER_READ_S, HELPER_START_S, HELPER_TYPE_S
 from .pipes import LineProcess, ProcessEnded
 
-PROTOCOL = 1
+PROTOCOL = 3
 MAX_CRASHES = 3
 DEVICE_DIR = "/data/local/tmp"
 FILE_PREFIX = "dsh-android-helper-"
 MAIN_CLASS = "dsh.helper.Main"
 START_POLL_S = 0.2
+STOP_SEND_S = 0.5
 BOOT_ID = "cat /proc/sys/kernel/random/boot_id"
 
 
@@ -48,34 +50,51 @@ class HelperProcess:
         self._reason = ""
         self._boot = None
         self._guard = threading.Lock()
-        self._reading = None
+        self._current = None
         self._stopped = None
 
-    def read(self, seconds: float) -> dict:
-        line = self._running()
+    def stop(self):
         with self._guard:
-            self._reading = line
-        try:
-            return self.request("read", {}, seconds)
-        finally:
-            with self._guard:
-                self._reading = None
-            if line is self._stopped:
-                self._end()
-
-    def stop_reading(self):
-        with self._guard:
-            if self._reading is not None:
-                self._stopped = self._reading
-                self._reading.kill()
+            if self._current is None:
+                return
+            line, asked, method = self._current
+            if method != "read":
+                try:
+                    line.send(json.dumps({"stop": asked}), STOP_SEND_S)
+                    return
+                except ProcessEnded:
+                    return
+                except TimeoutError:
+                    pass
+            self._stopped = line
+            line.kill()
 
     def request(self, method: str, params: dict, seconds: float) -> dict:
         line = self._running()
-        waits = min(seconds, self._commands.left())
         self._asked += 1
+        with self._guard:
+            self._current = (line, self._asked, method)
         try:
-            line.send(json.dumps({"id": self._asked, "method": method, "params": params}))
-            answer = _answer(line.receive(waits), self._asked)
+            answer = self._exchange(line, json.dumps({"id": self._asked, "method": method, "params": params}), seconds)
+        finally:
+            with self._guard:
+                self._current = None
+            if line is self._stopped:
+                self._end()
+        self._crashes = 0
+        if answer.get("last") is True:
+            self._end()
+        self._commands.checkpoint()
+        if "error" in answer:
+            raise RpcError(answer["error"]["code"], answer["error"]["message"])
+        return answer["result"]
+
+    def _exchange(self, line, request: str, seconds: float) -> dict:
+        waits = min(seconds, self._commands.left())
+        began = time.monotonic()
+        try:
+            line.send(request, waits)
+            return _answer(line.receive(max(0, waits - (time.monotonic() - began))), self._asked)
         except ProcessEnded:
             if line is self._stopped:
                 raise interrupted() from None
@@ -86,13 +105,6 @@ class HelperProcess:
         except ValueError:
             self._crashes += 1
             raise self._failed("helper_crashed", "it answered something else than an answer and was stopped") from None
-        self._crashes = 0
-        if answer.get("last") is True:
-            self._end()
-        self._commands.checkpoint()
-        if "error" in answer:
-            raise RpcError(answer["error"]["code"], answer["error"]["message"])
-        return answer["result"]
 
     def _running(self):
         if self._line is not None and self._line.alive:
@@ -171,11 +183,12 @@ class Helper:
         self._process = process
 
     def read(self) -> list[Element]:
-        return hierarchy.parse(self._process.read(HELPER_READ_S).get("nodes"))
+        return hierarchy.parse(self._process.request("read", {}, HELPER_READ_S).get("nodes"))
 
-    def type(self, text: str, replace: bool):
+    def type(self, text: str, replace: bool) -> list[str]:
         rows = text.split("\n")
         done = 0
+        notes: list[str] = []
         while done == 0 or (left := rows[done:]) not in ([], [""]):
             rest = "\n".join(rows if done == 0 else left)
             try:
@@ -184,13 +197,38 @@ class Helper:
                 if done == 0:
                     raise
                 raise RpcError(error.code, f"line {done + 1}: {error.message} (the {done} before it went in, with Enter)") from None
-            lines = result.get("lines")
-            if type(lines) is not int or not 1 <= lines <= len(rows) - done:
+            lines, kept, exact = (result.get(key) for key in ("lines", "clipboard_kept", "exact"))
+            if type(lines) is not int or not 1 <= lines <= len(rows) - done or not (type(kept) is type(exact) is bool):
                 raise unexpected_output("the helper did not say how many lines went in")
             done += lines
+            notes += [note for note, fine in (("clipboard_cleared", kept), ("spacing_changed", exact)) if not fine and note not in notes]
+        return notes
 
-    def stop_reading(self):
-        self._process.stop_reading()
+    def keys(self, text: str):
+        done = 0
+        while done < len(text):
+            try:
+                sent = self._process.request("keys", {"text": text[done:]}, HELPER_KEYS_S).get("sent")
+            except RpcError as error:
+                if done == 0:
+                    raise
+                raise RpcError(error.code, f"{error.message} (after at least {done} of {len(text)} characters)") from None
+            if type(sent) is not int or not 1 <= sent <= len(text) - done:
+                raise unexpected_output("the helper did not say how many keys were sent")
+            done += sent
+
+    def clipboard(self, limit: int) -> dict:
+        answer = self._process.request("clipboard_get", {"limit": limit}, HELPER_CLIPBOARD_S)
+        text, length = answer.get("text"), answer.get("length")
+        if not isinstance(text, str) or type(length) is not int or not len(text) <= min(length, limit):
+            raise unexpected_output("the helper did not say what the clipboard holds")
+        return {"text": text, "length": length}
+
+    def set_clipboard(self, text: str):
+        self._process.request("clipboard_set", {"text": text}, HELPER_CLIPBOARD_S)
+
+    def stop(self):
+        self._process.stop()
 
 
 def _unavailable(reason: str) -> RpcError:

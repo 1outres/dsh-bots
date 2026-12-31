@@ -1,5 +1,5 @@
 import { agentChecks, type Check, type Checked } from "../vm-agent"
-import { DEVICE_STATES } from "./contract"
+import { CLIPBOARD_LIMITS, DEVICE_STATES, INPUT_NOTES } from "./contract"
 
 const NAME = 500
 const MAX_SCREEN = 8192
@@ -27,7 +27,10 @@ export function resultChecks(agent: string) {
     }),
     input: object(
       { foreground },
-      { point: object({ x: integer(0, MAX_SCREEN), y: integer(0, MAX_SCREEN) }) },
+      {
+        point: object({ x: integer(0, MAX_SCREEN), y: integer(0, MAX_SCREEN) }),
+        notes: list(oneOf(INPUT_NOTES), INPUT_NOTES.length),
+      },
     ),
     screenshot: object({
       format: literal("png"),
@@ -43,6 +46,11 @@ export function resultChecks(agent: string) {
         100,
       ),
     }),
+    clipboard_get: object({
+      text: text(CLIPBOARD_LIMITS.read),
+      length: integer(0, 1e9),
+    }),
+    clipboard_set: object({}),
   } satisfies Record<string, Check<unknown>>
 }
 
@@ -59,4 +67,6 @@ export const METHOD_TIMEOUT_MS: Record<AgentMethod, number> = {
   screenshot: 60_000,
   launch: 180_000,
   install: 420_000,
+  clipboard_get: 60_000,
+  clipboard_set: 60_000,
 }

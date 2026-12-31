@@ -93,7 +93,7 @@ class InterruptTest(unittest.TestCase):
             assert stopped.wait(10)
             service._commands.checkpoint()
 
-        helper.read, helper.stop_reading = read, stopped.set
+        helper.read, helper.stop = read, stopped.set
         failure = []
 
         def look():

@@ -7,7 +7,9 @@ import {
   type DeviceToolDeps,
   deviceTools,
   type InstallResult,
+  requireBotInControl,
   type ScreenClock,
+  toolName,
 } from "../../../android-device"
 import type { HumanControl } from "../../../handoff"
 import type { PhoneDesk } from "../desk"
@@ -47,7 +49,7 @@ async function installFromVm(
   return deps.withTemporaryApk(data, (file) => run.attachment.device.install(file, run.signal))
 }
 
-function withApproval(tool: DeviceTool, desk: PhoneDesk): DeviceTool {
+function approvedInstall(tool: DeviceTool, desk: PhoneDesk): DeviceTool {
   return {
     ...tool,
     permission: { default: "ask" },
@@ -65,6 +67,30 @@ function withApproval(tool: DeviceTool, desk: PhoneDesk): DeviceTool {
   } as DeviceTool
 }
 
+function approvedReading(tool: DeviceTool, { desk, control }: PhoneToolsDeps): DeviceTool {
+  const check = (run: DeviceRun) => {
+    requireBotInControl(control, run.target.id, PHONE_WORDING)
+    desk.checkUsable(run.target.id)
+  }
+  return {
+    ...tool,
+    description: `${tool.description} The owner is asked every time, because it can hold what a person copied. To type, use ${toolName(PHONE_WORDING, "type")}; it needs no clipboard.`,
+    permission: { default: "ask" },
+    async snapshot(_args: unknown, run: DeviceRun) {
+      check(run)
+      return null
+    },
+    preview: () => ({
+      title: "Let the bot read the clipboard of its real phone?",
+      fields: [{ label: "Note", value: "It can hold a password or a code that a person copied." }],
+    }),
+    async execute(args: never, run: DeviceRun) {
+      check(run)
+      return tool.execute(args, run)
+    },
+  } as DeviceTool
+}
+
 export function phoneTools(deps: PhoneToolsDeps): readonly DeviceTool[] {
   const shared: DeviceToolDeps = {
     wording: PHONE_WORDING,
@@ -74,8 +100,9 @@ export function phoneTools(deps: PhoneToolsDeps): readonly DeviceTool[] {
     bootDeadline: () => deps.deadline(BOOT_TIMEOUT_MS),
     installApk: (run, path) => installFromVm(deps, run, path),
   }
-  const common = deviceTools(shared).map((tool) =>
-    tool.name === "install" ? withApproval(tool, deps.desk) : tool,
-  )
+  const common = deviceTools(shared).map((tool) => {
+    if (tool.name === "install") return approvedInstall(tool, deps.desk)
+    return tool.name === "clipboard_get" ? approvedReading(tool, deps) : tool
+  })
   return [...assignmentTools(deps.desk, shared), ...common]
 }

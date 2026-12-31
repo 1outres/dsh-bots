@@ -40,6 +40,7 @@ const LIVE: ScreenState = {
   request: null,
   sending: null,
   typedId: null,
+  typedNotes: [],
   problem: null,
 }
 const BLOCKED = { type: "absent", state: "blocked", reason: "network", detail: "no USB" } as const
@@ -336,10 +337,16 @@ describe("operating through the session", () => {
     expect(session.getSnapshot()).toMatchObject({ sending: null, problem: { code: "cancelled" } })
     session.sendText("again")
     expect(session.getSnapshot().problem).toBeNull()
-    await stream?.down({ type: "typed", id: 2 })
-    expect(session.getSnapshot()).toMatchObject({ sending: null, typedId: 2 })
+    await stream?.down({ type: "typed", id: 2, notes: ["clipboard_cleared"] })
+    expect(session.getSnapshot()).toMatchObject({
+      sending: null,
+      typedId: 2,
+      typedNotes: ["clipboard_cleared"],
+    })
     await stream?.down({ type: "refused", code: "screen_changed", message: "x" })
     expect(session.getSnapshot().problem).toEqual({ code: "screen_changed", message: "x" })
+    session.key("back")
+    expect(session.getSnapshot()).toMatchObject({ typedNotes: [], problem: null })
     session.dispose()
   })
 
@@ -569,6 +576,26 @@ describe("the view of the screen", () => {
       const html = render({ ...LIVE, holder: "self", problem: { code, message: "raw" } })
       expect(html).not.toContain("raw")
     }
+  })
+
+  it("says that an unconfirmed text may have cost the clipboard", () => {
+    expect(SCREEN_EN["problem.text_unconfirmed"]).toContain("clipboard")
+    expect(SCREEN_JA["problem.text_unconfirmed"]).toContain(
+      "文字が入っていれば、そのまま続けてください。入っていなければ送り直してください",
+    )
+    expect(SCREEN_JA["problem.text_unconfirmed"]).not.toContain("消して")
+    expect(SCREEN_EN["problem.text_unconfirmed"]).not.toContain("clear")
+  })
+
+  it("says what sending a text cost or changed, until the next action", () => {
+    const html = render({
+      ...LIVE,
+      holder: "self",
+      typedNotes: ["clipboard_cleared", "spacing_changed"],
+    })
+    expect(html).toContain(SCREEN_EN["typed.clipboard_cleared"]?.replaceAll("'", "&#x27;"))
+    expect(html).toContain(SCREEN_EN["typed.spacing_changed"])
+    expect(render({ ...LIVE, holder: "self" })).not.toContain("data-dsnd-typed")
   })
 
   it("explains a known problem in its own words and an unknown one as it came", () => {

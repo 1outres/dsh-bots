@@ -66,6 +66,9 @@ class Helper:
     def __init__(self, nodes=()):
         self.nodes = nodes
         self.typed = []
+        self.pressed = []
+        self.notes = []
+        self.held = "held"
         self.stops = 0
 
     def read(self):
@@ -73,8 +76,18 @@ class Helper:
 
     def type(self, text, replace):
         self.typed.append((text, replace))
+        return self.notes
 
-    def stop_reading(self):
+    def keys(self, text):
+        self.pressed.append(text)
+
+    def clipboard(self, limit):
+        return {"text": self.held[:limit], "length": len(self.held)}
+
+    def set_clipboard(self, text):
+        self.held = text
+
+    def stop(self):
         self.stops += 1
 
 

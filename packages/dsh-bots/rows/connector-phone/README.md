@@ -30,7 +30,7 @@ The bot's VM gets neither USB nor adb. Installing an app copies the `.apk` from 
 
 ## Tools
 
-All `allow` except `phone_request` and `phone_install`, which ask the owner, in every session of the bot. An `.apk` that changed after the approval is refused. The tools that operate the phone are those of the `android` connector with the prefix `phone_`: tree, find, tap, swipe, type, key, screenshot, launch, install and request_handoff. No tool takes a phone as an argument.
+All `allow` except `phone_request`, `phone_install` and `phone_clipboard_get`, which ask the owner every time, in every session of the bot. The clipboard can hold a password or a code that a person copied while they operated, and not every app marks those as sensitive; it is not read at all while a person operates. That is no complete protection, since the bot can paste into a field and read the screen: copy something harmless before you hand the phone back. An `.apk` that changed after the approval is refused. The tools that operate the phone are those of the `android` connector with the prefix `phone_`: tree, find, tap, swipe, type, key, clipboard_get, clipboard_set, screenshot, launch, install and request_handoff. No tool takes a phone as an argument.
 
 | Tool            | What it does                                                                                               |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |

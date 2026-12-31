@@ -1,6 +1,7 @@
 import os
 import selectors
 import subprocess
+import threading
 import time
 
 CHUNK = 1 << 16
@@ -18,6 +19,8 @@ class LineProcess:
         self._child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        bufsize=0)
         self._max_line = max_line
+        os.set_blocking(self._child.stdin.fileno(), False)
+        self._sending = threading.Lock()
         self._taken = bytearray()
         self._aside = bytearray()
         self._waiting = selectors.DefaultSelector()
@@ -32,11 +35,29 @@ class LineProcess:
     def said(self) -> str:
         return self._aside.decode("utf-8", "replace").strip()
 
-    def send(self, line: str):
+    def send(self, line: str, timeout: float):
+        deadline = time.monotonic() + timeout
+        if not self._sending.acquire(timeout=timeout):
+            raise TimeoutError
         try:
-            self._child.stdin.write(line.encode() + b"\n")
+            self._write(line.encode() + b"\n", deadline)
         except (BrokenPipeError, ValueError):
             raise self._ended() from None
+        finally:
+            self._sending.release()
+
+    def _write(self, data: bytes, deadline: float):
+        left = memoryview(data)
+        with selectors.DefaultSelector() as ready:
+            ready.register(self._child.stdin, selectors.EVENT_WRITE)
+            while left:
+                waits = deadline - time.monotonic()
+                if waits <= 0 or not ready.select(waits):
+                    raise TimeoutError
+                try:
+                    left = left[os.write(self._child.stdin.fileno(), left[:CHUNK]):]
+                except BlockingIOError:
+                    continue
 
     def receive(self, timeout: float) -> str:
         deadline = time.monotonic() + timeout

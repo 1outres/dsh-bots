@@ -1,6 +1,6 @@
 package dsh.helper;
 
-interface Target {
+interface Target extends Pace {
     Field read();
 
     boolean takesEnter();
@@ -11,7 +11,9 @@ interface Target {
 
     boolean enter();
 
-    long now();
+    boolean paste();
 
-    void pause(long milliseconds);
+    void selectAll();
+
+    void deleteSelected();
 }

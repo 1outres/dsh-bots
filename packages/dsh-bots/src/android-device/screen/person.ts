@@ -1,13 +1,13 @@
 import type { HumanControl } from "../../handoff"
 import { AgentCallError, toScreen } from "../../vm-agent"
-import type { AndroidDevice, DeviceInput } from "../contract"
+import type { AndroidDevice, DeviceInput, InputNote, InputResult } from "../contract"
 import type { PicturePoint, PictureSize, ScreenDown, ScreenHolder, ScreenUp } from "./contract"
 import type { Interrupter } from "./interrupter"
 
 export type Gate = () => void
 
 export interface TextEntry {
-  enter(value: string, gate: Gate): Promise<void>
+  enter(value: string, gate: Gate): Promise<readonly InputNote[]>
 }
 
 export interface PersonDevice extends Interrupter {
@@ -16,9 +16,12 @@ export interface PersonDevice extends Interrupter {
   readonly text: TextEntry
 }
 
-export const typedByDevice = (input: PersonDevice["input"]): TextEntry => ({
+export type SendInput = (input: DeviceInput, gate: Gate) => Promise<InputResult>
+
+export const typedByDevice = (input: SendInput): TextEntry => ({
   async enter(value, gate) {
-    await input({ kind: "type", text: value, replace: false }, gate)
+    const typing = { kind: "type", text: value, how: "field", replace: false } as const
+    return (await input(typing, gate)).notes ?? []
   },
 })
 
@@ -27,7 +30,7 @@ export function personDevice(
   interrupter: Interrupter,
 ): PersonDevice {
   const whole = new AbortController().signal
-  const input: PersonDevice["input"] = async (what, gate) => {
+  const input: SendInput = async (what, gate) => {
     gate()
     return device.input(what, whole)
   }
@@ -258,8 +261,8 @@ export class PersonSeat {
       if (this.typing !== undefined) throw new Refusal("busy")
       this.gate()
       this.typing = typing
-      await this.inLine(() => device.text.enter(value, gate))
-      tell({ type: "typed", id })
+      const notes = await this.inLine(() => device.text.enter(value, gate))
+      tell({ type: "typed", id, notes })
     } catch (error) {
       tell({ type: "not-typed", id, ...this.textFailure(error, typing) })
     } finally {
@@ -284,7 +287,7 @@ export class PersonSeat {
     }
   }
 
-  private async inLine(work: () => Promise<unknown>): Promise<void> {
+  private async inLine<T>(work: () => Promise<T>): Promise<T> {
     this.gate()
     if (this.waiting >= MAX_WAITING) throw new Refusal("busy")
     this.waiting += 1
@@ -294,7 +297,7 @@ export class PersonSeat {
       () => undefined,
     )
     try {
-      await done
+      return await done
     } finally {
       this.waiting -= 1
       this.deps.nudge()

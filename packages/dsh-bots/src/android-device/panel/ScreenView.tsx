@@ -182,6 +182,11 @@ export function ScreenView({ t, state, now, frame, reaches, actions }: ScreenVie
       <RequestCard {...part} />
       {notice.detail !== null && <p className="dsnd-detail">{notice.detail}</p>}
       <Problem t={t} problem={state.problem} />
+      {state.typedNotes.map((note) => (
+        <p key={note} className="dsnd-detail" role="status" data-dsnd-typed={note}>
+          {t(`typed.${note}`)}
+        </p>
+      ))}
       <div className="dsnd-stage">
         {state.frame === null ? (
           <span className="dsnd-empty" aria-hidden="true">

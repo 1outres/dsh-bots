@@ -1,4 +1,5 @@
 import { appTools } from "./apps"
+import { clipboardTools } from "./clipboard"
 import type { DeviceTool, DeviceToolDeps } from "./define"
 import { elementTools } from "./elements"
 import { handoffTools } from "./handoff"
@@ -12,6 +13,7 @@ export function deviceTools(deps: DeviceToolDeps): readonly DeviceTool[] {
     ...elementTools(deps),
     ...touchTools(deps),
     ...keyboardTools(deps),
+    ...clipboardTools(deps),
     ...appTools(deps),
     ...handoffTools(deps),
   ]

@@ -8,6 +8,7 @@ import {
   type PersonDevice,
   requireBotInControl,
   type ScreenClock,
+  type SendInput,
   screenshotTool,
   typedByDevice,
 } from "../../android-device"
@@ -44,6 +45,12 @@ export function deviceOfBot(
     screenshot: (signal) => onSame(signal, (device) => device.screenshot(signal)),
     launch: (name, signal) => onSame(signal, (device) => device.launch(name, signal)),
     install: (path, signal) => onSame(signal, (device) => device.install(path, signal)),
+    clipboardGet: (limit, signal) =>
+      onSame(signal, async (device) => {
+        allowed()
+        return device.clipboardGet(limit, signal)
+      }),
+    clipboardSet: (text, signal) => onSame(signal, (device) => device.clipboardSet(text, signal)),
   }
 }
 
@@ -52,7 +59,7 @@ export function personOfBot(
   botId: string,
 ): PersonDevice {
   const whole = new AbortController().signal
-  const input: PersonDevice["input"] = (what, gate) =>
+  const input: SendInput = (what, gate) =>
     desk.use(botId, whole, async ({ device }) => {
       gate()
       await device.start(whole)

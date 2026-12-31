@@ -10,6 +10,8 @@ import { apply, readAndroidIcon, readAndroidSources } from "../../src/connector-
 import { androidControl, VAULT_KIT } from "./support"
 
 const TOOLS = [
+  "clipboard_get",
+  "clipboard_set",
   "find",
   "install",
   "key",

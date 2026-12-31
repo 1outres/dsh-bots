@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 final class Reply {
-    static final int PROTOCOL = 1;
+    static final int PROTOCOL = 3;
 
     private Reply() {}
 
@@ -14,6 +14,7 @@ final class Reply {
 
     static String to(String line, Methods methods) {
         Request request = Request.parse(line);
+        methods.serving(request.id());
         Map<String, Object> reply = answer(request, methods);
         if (methods.lost()) reply.put("last", true);
         return Json.write(reply);
@@ -24,6 +25,9 @@ final class Reply {
             return switch (request.method()) {
                 case "read" -> reply(request.id(), "result", methods.read());
                 case "type" -> reply(request.id(), "result", methods.type(request.text("text"), request.flag("replace")));
+                case "keys" -> reply(request.id(), "result", methods.keys(request.text("text")));
+                case "clipboard_get" -> reply(request.id(), "result", methods.clipboard(request.number("limit")));
+                case "clipboard_set" -> reply(request.id(), "result", methods.setClipboard(request.text("text")));
                 default -> throw Request.invalid("unknown method");
             };
         } catch (Failure failure) {

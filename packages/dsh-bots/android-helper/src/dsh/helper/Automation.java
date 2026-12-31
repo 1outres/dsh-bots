@@ -5,6 +5,7 @@ import android.app.UiAutomation;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.InputEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -39,6 +40,10 @@ final class Automation {
             root = rootNow();
         }
         return root;
+    }
+
+    boolean inject(InputEvent event) {
+        return connection.get().automation.injectInputEvent(event, true);
     }
 
     void disconnect() {

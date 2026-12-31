@@ -26,6 +26,10 @@ export function guardedDevice(device: AndroidDevice, allowed: () => void): Andro
       allowed()
       return device.install(path, signal)
     },
+    async clipboardSet(text, signal) {
+      allowed()
+      return device.clipboardSet(text, signal)
+    },
   }
 }
 

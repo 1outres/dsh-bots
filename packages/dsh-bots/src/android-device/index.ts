@@ -1,6 +1,7 @@
 export { createAgentDevice } from "./client"
 export {
   type AndroidDevice,
+  CLIPBOARD_LIMITS,
   type DeviceStatus,
   type Foreground,
   type InstallResult,
@@ -15,7 +16,7 @@ export type {
   StillSource,
 } from "./screen/contract"
 export { createInterrupter, type Interrupter } from "./screen/interrupter"
-export { type PersonDevice, personDevice, typedByDevice } from "./screen/person"
+export { type PersonDevice, personDevice, type SendInput, typedByDevice } from "./screen/person"
 export { createStillFeed } from "./screen/still-feed"
 export { createStillSource } from "./screen/still-source"
 export { screenStream } from "./screen/stream"

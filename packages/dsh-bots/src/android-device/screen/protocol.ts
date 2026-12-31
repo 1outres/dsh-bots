@@ -1,4 +1,4 @@
-import { KEYS, type ScreenSize } from "../contract"
+import { INPUT_NOTES, type InputNote, KEYS, type ScreenSize } from "../contract"
 import {
   BLOCKED_REASONS,
   type PicturePoint,
@@ -70,6 +70,13 @@ function parseControl(item: Item): ScreenDown {
   return { type: "control", holder, request: parseRequest(item.request) }
 }
 
+const isNote = (value: unknown): value is InputNote => INPUT_NOTES.some((note) => note === value)
+
+function parseTyped({ id, notes }: Item): ScreenDown {
+  if (!isId(id) || !Array.isArray(notes) || !notes.every(isNote)) return unknown()
+  return { type: "typed", id, notes }
+}
+
 function parseNotTyped({ id, code, message }: Item): ScreenDown {
   if (!isId(id) || typeof code !== "string" || typeof message !== "string") return unknown()
   return { type: "not-typed", id, code, message }
@@ -95,7 +102,7 @@ export function parseScreenDown(value: unknown): ScreenDown {
         ? { type: "refused", code: item.code, message: item.message }
         : unknown()
     case "typed":
-      return isId(item.id) ? { type: "typed", id: item.id } : unknown()
+      return parseTyped(item)
     case "not-typed":
       return parseNotTyped(item)
     default:

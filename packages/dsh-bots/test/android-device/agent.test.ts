@@ -10,11 +10,15 @@ const directories = ["../../rows/android-device/agent", "./agent"].map((path) =>
 const files = readdirSync(tests).filter((name) => /^test_.*\.py$/.test(name))
 
 describe("the shared Android agent", () => {
-  it.each(files)("passes %s", (file) => {
-    const run = spawnSync("python3", ["-I", "-B", `${tests}${file}`, directories.join(":")], {
-      encoding: "utf8",
-    })
-    expect(run.error).toBeUndefined()
-    expect(run.status, run.stderr).toBe(0)
-  })
+  it.each(files)(
+    "passes %s",
+    (file) => {
+      const run = spawnSync("python3", ["-I", "-B", `${tests}${file}`, directories.join(":")], {
+        encoding: "utf8",
+      })
+      expect(run.error).toBeUndefined()
+      expect(run.status, run.stderr).toBe(0)
+    },
+    30_000,
+  )
 })

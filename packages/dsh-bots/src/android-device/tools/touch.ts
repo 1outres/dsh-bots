@@ -1,14 +1,32 @@
-import type { AndroidDevice, DeviceInput } from "../contract"
-import { screenshotTool, toolName } from "../wording"
+import type { AndroidDevice, DeviceInput, InputNote } from "../contract"
+import { type DeviceWording, screenshotTool, toolName } from "../wording"
 import { between, expectation, pointParameters, resolvePoint } from "./arguments"
 import { type DeviceTool, type DeviceToolDeps, deviceTool } from "./define"
 
 const MAX_DURATION_MS = 10_000
 const SWIPE_MS = 300
 
-export async function sendInput(device: AndroidDevice, input: DeviceInput, signal: AbortSignal) {
-  const { foreground, point } = await device.input(input, signal)
-  return { data: { foreground, ...(point === undefined ? {} : { point }) } }
+const NOTES: Record<InputNote, (wording: DeviceWording) => string> = {
+  not_confirmed: (wording) =>
+    `The keys were sent, but what they did is not confirmed: look with ${screenshotTool(wording)}.`,
+  clipboard_cleared: (wording) =>
+    `The text is in the field. What the clipboard of ${wording.owned} held before could not be put back, so it is empty now.`,
+  spacing_changed: () =>
+    "The text is in the field, but the editor arranged its spaces or line breaks in another way. Read the field where they matter, as in code or a command.",
+}
+
+export async function sendInput(
+  device: AndroidDevice,
+  input: DeviceInput,
+  signal: AbortSignal,
+  wording: DeviceWording,
+) {
+  const { foreground, point, notes } = await device.input(input, signal)
+  const text = (notes ?? []).map((note) => NOTES[note](wording)).join("\n")
+  return {
+    ...(text === "" ? {} : { text }),
+    data: { foreground, ...(point === undefined ? {} : { point }) },
+  }
 }
 
 export function touchTools(deps: DeviceToolDeps): DeviceTool[] {
@@ -49,6 +67,7 @@ export function touchTools(deps: DeviceToolDeps): DeviceTool[] {
               ...expectation(point),
             },
             run.signal,
+            wording,
           )
         },
       },
@@ -87,6 +106,7 @@ export function touchTools(deps: DeviceToolDeps): DeviceTool[] {
               ...expectation(from, to),
             },
             run.signal,
+            wording,
           )
         },
       },

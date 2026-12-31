@@ -1,42 +1,36 @@
 package dsh.helper;
 
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 final class FieldEditor {
-    private static final long FOCUS_WAIT_MS = 2000;
-    private static final long FOCUS_REST_MS = 250;
     private static final String WEB_ROLE = "AccessibilityNodeInfo.chromeRole";
-    private static final String WEB_CONTAINER = "genericContainer";
     private final Automation automation;
+    private final Keyboard keyboard;
+    private final Lender clipboard;
+    private final BooleanSupplier stopped;
 
-    FieldEditor(Automation automation) {
+    FieldEditor(Automation automation, Keyboard keyboard, Lender clipboard, BooleanSupplier stopped) {
         this.automation = automation;
+        this.keyboard = keyboard;
+        this.clipboard = clipboard;
+        this.stopped = stopped;
     }
 
     Map<String, Object> type(String text, boolean replace) {
-        AccessibilityNodeInfo node = focusedAtRest();
-        if (WEB_CONTAINER.equals(node.getExtras().getString(WEB_ROLE))) {
-            throw new Failure("unsupported_field", "this is an editor of a web page (contenteditable) that would show the "
-                    + "text without the page knowing of it, so nothing was typed");
-        }
-        return Map.of("lines", new Typist(new FocusedNode(node)).type(text, replace));
+        Typed typed = new Typist(new FocusedNode(focusedAtRest()), clipboard).type(text, replace);
+        return Map.of("lines", typed.lines(), "clipboard_kept", typed.clipboardKept(), "exact", typed.exact());
     }
 
     private AccessibilityNodeInfo focusedAtRest() {
-        long deadline = SystemClock.uptimeMillis() + FOCUS_WAIT_MS;
-        AccessibilityNodeInfo before = focused();
-        while (SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(FOCUS_REST_MS);
-            AccessibilityNodeInfo now = focused();
-            if (now != null && now.equals(before)) return now;
-            before = now;
-        }
-        throw Typist.noTextField();
+        AccessibilityNodeInfo node = Focus.atRest(this::focused, new DevicePace(stopped));
+        if (node == null) throw Typist.noTextField();
+        return node;
     }
 
     private AccessibilityNodeInfo focused() {
@@ -53,19 +47,21 @@ final class FieldEditor {
     }
 
     private static Field fieldOf(AccessibilityNodeInfo node) {
+        boolean silent = mayNotTellItsPage(node);
         CharSequence text = node.isShowingHintText() ? null : node.getText();
-        return new Field(text == null ? "" : text.toString(), node.isPassword(), node.isMultiLine(),
-                mayNotTellItsPage(node), node.getTextSelectionStart(), node.getTextSelectionEnd());
+        return new Field(Field.held(text, node.getHintText(), silent), node.isPassword(), node.isMultiLine(), silent,
+                node.getTextSelectionStart(), node.getTextSelectionEnd());
     }
 
     private static boolean mayNotTellItsPage(AccessibilityNodeInfo node) {
         return node.getExtras().containsKey(WEB_ROLE) && node.getInputType() == InputType.TYPE_NULL;
     }
 
-    private final class FocusedNode implements Target {
+    private final class FocusedNode extends DevicePace implements Target {
         private final AccessibilityNodeInfo node;
 
         FocusedNode(AccessibilityNodeInfo node) {
+            super(stopped);
             this.node = node;
         }
 
@@ -101,13 +97,18 @@ final class FieldEditor {
         }
 
         @Override
-        public long now() {
-            return SystemClock.uptimeMillis();
+        public boolean paste() {
+            return node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
         }
 
         @Override
-        public void pause(long milliseconds) {
-            SystemClock.sleep(milliseconds);
+        public void selectAll() {
+            keyboard.press(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+        }
+
+        @Override
+        public void deleteSelected() {
+            keyboard.press(KeyEvent.KEYCODE_DEL, 0);
         }
     }
 }

@@ -1,4 +1,4 @@
-import type { DeviceKey, ScreenSize } from "../contract"
+import type { DeviceKey, InputNote, ScreenSize } from "../contract"
 
 export const BLOCKED_REASONS = [
   "unassigned",
@@ -57,7 +57,7 @@ export type ScreenDown =
       readonly request: ScreenRequest | null
     }
   | { readonly type: "refused"; readonly code: string; readonly message: string }
-  | { readonly type: "typed"; readonly id: number }
+  | { readonly type: "typed"; readonly id: number; readonly notes: readonly InputNote[] }
   | {
       readonly type: "not-typed"
       readonly id: number
