@@ -152,7 +152,7 @@ describe("infra/incus/exit-host.sh", () => {
   it("prints an ACL that lets a gateway reach only its relay and DHCP", () => {
     const text = printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820")
     expect(text).toContain(
-      "incus network acl show dsh-exit-tokyo >/dev/null 2>&1 || incus network acl create dsh-exit-tokyo\n",
+      "incus network acl show dsh-exit-tokyo >/dev/null 2>&1 || incus network acl create dsh-exit-tokyo </dev/null\n",
     )
     const [, body] = /<<'ACL'\n([\s\S]*)\nACL\n/.exec(text) as unknown as [string, string]
     const acl = parse(body)
@@ -173,6 +173,57 @@ describe("infra/incus/exit-host.sh", () => {
         destination_port: "67",
       },
     ])
+  })
+
+  describe("printed incus commands piped to bash", () => {
+    function piped(text: string) {
+      const dir = mkdtempSync(join(tmpdir(), "exit-piped-"))
+      writeFileSync(
+        join(dir, "incus"),
+        `#!/bin/sh
+echo "$@" >>"${dir}/ran"
+case "$*" in
+  "network acl show "*) exit 1 ;;
+  "network create "* | "network acl create "* | "network acl edit "*) cat >>"${dir}/read" ;;
+esac
+`,
+        { mode: 0o755 },
+      )
+      const ran = spawnSync("bash", {
+        input: text,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      })
+      expect(ran.status, ran.stderr).toBe(0)
+      const lines = readFileSync(join(dir, "ran"), "utf8").trimEnd().split("\n")
+      const read = readFileSync(join(dir, "read"), "utf8")
+      rmSync(dir, { recursive: true })
+      return { commands: lines, read }
+    }
+
+    it("creates every network and then allows them", () => {
+      const { commands, read } = piped(
+        printed("networks", "dsh-bots", "dsh-bots", "dshx-1", "dshx-2"),
+      )
+      expect(commands.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual([
+        "network create dshx-1",
+        "network create dshx-2",
+        "project set dsh-bots",
+      ])
+      expect(read).toBe("")
+    })
+
+    it("creates the ACL and gives its body to the edit only", () => {
+      const { commands, read } = piped(
+        printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820"),
+      )
+      expect(commands).toEqual([
+        "network acl show dsh-exit-tokyo",
+        "network acl create dsh-exit-tokyo",
+        "network acl edit dsh-exit-tokyo",
+      ])
+      expect(parse(read).ingress).toEqual([])
+    })
   })
 
   it("only prints", () => {

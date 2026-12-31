@@ -110,7 +110,7 @@ print_networks() {
   [[ $now =~ ^[A-Za-z0-9._,-]+$ ]] || usage "that is not a list of networks"
   check_networks "$@"
   for name in "$@"; do
-    printf 'incus network create %s --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none\n' "$name"
+    printf 'incus network create %s --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none </dev/null\n' "$name"
   done
   printf 'incus project set %s restricted.networks.access=%s user.dsh-bots.exit-networks=%s\n' \
     "$project" "$now,$(joined "$@")" "$(joined "$@")"
@@ -192,7 +192,7 @@ print_relay_acl() {
   [[ $exit_id =~ ^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage "that is not an exit's id"
   check_ipv4 "$uplink" "the uplink's gateway"
   for relay in "$@"; do rules+=$(relay_rule "$relay")$'\n'; done
-  printf 'incus network acl show %s >/dev/null 2>&1 || incus network acl create %s\n' "$acl" "$acl"
+  printf 'incus network acl show %s >/dev/null 2>&1 || incus network acl create %s </dev/null\n' "$acl" "$acl"
   cat <<EOF
 incus network acl edit $acl <<'ACL'
 description: "The uplink of the exit $exit_id: its relay and DHCP only"

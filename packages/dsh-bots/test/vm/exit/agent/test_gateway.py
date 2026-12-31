@@ -457,6 +457,18 @@ class RequestTest(unittest.TestCase):
             self.assertEqual(caught.exception.code, "bad_request")
             self.assertNotIn(KEY[:12], str(caught.exception))
 
+    def test_takes_at_most_eight_bots(self):
+        def bots(count):
+            return {"links": [
+                {"slot": slot, "nic_mac": f"10:66:6a:00:01:{slot:02x}", "bot_mac": f"10:66:6a:00:02:{slot:02x}"}
+                for slot in range(1, count + 1)
+            ]}
+
+        self.assertEqual(len(parse_links(bots(8))), 8)
+        with self.assertRaises(GatewayFailure) as caught:
+            parse_links(bots(9))
+        self.assertEqual(caught.exception.message, "the links must be a list of 1 to 8")
+
     def test_hides_the_key_when_it_is_printed(self):
         self.assertNotIn(KEY[:12], repr(parse_setup(setup())))
 

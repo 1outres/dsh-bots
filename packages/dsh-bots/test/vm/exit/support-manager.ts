@@ -1,8 +1,9 @@
 import type { ExitImageState } from "@loutres/dsh-bot-core"
 import { createIncusBackend } from "../../../src/vm/host/backend/incus/backend"
 import { CONFIG_BOT_ID, CONFIG_OWNER } from "../../../src/vm/host/backend/tags"
+import type { RunInGateway } from "../../../src/vm/host/exit/contract"
 import { createExitManager } from "../../../src/vm/host/exit/manager"
-import { botExitNic, EXIT_TAG } from "../../../src/vm/host/exit/nics"
+import { botExitNic, EXIT_TAG, gatewayNameOf } from "../../../src/vm/host/exit/nics"
 import { PrivateKey } from "../../../src/vm/host/exit/private-key"
 import { publicKeyOf } from "../../../src/vm/node/wireguard-key"
 import { DIRECT_NIC, PRIVATE_KEY, TUNNEL_TEXT } from "./support"
@@ -40,6 +41,30 @@ export function setup() {
   const host = backend.exits
   if (host === undefined) throw new Error("no exits")
   let ids = 0
+  const awakeAt = new Map<string, number>()
+  const slowBoot = (exitId: string, ms: number) => {
+    const name = gatewayNameOf(exitId)
+    const setState = incus.client.setState.bind(incus.client)
+    incus.client.setState = async (vm, action, signal) => {
+      await setState(vm, action, signal)
+      if (vm !== name) return
+      gatewayOf(exitId).set({ state: "locked", rules: "lock" })
+      if (action === "start") awakeAt.set(name, clock.now + ms)
+    }
+  }
+  const runnerOf = (exitId: string): RunInGateway => {
+    const gateway = gatewayOf(exitId)
+    return async (argv, stdin, signal) => {
+      if (clock.now < (awakeAt.get(gatewayNameOf(exitId)) ?? 0)) {
+        throw new Error("VM agent isn't currently running")
+      }
+      const { devices, config } = incus.required(gatewayNameOf(exitId))
+      gateway.hasNics(
+        new Set(Object.keys(devices).map((device) => config[`volatile.${device}.hwaddr`] ?? "")),
+      )
+      return gateway.run(argv, stdin, signal)
+    }
+  }
   const place = { now: "here" }
   const image: { state: ExitImageState; asked: number; wait?: Promise<void> } = {
     state: "ready",
@@ -55,7 +80,7 @@ export function setup() {
         backend: async () => {
           if (!reachable) throw new Error("the VM host is away")
           if (!supported) return without
-          return { ...backend, exits: { ...host, runner: (exitId) => gatewayOf(exitId).run } }
+          return { ...backend, exits: { ...host, runner: runnerOf } }
         },
         records,
         secretOf: (exitId, publicKey) => {
@@ -118,6 +143,7 @@ export function setup() {
     place,
     image,
     backend,
+    slowBoot,
     unsupported: () => {
       supported = false
     },

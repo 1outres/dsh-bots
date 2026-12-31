@@ -180,18 +180,23 @@ describe("linking a bot to an exit", () => {
   })
 
   it("refuses when the exit has as many bots as one gateway takes", () => {
-    const links = Array.from({ length: 32 }, (_, at) => linkOf(`b${at}`, at + 1))
-    const many = Array.from({ length: 40 }, (_, at) => `dshx-${at + 1}`)
-    const exits = new Map([["tokyo", exitRecord({ links })]])
-    expect(
-      linkBot({
-        exits,
+    const many = Array.from({ length: 16 }, (_, at) => `dshx-${at + 1}`)
+    const joining = (bots: number) => {
+      const links = Array.from({ length: bots }, (_, at) => linkOf(`b${at}`, at + 1))
+      return linkBot({
+        exits: new Map([["tokyo", exitRecord({ links })]]),
         exitId: "tokyo",
         botId: "a1",
         present: { ...NOTHING, exitNetworks: many },
         assignable: many,
-      }),
-    ).toMatchObject({ ok: false, code: "full" })
+      })
+    }
+    expect(joining(7)).toMatchObject({ ok: true })
+    expect(joining(8)).toMatchObject({
+      ok: false,
+      code: "full",
+      reason: "an exit takes at most 8 bots",
+    })
   })
 
   it("does not give away a network a bot's VM is still on", () => {

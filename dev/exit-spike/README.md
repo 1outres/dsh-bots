@@ -28,7 +28,13 @@ root も Incus も要らない。使い捨ての名前空間に、ホスト役�
 
 ## 2. 入れ子の Incus での検証（使い捨て VM）
 
-**まだ一度も実行していない。** agent-lab が満杯（2026-12-31 14 時台に VM 8/8、CPU 24/24）で、VM を作れなかった。構文と shellcheck だけ確かめた。初回は直しながら進める前提で使う。
+結果（2026-12-31、Debian 13、カーネル 6.12.123、Incus 7.0.2、agent-lab の VM）: `nested-incus.sh` は 59 件、`nested-reboot.sh` は `prepare` が 1 件、`verify` が 17 件で、すべて合格。**作りたての VM での通し実行は未確認。** 同じ VM を、スクリプトの始めの片付けで戻して実行した結果である。
+
+- 攻撃は ICMP、TCP、UDP を 1 種類ずつ送った。ホストの規則を外した対照では、3 種類とも本物の上流から出た。
+- Incus 7.0.2 は、偽の MAC のフレームをブリッジが学習する前に捨てた。
+- NIC を先に外すとゲートウェイは `broken` になる。DSH は、先に `links` でボットを外してから NIC を外す。
+- 動作中のゲートウェイに足せた NIC は 8 枚まで。NIC が多いほど起動も遅い。このため 1 つの出口のボットを 8 台までにした（[設計書の §10](../../docs/specs/bot-exit.md)）。内側の NIC 1 枚で起動し、動作中に 8 枚まで増やして付け外しを繰り返しても、再起動は要らなかった（手で確認）。
+- ゲートウェイが `locked` の間にホストごと起動したボットは、DHCP の応答を待ち、`cloud-init` のある Debian では2 分以上たっても起動が完了していなかった。
 
 版の違い: `main` は Incus 7.0.0。Debian 13 の標準は 6.0.4 なので、スクリプトは backports の 7.0 系（2026-12-31 時点で 7.0.2）を入れる。7.0.0 そのものではない。カーネルも `main`（6.12.93）と違う。
 
@@ -48,6 +54,10 @@ git archive HEAD | ssh loutres@<VM の IP> 'mkdir -p exit-poc && tar -C exit-poc
 ssh loutres@<VM の IP> sudo DSH_EXIT_LAB=yes exit-poc/dev/exit-spike/nested-incus.sh
 ```
 
+イメージを作る時間も含めて約 10 分かかる。何度実行してもよい。始めに前回の `exit-poc` プロジェクト、網、ACL、ストレージ、名前空間を消す。
+
+SSH が `Permission denied` になり、VM の `journalctl -u ssh` に `account is locked` と出るときは、`incus exec main:<VM> --project agent-lab -- ...` で実行する。
+
 スクリプトが確かめること:
 
 1. イメージが作れて、ゲートウェイが `locked` で起動する。
@@ -55,15 +65,38 @@ ssh loutres@<VM の IP> sudo DSH_EXIT_LAB=yes exit-poc/dev/exit-spike/nested-inc
 3. ボットの root が、ホストの MAC への直接送信、別のボットの MAC、偽の ARP、VLAN タグを試しても、外に出ない。攻撃のパケットが実際に送られたことを、フィルターの手前（ホストの tap）の記録で確かめる。
 4. ゲートウェイを乗っ取られた想定で規則を消しても、WAN の ACL がリレー以外への通信を止める。
 5. ゲートウェイの強制再起動と Incus の再起動の間、通信が出ない。
-6. 偽のインターネット側と、VM の本物の上流の両方を記録し、リレー宛て以外が出ていない。
-7. 対照: ホストの規則を外して `rp_filter` を 0 にすると、同じ攻撃が本物の上流から出る。
+6. 実際のボットの網と同じ ACL（`dsh-bots-egress`）を外側の網に重ねても、出口が使え、4 も変わらない。
+7. ゲートウェイを動かしたまま、ボット 1 台の NIC を外して付け直せる。その間、もう 1 台は通信できる。
+8. 偽のインターネット側と、VM の本物の上流の両方を記録し、リレーとの通信以外が出ていない。
+9. 対照: ホストの規則を外して `rp_filter` を 0 にすると、同じ攻撃が本物の上流から出る。
+
+8 で許す例外は 1 つ。ゲートウェイが止まっている間にリレーがパケットを送ると、ホスト自身が ICMP の「到達不能」をリレーに返す。送信元、宛先、中に引用された元のパケットがすべて一致するものだけを除き、VM が同じ宛先に ICMP を送っていないことは、外側の網の記録で別に確かめる。
 
 本物の上流の記録は、攻撃で使う専用の宛先（`198.18.0.77`）だけを見る。VM 自身の SSH や apt の通信と区別するためで、ほかの宛先への漏れは見つけられない。
 
-スクリプトにないので手で行うこと:
+### VM の再起動
 
-- VM 自体の再起動。規則は `nft -f` で入れているだけなので、再起動すると消える。`main` では NixOS の設定が起動時に入れる。
-- 切り替えに失敗したボットが、ホストの再起動後も止まっていること（`boot.autostart`）。
-- ゲートウェイが動いたままの NIC の追加と取り外し。
+`nested-incus.sh` が合格した後に続ける。
+
+```sh
+sudo DSH_EXIT_LAB=yes exit-poc/dev/exit-spike/nested-reboot.sh prepare
+sudo systemctl reboot
+sudo DSH_EXIT_LAB=yes exit-poc/dev/exit-spike/nested-reboot.sh verify
+```
+
+`prepare` は `host-setup.sh exits` で規則を常設し、`rp_filter` を全部 0 にして、規則だけが頼りの状態にする。`verify` が確かめること:
+
+1. 規則が Incus より先に入る。
+2. ゲートウェイが自動で起動し、`locked` のままでいる。
+3. 起動した直後から攻撃を続けるボットの通信が、起動時から一度も本物の上流に出ない。同じ記録が漏れを捉えられることは、最後に規則を外して確かめる。
+4. 切り替えに失敗したボット（`boot.autostart=false`、通常の網、停止中）が止まったままでいる。対照として、停止中でも `boot.autostart=true` の VM は起動する。
+5. 鍵を配り直すと、ボットが出口から通信できる。
+
+終わっても、`/etc/sysctl.d/99-exit-poc.conf` と `dsh-bots-exit-rules.service` は VM に残る。
+
+ここで確かめられないこと:
+
+- DSH 本体からの操作。スクリプトは `incus` コマンドで同じ設定を作る。DSH の制限付き証明書での操作は通らない。
+- `main` の Incus 7.0.0、カーネル、NixOS の規則。
 
 終わったら VM を消す。`lab-android-a1b2` は Android の検証用なので触らない。

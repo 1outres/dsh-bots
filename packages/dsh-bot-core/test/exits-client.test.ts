@@ -39,7 +39,7 @@ const VIEW: BotExitsView = {
     networks: { total: 16, free: 14 },
     unconfirmed: [],
     image: "ready",
-    botsPerExit: 32,
+    botsPerExit: 8,
   },
   exits: [
     exit("tokyo", "Tokyo", { kind: "up", address: "198.51.100.7", at: 5 }),
@@ -154,7 +154,7 @@ describe("the exits section", () => {
         networks: { total: 2, free: 0 },
         unconfirmed: ["dshx-2"],
         image: "missing",
-        botsPerExit: 32,
+        botsPerExit: 8,
       },
     })
     expect(html).toContain("dshx-2")
@@ -235,7 +235,7 @@ describe("the exits section", () => {
 
   it("says how many bots one exit takes and offers to make its gateway again", () => {
     const html = section(VIEW)
-    expect(html).toContain("1 of 32")
+    expect(html).toContain("1 of 8")
     expect(html).toContain("data-dshb-exit-rebuild")
   })
 

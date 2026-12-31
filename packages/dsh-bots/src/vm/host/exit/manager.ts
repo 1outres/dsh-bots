@@ -4,6 +4,7 @@ import {
   dropRotation,
   type ExitAddRequest,
   type ExitImageState,
+  type ExitLinkRecord,
   type ExitRecord,
   type ExitStateView,
   type ExitSupport,
@@ -21,7 +22,7 @@ import type { SecretStore } from "../placement/secrets"
 import { createSerializer } from "../serial"
 import { MAX_LINKS } from "./addressing"
 import type { ExitGateway, ExitLink, ExitLinks, GatewayStatus } from "./contract"
-import { createExitGateway } from "./gateway"
+import { createExitGateway, GatewayError } from "./gateway"
 import type { ExitHost, ExitsHere, GatewayVm, GatewayWish } from "./host"
 import type { GatewayWiring } from "./nics"
 import { PrivateKey } from "./private-key"
@@ -41,6 +42,8 @@ import {
 const COMMAND_MS = 60_000
 const LOCK_MS = 15_000
 const BOOT_MS = 180_000
+const START_MS = 300_000
+const START_PER_LINK_MS = 15_000
 const HANDSHAKE_MS = 30_000
 const POLL_MS = 2_000
 const HOST_CHECK_MS = 3_600_000
@@ -116,6 +119,14 @@ export interface ExitManager {
   onStandingChange(listener: (exitId: string) => void): () => void
 }
 
+class GatewayStarting extends Error {
+  override readonly name = "GatewayStarting"
+
+  constructor(exitId: string, reason: string) {
+    super(`the gateway of ${exitId} is still starting: ${reason}`)
+  }
+}
+
 interface Applied {
   readonly rules: string
   readonly links: readonly ExitLink[]
@@ -125,6 +136,7 @@ interface Applied {
 interface Live {
   state: ExitState
   applied: Applied | undefined
+  startingUntil: number | undefined
   hostSeen: { readonly networks: string; readonly at: number } | undefined
   queued: Promise<void> | undefined
   looking: boolean
@@ -146,6 +158,20 @@ const sameLinks = (a: readonly ExitLink[], b: readonly ExitLink[]) => {
     links.map(({ slot, nicMac, botMac }) => `${slot} ${nicMac} ${botMac}`).sort()
   return keys(a).join() === keys(b).join()
 }
+
+const stayingLinks = ({ links, wiring }: Applied, wish: GatewayWiring): readonly ExitLink[] => {
+  const keyOf = ({ botId, network, slot }: ExitLinkRecord) => `${slot} ${network} ${botId}`
+  const wished = new Set(wish.links.map(keyOf))
+  const staying = new Set(
+    wiring.links.filter((link) => wished.has(keyOf(link))).map((link) => link.slot),
+  )
+  return links.filter((link) => staying.has(link.slot))
+}
+
+const startLimitOf = ({ links }: GatewayWiring) => START_MS + links.length * START_PER_LINK_MS
+
+const isUnreachable = (error: unknown) =>
+  error instanceof GatewayError && error.code === "unreachable"
 
 const hasHandshake = (status: GatewayStatus) =>
   status.state === "open" &&
@@ -221,6 +247,7 @@ export function createExitManager(
     const made: Live = {
       state: initialExit(requireRecord(exitId)),
       applied: undefined,
+      startingUntil: undefined,
       hostSeen: undefined,
       queued: undefined,
       looking: false,
@@ -298,10 +325,29 @@ export function createExitManager(
     }
   }
 
+  function isStarting(exitId: string): boolean {
+    const { startingUntil } = liveOf(exitId)
+    return startingUntil !== undefined && deps.now() < startingUntil
+  }
+
+  async function startGateway(host: ExitHost, wish: GatewayWish): Promise<void> {
+    liveOf(wish.exitId).startingUntil = deps.now() + startLimitOf(wish)
+    await host.startGateway(wish.exitId, within(COMMAND_MS))
+  }
+
+  async function stopGateway(host: ExitHost, exitId: string): Promise<void> {
+    await host.stopGateway(exitId, within(COMMAND_MS))
+    liveOf(exitId).startingUntil = undefined
+  }
+
   async function lockGateway(host: ExitHost, exitId: string): Promise<void> {
     const vm = await host.gateway(exitId, owner, within(COMMAND_MS))
-    if (vm === undefined || vm.status !== "running") return
+    if (vm === undefined || vm.status !== "running") {
+      liveOf(exitId).startingUntil = undefined
+      return
+    }
     const after = await gatewayClient(host, exitId).lock(within(LOCK_MS))
+    liveOf(exitId).startingUntil = undefined
     if (after.state !== "locked") throw new Error(`the gateway was still ${after.state}`)
   }
 
@@ -309,8 +355,12 @@ export function createExitManager(
     try {
       await lockGateway(host, exitId)
     } catch (error) {
+      if (isStarting(exitId) && isUnreachable(error)) {
+        deps.log(`the gateway of ${exitId} is still starting, and it starts locked`)
+        return
+      }
       deps.log(`could not lock the gateway of ${exitId} (${messageOf(error)}); stopping its VM`)
-      await host.stopGateway(exitId, within(COMMAND_MS))
+      await stopGateway(host, exitId)
     }
   }
 
@@ -331,6 +381,32 @@ export function createExitManager(
     for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason
   }
 
+  async function release(host: ExitHost, record: ExitRecord, wish: GatewayWish): Promise<Verdict> {
+    const { exitId } = wish
+    const live = liveOf(exitId)
+    const before = live.applied
+    if (before === undefined) return { kind: "pass" }
+    const staying = stayingLinks(before, wish)
+    if (staying.length === before.links.length) return { kind: "pass" }
+    const gateway = gatewayClient(host, exitId)
+    const status = await gateway.status(within(COMMAND_MS))
+    if (status.state === "locked") {
+      live.applied = undefined
+      return { kind: "pass" }
+    }
+    const verdict = judgeGateway(status, { record, ...before })
+    if (verdict.kind === "leak") return verdict
+    const [first, ...rest] = staying
+    if (first === undefined) {
+      live.applied = undefined
+      await closeGateway(host, exitId)
+      return { kind: "pass" }
+    }
+    const next = await gateway.setLinks([first, ...rest], within(COMMAND_MS))
+    live.applied = { ...before, rules: next.rules, links: staying }
+    return { kind: "pass" }
+  }
+
   async function wire(host: ExitHost, wish: GatewayWish, vm: GatewayVm): Promise<void> {
     const live = liveOf(wish.exitId)
     try {
@@ -341,25 +417,41 @@ export function createExitManager(
         `the gateway of ${wish.exitId} could not change its NICs while it runs (${messageOf(error)}); restarting it`,
       )
       live.applied = undefined
-      await host.stopGateway(wish.exitId, within(COMMAND_MS))
+      await stopGateway(host, wish.exitId)
       await host.wireGateway(wish, within(COMMAND_MS))
     }
     if (live.applied !== undefined) live.applied = { ...live.applied, wiring: wish }
   }
 
-  async function answering(gateway: ExitGateway): Promise<GatewayStatus> {
+  async function answering(host: ExitHost, exitId: string): Promise<GatewayStatus> {
+    const gateway = gatewayClient(host, exitId)
     const deadline = deps.now() + BOOT_MS
     for (;;) {
       try {
-        return await gateway.status(within(COMMAND_MS))
+        const status = await gateway.status(within(COMMAND_MS))
+        liveOf(exitId).startingUntil = undefined
+        return status
       } catch (error) {
-        if (deps.now() >= deadline) throw error
+        if (!isStarting(exitId)) throw error
+        if (deps.now() >= deadline) throw new GatewayStarting(exitId, messageOf(error))
         await deps.sleep(POLL_MS, deps.signal)
       }
     }
   }
 
-  async function gatewayFor(host: ExitHost, wish: GatewayWish): Promise<GatewayVm | Verdict> {
+  async function closeFound(host: ExitHost, exitId: string, vm: GatewayVm): Promise<void> {
+    if (vm.status === "running" && isStarting(exitId)) {
+      const { state } = await answering(host, exitId)
+      if (state === "locked") return
+    }
+    await closeGateway(host, exitId)
+  }
+
+  async function gatewayFor(
+    host: ExitHost,
+    record: ExitRecord,
+    wish: GatewayWish,
+  ): Promise<GatewayVm | Verdict> {
     const { exitId } = wish
     const live = liveOf(exitId)
     const found = await host.gateway(exitId, owner, within(COMMAND_MS))
@@ -371,9 +463,13 @@ export function createExitManager(
         const verdict = await host.verifyGateway(live.applied.wiring, within(COMMAND_MS))
         if (verdict.kind !== "pass") return verdict
       } else {
-        await closeGateway(host, exitId)
+        await closeFound(host, exitId, found)
       }
       if ((await host.verifyGateway(wish, within(COMMAND_MS))).kind !== "pass") {
+        if (found.status === "running") {
+          const verdict = await release(host, record, wish)
+          if (verdict.kind !== "pass") return verdict
+        }
         await wire(host, wish, found)
       }
     }
@@ -381,8 +477,8 @@ export function createExitManager(
     if (wired === undefined) throw new Error("the gateway's VM disappeared")
     if (wired.status !== "running") {
       live.applied = undefined
-      await host.startGateway(exitId, within(COMMAND_MS))
-      await answering(gatewayClient(host, exitId))
+      await startGateway(host, wish)
+      await answering(host, exitId)
     }
     return wired
   }
@@ -495,7 +591,7 @@ export function createExitManager(
       uplink: project.uplink,
       links: record.links,
     }
-    const vm = await gatewayFor(host, wish)
+    const vm = await gatewayFor(host, record, wish)
     if ("kind" in vm) return failed(vm)
     const [first, ...rest] = linksFor(record, vm, here)
     if (first === undefined) return IDLE
@@ -547,7 +643,7 @@ export function createExitManager(
     try {
       return await drive(exitId, candidate)
     } catch (error) {
-      if (deps.signal.aborted) throw error
+      if (deps.signal.aborted || error instanceof GatewayStarting) throw error
       return failed({ kind: "outage", problems: [messageOf(error)] })
     }
   }
@@ -590,6 +686,7 @@ export function createExitManager(
       await host.removeGateway(exitId, owner, within(COMMAND_MS))
       return
     }
+    if (isStarting(exitId)) return
     const own = new Set<string | undefined>(record.links.map((link) => link.network))
     if (gateway.networks.every((network) => own.has(network))) return
     const vm = await host.gateway(exitId, owner, within(COMMAND_MS))

@@ -116,6 +116,10 @@ export function fakeGateway(publicKeyOf: (privateKey: string) => string) {
     set(next: GatewayStatus) {
       status = next
     },
+    hasNics(macs: ReadonlySet<string>) {
+      if (status.state !== "open" || status.links.every((link) => macs.has(link.nicMac))) return
+      status = { state: "broken", rules: status.rules, reason: "the MAC of a bot is not fixed" }
+    },
   }
 }
 

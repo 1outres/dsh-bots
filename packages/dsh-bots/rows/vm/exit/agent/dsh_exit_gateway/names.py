@@ -5,5 +5,5 @@ DNS = "10.64.0.1"
 MTU = 1380
 KEEPALIVE_S = 25
 MAX_SLOT = 254
-MAX_LINKS = 32
+MAX_LINKS = 8
 DHCP_SERVICE = "dsh-exit-dhcp.service"

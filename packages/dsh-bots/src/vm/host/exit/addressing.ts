@@ -1,5 +1,5 @@
 export const MAX_SLOT = 254
-export const MAX_LINKS = 32
+export const MAX_LINKS = 8
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?!$)|$)){4}$/
 

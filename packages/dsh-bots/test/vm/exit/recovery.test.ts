@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { botExitNic } from "../../../src/vm/host/exit/nics"
-import { live, OTHER_TEXT, withBot, withExit } from "./support-manager"
+import { live, OTHER_KEY, OTHER_TEXT, publicOf, withBot, withExit } from "./support-manager"
 
 type World = Awaited<ReturnType<typeof withBot>>
 const GATEWAY = "dsh-exit-vpn-1"
@@ -60,6 +60,126 @@ describe("what comes back on its own", () => {
     expect(s.gatewayOf("vpn-1").status().state).toBe("locked")
     s.gatewayOf("vpn-1").answers.fails.clear()
     await upAgain(s)
+  })
+})
+
+describe("a gateway that takes long to start", () => {
+  const STOP = `stop ${GATEWAY}`
+  const starting = async (bootMs: number) => {
+    const s = await withBot()
+    s.slowBoot("vpn-1", bootMs)
+    stopped(s)
+    s.incus.log.length = 0
+    return s
+  }
+  const checkEvery = async (s: World, intervalMs: number, done: () => boolean) => {
+    for (let round = 0; round < 400; round++) {
+      await s.manager.check()
+      if (done()) return
+      s.clock.now += intervalMs
+    }
+  }
+  const isUp = (s: World) => () => s.manager.state("vpn-1").kind === "up"
+  const wasStopped = (s: World) => () => s.incus.log.includes(STOP)
+
+  it.each([
+    [40, 60],
+    [213, 5],
+    [213, 30],
+    [213, 60],
+    [300, 5],
+    [300, 60],
+  ])("comes up after %i s without a stop, checked every %i s", async (boot, interval) => {
+    const s = await starting(boot * 1000)
+    await checkEvery(s, interval * 1000, isUp(s))
+    expect(s.manager.state("vpn-1")).toMatchObject({ kind: "up" })
+    expect(s.incus.log.filter((line) => line.startsWith("st"))).toEqual([`start ${GATEWAY}`])
+  })
+
+  it("is stopped and started again when it never answers", async () => {
+    const s = await starting(Number.POSITIVE_INFINITY)
+    const began = s.clock.now
+    await checkEvery(s, 5_000, wasStopped(s))
+    expect(s.clock.now - began).toBeGreaterThanOrEqual(300_000)
+    expect(s.incus.log).toContain(STOP)
+    s.slowBoot("vpn-1", 0)
+    await checkEvery(s, 5_000, isUp(s))
+    expect(s.manager.state("vpn-1")).toMatchObject({ kind: "up" })
+  })
+
+  it("gets more time when it has more NICs", async () => {
+    const timeTo = async (more: readonly string[]) => {
+      const s = await starting(Number.POSITIVE_INFINITY)
+      for (const botId of more) {
+        s.uses(botId)
+        s.bot(botId)
+        await s.manager.reserve("vpn-1", botId, live())
+      }
+      const began = s.clock.now
+      await checkEvery(s, 1_000, wasStopped(s))
+      expect(s.incus.log).toContain(STOP)
+      return s.clock.now - began
+    }
+    expect(await timeTo(["b2", "c3"])).toBeGreaterThan(await timeTo([]))
+  })
+
+  it("is stopped at once when it answered before and cannot be locked now", async () => {
+    const s = await starting(40_000)
+    await upAgain(s)
+    s.gatewayOf("vpn-1").answers.reachable = false
+    s.incus.project["user.dsh-bots.exit-rules"] = ""
+    await s.manager.check()
+    expect(s.incus.log).toContain(STOP)
+  })
+
+  it("is stopped when it answers while it starts but does not lock", async () => {
+    const s = await starting(213_000)
+    await s.manager.check()
+    s.clock.now += 60_000
+    s.gatewayOf("vpn-1").answers.fails.add("lock")
+    s.incus.project["user.dsh-bots.exit-rules"] = ""
+    await s.manager.check()
+    expect(s.incus.log).toContain(STOP)
+  })
+
+  it("is stopped by a DSH that did not start it", async () => {
+    const s = await starting(213_000)
+    await s.manager.check()
+    expect(s.incus.log).not.toContain(STOP)
+    await s.open().check()
+    expect(s.incus.log).toContain(STOP)
+  })
+
+  it("is left alone, with its NICs, while it must stay closed", async () => {
+    const s = await starting(213_000)
+    s.uses("b2")
+    s.bot("b2")
+    await s.manager.reserve("vpn-1", "b2", live())
+    s.bot("b2", "dshx-2")
+    await s.manager.check()
+    s.incus.project["user.dsh-bots.exit-rules"] = ""
+    s.routes.delete("b2")
+    s.bot("b2")
+    const nics = Object.keys(s.incus.required(GATEWAY).devices)
+    s.incus.log.length = 0
+    await s.manager.check()
+    expect(s.incus.log).toEqual([])
+    expect(Object.keys(s.incus.required(GATEWAY).devices)).toEqual(nics)
+    s.clock.now += 60_000
+    await s.manager.check()
+    expect(s.gatewayOf("vpn-1").calls).toContain("lock")
+    expect(Object.keys(s.incus.required(GATEWAY).devices)).toEqual(["root", "wan", "lan1"])
+    expect(s.incus.log).not.toContain(STOP)
+  })
+
+  it("does not make a new key fail", async () => {
+    const s = await starting(213_000)
+    await s.manager.replaceKey("vpn-1", OTHER_TEXT)
+    await checkEvery(s, 60_000, isUp(s))
+    expect(s.logs.join("\n")).toContain("still starting")
+    expect(s.logs.join("\n")).not.toContain("does not work")
+    expect(s.exits.get("vpn-1")).toMatchObject({ publicKey: publicOf(OTHER_KEY) })
+    expect(s.incus.log).not.toContain(STOP)
   })
 })
 

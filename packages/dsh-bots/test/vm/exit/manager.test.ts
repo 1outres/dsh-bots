@@ -66,7 +66,7 @@ describe("what the VM host supports", () => {
       networks: { total: 3, free: 0 },
       unconfirmed: ["dshx-2", "dshx-3"],
       image: "ready",
-      botsPerExit: 32,
+      botsPerExit: 8,
     })
   })
 
@@ -426,6 +426,66 @@ describe("a bot that leaves an exit", () => {
     await s.manager.check()
     expect(s.gatewayOf("vpn-1").status().state).toBe("locked")
     expect(s.manager.state("vpn-1")).toEqual({ kind: "absent" })
+  })
+
+  const joined = async (s: Awaited<ReturnType<typeof withBot>>, botId: string, network: string) => {
+    s.uses(botId)
+    s.bot(botId)
+    await s.manager.reserve("vpn-1", botId, live())
+    s.bot(botId, network)
+  }
+  const left = async (s: Awaited<ReturnType<typeof withBot>>, botId: string) => {
+    s.routes.set(botId, routeRecord({ kind: "direct" }, "vpn-1"))
+    s.bot(botId)
+    await s.manager.tidy()
+  }
+  const nicsOf = (s: Awaited<ReturnType<typeof withBot>>) =>
+    Object.keys(s.incus.required("dsh-exit-vpn-1").devices).filter((name) => name.startsWith("lan"))
+
+  it("does not stop the other bots of the exit", async () => {
+    const s = await withBot()
+    s.bot("a1", "dshx-1")
+    await joined(s, "b2", "dshx-2")
+    await s.manager.open("vpn-1", live())
+    const { calls } = s.gatewayOf("vpn-1")
+    calls.length = 0
+    await left(s, "a1")
+    await s.manager.check()
+    expect(s.manager.state("vpn-1")).toMatchObject({ kind: "up" })
+    expect(s.exits.get("vpn-1")?.quarantine).toBeNull()
+    expect(nicsOf(s)).toEqual(["lan2"])
+    expect(s.gatewayOf("vpn-1").status()).toMatchObject({ state: "open", links: [{ slot: 2 }] })
+    expect(calls).toContain("links")
+    expect(calls).not.toContain("lock")
+    expect(calls).not.toContain("apply")
+  })
+
+  it("still finds a leak that was there before its NIC is taken out", async () => {
+    const s = await withBot()
+    s.bot("a1", "dshx-1")
+    await joined(s, "b2", "dshx-2")
+    await s.manager.open("vpn-1", live())
+    s.gatewayOf("vpn-1").set({ state: "broken", rules: "?", reason: "half open" })
+    await left(s, "a1")
+    await s.manager.check()
+    expect(s.manager.state("vpn-1")).toMatchObject({ kind: "quarantined" })
+    expect(s.gatewayOf("vpn-1").status().state).toBe("locked")
+  })
+
+  it("closes the gateway for the change when no earlier bot stays", async () => {
+    const s = await withBot()
+    s.bot("a1", "dshx-1")
+    await joined(s, "b2", "dshx-2")
+    const { calls } = s.gatewayOf("vpn-1")
+    calls.length = 0
+    await left(s, "a1")
+    await s.manager.check()
+    expect(calls.filter((call) => ["lock", "links", "apply"].includes(call))).toEqual([
+      "lock",
+      "apply",
+    ])
+    expect(nicsOf(s)).toEqual(["lan2"])
+    expect(s.manager.state("vpn-1")).toMatchObject({ kind: "up" })
   })
 })
 
