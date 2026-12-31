@@ -46,6 +46,7 @@ export async function mountBotCoreRemote(ctx: ClientContext): Promise<RemoteMoun
       botNotes: faceOf(ctx, "botNotes"),
       botEnvironment: faceOf(ctx, "botEnvironment"),
       botEnvironmentHost: faceOf(ctx, "botEnvironmentHost"),
+      botExits: faceOf(ctx, "botExits"),
       botOnboarding: faceOf(ctx, "botOnboarding"),
       botVaults: faceOf(ctx, "botVaults"),
       botInquiries: faceOf(ctx, "botInquiries"),

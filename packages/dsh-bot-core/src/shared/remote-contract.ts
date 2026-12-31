@@ -3,6 +3,7 @@ import type { BotsApi } from "./bots"
 import type { BotChannelsApi } from "./channels"
 import type { BotEnvironmentApi } from "./environment"
 import type { BotEnvironmentHostApi } from "./environment-host"
+import type { BotExitsApi } from "./exits"
 import type { BotFeedbackApi } from "./feedback"
 import type { BotFilesApi } from "./files-api"
 import type { BotHeartbeatApi } from "./heartbeat"
@@ -51,6 +52,7 @@ export interface BotCoreApi {
   readonly botNotes: BotNotesApi
   readonly botEnvironment: BotEnvironmentApi
   readonly botEnvironmentHost: BotEnvironmentHostApi
+  readonly botExits: BotExitsApi
   readonly botOnboarding: BotOnboardingApi
   readonly botVaults: BotVaultsApi
   readonly botGroups: BotGroupsApi
@@ -82,6 +84,7 @@ export const REMOTE_NAMESPACES = [
   "botNotes",
   "botEnvironment",
   "botEnvironmentHost",
+  "botExits",
   "botOnboarding",
   "botVaults",
   "botGroups",
@@ -294,6 +297,16 @@ export const REMOTE_METHODS: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },
     configure: { parameters: [{ name: "botId" }, { name: "spec" }] },
     rebuild: { parameters: [{ name: "botId" }] },
+  },
+  botExits: {
+    watch: { parameters: [], stream: true, cancellable: true },
+    addExit: { parameters: [{ name: "request" }] },
+    replaceExitKey: { parameters: [{ name: "exitId" }, { name: "config" }] },
+    removeExit: { parameters: [{ name: "exitId" }] },
+    clearExit: { parameters: [{ name: "exitId" }] },
+    forgetAbandonedGateways: { parameters: [{ name: "exitId" }] },
+    checkExits: { parameters: [] },
+    setRoute: { parameters: [{ name: "botId" }, { name: "route" }] },
   },
   botEnvironmentHost: {
     watch: { parameters: [], stream: true, cancellable: true },

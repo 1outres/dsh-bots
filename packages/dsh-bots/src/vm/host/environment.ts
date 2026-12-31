@@ -9,6 +9,7 @@ import type {
   ProblemFix,
 } from "@loutres/dsh-bot-core"
 import type {
+  Attachment,
   GuestChannel,
   InstanceChange,
   InstanceRecord,
@@ -20,6 +21,8 @@ import type {
 import { CONFIG_BOT_ID, CONFIG_ORPHANED, CONFIG_OWNER } from "./backend/tags"
 import { BOOT_FINISHED, isCanonicalPath, userDataText } from "./cloud-init"
 import { type EgressReport, egressProbeScript, egressReportOf } from "./egress-probe"
+import { botCheckScript } from "./exit/bot-check"
+import { type BotExits, type BotVm, createBotRoutes } from "./exit/bot-route"
 import {
   type ArtifactDigest,
   digestScript,
@@ -78,6 +81,7 @@ export type RunCommand = (
 export interface EnvironmentDeps {
   readonly backend: () => Promise<VmBackend>
   readonly image: ImageGate
+  readonly exits: BotExits
   readonly place: (signal?: AbortSignal) => Promise<string>
   readonly egress: (botId: string, report: EgressReport) => void
   readonly hostRipgrep: () => Promise<string>
@@ -132,6 +136,7 @@ const MAX_INSTANCE_NAME = 63
 const WARM_UP_MIN_MS = 120_000
 const WARM_UP_LOG_MS = 5_000
 const EGRESS_PROBE_TIMEOUT_MS = 30_000
+const ROUTE_PROBE_TIMEOUT_MS = 60_000
 const SAVE_HOME_TIMEOUT_MS = 1_800_000
 const FAULT_INTERVAL_MS = 60_000
 const SHORT_FINGERPRINT = 12
@@ -144,6 +149,9 @@ export interface VmEnvironment extends BotEnvironment {
   reconcile(keep: Iterable<string>, signal?: AbortSignal): Promise<ReconcileResult>
   openGuest(instance: string, signal?: AbortSignal): Promise<GuestChannel>
   rehome(): void
+  exitChanged(exitId: string): void
+  checkRoutes(): Promise<void>
+  instanceOf(botId: string): string
   fault(botId: string, reason: string): void
   readonly upkeep: NonNullable<BotEnvironment["upkeep"]>
 }
@@ -178,6 +186,7 @@ export function createVmEnvironment(
   const healthy = new Set<string>()
   let polling = false
   const busy = new Map<string, number>()
+  const missed = new Set<string>()
   const forced = new Set<string>()
   const elsewhere = new Map<string, Elsewhere>()
   const faults = new Map<string, number>()
@@ -185,6 +194,7 @@ export function createVmEnvironment(
   const leftovers = new Map<string, SavedHomeLeft>()
   const listeners = new Set<(botId: string) => void>()
   const { files } = deps
+  const routes = createBotRoutes({ exits: deps.exits, log: deps.log })
   const botsDir = `${settings.stateDir}/bots`
   const sshDir = sshConfigDirOf(settings.stateDir)
 
@@ -202,10 +212,15 @@ export function createVmEnvironment(
 
   const instanceOf = (botId: string) => `${settings.instancePrefix}${botId}`
   const volumeOf = (botId: string) => volumeNameOf(instanceOf(botId))
-  const shapeOf = (botId: string, spec: BotEnvironmentTarget["spec"]): InstanceShape => ({
+  const shapeOf = (
+    botId: string,
+    spec: BotEnvironmentTarget["spec"],
+    attachment: Attachment,
+  ): InstanceShape => ({
     name: instanceOf(botId),
     resources: { cpus: spec.cpus, memoryMiB: spec.memoryMiB, rootDiskGiB: settings.rootDiskGiB },
     workspace: volumeOf(botId),
+    attachment,
   })
 
   async function placement(signal?: AbortSignal): Promise<VmBackend> {
@@ -380,6 +395,61 @@ export function createVmEnvironment(
     await backend.workspaces.markOrphaned(volume.name, nowText(), signal)
   }
 
+  const vmOf = (backend: VmBackend, botId: string): BotVm => {
+    const alias = hostAliasOf(settings, botId)
+    return {
+      botId,
+      name: instanceOf(botId),
+      backend,
+      async reachable(signal) {
+        await writeConf(botId)
+        await waitForSsh(alias, signal)
+      },
+      async probe(signal) {
+        const answer = await deps.run("ssh", sshArgs(alias, botCheckScript()), {
+          signal,
+          timeoutMs: ROUTE_PROBE_TIMEOUT_MS,
+        })
+        signal?.throwIfAborted()
+        return answer
+      },
+    }
+  }
+
+  async function writeConf(botId: string): Promise<void> {
+    const file = paths(botId)
+    await files.write(
+      file.conf,
+      sshConfigText({
+        alias: hostAliasOf(settings, botId),
+        proxyCommand: proxyCommandOf(settings.guestProxy, instanceOf(botId)),
+        user: settings.guestUser,
+        identityFile: file.key,
+        knownHostsFile: file.knownHosts,
+      }),
+      0o600,
+    )
+  }
+
+  function requireOurs(
+    backend: VmBackend,
+    botId: string,
+    instance: InstanceRecord | undefined,
+    state: BotState | undefined,
+  ): void {
+    if (instance === undefined) return
+    if (!ours(instance, botId)) {
+      throw new Error(
+        `the VM "${instance.name}" exists in ${backend.where} but was not created by this installation for bot ${botId} (${CONFIG_OWNER} differs); rename or delete it`,
+      )
+    }
+    if (state === undefined) {
+      throw new Error(
+        `the VM "${instance.name}" exists in ${backend.where} but its state under ${paths(botId).dir} is missing; delete it there to provision it again`,
+      )
+    }
+  }
+
   async function ensureOnce(target: BotEnvironmentTarget, options: EnsureOptions): Promise<void> {
     const { signal } = options
     const report = (phase: EnvironmentPhase) => options.progress?.(phase)
@@ -393,17 +463,11 @@ export function createVmEnvironment(
     await files.mkdir(sshDir, 0o700)
 
     const state = await readState(botId)
-    const instance = await backend.instances.get(name, signal)
-    if (instance !== undefined && !ours(instance, botId)) {
-      throw new Error(
-        `the VM "${name}" exists in ${backend.where} but was not created by this installation for bot ${botId} (${CONFIG_OWNER} differs); rename or delete it`,
-      )
-    }
-    if (instance !== undefined && state === undefined) {
-      throw new Error(
-        `the VM "${name}" exists in ${backend.where} but its state under ${file.dir} is missing; delete it there to provision it again`,
-      )
-    }
+    const vm = vmOf(backend, botId)
+    const found = await backend.instances.get(name, signal)
+    requireOurs(backend, botId, found, state)
+    const attachment = await routes.settle(vm, target.route, signal)
+    const instance = found === undefined ? undefined : await backend.instances.get(name, signal)
     const volume = await backend.workspaces.get(volumeOf(botId), signal)
     const here = await deps.place(signal)
     if (
@@ -439,7 +503,7 @@ export function createVmEnvironment(
     const host = await keyPair(file.hostKey, `${alias} host key`, fresh, signal)
     await files.write(file.knownHosts, knownHostsText(alias, host.publicKey), 0o600)
 
-    const shape = shapeOf(botId, target.spec)
+    const shape = shapeOf(botId, target.spec, attachment)
     const existing =
       instance === undefined
         ? undefined
@@ -473,6 +537,8 @@ export function createVmEnvironment(
       if (after !== undefined && after.place !== here) {
         await writeState(botId, { ...after, place: here })
       }
+      await routes.release(botId, attachment)
+      await routes.settled(vm, attachment)
       return
     }
     report("updating")
@@ -481,6 +547,8 @@ export function createVmEnvironment(
       () => recreate({ backend, target, shape, keys: { client, host } }, outcome.reason, signal),
       signal,
     )
+    await routes.release(botId, attachment)
+    await routes.settled(vm, attachment)
   }
 
   const stopsFor = (instance: InstanceRecord, change: InstanceChange, volume: VolumePlan) =>
@@ -573,7 +641,6 @@ export function createVmEnvironment(
     const botId = target.id
     const name = instanceOf(botId)
     const alias = hostAliasOf(settings, botId)
-    const file = paths(botId)
     let instance: InstanceRecord | undefined
     if (existing === undefined) {
       await writeState(botId, {
@@ -625,20 +692,16 @@ export function createVmEnvironment(
       )
       if (instance.status !== "running") report("booting")
     }
+    const vm = vmOf(backend, botId)
+    const { attachment } = shape
+    const address =
+      attachment.kind === "exit"
+        ? await routes.beforeStart(vm, attachment, instance.status === "running", signal)
+        : undefined
     await start(backend, instance, signal)
 
     report("connecting")
-    await files.write(
-      file.conf,
-      sshConfigText({
-        alias,
-        proxyCommand: proxyCommandOf(settings.guestProxy, name),
-        user: settings.guestUser,
-        identityFile: file.key,
-        knownHostsFile: file.knownHosts,
-      }),
-      0o600,
-    )
+    await writeConf(botId)
     try {
       await waitForSsh(alias, signal)
     } catch (error) {
@@ -663,7 +726,12 @@ export function createVmEnvironment(
     }
     await putHomeBack(botId, alias, signal)
     await linkHostRipgrep(alias, signal)
-    await measureEgress(botId, alias, signal)
+    if (attachment.kind === "exit" && address !== undefined) {
+      const seen = await routes.confirm(vm, attachment, address, signal)
+      deps.egress(botId, egressReportOf(seen, deps.now()))
+    } else {
+      await measureEgress(botId, alias, signal)
+    }
     await checkImage(backend, botId, existing === undefined, signal)
     return { kind: "ready" }
   }
@@ -945,8 +1013,13 @@ export function createVmEnvironment(
         )
         .finally(() => {
           const left = (busy.get(target.id) ?? 1) - 1
-          if (left === 0) busy.delete(target.id)
-          else busy.set(target.id, left)
+          if (left > 0) {
+            busy.set(target.id, left)
+            return
+          }
+          busy.delete(target.id)
+          if (!missed.delete(target.id) || !seen.has(target.id)) return
+          if (!healthy.has(target.id) || !routes.standing(target.id)) askAgain(target.id)
         })
     },
     remove(botId) {
@@ -964,6 +1037,7 @@ export function createVmEnvironment(
       return serial.run(botId, async () => {
         const backend = await placement()
         await retire(backend, botId)
+        await routes.release(botId, undefined)
         await markVolume(backend, botId)
       })
     },
@@ -982,6 +1056,8 @@ export function createVmEnvironment(
         throw new Error(`"${name}" is not a bot VM of this installation`)
       }
       if (found.status !== "running") throw new Error(`"${name}" is ${found.statusText}`)
+      const refusal = await routes.refusal({ botId, name, backend }, signal)
+      if (refusal !== undefined) throw new Error(refusal)
       return backend.guest.open(name, signal)
     },
     async capacity(botId, signal) {
@@ -1027,6 +1103,31 @@ export function createVmEnvironment(
         instance,
         ownedVolume(volume, (found) => oursVolume(found, botId)),
       )
+    },
+    instanceOf,
+    exitChanged(exitId) {
+      for (const botId of [...seen]) {
+        const route = deps.exits.records.route(botId)?.route
+        if (route?.kind !== "exit" || route.exitId !== exitId) continue
+        if (busy.has(botId)) missed.add(botId)
+        else askAgain(botId)
+      }
+    },
+    async checkRoutes() {
+      const backend = await deps.backend()
+      for (const botId of [...healthy]) {
+        if (busy.has(botId)) continue
+        const name = instanceOf(botId)
+        let problem: string | undefined
+        try {
+          problem = await routes.wiringProblem({ botId, name, backend })
+        } catch (error) {
+          deps.log(`${name}: its NIC could not be checked: ${messageOf(error)}`)
+        }
+        if (problem === undefined || busy.has(botId)) continue
+        deps.log(`${name}: ${problem}; asking bot-core to ensure it again`)
+        askAgain(botId)
+      }
     },
     rehome() {
       healthy.clear()

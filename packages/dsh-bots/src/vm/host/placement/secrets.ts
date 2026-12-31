@@ -15,7 +15,7 @@ export interface SecretRecords {
   deleteRecord(key: string): Promise<unknown>
 }
 
-export type SecretField = "clientKey" | "tokenSecret"
+export type SecretField = "clientKey" | "tokenSecret" | "wireguardKey"
 
 export type SecretPayload = { readonly version: 1 } & { readonly [Field in SecretField]?: string }
 
@@ -32,6 +32,11 @@ export const clientKeyRecord = (plugin: string): SecretRecord => ({
 export const proxmoxTokenRecord = (plugin: string): SecretRecord => ({
   key: `${plugin}/proxmox-token`,
   field: "tokenSecret",
+})
+
+export const exitKeyRecord = (plugin: string, exitId: string): SecretRecord => ({
+  key: `${plugin}/exit-${exitId}`,
+  field: "wireguardKey",
 })
 
 export function recordSecretStore(records: SecretRecords, record: SecretRecord): SecretStore {

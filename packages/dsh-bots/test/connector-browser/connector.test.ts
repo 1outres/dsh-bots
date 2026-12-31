@@ -107,7 +107,10 @@ describe("the browser row", () => {
   function mount(contract = "0.3.0") {
     const ctx = new Context()
     const registered: AnyConnectorDefinition[] = []
-    ctx.provide("bot", { vaultKit: () => VAULT_KIT } as unknown as Bot)
+    ctx.provide("bot", {
+      vaultKit: () => VAULT_KIT,
+      registerConnectorTraffic: () => () => {},
+    } as unknown as Bot)
     ctx.provide("connectorHub", {
       contract,
       registerConnector: (definition: AnyConnectorDefinition) => {

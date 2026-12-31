@@ -77,6 +77,10 @@ export async function apply(ctx: Context): Promise<void> {
   })
   ctx.effect(() => hub.registerConnector(connector), "android: connector")
   ctx.effect(
+    () => bot.registerConnectorTraffic(ANDROID_CONNECTOR_ID, "environment"),
+    "android: where its traffic leaves",
+  )
+  ctx.effect(
     () => bot.registerConnectorMinimum(ANDROID_CONNECTOR_ID, ANDROID_MINIMUM_SPEC),
     "android: minimum VM spec",
   )

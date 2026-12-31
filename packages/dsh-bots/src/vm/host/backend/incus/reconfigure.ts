@@ -1,5 +1,6 @@
 import type { IncusDevice, IncusInstance, InstanceUpdate } from "./client"
-import { type InstanceLayout, ROOT_DEVICE } from "./layout"
+import { ROOT_DEVICE } from "./devices"
+import type { InstanceLayout } from "./layout"
 import { CPU_KEY, MEMORY_KEY, sizeBytesOf } from "./sizes"
 
 export interface Reconfiguration {

@@ -1,10 +1,11 @@
 import type { ExitLinkRecord } from "@loutres/dsh-bot-core"
 import type { IncusDevice, IncusInstance, InstanceUpdate } from "../backend/incus/client"
-import { NIC_DEVICE } from "../backend/incus/layout"
+import { NIC_DEVICE } from "../backend/incus/devices"
 
 export const EXIT_TAG = "user.dsh-bot.exit"
 export const GATEWAY_TAG = "user.dsh-exit.id"
 export const GATEWAY_KEY_TAG = "user.dsh-exit.public-key"
+export const GATEWAY_LEAVING_TAG = "user.dsh-exit.leaving"
 export const AUTOSTART = "boot.autostart"
 
 const ISOLATED = {
@@ -27,6 +28,8 @@ export const gatewayTags = (
   [GATEWAY_TAG]: exitId,
   [GATEWAY_KEY_TAG]: publicKey,
 })
+
+export const gatewayNameOf = (exitId: string) => `dsh-exit-${exitId}`
 
 export const relayAclOf = (exitId: string) => `dsh-exit-${exitId}`
 

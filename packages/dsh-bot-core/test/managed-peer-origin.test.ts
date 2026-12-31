@@ -79,6 +79,7 @@ function setup() {
       { grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } },
     ],
     workspace: gate.gate,
+    hostTrafficRefusal: () => undefined,
     operator: {
       ...fakeOperator().operator,
       async prompt(message) {

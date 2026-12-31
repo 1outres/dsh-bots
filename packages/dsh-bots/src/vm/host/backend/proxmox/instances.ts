@@ -64,6 +64,12 @@ export interface Instances extends InstanceBackend {
   vmidOf(name: string, signal?: AbortSignal): Promise<number>
 }
 
+function requireDirect({ name, attachment }: InstanceShape): void {
+  if (attachment.kind !== "direct") {
+    throw new Error(`the VM "${name}" cannot use a VPN exit: Proxmox VE has none`)
+  }
+}
+
 export function createInstances(options: InstancesOptions): Instances {
   const { client, inventory, layout } = options
 
@@ -177,6 +183,7 @@ export function createInstances(options: InstancesOptions): Instances {
       return images.find((image) => image.vmid === template)?.meta.fingerprint
     },
     async create(spec, signal) {
+      requireDirect(spec)
       const template = await options.images.template(spec.image, signal)
       const workspace = await options.workspaces.volid(spec.workspace, signal)
       const vmid = await withNewVmid(
@@ -224,6 +231,7 @@ export function createInstances(options: InstancesOptions): Instances {
       await writeFirewall(client, vmid, layout, signal)
     },
     async change(shape, signal): Promise<InstanceChange> {
+      requireDirect(shape)
       const { config, grow } = await plan(shape, signal)
       const what = [
         ...Object.entries(config)
@@ -235,6 +243,7 @@ export function createInstances(options: InstancesOptions): Instances {
       return { kind: Object.keys(config).length > 0 ? "restart" : "live", what }
     },
     async conform(shape, signal) {
+      requireDirect(shape)
       const { vm, config, grow } = await plan(shape, signal)
       if (Object.keys(config).length > 0) await client.configure(vm.vmid, config, signal)
       if (grow !== undefined) await client.resize(vm.vmid, ROOT_DISK, gibText(grow), signal)

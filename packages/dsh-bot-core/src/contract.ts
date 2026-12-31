@@ -1,5 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis"
 import type { BotChannel } from "./channel-contract"
+import type { BotEnvironmentExits, BotExitRecords } from "./exits-contract"
 import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
@@ -19,6 +20,7 @@ import type {
   EnvironmentHostView,
 } from "./shared/environment-host"
 import type { BotEnvironmentImageHost } from "./shared/environment-image"
+import type { BotRouteRecord, ConnectorTraffic } from "./shared/exits"
 import type {
   BotModelCatalog,
   BotModelChoice,
@@ -51,6 +53,7 @@ import type { BotWebBackend } from "./web-contract"
 
 export type * from "./channel-contract"
 export type * from "./connector-panel-contract"
+export type * from "./exits-contract"
 export type * from "./fast-mode-contract"
 export type * from "./mains-contract"
 export type * from "./settings-contract"
@@ -70,6 +73,7 @@ export interface BotEnvironmentBot {
 
 export interface BotEnvironmentTarget extends BotEnvironmentBot {
   readonly spec: BotEnvironmentSpec
+  readonly route: BotRouteRecord | null
 }
 
 export type * from "./shared/environment"
@@ -94,6 +98,7 @@ export interface BotEnvironment {
   onChange?(listener: (botId: string) => void): () => void
   readonly host?: BotEnvironmentHost
   readonly upkeep?: BotEnvironmentUpkeep
+  readonly exits?: BotEnvironmentExits
 }
 
 export interface BotEnvironmentUpkeep {
@@ -159,6 +164,7 @@ export interface Bot {
   channels(): readonly BotChannel[]
 
   registerConnectorMinimum(connectorId: string, minimum: BotEnvironmentMinimum): () => void
+  registerConnectorTraffic(connectorId: string, traffic: ConnectorTraffic): () => void
   connectorActions(botId: string): readonly ConnectorAction[]
   onConnectorActionChange(listener: (change: ConnectorActionChange) => void): () => void
 
@@ -180,6 +186,7 @@ export interface Bot {
   registerMainPreparation(preparation: MainPreparation): () => void
 
   environment(): BotEnvironmentInfo | undefined
+  exitRecords(): BotExitRecords
 
   registerWebBackend(backend: BotWebBackend): () => void
   webBackends(): readonly BotWebBackend[]

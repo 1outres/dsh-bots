@@ -14,8 +14,13 @@ import type { EnvironmentSpecRecord } from "../src/host/environment-spec/domain"
 import { createEnvironmentSpecStore } from "../src/host/environment-spec/store"
 import { createEnvironmentFilesKeeper } from "../src/host/files"
 import type { PresetRegistration } from "../src/host/preset/realize"
-import { type ConnectorMinimums, createConnectorMinimums } from "../src/host/target/admission"
+import {
+  type ConnectorMinimums,
+  createConnectorMinimums,
+  createConnectorTraffic,
+} from "../src/host/target/admission"
 import { createTargetEnvironmentWiring, registerBotTarget } from "../src/host/target/wiring"
+import type { ExitChange } from "../src/shared/exits"
 import { memoryTable } from "./channels-support"
 import { connectorHubFixture } from "./support/connector-hub"
 import { TEST_CAPACITY } from "./support/environment"
@@ -111,6 +116,9 @@ async function setup() {
   const trackedEnvironmentServices = trackedSubscriptions(environmentServices)
   const trackedEnvironments = trackedSubscriptions(environmentChanges)
   const trackedRealizer = trackedSubscriptions(realizerChanges)
+  const routeChanges = changes<[ExitChange]>()
+  const trackedRoutes = trackedSubscriptions(routeChanges)
+  let refusal: string | undefined
   const environmentStatus: EnvironmentStatus = { ready: true }
   const registration: PresetRegistration = {
     revision: "revision-1",
@@ -123,6 +131,7 @@ async function setup() {
     name: "Bot",
     toolExecution: "native",
     spec: SMALL_SPEC,
+    route: { route: { kind: "direct" }, releasedFrom: null, hold: null, revision: 1, updatedAt: 1 },
   }
   const environmentOf = (botId: string) => {
     const token = registration.revisionToken
@@ -179,6 +188,9 @@ async function setup() {
       get: (connectorId) => minimums.get(connectorId),
       subscribe: trackedMinimums.subscribe,
     },
+    traffic: createConnectorTraffic(),
+    hostTrafficRefusal: () => refusal,
+    routes: { subscribe: trackedRoutes.subscribe },
     specStore: {
       get: (botId) => specs.get(botId),
       subscribe: trackedSpecs.subscribe,
@@ -199,6 +211,10 @@ async function setup() {
     return kind
   }
   return {
+    refuse(reason: string) {
+      refusal = reason
+      routeChanges.emit({ kind: "route", botId: "b1" })
+    },
     platform,
     hub,
     kindOf,
@@ -264,6 +280,29 @@ describe("the subscriptions of the bot target kind", () => {
       off()
       expect(seen).toEqual(["admission", undefined])
       expect(admissionBlock(fixture.hub)).toBeUndefined()
+    } finally {
+      fixture.target.dispose()
+      await fixture.platform.dispose()
+    }
+  })
+
+  it("notifies the hub when the bot starts to use an exit, and the connector is not active", async () => {
+    const fixture = await setup()
+    try {
+      const active = () =>
+        fixture.hub.entries.resolve({ kind: "bot", id: "b1" }).entries.map((item) => item.active)
+      expect(active()).toEqual([true])
+      let changes = 0
+      const off = fixture.hub.entries.subscribe(() => {
+        changes += 1
+      })
+      fixture.refuse("the bot uses a VPN exit")
+      off()
+      expect(changes).toBe(1)
+      expect(active()).toEqual([false])
+      expect(admissionBlock(fixture.hub)).toMatchObject({
+        reason: { en: expect.stringContaining("VPN exit") },
+      })
     } finally {
       fixture.target.dispose()
       await fixture.platform.dispose()

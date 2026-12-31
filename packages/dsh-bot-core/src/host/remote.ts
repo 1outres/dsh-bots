@@ -44,6 +44,7 @@ import type {
   CustomPreview,
   IdentityRemoval,
 } from "../shared/environment-host"
+import type { BotExitsApi, BotExitsView, BotRoute, ExitAddRequest } from "../shared/exits"
 import type {
   BotFeedbackApi,
   BotFeedbackView,
@@ -193,6 +194,7 @@ import type { ChannelPanel } from "./channels/panel"
 import type { SharedChannelPanel } from "./channels/shared-panel"
 import type { EnvironmentHostPanel } from "./environment-host/panel"
 import type { EnvironmentPanel } from "./environment-spec/panel"
+import type { ExitsPanel } from "./exits/panel"
 import type { FeedbackPanel } from "./feedback/panel"
 import type { BotFiles } from "./files"
 import type { HeartbeatPanel } from "./heartbeat/panel"
@@ -1184,6 +1186,64 @@ export class BotEnvironmentRemoteService extends TypertRemoteService implements 
   }
 }
 
+export const BOT_EXITS_REMOTE = "botExits" satisfies RemoteNamespace
+
+const EXITS = Symbol("botExitsPanel")
+
+export class BotExitsRemoteService extends TypertRemoteService implements BotExitsApi {
+  [EXITS]: ExitsPanel
+
+  constructor(ctx: Context, panel: ExitsPanel) {
+    super(ctx, BOT_EXITS_REMOTE)
+    this[EXITS] = panel
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(signal?: AbortSignal): AsyncIterable<BotExitsView> {
+    const panel = this[EXITS]
+    yield* watchStream(
+      () => panel.view(),
+      (listener) => panel.subscribe(listener),
+      signal,
+    )
+  }
+
+  @Remote
+  addExit(request: ExitAddRequest): Promise<BotExitsView> {
+    return this[EXITS].add(request)
+  }
+
+  @Remote
+  replaceExitKey(exitId: string, config: string): Promise<BotExitsView> {
+    return this[EXITS].replaceKey(exitId, config)
+  }
+
+  @Remote
+  removeExit(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].remove(exitId)
+  }
+
+  @Remote
+  clearExit(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].clear(exitId)
+  }
+
+  @Remote
+  forgetAbandonedGateways(exitId: string): Promise<BotExitsView> {
+    return this[EXITS].forgetAbandoned(exitId)
+  }
+
+  @Remote
+  checkExits(): Promise<BotExitsView> {
+    return this[EXITS].check()
+  }
+
+  @Remote
+  setRoute(botId: string, route: BotRoute): Promise<BotExitsView> {
+    return this[EXITS].setRoute(botId, route)
+  }
+}
+
 export const BOT_ENVIRONMENT_HOST_REMOTE = "botEnvironmentHost" satisfies RemoteNamespace
 
 const ENVIRONMENT_HOST = Symbol("botEnvironmentHostPanel")
@@ -1695,6 +1755,7 @@ export const REMOTE_SERVICES = {
   botNotes: BotNotesRemoteService,
   botEnvironment: BotEnvironmentRemoteService,
   botEnvironmentHost: BotEnvironmentHostRemoteService,
+  botExits: BotExitsRemoteService,
   botOnboarding: BotOnboardingRemoteService,
   botVaults: BotVaultsRemoteService,
   botInquiries: BotInquiriesRemoteService,

@@ -1,3 +1,4 @@
+import type { BotRouteRecord } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import type { WorkspaceRecord } from "../../src/vm/host/backend/contract"
 import { createIncusBackend } from "../../src/vm/host/backend/incus/backend"
@@ -21,34 +22,9 @@ import {
 } from "../../src/vm/host/environment"
 import { volumePlan } from "../../src/vm/host/workspace-volume"
 import { incusWith } from "./support/incus"
+import { VM_SETTINGS as settings } from "./support/settings"
 
 const DAY = 24 * 3_600_000
-
-const settings: EnvironmentSettings = {
-  stateDir: "/state",
-  owner: "owner-a",
-  orphanGraceMs: 7 * DAY,
-  instancePrefix: "dsh-bot-",
-  hostAliasPrefix: "dsh-bot-",
-  image: "dsh-bot-base",
-  rootDiskGiB: 16,
-  guestUser: "bot",
-  workspace: "/home/bot/workspace",
-  guestProxy: { node: "/node", script: "/lib/guest-proxy.js", socket: "/state/run/guest.sock" },
-  guestRipgrep: "/usr/bin/rg",
-  guestNode: "/usr/bin/node",
-  helper: "/opt/helper.js",
-  helperHash: "a".repeat(64),
-  ptcBootstrap: "/opt/ptc/process.js",
-  ptcBootstrapHash: "b".repeat(64),
-  programImages: "/home/bot/.cache/dsh-bots/program-images",
-  ptcTimeoutMs: 600_000,
-  ptcMaxTimeoutMs: 3_600_000,
-  requestTimeoutMs: 30_000,
-  readyTimeoutMs: 10_000,
-  probeIntervalMs: 1_000,
-  maxConcurrentProvisions: 2,
-}
 
 const HOST_RG = "/opt/dsh/node_modules/@vscode/ripgrep/bin/rg"
 const IMAGE_NOW = "1".repeat(64)
@@ -81,7 +57,31 @@ function digestAnswer(
 const proxyOf = (name: string) => `/node /lib/guest-proxy.js /state/run/guest.sock ${name}`
 
 const SPEC = { cpus: 4, memoryMiB: 6144, diskGiB: 20 }
-const target = { id: "1a2b3c4d", name: "Ada", toolExecution: "native" as const, spec: SPEC }
+const DIRECT_ROUTE: BotRouteRecord = {
+  route: { kind: "direct" },
+  releasedFrom: null,
+  hold: null,
+  revision: 1,
+  updatedAt: 1,
+}
+const NO_EXITS: EnvironmentDeps["exits"] = {
+  records: { exits: () => new Map(), route: () => DIRECT_ROUTE, holdBot: async () => {} },
+  reserve: async () => {
+    throw new Error("the test has no exits")
+  },
+  open: async () => {
+    throw new Error("the test has no exits")
+  },
+  tidy: async () => {},
+  state: () => ({ kind: "absent" }),
+}
+const target = {
+  id: "1a2b3c4d",
+  name: "Ada",
+  toolExecution: "native" as const,
+  spec: SPEC,
+  route: DIRECT_ROUTE,
+}
 const ptcTarget = { ...target, toolExecution: "ptc" as const }
 const alias = "dsh-bot-1a2b3c4d"
 const volumeName = "dsh-bot-1a2b3c4d-workspace"
@@ -93,6 +93,7 @@ const LAYOUT = layoutOf(
     name: alias,
     resources: { cpus: SPEC.cpus, memoryMiB: SPEC.memoryMiB, rootDiskGiB: 16 },
     workspace: volumeName,
+    attachment: { kind: "direct" },
   },
   { pool: "dsh", network: "dshbr0" },
 )
@@ -119,6 +120,11 @@ const PROJECT = {
   "user.dsh-bots.pool": "dsh",
   "user.dsh-bots.network": "dshbr0",
 }
+
+const expanded = (instance: FakeInstance): FakeInstance => ({
+  ...structuredClone(instance),
+  expanded_devices: structuredClone(instance.devices),
+})
 
 function fakeIncus() {
   const instances = new Map<string, FakeInstance>()
@@ -189,10 +195,10 @@ function fakeIncus() {
     hostResources: async () => host.resources,
     async instance(name) {
       const found = instances.get(name)
-      return found === undefined ? undefined : structuredClone(found)
+      return found === undefined ? undefined : expanded(found)
     },
     async instances() {
-      return [...instances.values()].map((instance) => structuredClone(instance))
+      return [...instances.values()].map(expanded)
     },
     alias: async (name) => (name === settings.image ? host.image : undefined),
     async create(spec) {
@@ -350,6 +356,7 @@ function setup(
       backend: async () => incusBackend(h.incus.client, "dsh-bots"),
       place: async () => h.place,
       image: { ready: async () => {} },
+      exits: NO_EXITS,
       egress: (botId, report) => h.egress.push({ botId, report }),
       files: h.files.api,
       hostRipgrep: async () => HOST_RG,
@@ -788,7 +795,7 @@ describe("incus-vm environment", () => {
     }
     await Promise.all(
       ["b0000001", "b0000002", "b0000003", "b0000004"].map((id) =>
-        limited.ensure({ id, name: id, toolExecution: "native", spec: SPEC }),
+        limited.ensure({ id, name: id, toolExecution: "native", spec: SPEC, route: DIRECT_ROUTE }),
       ),
     )
     expect(most).toBe(2)
@@ -945,8 +952,20 @@ describe("incus-vm environment", () => {
 
   it("stops and marks VMs and volumes of deleted bots, deletes them after the grace period", async () => {
     const { h, environment } = setup()
-    const old = { id: "deadbeef", name: "Old", toolExecution: "native" as const, spec: SPEC }
-    const listed = { id: "cafe0001", name: "Kept", toolExecution: "native" as const, spec: SPEC }
+    const old = {
+      id: "deadbeef",
+      name: "Old",
+      toolExecution: "native" as const,
+      spec: SPEC,
+      route: DIRECT_ROUTE,
+    }
+    const listed = {
+      id: "cafe0001",
+      name: "Kept",
+      toolExecution: "native" as const,
+      spec: SPEC,
+      route: DIRECT_ROUTE,
+    }
     await environment.ensure(old)
     await environment.ensure(listed)
     h.incus.foreign("dsh-bot-feed0001", {
@@ -1112,6 +1131,7 @@ describe("incus-vm environment: the bot's spec", () => {
     name: "Other",
     toolExecution: "native" as const,
     spec: { cpus: 2, memoryMiB: 4096, diskGiB: 10 },
+    route: DIRECT_ROUTE,
   }
   const ranges = (cpus: number, memoryMiB: number, diskGiB: [number, number]) => ({
     status: "ready",

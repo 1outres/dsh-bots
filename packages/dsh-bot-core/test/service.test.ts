@@ -185,6 +185,7 @@ function fakeBackend(): FakeBackend {
     environments: createEnvironmentKeeper({
       target: () => undefined,
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
+      route: () => undefined,
       adopt: async () => {},
       botIds: () => [],
       held: () => false,
@@ -203,6 +204,21 @@ function fakeBackend(): FakeBackend {
       },
     },
     registerConnectorMinimum: () => () => {},
+    registerConnectorTraffic(connectorId, traffic) {
+      calls.push(`traffic ${connectorId} ${traffic}`)
+      return () => {}
+    },
+    exitRecords: {
+      exits: () => new Map(),
+      route: () => undefined,
+      addExit: async () => {},
+      changeExit: async () => {
+        throw new Error("the test has no exits")
+      },
+      removeExit: async () => {},
+      holdBot: async () => {},
+      subscribe: () => () => {},
+    },
     connectors: {
       toolsAvailable: (botId, token, agentId) => {
         calls.push(`connector tools ${botId} ${token} ${agentId}`)

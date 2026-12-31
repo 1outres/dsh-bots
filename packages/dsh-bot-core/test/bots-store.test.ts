@@ -70,6 +70,7 @@ function remote() {
       botNotes: {} as never,
       botEnvironment: {} as never,
       botEnvironmentHost: {} as never,
+      botExits: {} as never,
       botOnboarding: {} as never,
       botVaults: {} as never,
       botInquiries: {} as never,

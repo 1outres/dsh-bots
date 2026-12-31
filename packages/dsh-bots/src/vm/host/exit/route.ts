@@ -105,6 +105,28 @@ function forExit(
     : halt(`the VM's NICs are not only on its own network of the exit "${route.exitId}"`)
 }
 
+export function onItsRoute(
+  record: BotRouteRecord | null,
+  { exitId, networks }: RouteFacts,
+  { botId, exits }: Pick<RouteContext, "botId" | "exits">,
+): boolean {
+  if (record === null || record.hold !== null) return false
+  const { route } = record
+  if (route.kind === "exit") {
+    const link = exits.get(route.exitId)?.links.find((candidate) => candidate.botId === botId)
+    return (
+      link !== undefined &&
+      exitId === route.exitId &&
+      networks.length === 1 &&
+      networks[0] === link.network
+    )
+  }
+  const taken = new Set<string | undefined>(
+    [...exits.values()].flatMap((exit) => exit.links.map((link) => link.network)),
+  )
+  return exitId === null && !networks.some((network) => taken.has(network))
+}
+
 export function decideRoute(
   reading: RouteReading,
   vm: RouteFacts | undefined,
@@ -114,7 +136,7 @@ export function decideRoute(
   const onExitNetwork =
     vm?.networks.some((network) => context.exitNetworks.includes(network ?? "")) ?? false
   if (typeof record === "string") {
-    return vm !== undefined && (vm.exitId !== null || onExitNetwork) ? halt(record) : refuse(record)
+    return vm === undefined ? refuse(record) : halt(record)
   }
   if (vm === undefined) return forNewVm(record, context)
   if (record.hold !== null) return halt(onHold(record.hold.reason))

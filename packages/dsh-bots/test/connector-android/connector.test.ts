@@ -78,9 +78,14 @@ describe("the android row", () => {
   function mount(contract = "0.3.0") {
     const ctx = new Context()
     const registered: AnyConnectorDefinition[] = []
+    const traffic: unknown[] = []
     const minimums: unknown[] = []
     ctx.provide("bot", {
       vaultKit: () => VAULT_KIT,
+      registerConnectorTraffic: (id: string, from: string) => {
+        traffic.push({ id, from })
+        return () => {}
+      },
       registerConnectorMinimum: (id: string, minimum: unknown) => {
         minimums.push({ id, minimum })
         return () => {}
@@ -93,13 +98,14 @@ describe("the android row", () => {
         return () => {}
       },
     } as unknown as ConnectorHub)
-    return { ctx, registered, minimums }
+    return { ctx, registered, minimums, traffic }
   }
 
   it("registers the connector and its minimum VM spec", async () => {
     const row = mount()
     await apply(row.ctx)
     expect(row.registered.map((definition) => definition.id)).toEqual(["android"])
+    expect(row.traffic).toEqual([{ id: "android", from: "environment" }])
     expect(row.minimums).toEqual([{ id: "android", minimum: ANDROID_MINIMUM_SPEC }])
     expect(ANDROID_MINIMUM_SPEC).toEqual({ cpus: 4, memoryMiB: 8192, diskGiB: 32 })
   })

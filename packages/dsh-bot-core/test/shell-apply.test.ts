@@ -320,6 +320,7 @@ function fakeContext(options: FakeOptions = {}) {
       botNotes: { watch: vi.fn() },
       botEnvironment: { watch: vi.fn() },
       botEnvironmentHost: { watch: vi.fn() },
+      botExits: { watch: vi.fn() },
       botOnboarding: {
         watch: vi.fn(() => ({
           dispose() {},
@@ -1145,6 +1146,7 @@ describe("client apply(): bot-core's Remote", () => {
         "botNotes",
         "botEnvironment",
         "botEnvironmentHost",
+        "botExits",
         "botOnboarding",
         "botVaults",
         "botGroups",
@@ -1239,6 +1241,7 @@ describe("client apply(): bot-core's Remote", () => {
     expect(global.sections.getSnapshot().map((section) => section.id)).toEqual([
       "bot-core.web",
       "bot-core.vm-host",
+      "bot-core.exits",
       "bot-core.mains",
       "bot-core.vaults",
       "bot-core.groups",

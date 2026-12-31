@@ -1,5 +1,11 @@
 import type { BotManagedSession, BotManagedTarget } from "../../shared/managed-sessions"
-import { RUNNING_ACTIONS, type SessionAction, type SessionStartAction } from "./actions"
+import type { HostTrafficRefusal } from "../exits/policy"
+import {
+  HOST_TRAFFIC_ACTIONS,
+  RUNNING_ACTIONS,
+  type SessionAction,
+  type SessionStartAction,
+} from "./actions"
 import type { WorkspaceGate, WorkspacePass, WorkspaceTarget } from "./approval"
 import type { ManagedSessions } from "./sessions"
 import { SessionToolError } from "./tool-args"
@@ -22,6 +28,7 @@ export interface OpenedManagedCall extends ManagedCall {
 export interface ManagedCallDeps {
   readonly sessions: Pick<ManagedSessions, "require">
   readonly gate: WorkspaceGate
+  readonly hostTrafficRefusal: HostTrafficRefusal
 }
 
 export function usable(session: BotManagedSession): BotManagedSession {
@@ -47,18 +54,28 @@ export function openManagedCall(
     if (passes.has(key)) return
     passes.set(key, await deps.gate.enter({ botId, mainSessionId, target }, signal))
   }
+  const requireHostTraffic = () => {
+    const refused = deps.hostTrafficRefusal(botId)
+    if (refused !== undefined) {
+      throw new SessionToolError(`a DSH workspace session runs on the DSH Host: ${refused}`)
+    }
+  }
   return {
     botId,
     mainSessionId,
     async session(sessionId, action, check) {
       const session = deps.sessions.require(botId, sessionId)
       if (RUNNING_ACTIONS.has(action.kind)) usable(session)
+      if (session.target.kind === "workspace" && HOST_TRAFFIC_ACTIONS.has(action.kind)) {
+        requireHostTraffic()
+      }
       await check?.(session)
       await enter({ kind: "session", session, action })
       return session
     },
     async start(target, action) {
       if (target.kind !== "workspace") return
+      requireHostTraffic()
       await enter({ kind: "new", workspaceId: target.workspaceId, action })
     },
     close() {

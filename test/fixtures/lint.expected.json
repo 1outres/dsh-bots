@@ -115,6 +115,8 @@
   "packages/dsh-bot-core/src/host/bad-tool-waterfalls.ts": ["3:60", "4:60"],
   "packages/dsh-bot-core/src/host/bad-tools-register.ts": ["2:34"],
   "packages/dsh-bot-core/src/host/bad-tools-restrict.ts": ["2:3"],
+  "packages/dsh-bot-core/src/host/bad-exit-writes.ts": ["9:111", "10:111", "11:111"],
+  "packages/dsh-bot-core/src/host/exits/store.ts": [],
   "packages/dsh-bot-core/src/host/bad-undelivered-writes.ts": ["9:110", "10:110"],
   "packages/dsh-bot-core/src/host/bad-vault-reveal.ts": ["8:59", "9:59", "10:59", "11:59", "12:59"],
   "packages/dsh-bot-core/src/host/bad-vault-writes.ts": [

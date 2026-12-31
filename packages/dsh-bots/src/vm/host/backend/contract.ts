@@ -4,6 +4,11 @@ import type {
   EnvironmentHostProblem,
   VmBackendKind,
 } from "@loutres/dsh-bot-core"
+import type { ExitHost } from "../exit/host"
+
+export type Attachment =
+  | { readonly kind: "direct" }
+  | { readonly kind: "exit"; readonly exitId: string; readonly network: string }
 
 export type BackendCheck =
   | { readonly ok: true; readonly declaration: EnvironmentHostDeclaration }
@@ -25,6 +30,7 @@ export interface VmBackend {
   readonly workspaces: WorkspaceBackend
   readonly images: ImageBackend
   readonly guest: GuestRoute
+  readonly exits?: ExitHost
 }
 
 export type InstanceStatus = "running" | "stopped" | "frozen" | "other"
@@ -53,6 +59,7 @@ export interface InstanceShape {
   readonly name: string
   readonly resources: InstanceResources
   readonly workspace: string
+  readonly attachment: Attachment
 }
 
 export interface InstanceSpec extends InstanceShape {

@@ -9,6 +9,8 @@ import {
   type BotEnvironmentSpecProblem,
   type BotEnvironmentView,
 } from "../../shared/environment"
+import type { ExitsClient } from "../exits/client"
+import { RouteGroup } from "../exits/RouteGroup"
 import { useObservable } from "../hooks"
 import type { SettingsSectionProps } from "../settings/sections"
 import type { Translate } from "../types"
@@ -19,11 +21,22 @@ import { checkDraft, draftOf, type EnvironmentDraft, neededOf } from "./model"
 
 export interface EnvironmentSectionDeps {
   readonly environment: EnvironmentClient
+  readonly exits: ExitsClient
 }
 
 const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 export function EnvironmentSection(props: SettingsSectionProps & EnvironmentSectionDeps) {
+  const { t, bot, exits, confirm } = props
+  return (
+    <div className="dshb-settings-groups">
+      <EnvironmentBody {...props} />
+      <RouteGroup t={t} bot={bot} exits={exits} confirm={confirm} />
+    </div>
+  )
+}
+
+function EnvironmentBody(props: SettingsSectionProps & EnvironmentSectionDeps) {
   const { t, bot, environment } = props
   const state = useObservable(environment.bot(bot.id))
   if (state.status === "loading") {

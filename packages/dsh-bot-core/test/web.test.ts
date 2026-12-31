@@ -298,13 +298,37 @@ describe("web bridge", () => {
     env.catalog.register(backend())
     env.state.attachVault(env.vault)
     let caller: string | undefined
+    let refusal: string | undefined
     const bridge = createWebBridge({
       state: env.state,
       sealed: (botId, token) => botId === "b1" && token === "t1",
       caller: () => caller,
+      hostTrafficRefusal: () => refusal,
     })
-    return { ...env, bridge, as: (agentId: string | undefined) => (caller = agentId) }
+    return {
+      ...env,
+      refuse: (text: string) => (refusal = text),
+      bridge,
+      as: (agentId: string | undefined) => (caller = agentId),
+    }
   }
+
+  it("neither searches nor fetches for a bot behind an exit", async () => {
+    const { bridge, panel, refuse } = await bridged()
+    await panel.setSecret("apiKey", { op: "set", value: "k" })
+    expect(await bridge.ready("b1", "t1", "search")).toBe(true)
+    refuse("the bot uses a VPN exit")
+    const signal = new AbortController().signal
+    for (const capability of ["search", "fetch"] as const) {
+      expect(await bridge.ready("b1", "t1", capability)).toBe(false)
+    }
+    const refusal = { code: "WEB_PROVIDER_UNAVAILABLE", message: "the bot uses a VPN exit" }
+    expect(await bridge.search("b1", "t1", { query: "q" }, signal)).toEqual({ ok: false, refusal })
+    expect(await bridge.fetch("b1", "t1", { url: "https://x" }, signal)).toEqual({
+      ok: false,
+      refusal,
+    })
+  })
 
   it("is ready only with every secret stored, and runs the backend with them", async () => {
     const { bridge, panel } = await bridged()

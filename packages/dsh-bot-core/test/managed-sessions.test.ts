@@ -716,6 +716,7 @@ describe("session tools", () => {
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
       workspace: gate.gate,
+      hostTrafficRefusal: () => undefined,
       waits: (sessionId) => waits.get(sessionId) ?? [],
       operator: op.operator,
       forks: { during: (_botId, fork) => fork() },
@@ -1651,6 +1652,7 @@ describe("session tools in Workspaces", () => {
           ? [{ grant, workspace: { workspaceId: "w1", title: "Site", path: "/tmp/site" } }]
           : [],
       workspace: gate.gate,
+      hostTrafficRefusal: () => undefined,
       operator: { ...fakeOperator().operator, prompt: async (message) => void sent.push(message) },
       forks: { during: (_botId, fork) => fork() },
       commands: ["compact"],

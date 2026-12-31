@@ -56,6 +56,12 @@ export interface InstanceSpec {
 export interface InstanceUpdate {
   readonly config?: Readonly<Record<string, string>>
   readonly devices?: Readonly<Record<string, IncusDevice>>
+  readonly removedDevices?: readonly string[]
+}
+
+export interface IncusNetworkState {
+  readonly mac: string
+  readonly ipv4: readonly string[]
 }
 
 export type StateAction = "start" | "stop" | "unfreeze"
@@ -147,6 +153,7 @@ export interface IncusClient {
   profile(name: string, signal?: AbortSignal): Promise<IncusProfile | undefined>
   profiles(signal?: AbortSignal): Promise<readonly IncusProfile[]>
   hasNetwork(name: string, signal?: AbortSignal): Promise<boolean>
+  networkState(name: string, signal?: AbortSignal): Promise<IncusNetworkState>
   poolSpace(pool: string, signal?: AbortSignal): Promise<number>
   volume(pool: string, name: string, signal?: AbortSignal): Promise<IncusVolume | undefined>
   volumes(pool: string, signal?: AbortSignal): Promise<readonly IncusVolume[]>
@@ -206,6 +213,13 @@ function stringsOf(value: unknown): Readonly<Record<string, string>> {
       (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
   )
+}
+
+function withoutDevices(
+  devices: Readonly<Record<string, IncusDevice>>,
+  removed: readonly string[] = [],
+): Readonly<Record<string, IncusDevice>> {
+  return Object.fromEntries(Object.entries(devices).filter(([name]) => !removed.includes(name)))
 }
 
 const isNotFound = (error: unknown) => error instanceof IncusError && error.status === 404
@@ -498,7 +512,7 @@ export function createIncusClient(options: IncusClientOptions): IncusClient {
           stateful,
           profiles,
           config: { ...current.config, ...change.config },
-          devices: { ...current.devices, ...change.devices },
+          devices: { ...withoutDevices(current.devices, change.removedDevices), ...change.devices },
         },
         signal,
       )
@@ -559,6 +573,20 @@ export function createIncusClient(options: IncusClientOptions): IncusClient {
     },
     async hasNetwork(name, signal) {
       return (await getOptional(`/1.0/networks/${encodeURIComponent(name)}`, signal)) !== undefined
+    },
+    async networkState(name, signal) {
+      const state = recordOf(await get(`/1.0/networks/${encodeURIComponent(name)}/state`, signal))
+      const mac = state.hwaddr
+      if (typeof mac !== "string" || !/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)) {
+        throw new Error(`Incus did not report the MAC address of the network "${name}"`)
+      }
+      const addresses = Array.isArray(state.addresses) ? state.addresses.map(recordOf) : []
+      return {
+        mac,
+        ipv4: addresses.flatMap(({ family, address }) =>
+          family === "inet" && typeof address === "string" ? [address] : [],
+        ),
+      }
     },
     async poolSpace(pool, signal) {
       return numberAt(

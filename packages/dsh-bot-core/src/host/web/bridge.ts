@@ -7,12 +7,14 @@ import type {
 import type { WebOutcome, WebRefusal } from "../../internal"
 import type { BotWebCapability, BotWebSettings } from "../../shared/web"
 import type { BotWebBackend } from "../../web-contract"
+import type { HostTrafficRefusal } from "../exits/policy"
 import type { WebState } from "./state"
 
 export interface WebBridgeDeps {
   readonly state: WebState
   sealed(botId: string, token: string): boolean
   caller(): string | undefined
+  readonly hostTrafficRefusal: HostTrafficRefusal
 }
 
 export interface WebBridge {
@@ -63,6 +65,8 @@ export function createWebBridge(deps: WebBridgeDeps): WebBridge {
         refusal: unavailable("this row is not one of the bot's preset revisions"),
       }
     }
+    const refused = deps.hostTrafficRefusal(botId)
+    if (refused !== undefined) return { ok: false, refusal: unavailable(refused) }
     const settings = settingsOfCaller()
     if (!settings[capability]) {
       return { ok: false, refusal: unavailable(`web ${capability} is turned off for bots`) }

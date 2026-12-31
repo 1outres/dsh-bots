@@ -28,6 +28,7 @@ export const exitRecord = (change: Partial<ExitRecord> = {}): ExitRecord => ({
   relay: { address: "192.0.2.1", port: 51820, publicKey: RELAY_KEY },
   links: [],
   quarantine: null,
+  abandoned: [],
   createdAt: 5,
   ...change,
 })

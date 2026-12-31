@@ -5,6 +5,7 @@ import {
   botFactsOf,
   gatewayFactsOf,
   linkBot,
+  type PresentExits,
   planExit,
   recordProblem,
   unlinkBot,
@@ -13,7 +14,7 @@ import { parseTunnelConfig } from "../../../src/vm/host/exit/tunnel-config"
 import { exitRecord, instance, linkOf, PUBLIC_KEY, RELAY_KEY, TUNNEL_TEXT } from "./support"
 
 const NETWORKS = ["dshx-1", "dshx-2", "dshx-3"]
-const NOTHING = { gateways: [], bots: [], exitNetworks: NETWORKS }
+const NOTHING: PresentExits = { gateways: [], bots: [], exitNetworks: NETWORKS }
 const vmOf = (botId: string, network: string, exitId = "") =>
   botFactsOf(
     instance({
@@ -133,6 +134,33 @@ describe("linking a bot to an exit", () => {
   it("keeps the network a bot has", () => {
     const record = exitRecord({ links: [linkOf("a1", 2)] })
     expect(link(new Map([["tokyo", record]]), "a1")).toEqual({ ok: true, record })
+  })
+
+  describe("a bot that has one, while something else does not match", () => {
+    const record = exitRecord({ links: [linkOf("a1", 1)] })
+    const exits = new Map([["tokyo", record]])
+    const own = vmOf("a1", "dshx-1", "tokyo")
+    const codeOf = (present: Partial<PresentExits>, botId = "a1") => {
+      const plan = link(exits, botId, "tokyo", { ...NOTHING, bots: [own], ...present })
+      return plan.ok ? "ok" : plan.code
+    }
+
+    it("goes on, but no other bot gets a network", () => {
+      const stray = { bots: [own, vmOf("zz", "dshx-3", "lost")] }
+      expect(codeOf(stray)).toBe("ok")
+      expect(codeOf(stray, "b2")).toBe("unrecorded")
+      const lost = { gateways: [gatewayOf("osaka", exitRecord({ publicKey: RELAY_KEY }))] }
+      expect(codeOf(lost)).toBe("ok")
+      expect(codeOf(lost, "b2")).toBe("unrecorded")
+    })
+
+    it("stops when it is about the bot, its network or its exit", () => {
+      expect(codeOf({ bots: [own, vmOf("zz", "dshx-1", "lost")] })).toBe("unrecorded")
+      expect(codeOf({ bots: [vmOf("a1", "dshx-2", "tokyo")] })).toBe("unrecorded")
+      expect(codeOf({ gateways: [gatewayOf("osaka", record)] })).toBe("unrecorded")
+      const rekeyed = gatewayOf("tokyo", { ...record, publicKey: RELAY_KEY })
+      expect(codeOf({ gateways: [rekeyed] })).toBe("unrecorded")
+    })
   })
 
   it("gives a network that became free to the next bot", () => {

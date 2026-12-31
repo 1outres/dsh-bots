@@ -484,6 +484,27 @@ describe("host-setup.sh --events", { timeout: 60_000 }, () => {
     expect(host.read().calls.filter((call) => call.startsWith("apt-get install"))).toHaveLength(1)
   })
 
+  it("keeps the networks of exits and phones when it repairs the project, and no other", async () => {
+    const host = fakeHost({})
+    await host.run(["--events", "all"], SETUP_ENV)
+    const project = () => host.read().incus.projects["dsh-bots"].config
+    host.update((state) =>
+      Object.assign(state.incus.projects["dsh-bots"].config, {
+        "restricted.networks.access": "dshbr0,dshx-1,stray,dshx-2,dshp-7",
+        "user.dsh-bots.exit-networks": "dshx-1,dshx-2",
+        "user.dsh-bots.phone-networks": "dshp-7",
+        "user.dsh-bots.exit-rules": "dshx-1",
+      }),
+    )
+    const { code } = await host.run(["--events", "all"], SETUP_ENV)
+    expect(code).toBe(0)
+    expect(project()).toMatchObject({
+      "restricted.networks.access": "dshbr0,dshx-1,dshx-2,dshp-7",
+      "user.dsh-bots.exit-networks": "dshx-1,dshx-2",
+      "user.dsh-bots.exit-rules": "dshx-1",
+    })
+  })
+
   it("opens an unset HTTPS address to all and its port in ufw for another machine", async () => {
     const host = fakeHost({ state: (s) => Object.assign(s, { ufw: { active: true, rules: [] } }) })
     const { events } = await host.run(["--events", "https"], {

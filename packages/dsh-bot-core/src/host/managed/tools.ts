@@ -21,6 +21,7 @@ import {
 } from "../../shared/managed-sessions"
 import type { BotModelChoice } from "../../shared/models"
 import type { BotWorkspaceGrant, DshWorkspace } from "../../shared/workspaces"
+import type { HostTrafficRefusal } from "../exits/policy"
 import { delegateNamed, missingDelegateMessage, modelIdOf } from "../models/delegates"
 import type { OperatorAttachment, OperatorImage, OperatorRoute } from "../operator/contract"
 import type { FetchedFile, FetchRequest } from "../operator/fetch"
@@ -95,6 +96,7 @@ export interface ManagedToolsDeps {
     botId: string,
   ): readonly { readonly grant: BotWorkspaceGrant; readonly workspace: DshWorkspace }[]
   readonly workspace: WorkspaceGate
+  readonly hostTrafficRefusal: HostTrafficRefusal
   route(mainSessionId: string): OperatorRoute
   attachments(botId: string, paths: readonly string[]): Promise<readonly OperatorAttachment[]>
   operator: SessionOps
@@ -934,7 +936,11 @@ export function createManagedTools(deps: ManagedToolsDeps): ManagedTools {
       const refused = deps.refusal(botId, token, request.agentId)
       if (refused !== undefined) throw new SessionToolError(refused)
       const call = openManagedCall(
-        { sessions: deps.sessions, gate: deps.workspace },
+        {
+          sessions: deps.sessions,
+          gate: deps.workspace,
+          hostTrafficRefusal: deps.hostTrafficRefusal,
+        },
         { botId, mainSessionId: request.agentId, signal },
       )
       try {

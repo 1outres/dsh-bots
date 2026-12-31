@@ -29,6 +29,7 @@ const exit: ExitRecord = {
   relay: { address: "192.0.2.1", port: 51820, publicKey: KEY },
   links: [{ botId: "a1", network: "dshx-1", slot: 1 }],
   quarantine: null,
+  abandoned: [],
   createdAt: 5,
 }
 

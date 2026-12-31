@@ -1,6 +1,6 @@
 import type { ExitLinkRecord, ExitRecord } from "@loutres/dsh-bot-core"
-import type { IncusInstance } from "../backend/incus/client"
-import { NIC_DEVICE } from "../backend/incus/layout"
+import type { IncusDevice, IncusInstance } from "../backend/incus/client"
+import { NIC_DEVICE } from "../backend/incus/devices"
 import { sameDevice } from "../backend/incus/reconfigure"
 import type { BotView, ExitLink, ExitProbe, GatewayStatus, HostProbe } from "./contract"
 import {
@@ -35,13 +35,16 @@ export function combined(verdicts: readonly Verdict[]): Verdict {
   return verdictOf(problems("leak"), problems("outage"))
 }
 
-export function judgeNics(instance: IncusInstance, network: string): Verdict {
+export const judgeNics = (instance: IncusInstance, network: string): Verdict =>
+  judgeNic(instance, botExitNic(network))
+
+export function judgeNic(instance: IncusInstance, wanted: IncusDevice): Verdict {
   const nics = effectiveNics(instance)
   if (nics.length !== 1) return verdictOf([`the VM has ${nics.length} NICs, not one`])
   return verdictOf(
     when(
-      !sameDevice(instance.expanded_devices?.[NIC_DEVICE], botExitNic(network)),
-      `the VM's NIC is not the isolated one on ${network}`,
+      !sameDevice(instance.expanded_devices?.[NIC_DEVICE], wanted),
+      `the VM's NIC is not the isolated one on ${wanted.network}`,
     ),
   )
 }

@@ -104,6 +104,10 @@ import {
 import { createInitialSpecs } from "./host/environment-spec/initial"
 import { createEnvironmentPanel } from "./host/environment-spec/panel"
 import { createEnvironmentSpecStore } from "./host/environment-spec/store"
+import { EXITS_DOMAIN, type ExitsMetaRecord } from "./host/exits/domain"
+import { createExitsPanel } from "./host/exits/panel"
+import { hostTrafficRefusal } from "./host/exits/policy"
+import { createExitStore } from "./host/exits/store"
 import { createFastModeBackendCatalog } from "./host/fast-mode/catalog"
 import { createFeedbackDesk } from "./host/feedback/desk"
 import { registerFeedbackDesk } from "./host/feedback/desk-tool"
@@ -312,6 +316,7 @@ import {
   BotChannelsRemoteService,
   BotEnvironmentHostRemoteService,
   BotEnvironmentRemoteService,
+  BotExitsRemoteService,
   BotFeedbackRemoteService,
   BotFilesRemoteService,
   BotGroupsRemoteService,
@@ -420,7 +425,11 @@ import {
 import { WRAPPER_SCRIPT } from "./host/spaces/wrapper"
 import type { TranscriptMessage } from "./host/spoken-messages"
 import { createStorageLifetime, storageClosed, unexpectedFailures } from "./host/storage/lifetime"
-import { connectorMinimumNeeds, createConnectorMinimums } from "./host/target/admission"
+import {
+  connectorMinimumNeeds,
+  createConnectorMinimums,
+  createConnectorTraffic,
+} from "./host/target/admission"
 import { createCreationWiring } from "./host/target/creation"
 import { createBotImageCaller, type ImageServices } from "./host/target/images"
 import { connectorToolOffers } from "./host/target/offers"
@@ -476,6 +485,7 @@ import type { MainTurnPrompt } from "./mains-contract"
 import { BotService } from "./service"
 import type { ConnectorAction } from "./shared/approvals"
 import type { BotView } from "./shared/bots"
+import type { BotRouteRecord, ExitRecord } from "./shared/exits"
 import type { ConnectorEventDelivery } from "./shared/inbox"
 import type { BotInteraction } from "./shared/interactions"
 import type { MainInputLimits } from "./shared/main-input"
@@ -522,6 +532,8 @@ export {
   PLACEMENT_PROBLEM_CODES,
   PROXMOX_PROBLEM_CODES,
 } from "./shared/environment-host"
+export type * from "./shared/exits"
+export { clearQuarantine, EnvironmentHeldError, quarantineExit } from "./shared/exits"
 export type * from "./shared/files"
 export { BOT_FILE_ERROR_CODES } from "./shared/files"
 export type * from "./shared/managed-sessions"
@@ -1079,6 +1091,13 @@ interface EnvironmentSpecsDomain {
   close(): Promise<void>
 }
 
+interface ExitsDomain {
+  table(name: "exits"): BotTable<ExitRecord>
+  table(name: "routes"): BotTable<BotRouteRecord>
+  table(name: "meta"): BotTable<ExitsMetaRecord>
+  close(): Promise<void>
+}
+
 interface SessionQueryServices {
   sessionQuery: {
     observeSession(
@@ -1141,6 +1160,7 @@ interface HostServices {
     open(spec: typeof MODELS_DOMAIN): Promise<ModelsDomain>
     open(spec: typeof MANAGED_SESSIONS_DOMAIN): Promise<ManagedSessionsDomain>
     open(spec: typeof ENVIRONMENT_SPECS_DOMAIN): Promise<EnvironmentSpecsDomain>
+    open(spec: typeof EXITS_DOMAIN): Promise<ExitsDomain>
     open(spec: typeof ONBOARDING_DOMAIN): Promise<OnboardingDomain>
     open(spec: typeof SETTINGS_DOMAIN): Promise<SettingsDomain>
     open(spec: typeof HEARTBEATS_DOMAIN): Promise<HeartbeatsDomain>
@@ -1476,6 +1496,17 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     needs: (botId) => connectorNeeds(botId),
     now: Date.now,
   })
+  const exitsDomain = await storage.open(() => services.storageDomain.open(EXITS_DOMAIN))
+  const exitStore = createExitStore({
+    exits: exitsDomain.table("exits"),
+    exitRoutes: exitsDomain.table("routes"),
+    exitsMeta: exitsDomain.table("meta"),
+    queue: storage.queue(),
+    now: Date.now,
+  })
+  await exitStore.migrate(botIds())
+  const hostTrafficRefusalOf = (botId: string) => hostTrafficRefusal(exitStore.route(botId))
+  const connectorTraffic = createConnectorTraffic()
   const connectorMinimums = createConnectorMinimums()
   let targetKindRegistered = false
   const connectorName = (connectorId: string) =>
@@ -1560,6 +1591,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
         : { id: botId, name: record.name, toolExecution: toolExecutionOf(botId, record) }
     },
     spec: (botId) => specStore.get(botId),
+    route: (botId) => exitStore.route(botId),
     adopt: async (botId, inspected) =>
       specStore.adopt(
         botId,
@@ -1618,6 +1650,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     state: webState,
     sealed: (botId, token) => revisionTokens.get(botId)?.has(token) === true,
     caller: () => host.agents.currentInitiator()?.id,
+    hostTrafficRefusal: hostTrafficRefusalOf,
   })
   events.on("session/event", (session: { id: string }, event: SessionEventLike) => {
     const boundary = turnBoundaryOf(event)
@@ -1706,8 +1739,14 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     created: (id, input) => creationConnectors.created(id, input),
     specs: {
       initial: (id, needs) => initialSpecs.spec(id, needs),
-      create: (id, spec) => specStore.create(id, spec),
-      discard: (id) => specStore.discard(id),
+      async create(id, spec) {
+        await exitStore.create(id)
+        await specStore.create(id, spec)
+      },
+      async discard(id) {
+        await specStore.discard(id)
+        await exitStore.discard(id)
+      },
     },
     models: {
       initial: (change) => botModels.initial(change),
@@ -2837,6 +2876,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
           }
     },
     minimums: connectorMinimums,
+    traffic: connectorTraffic,
+    hostTrafficRefusal: hostTrafficRefusalOf,
+    routes: exitStore,
     specStore,
     connectorName,
     peerTurn: peerTurnMark,
@@ -3805,6 +3847,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     createInWorkspace: (grant, options) => workspaceSessions.create(grant, options),
     workspaces: (botId) => grants.granted(botId),
     workspace: workspaceGate,
+    hostTrafficRefusal: hostTrafficRefusalOf,
     route(mainSessionId) {
       const origin = peerOriginOfAgent(mainSessionId)
       return origin === undefined
@@ -3951,6 +3994,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       peerGroups.forgetBots(exists),
       approvalWiring.prune(exists),
       specStore.purge(exists),
+      exitStore.purge(exists),
       vaultStore.purgeBots(exists),
       outbox.purge(exists),
       answeredQuestions.purge(exists),
@@ -4054,6 +4098,17 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     needs: connectorNeeds,
     listed: (botId) => registry.get(botId) !== undefined,
   })
+  new BotExitsRemoteService(
+    ctx,
+    createExitsPanel({
+      store: exitStore,
+      exits: () => environments.current()?.exits,
+      bots: () => registry.list(),
+      onBots: (listener) => registry.subscribe(() => listener()),
+      onEnvironment: (listener) => environments.onRegistration(listener),
+      reroute: (botId) => environments.reroute(botId),
+    }),
+  )
   new BotEnvironmentHostRemoteService(
     ctx,
     createEnvironmentHostPanel({
@@ -4764,6 +4819,9 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     environments,
     registerConnectorMinimum: (connectorId, minimum) =>
       connectorMinimums.register(connectorId, minimum),
+    registerConnectorTraffic: (connectorId, traffic) =>
+      connectorTraffic.register(connectorId, traffic),
+    exitRecords: exitStore,
     web: {
       register: (backend) => webBackends.register(backend),
       list: () => webBackends.list(),

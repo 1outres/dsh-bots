@@ -224,6 +224,11 @@ describe("the client key", () => {
   })
 })
 
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("missing in the test")
+  return value
+}
+
 describe("checkIncus", () => {
   const healthy: Partial<IncusClient> = {
     server: async () => ({
@@ -249,8 +254,26 @@ describe("checkIncus", () => {
       checkIncus({ incus: incusWith(healthy), origin: "custom", project: "dsh-bots" }),
     ).resolves.toEqual({
       ok: true,
-      declaration: { pool: "dsh", network: "dshbr0", egressAcl: "egress" },
+      declaration: { pool: "dsh", network: "dshbr0", egressAcl: "egress", exitNetworks: [] },
     })
+  })
+
+  it("lets a profile use an exit's network, and needs no rules for the direct route", async () => {
+    const result = await checkIncus({
+      incus: incusWith({
+        ...healthy,
+        projectConfig: async () => ({
+          ...(await must(healthy.projectConfig)()),
+          "user.dsh-bots.exit-networks": "dshx-1,dshx-2",
+        }),
+        profiles: async () => [
+          { name: "p", devices: { eth0: { type: "nic", network: "dshx-2" } } },
+        ],
+      }),
+      origin: "custom",
+      project: "dsh-bots",
+    })
+    expect(result).toMatchObject({ ok: true, declaration: { exitNetworks: ["dshx-1", "dshx-2"] } })
   })
 
   it("refuses the default project without asking Incus", async () => {

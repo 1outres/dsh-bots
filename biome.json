@@ -162,6 +162,10 @@
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/interactions/answered.ts"]
     },
     {
+      "path": "./.biome/plugins/111-exit-record-writes.grit",
+      "includes": ["packages/dsh-bot-core/src/**", "!packages/dsh-bot-core/src/host/exits/store.ts"]
+    },
+    {
       "path": "./.biome/plugins/110-undelivered-record-writes.grit",
       "includes": ["packages/*/src/**", "!packages/dsh-bot-core/src/host/channels/undelivered.ts"]
     },

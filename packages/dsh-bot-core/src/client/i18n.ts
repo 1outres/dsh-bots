@@ -1,3 +1,4 @@
+import { EXITS_EN, EXITS_JA } from "./i18n-exits"
 import { FEEDBACK_EN, FEEDBACK_JA } from "./i18n-feedback"
 import { GROUPS_EN, GROUPS_JA } from "./i18n-groups"
 import { INQUIRIES_EN, INQUIRIES_JA } from "./i18n-inquiries"
@@ -948,6 +949,7 @@ const EN = {
   ...VM_HOST_EN,
   ...GROUPS_EN,
   ...SPACES_EN,
+  ...EXITS_EN,
   ...FEEDBACK_EN,
   ...MIGRATION_EN,
 } as const satisfies Record<string, string>
@@ -1898,6 +1900,7 @@ const JA: { readonly [Key in MessageKey]: string } = {
   ...VM_HOST_JA,
   ...GROUPS_JA,
   ...SPACES_JA,
+  ...EXITS_JA,
   ...FEEDBACK_JA,
   ...MIGRATION_JA,
 }

@@ -145,9 +145,14 @@ describe("the desktop row", () => {
   function mount(contract = "0.3.0") {
     const ctx = new Context()
     const registered: AnyConnectorDefinition[] = []
+    const traffic: unknown[] = []
     const minimums: { readonly id: string; readonly minimum: unknown }[] = []
     ctx.provide("bot", {
       vaultKit: () => VAULT_KIT,
+      registerConnectorTraffic: (id: string, from: string) => {
+        traffic.push({ id, from })
+        return () => {}
+      },
       registerConnectorMinimum: (id: string, minimum: unknown) => {
         minimums.push({ id, minimum })
         return () => {}
@@ -160,13 +165,14 @@ describe("the desktop row", () => {
         return () => {}
       },
     } as unknown as ConnectorHub)
-    return { ctx, registered, minimums }
+    return { ctx, registered, minimums, traffic }
   }
 
   it("registers the connector with connectorHub and its minimum VM spec", async () => {
     const row = mount()
     await apply(row.ctx)
     expect(row.registered.map((definition) => definition.id)).toEqual(["desktop"])
+    expect(row.traffic).toEqual([{ id: "desktop", from: "environment" }])
     expect(row.minimums).toEqual([{ id: "desktop", minimum: { cpus: 2, memoryMiB: 4096 } }])
   })
 

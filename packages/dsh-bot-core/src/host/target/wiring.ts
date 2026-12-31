@@ -11,11 +11,17 @@ import { sameEnvironmentSpec } from "../../shared/environment"
 import type { BotRecord } from "../domain"
 import type { EnvironmentKeeper } from "../environment"
 import type { EnvironmentSpecStore } from "../environment-spec/store"
+import type { HostTrafficRefusal } from "../exits/policy"
+import type { ExitStore } from "../exits/store"
 import type { PresetRealizer } from "../preset/realize"
 import type { BotTable } from "../registry"
 import { BotConnectorStreamsRemoteService } from "../remote"
 import type { VaultAccess } from "../vaults/access"
-import { type ConnectorMinimums, createBotAdmission } from "./admission"
+import {
+  type ConnectorMinimums,
+  type ConnectorTrafficRecords,
+  createBotAdmission,
+} from "./admission"
 import { createBotCapabilities } from "./capabilities"
 import { type ConnectorSubprocess, createBotEnvironment } from "./environment"
 import { createBotEscalation } from "./escalation"
@@ -120,6 +126,9 @@ export interface BotTargetRegistrationDeps {
     botId: string,
   ) => import("../../capabilities-contract").BotIdentity | undefined
   readonly minimums: Pick<ConnectorMinimums, "get" | "subscribe">
+  readonly traffic: Pick<ConnectorTrafficRecords, "get" | "subscribe">
+  readonly hostTrafficRefusal: HostTrafficRefusal
+  readonly routes: Pick<ExitStore, "subscribe">
   readonly specStore: Pick<EnvironmentSpecStore, "get" | "subscribe">
   readonly connectorName: (connectorId: string) => string
   readonly peerTurn: (sessionId: string) => unknown
@@ -150,6 +159,10 @@ export function registerBotTarget(deps: BotTargetRegistrationDeps): BotTargetReg
       deps.realizer.subscribe(() => listener()),
       deps.environmentServices.subscribe(() => listener()),
       deps.minimums.subscribe(() => listener()),
+      deps.traffic.subscribe(() => listener()),
+      deps.routes.subscribe((change) => {
+        if (change.kind === "route") listener()
+      }),
       deps.specStore.subscribe(() => listener()),
     ]
     return () => {
@@ -168,6 +181,8 @@ export function registerBotTarget(deps: BotTargetRegistrationDeps): BotTargetReg
   })
   const admit = createBotAdmission({
     minimums: deps.minimums,
+    traffic: deps.traffic,
+    hostTrafficRefusal: deps.hostTrafficRefusal,
     spec: (botId) => deps.specStore.get(botId),
     connectorName: deps.connectorName,
   })

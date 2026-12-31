@@ -14,6 +14,7 @@ import {
   type BotPresetChange,
   type BotSessionOptions,
 } from "./contract"
+import type { BotExitRecords } from "./exits-contract"
 import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { ChannelCatalog } from "./host/channels/catalog"
 import type { EnvironmentKeeper } from "./host/environment"
@@ -134,6 +135,7 @@ import type { ConnectorAction, ConnectorActionChange } from "./shared/approvals"
 import type { BotView } from "./shared/bots"
 import type { BotChannelField, BotChannelSharedField } from "./shared/channels"
 import type { BotEnvironmentMinimum } from "./shared/environment"
+import type { ConnectorTraffic } from "./shared/exits"
 import type {
   BotModelCatalog,
   BotModelChoice,
@@ -179,6 +181,8 @@ export interface BotBackend {
     connectorId: string,
     minimum: BotEnvironmentMinimum,
   ) => () => void
+  readonly registerConnectorTraffic: (connectorId: string, traffic: ConnectorTraffic) => () => void
+  readonly exitRecords: BotExitRecords
   readonly stayChannelSilent: StayChannelSilent
   readonly schedules: BotSchedulesBackend
   readonly managedSessions: BotManagedSessionsBackend
@@ -315,6 +319,14 @@ export class BotService extends Service implements Bot {
 
   registerConnectorMinimum(connectorId: string, minimum: BotEnvironmentMinimum): () => void {
     return this[BACKEND].registerConnectorMinimum(connectorId, minimum)
+  }
+
+  registerConnectorTraffic(connectorId: string, traffic: ConnectorTraffic): () => void {
+    return this[BACKEND].registerConnectorTraffic(connectorId, traffic)
+  }
+
+  exitRecords(): BotExitRecords {
+    return this[BACKEND].exitRecords
   }
 
   connectorActions(botId: string): readonly ConnectorAction[] {

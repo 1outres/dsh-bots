@@ -8,6 +8,7 @@ import { createChannelsModel } from "./channels-model"
 import { createSharedChannelsFeed } from "./channels-shared/model"
 import { createConnectorPanelsHub, createConnectorPanelsModel } from "./connector-panels/model"
 import { createEnvironmentClient } from "./environment/client"
+import { createExitsClient } from "./exits/client"
 import { createFeedbackFeed } from "./feedback/model"
 import { createGroupsFeed } from "./groups/model"
 import { createHeartbeatClient } from "./heartbeat/client"
@@ -44,6 +45,7 @@ import { channelDefaults, createDialogStores, creationOptions, wireDialogs } fro
 import { wireDrawer } from "./wiring/drawer"
 import { wireDshSettings } from "./wiring/dsh-settings"
 import { wireEnvironment } from "./wiring/environment"
+import { wireExits } from "./wiring/exits"
 import { wireFeedback } from "./wiring/feedback"
 import { wireFiles } from "./wiring/files"
 import { wireGlobalSettings } from "./wiring/global-settings"
@@ -189,6 +191,7 @@ export function apply(ctx: ClientContext): void {
     pending: ctx.uiSession.pendingInteractions,
   })
   const environment = createEnvironmentClient(remote)
+  const exits = createExitsClient(remote)
   const shell = wireShell(ctx, {
     environment,
     classification,
@@ -285,11 +288,12 @@ export function apply(ctx: ClientContext): void {
   wireHeartbeat(ctx, { heartbeat: createHeartbeatClient(remote), screens })
   wireSkills(ctx, { skills: createSkillsClient(remote), screens })
   wireSettingChanges(ctx, { changes: createSettingChangesClient(remote), screens })
-  wireEnvironment(ctx, { environment, screens })
+  wireEnvironment(ctx, { environment, exits, screens })
   wireWebLookup(ctx, webLookup, screens)
   wireSharedChannels(ctx, sharedChannels, screens)
   const vmHost = createVmHostClient(remote)
   wireVmHost(ctx, vmHost, screens)
+  wireExits(ctx, exits, screens)
   wireGroups(ctx, { groups, bots }, screens)
   const feedback = createFeedbackFeed(vaultDeps)
   wireFeedback(ctx, feedback, screens)

@@ -27,6 +27,10 @@
         "required": true,
         "type": "{ reason: string; at: number } | null"
       },
+      "abandoned": {
+        "required": true,
+        "type": "{ place: string; url: string; at: number }[]"
+      },
       "createdAt": {
         "required": true,
         "type": "number"
@@ -40,6 +44,16 @@
       "[shape 2]": {
         "required": true,
         "type": "{ route: { kind: \"exit\"; exitId: string }; releasedFrom: null; hold: { reason: string; at: number } | null; revision: number; updatedAt: number }"
+      }
+    },
+    "meta": {
+      "state": {
+        "required": true,
+        "type": "\"started\" | \"done\""
+      },
+      "at": {
+        "required": true,
+        "type": "number"
       }
     }
   }

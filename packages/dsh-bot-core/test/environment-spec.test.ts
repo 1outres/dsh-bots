@@ -6,6 +6,7 @@ import {
   connectorMinimumNeeds,
   createBotAdmission,
   createConnectorMinimums,
+  createConnectorTraffic,
 } from "../src/host/target/admission"
 import {
   DEFAULT_BOT_ENVIRONMENT_SPEC,
@@ -26,6 +27,11 @@ function setup() {
     now: () => 1,
   })
   return { specs }
+}
+
+const DIRECT_ONLY = {
+  traffic: createConnectorTraffic(),
+  hostTrafficRefusal: () => undefined,
 }
 
 describe("a bot's environment spec", () => {
@@ -188,6 +194,7 @@ describe("a bot's VM minimums of the connector platform", () => {
       minimums,
       spec: () => ({ cpus: 2, memoryMiB: 3072, diskGiB: 10 }),
       connectorName: () => "Desktop",
+      ...DIRECT_ONLY,
     })
     expect(admission(request)).toEqual({
       admitted: false,
@@ -200,6 +207,7 @@ describe("a bot's VM minimums of the connector platform", () => {
         minimums,
         spec: () => ({ cpus: 2, memoryMiB: 4096, diskGiB: 10 }),
         connectorName: () => "Desktop",
+        ...DIRECT_ONLY,
       })(request),
     ).toEqual({ admitted: true })
     expect(
@@ -207,6 +215,7 @@ describe("a bot's VM minimums of the connector platform", () => {
         minimums,
         spec: () => undefined,
         connectorName: () => "Desktop",
+        ...DIRECT_ONLY,
       })(request),
     ).toEqual({
       admitted: false,
@@ -219,7 +228,43 @@ describe("a bot's VM minimums of the connector platform", () => {
         minimums,
         spec: () => ({ cpus: 2, memoryMiB: 1024, diskGiB: 10 }),
         connectorName: () => "Desktop",
+        ...DIRECT_ONLY,
       })({ ...request, connector: "other" }),
     ).toEqual({ admitted: true })
+  })
+})
+
+describe("the connectors of a bot behind an exit", () => {
+  const request = (connector: string) => ({
+    target: { kind: "bot" as const, id: "a1" },
+    entry: {} as never,
+    connector,
+    capabilities: [],
+  })
+
+  it("are only those that said their traffic leaves from the bot's environment", () => {
+    const traffic = createConnectorTraffic()
+    const admission = createBotAdmission({
+      minimums: createConnectorMinimums(),
+      traffic,
+      spec: () => undefined,
+      connectorName: (id) => id,
+      hostTrafficRefusal: () => "the bot uses a VPN exit",
+    })
+    const refused = {
+      admitted: false,
+      reason: { en: "desktop reaches the network from the DSH Host: the bot uses a VPN exit" },
+    }
+    expect(admission(request("desktop"))).toEqual(refused)
+    let changes = 0
+    traffic.subscribe(() => {
+      changes += 1
+    })
+    const off = traffic.register("desktop", "environment")
+    expect(admission(request("desktop"))).toEqual({ admitted: true })
+    expect(() => traffic.register("desktop", "environment")).toThrow(/already/)
+    off()
+    expect(admission(request("desktop"))).toEqual(refused)
+    expect(changes).toBe(2)
   })
 })

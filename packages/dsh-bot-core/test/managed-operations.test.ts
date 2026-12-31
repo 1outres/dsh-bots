@@ -253,6 +253,7 @@ describe("operating managed sessions", () => {
       createInWorkspace: async () => "ws2",
       workspaces: () => [],
       workspace: gate.gate,
+      hostTrafficRefusal: () => undefined,
       route: () => route,
       attachments: async () => [],
       operator: op.operator,

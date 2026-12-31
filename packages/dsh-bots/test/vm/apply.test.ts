@@ -13,11 +13,15 @@ import { Context, Service } from "@deepseek-ai/cordis"
 import type { BotEnvironment } from "@loutres/dsh-bot-core"
 import { describe, expect, it } from "vitest"
 import * as vm from "../../src/vm/index"
+import { fakeRecords } from "./exit/support-records"
 
 class FakeBot extends Service {
   registered: BotEnvironment[] = []
   constructor(ctx: Context) {
     super(ctx, "bot")
+  }
+  exitRecords() {
+    return fakeRecords().records
   }
   registerEnvironment(environment: BotEnvironment) {
     this.registered.push(environment)
@@ -37,6 +41,7 @@ describe("@loutres/dsh-bots/vm", () => {
     await fiber
     expect(bot.registered.map((environment) => environment.id)).toEqual(["incus-vm"])
     expect(bot.registered[0]?.workspace).toBe("/home/bot/workspace")
+    expect(bot.registered[0]?.exits?.support()).toMatchObject({ kind: "unavailable" })
     const rows = bot.registered[0]?.rows({ id: "abc", name: "A", toolExecution: "native" }) ?? []
     expect(rows[0]?.config).toMatchObject({
       host: "dsh-bot-abc",

@@ -68,7 +68,7 @@ describe("what a bot's record and its VM say about its route", () => {
   it("never takes a lost or broken record as the direct route", () => {
     for (const reading of [MISSING, UNREADABLE]) {
       expect(kindOf(reading, onTokyo)).toBe("halt")
-      expect(kindOf(reading, onDirect)).toBe("refuse")
+      expect(kindOf(reading, onDirect)).toBe("halt")
       expect(kindOf(reading, undefined)).toBe("refuse")
     }
   })

@@ -150,9 +150,32 @@ export function planExit(request: ExitRequest): ExitPlan {
       relay: config.relay,
       links: [],
       quarantine: null,
+      abandoned: [],
       createdAt: request.now,
     },
   }
+}
+
+function linkProblem(
+  { exits, exitId, botId, present }: LinkRequest,
+  record: ExitRecord,
+  { network }: ExitLinkRecord,
+): string | undefined {
+  const own = present.gateways.find((gateway) => gateway.exitId === exitId)
+  if (own !== undefined && own.publicKey !== record.publicKey) {
+    return `the gateway of the exit "${exitId}" has another key`
+  }
+  const beside = [
+    ...present.gateways.filter((gateway) => gateway.exitId !== exitId),
+    ...present.bots.filter((bot) => bot.botId !== botId),
+  ].some((vm) => vm.networks.includes(network))
+  if (beside) return `another VM is on ${network}, the network of bot ${botId}`
+  const bot = present.bots.find((candidate) => candidate.botId === botId)
+  const exitNetworks = new Set<string | undefined>([
+    ...present.exitNetworks,
+    ...linksOf(exits).map((link) => link.network),
+  ])
+  return bot === undefined ? undefined : botProblem(bot, exits, exitNetworks)
 }
 
 function freeSlot(taken: readonly ExitLinkRecord[]): number | undefined {
@@ -161,12 +184,15 @@ function freeSlot(taken: readonly ExitLinkRecord[]): number | undefined {
   return undefined
 }
 
-export function linkBot({ exits, exitId, botId, present }: LinkRequest): ExitPlan {
+export function linkBot(request: LinkRequest): ExitPlan {
+  const { exits, exitId, botId, present } = request
   const record = exits.get(exitId)
   if (record === undefined) return refused("no-exit")
-  const problem = recordProblem(exits, present)
+  const link = record.links.find((candidate) => candidate.botId === botId)
+  const problem =
+    link === undefined ? recordProblem(exits, present) : linkProblem(request, record, link)
   if (problem !== undefined) return refused("unrecorded", problem)
-  if (record.links.some((link) => link.botId === botId)) return { ok: true, record }
+  if (link !== undefined) return { ok: true, record }
   if (record.links.length >= MAX_LINKS) return refused("full")
   const taken = linksOf(exits)
   const inUse = new Set<string | undefined>([

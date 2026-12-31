@@ -140,6 +140,7 @@ vi.mock("../src/host/remote", () => ({
       environmentPanels.push(panel)
     }
   },
+  BotExitsRemoteService: class {},
   BotEnvironmentHostRemoteService: class {
     constructor(_ctx: unknown, panel: EnvironmentHostPanel) {
       environmentHostPanels.push(panel)

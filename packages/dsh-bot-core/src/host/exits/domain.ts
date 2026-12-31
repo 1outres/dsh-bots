@@ -42,8 +42,19 @@ export const exitRecordSchema = z.strictObject({
     )
     .readonly(),
   quarantine: holdSchema,
+  abandoned: z.array(z.strictObject({ place: id, url: id, at }).readonly()).readonly(),
   createdAt: at,
 }) satisfies z.ZodType<ExitRecord>
+
+export interface ExitsMetaRecord {
+  readonly state: "started" | "done"
+  readonly at: number
+}
+
+export const exitsMetaRecordSchema = z.strictObject({
+  state: z.enum(["started", "done"]),
+  at,
+}) satisfies z.ZodType<ExitsMetaRecord>
 
 export const EXITS_DOMAIN = {
   name: "dsh_bot_exits",
@@ -53,5 +64,6 @@ export const EXITS_DOMAIN = {
   tables: {
     exits: { valueSchema: exitRecordSchema },
     routes: { valueSchema: routeRecordSchema },
+    meta: { valueSchema: exitsMetaRecordSchema },
   },
 } as const

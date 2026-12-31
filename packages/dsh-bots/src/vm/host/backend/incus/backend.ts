@@ -1,10 +1,11 @@
+import { autostart, EXIT_TAG, networkOf } from "../../exit/nics"
 import type {
   CapacityRequest,
   ImageBackend,
   InstanceBackend,
   InstanceChange,
   InstanceRecord,
-  InstanceStatus,
+  InstanceShape,
   VmBackend,
   WorkspaceBackend,
   WorkspaceRecord,
@@ -13,9 +14,12 @@ import { CONFIG_BOT_ID, CONFIG_ORPHANED, CONFIG_OWNER } from "../tags"
 import { allocationOf, capacityOf } from "./capacity"
 import { backendCheckOf, checkIncus, type IncusDeclaration, type IncusOrigin } from "./check"
 import type { IncusClient, IncusInstance, IncusVolume } from "./client"
+import { NIC_DEVICE } from "./devices"
+import { createIncusExits } from "./exits"
 import { layoutOf, WORKSPACE_BY_ID } from "./layout"
 import { reconfigure } from "./reconfigure"
 import { CPU_KEY, instanceSizesOf, MEMORY_KEY, MIB, SIZE_KEY, sizeBytesOf } from "./sizes"
+import { statusOf } from "./status"
 
 export interface IncusBackendOptions {
   readonly incus: IncusClient
@@ -28,10 +32,22 @@ export const SSHD_COMMAND = ["/usr/sbin/sshd", "-i"] as const
 
 const BASE_IMAGE_KEY = "volatile.base_image"
 
-const STATUS: Readonly<Record<string, InstanceStatus>> = {
-  Running: "running",
-  Stopped: "stopped",
-  Frozen: "frozen",
+function requireRoute(
+  instance: IncusInstance,
+  { attachment }: InstanceShape,
+  exitNetworks: readonly string[],
+): void {
+  const tag = instance.config[EXIT_TAG]
+  const network = networkOf(instance.devices[NIC_DEVICE] ?? {})
+  const there =
+    attachment.kind === "exit"
+      ? tag === attachment.exitId && network === attachment.network
+      : (tag === undefined || tag === "") && !exitNetworks.includes(network ?? "")
+  if (!there) {
+    throw new Error(
+      `the VM "${instance.name}" is not on the route it should have; only a switch may change it`,
+    )
+  }
 }
 
 const tagsOf = (config: Readonly<Record<string, string>>) => ({
@@ -46,7 +62,7 @@ function instanceRecordOf(instance: IncusInstance): InstanceRecord {
   return {
     name: instance.name,
     ...tagsOf(instance.config),
-    status: STATUS[instance.status] ?? "other",
+    status: statusOf(instance.status),
     statusText: instance.status,
     cpus: sizes.cpus,
     memoryMiB: memoryMiB !== undefined && Number.isSafeInteger(memoryMiB) ? memoryMiB : undefined,
@@ -91,6 +107,13 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
     return found
   }
 
+  async function planOf(shape: InstanceShape, signal?: AbortSignal) {
+    const found = await instanceOf(shape.name, signal)
+    const now = await declaration(signal)
+    requireRoute(found, shape, now.exitNetworks)
+    return reconfigure(found, layoutOf(shape, now))
+  }
+
   const instances: InstanceBackend = {
     async list(owner, signal) {
       return (await incus.instances(signal))
@@ -115,6 +138,7 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
           image: spec.image,
           profiles: [],
           config: {
+            ...(spec.attachment.kind === "exit" ? autostart(false).config : {}),
             ...layout.config,
             "cloud-init.user-data": spec.userData,
             [CONFIG_BOT_ID]: spec.botId,
@@ -127,8 +151,7 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
       )
     },
     async change(shape, signal): Promise<InstanceChange> {
-      const found = await instanceOf(shape.name, signal)
-      const plan = reconfigure(found, layoutOf(shape, await declaration(signal)))
+      const plan = await planOf(shape, signal)
       const change = plan.change
       if (change === undefined) return { kind: "none" }
       const what = [
@@ -140,8 +163,7 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
       return { kind: plan.restarts ? "restart" : "live", what }
     },
     async conform(shape, signal) {
-      const found = await instanceOf(shape.name, signal)
-      const plan = reconfigure(found, layoutOf(shape, await declaration(signal)))
+      const plan = await planOf(shape, signal)
       if (plan.change !== undefined) await incus.update(shape.name, plan.change, signal)
     },
     async start(name, signal) {
@@ -246,6 +268,7 @@ export function createIncusBackend(options: IncusBackendOptions): VmBackend {
     instances,
     workspaces,
     images,
+    exits: createIncusExits({ incus, declaration }),
     guest: {
       sshd: "inetd",
       async open(instance, signal) {

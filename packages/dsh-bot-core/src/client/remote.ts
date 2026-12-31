@@ -12,6 +12,7 @@ import type {
 } from "../shared/channels"
 import type { BotEnvironmentApi, BotEnvironmentView } from "../shared/environment"
 import type { BotEnvironmentHostApi, BotEnvironmentHostState } from "../shared/environment-host"
+import type { BotExitsApi, BotExitsView } from "../shared/exits"
 import type { BotFeedbackApi, BotFeedbackView } from "../shared/feedback"
 import type { BotFilesApi } from "../shared/files-api"
 import type { BotHeartbeatApi, BotHeartbeatView } from "../shared/heartbeat"
@@ -143,6 +144,10 @@ export interface BotEnvironmentHostRemote extends Remoted<Omit<BotEnvironmentHos
   watch(): StreamHandle<BotEnvironmentHostState>
 }
 
+export interface BotExitsRemote extends Remoted<Omit<BotExitsApi, "watch">> {
+  watch(): StreamHandle<BotExitsView>
+}
+
 export interface BotOnboardingRemote extends Remoted<Omit<BotOnboardingApi, "watch">> {
   watch(): StreamHandle<BotOnboardingView>
 }
@@ -195,6 +200,7 @@ export interface BotCoreRemote {
   readonly botNotes: BotNotesRemote
   readonly botEnvironment: BotEnvironmentRemote
   readonly botEnvironmentHost: BotEnvironmentHostRemote
+  readonly botExits: BotExitsRemote
   readonly botOnboarding: BotOnboardingRemote
   readonly botVaults: BotVaultsRemote
   readonly botInquiries: BotInquiriesRemote

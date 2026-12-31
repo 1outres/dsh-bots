@@ -44,6 +44,8 @@ export interface PlacementScopeDeps {
   secretOf(kind: VmBackendKind): SecretStore
   connect(placement: StoredPlacement, secret: string): BackendConnection
   placeOf(placement: StoredPlacement): string
+  leaving(placement: StoredPlacement): Promise<void>
+  arrived(): void
 }
 
 export interface ActivePlacement {
@@ -115,6 +117,16 @@ export function createPlacementScope(deps: PlacementScopeDeps): PlacementScope {
     )
   }
 
+  async function moving(change: () => Promise<void>): Promise<void> {
+    const reading = await deps.store.read().catch(() => undefined)
+    try {
+      if (reading?.kind === "placed") await deps.leaving(reading.placement)
+      await change()
+    } finally {
+      deps.arrived()
+    }
+  }
+
   async function previousKind(): Promise<VmBackendKind | undefined> {
     const reading = await deps.store.read()
     return reading.kind === "placed" ? reading.placement.backend.kind : undefined
@@ -142,27 +154,29 @@ export function createPlacementScope(deps: PlacementScopeDeps): PlacementScope {
     async secretUsable(kind) {
       await deps.secretOf(kind).read()
     },
-    async choose(placement, secret) {
-      const before = await previousKind().catch(() => undefined)
-      await deps.secretOf(placement.backend.kind).write(secret)
-      if (before !== undefined && before !== placement.backend.kind) {
-        await deps.secretOf(before).clear()
-      }
-      await deps.store.write(placement)
-      drop()
-      latest = deps.placeOf(placement)
-    },
+    choose: (placement, secret) =>
+      moving(async () => {
+        const before = await previousKind().catch(() => undefined)
+        await deps.secretOf(placement.backend.kind).write(secret)
+        if (before !== undefined && before !== placement.backend.kind) {
+          await deps.secretOf(before).clear()
+        }
+        await deps.store.write(placement)
+        drop()
+        latest = deps.placeOf(placement)
+      }),
     async rewrite(placement) {
       await deps.store.write(placement)
       drop()
     },
-    async clear() {
-      const before = await previousKind().catch(() => undefined)
-      if (before !== undefined) await deps.secretOf(before).clear()
-      await deps.store.clear()
-      drop()
-      latest = undefined
-    },
+    clear: () =>
+      moving(async () => {
+        const before = await previousKind().catch(() => undefined)
+        if (before !== undefined) await deps.secretOf(before).clear()
+        await deps.store.clear()
+        drop()
+        latest = undefined
+      }),
     close: drop,
   }
 }

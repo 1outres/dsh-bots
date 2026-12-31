@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { BotEnvironment, BotEnvironmentTarget, EnsureOptions } from "../src/contract"
 import { createEnvironmentKeeper, workspaceProblem } from "../src/host/environment"
 import { DEFAULT_BOT_ENVIRONMENT_SPEC } from "../src/shared/environment"
+import { type BotRouteRecord, EnvironmentHeldError } from "../src/shared/exits"
 import type { BotToolExecution } from "../src/shared/tool-execution"
 import { TEST_ALLOWANCE } from "./support/environment"
 
@@ -83,7 +84,16 @@ function fakeEnvironment(id = "vm") {
   }
 }
 
+const ROUTE: BotRouteRecord = {
+  route: { kind: "direct" },
+  releasedFrom: null,
+  hold: null,
+  revision: 1,
+  updatedAt: 1,
+}
+
 function setup(ids: string[] = ["a"]) {
+  const routes = new Map<string, BotRouteRecord>(ids.map((id) => [id, ROUTE]))
   const bots = new Map<string, { name: string; toolExecution: BotToolExecution }>(
     ids.map((id) => [id, { name: id.toUpperCase(), toolExecution: "native" }]),
   )
@@ -99,6 +109,7 @@ function setup(ids: string[] = ["a"]) {
       return bot === undefined ? undefined : { id, ...bot }
     },
     spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
+    route: (id) => routes.get(id),
     adopt: async () => {},
     botIds: () => bots.keys(),
     held: (id) => held.has(id),
@@ -114,8 +125,55 @@ function setup(ids: string[] = ["a"]) {
   })
   keeper.subscribe((id) => changed.push(id))
   keeper.onActivity((id) => activity.push(id))
-  return { bots, clock, released, changed, warnings, held, activity, keeper }
+  return { bots, routes, clock, released, changed, warnings, held, activity, keeper }
 }
+
+describe("a bot's route in its environment", () => {
+  it("is handed to ensure, and so is its absence", async () => {
+    const { keeper, routes } = setup(["a", "b"])
+    routes.delete("b")
+    await keeper.sync()
+    const fake = fakeEnvironment()
+    keeper.register(fake.environment)
+    await settle()
+    expect(fake.calls.map((call) => call.target.route)).toEqual([ROUTE, null])
+  })
+
+  it("makes a running bot not ready before it moves", async () => {
+    const { keeper, changed } = setup()
+    await keeper.sync()
+    const fake = fakeEnvironment()
+    keeper.register(fake.environment)
+    await settle()
+    fake.finish("a")
+    await settle()
+    expect(keeper.status("a")).toEqual({ ready: true })
+    changed.length = 0
+    keeper.reroute("a")
+    expect(keeper.status("a")).toMatchObject({ ready: false, pending: true })
+    expect(changed).toEqual(["a"])
+    await settle()
+    expect(fake.calls).toHaveLength(2)
+  })
+
+  it("is not tried again on its own while the bot is held", async () => {
+    const { keeper, clock } = setup()
+    await keeper.sync()
+    const fake = fakeEnvironment()
+    keeper.register(fake.environment)
+    await settle()
+    fake.finish("a", new EnvironmentHeldError("the bot is on hold"))
+    await settle()
+    expect(keeper.status("a")).toMatchObject({
+      ready: false,
+      problem: expect.stringContaining("on hold"),
+    })
+    expect(clock.delays()).toEqual([60_000])
+    keeper.reroute("a")
+    await settle()
+    expect(fake.calls).toHaveLength(2)
+  })
+})
 
 describe("createEnvironmentKeeper", () => {
   it("is not ready without an environment (fail closed), pending", async () => {
@@ -132,8 +190,20 @@ describe("createEnvironmentKeeper", () => {
     keeper.register(fake.environment)
     await settle()
     expect(fake.calls.map((call) => call.target)).toEqual([
-      { id: "a", name: "A", toolExecution: "native", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
-      { id: "b", name: "B", toolExecution: "native", spec: DEFAULT_BOT_ENVIRONMENT_SPEC },
+      {
+        id: "a",
+        name: "A",
+        toolExecution: "native",
+        spec: DEFAULT_BOT_ENVIRONMENT_SPEC,
+        route: ROUTE,
+      },
+      {
+        id: "b",
+        name: "B",
+        toolExecution: "native",
+        spec: DEFAULT_BOT_ENVIRONMENT_SPEC,
+        route: ROUTE,
+      },
     ])
     expect(keeper.status("a")).toMatchObject({
       ready: false,
@@ -184,6 +254,7 @@ describe("createEnvironmentKeeper", () => {
       name: "A",
       toolExecution: "ptc",
       spec: DEFAULT_BOT_ENVIRONMENT_SPEC,
+      route: ROUTE,
     })
     fake.finish("a", new Error("no bootstrap"))
     await expect(prepared).rejects.toThrow("no bootstrap")
@@ -441,6 +512,7 @@ describe("createEnvironmentKeeper, configured", () => {
     const keeper = createEnvironmentKeeper({
       target: () => undefined,
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
+      route: () => ROUTE,
       adopt: async () => {},
       botIds: () => [],
       held: () => false,
@@ -460,6 +532,7 @@ describe("createEnvironmentKeeper, configured", () => {
     const keeper = createEnvironmentKeeper({
       target: (id) => ({ id, name: id, toolExecution: "native" }),
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
+      route: () => ROUTE,
       adopt: async () => {},
       botIds: () => ["a"],
       held: () => false,
@@ -481,6 +554,7 @@ describe("createEnvironmentKeeper, configured", () => {
     const keeper = createEnvironmentKeeper({
       target: (id) => (bots.has(id) ? { id, name: id, toolExecution: "native" } : undefined),
       spec: () => DEFAULT_BOT_ENVIRONMENT_SPEC,
+      route: () => ROUTE,
       adopt: async () => {},
       botIds: () => bots,
       held: () => false,

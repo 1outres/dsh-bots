@@ -72,6 +72,7 @@ function fakeHost(fails: Partial<Record<SwitchStage | "halt", "throw" | Verdict>
     checkBot: async () => verdict("check-bot", () => PASS),
     async halt() {
       step("halt")
+      configure(false)
       stop()
     },
   }
@@ -94,34 +95,29 @@ describe("moving a bot's VM to an exit", () => {
     })
   })
 
-  it("leaves the VM as it is when the exit is not ready", async () => {
+  it("stops the VM before it looks at the exit, and keeps it stopped when that is not ready", async () => {
     for (const failure of ["throw", OUTAGE, LEAK] as const) {
       const host = fakeHost({ "check-route": failure })
       expect(await runSwitch(host.ports, live())).toMatchObject({
         kind: "held",
         stage: "check-route",
-        vm: "untouched",
+        vm: "stopped",
         leak: failure === LEAK,
       })
-      expect(host.calls).toEqual(["check-route"])
+      expect(host.calls).toEqual(["disarm", "quiesce", "stop", "check-route", "halt"])
       expect(host.vm().devices.eth0).toEqual(DIRECT_NIC)
     }
   })
 
-  it("leaves the VM as it is when its autostart cannot be turned off", async () => {
-    const host = fakeHost({ disarm: "throw" })
-    expect(await runSwitch(host.ports, live())).toMatchObject({ stage: "disarm", vm: "untouched" })
-    expect(host.vm().status).toBe("Running")
-  })
-
-  const later = SWITCH_STAGES.filter((stage) => stage !== "check-route" && stage !== "disarm")
-
-  it.each(later)("does not come back when the host restarts after %s failed", async (stage) => {
-    const host = fakeHost({ [stage]: "throw" })
-    await runSwitch(host.ports, live())
-    host.rebootHost()
-    expect(host.vm().status).toBe("Stopped")
-  })
+  it.each(SWITCH_STAGES)(
+    "does not come back when the host restarts after %s failed",
+    async (stage) => {
+      const host = fakeHost({ [stage]: "throw" })
+      await runSwitch(host.ports, live())
+      host.rebootHost()
+      expect(host.vm().status).toBe("Stopped")
+    },
+  )
 
   it("comes back with the host once it passed", async () => {
     const host = fakeHost()
@@ -130,7 +126,7 @@ describe("moving a bot's VM to an exit", () => {
     expect(host.vm().status).toBe("Running")
   })
 
-  it.each(later)("keeps the VM stopped when %s fails", async (stage) => {
+  it.each(SWITCH_STAGES)("keeps the VM stopped when %s fails", async (stage) => {
     const host = fakeHost({ [stage]: "throw" })
     expect(await runSwitch(host.ports, live())).toEqual({
       kind: "held",
@@ -193,7 +189,7 @@ describe("moving a bot's VM to an exit", () => {
     }
     const outcome = await runSwitch(ports, abort.signal)
     expect(outcome).toMatchObject({ kind: "held", stage, reason: "cancelled" })
-    if (stage !== "check-route" && stage !== "disarm") expect(host.vm().status).toBe("Stopped")
+    expect(host.vm().status).toBe("Stopped")
     expect(host.starts).not.toContain("dsh-bots")
   })
 })

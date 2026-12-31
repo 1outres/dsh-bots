@@ -49,3 +49,9 @@ export const RUNNING_ACTIONS: ReadonlySet<SessionAction["kind"]> = new Set([
   "goal",
   "command",
 ])
+
+export const HOST_TRAFFIC_ACTIONS: ReadonlySet<SessionAction["kind"]> = new Set([
+  ...RUNNING_ACTIONS,
+  "answer",
+  "fork",
+])

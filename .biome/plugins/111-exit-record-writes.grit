@@ -1,0 +1,12 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `exits`, `$_.exits`, `$_?.exits`,
+    `exitRoutes`, `$_.exitRoutes`, `$_?.exitRoutes`,
+    `exitsMeta`, `$_.exitsMeta`, `$_?.exitsMeta`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 111: do not write the VPN exit tables here; go through the exit store (host/exits/store.ts), which serializes writes, moves earlier bots to the direct route once only and refuses to remove an exit a bot uses."
+  )
+}

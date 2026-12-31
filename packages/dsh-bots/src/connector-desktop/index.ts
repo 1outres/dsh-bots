@@ -79,6 +79,10 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.provide(BOT_DESKTOP_SERVICE, control)
   ctx.effect(() => hub.registerConnector(connector), "desktop: connector")
   ctx.effect(
+    () => bot.registerConnectorTraffic(DESKTOP_CONNECTOR_ID, "environment"),
+    "desktop: where its traffic leaves",
+  )
+  ctx.effect(
     () => bot.registerConnectorMinimum(DESKTOP_CONNECTOR_ID, DESKTOP_MINIMUM_SPEC),
     "desktop: minimum VM spec",
   )

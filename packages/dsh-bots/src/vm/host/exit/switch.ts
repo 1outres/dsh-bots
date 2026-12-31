@@ -1,10 +1,10 @@
 import type { Verdict } from "./verdict"
 
 export const SWITCH_STAGES = [
-  "check-route",
   "disarm",
   "quiesce",
   "stop",
+  "check-route",
   "rewire",
   "verify-wiring",
   "start",
@@ -34,10 +34,8 @@ export type SwitchOutcome =
       readonly stage: SwitchStage
       readonly reason: string
       readonly leak: boolean
-      readonly vm: "untouched" | "stopped" | "unknown"
+      readonly vm: "stopped" | "unknown"
     }
-
-const BEFORE_THE_VM_CHANGES: readonly SwitchStage[] = ["check-route", "disarm"]
 
 type StageRunner = (ports: SwitchPorts, signal: AbortSignal) => Promise<Verdict | undefined>
 
@@ -101,9 +99,6 @@ async function held(
   failure: StageFailure,
   ports: SwitchPorts,
 ): Promise<SwitchOutcome> {
-  if (BEFORE_THE_VM_CHANGES.includes(stage)) {
-    return { kind: "held", stage, ...failure, vm: "untouched" }
-  }
   try {
     await ports.halt()
     return { kind: "held", stage, ...failure, vm: "stopped" }

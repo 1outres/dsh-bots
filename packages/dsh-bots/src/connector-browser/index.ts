@@ -7,6 +7,7 @@ import { GENERATED_SERVER } from "./host/catalog"
 import { createBrowserConnector } from "./host/connector"
 import type { BrowserInstallation } from "./host/preparation"
 import type { DesktopOperated } from "./host/tool"
+import { BROWSER_CONNECTOR_ID } from "./shared/connector"
 
 export { GENERATED_SERVER } from "./host/catalog"
 export { createBrowserConnector } from "./host/connector"
@@ -80,4 +81,8 @@ export async function apply(ctx: Context): Promise<void> {
     deadline: (ms) => AbortSignal.timeout(ms),
   })
   ctx.effect(() => hub.registerConnector(connector), "browser: connector")
+  ctx.effect(
+    () => bot.registerConnectorTraffic(BROWSER_CONNECTOR_ID, "environment"),
+    "browser: where its traffic leaves",
+  )
 }

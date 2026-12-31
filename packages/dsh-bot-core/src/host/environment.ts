@@ -1,6 +1,7 @@
 import type { BotEnvironment, BotEnvironmentBot, BotEnvironmentTarget } from "../contract"
 import type { EnvironmentPhase } from "../shared/bots"
 import type { BotEnvironmentSpec } from "../shared/environment"
+import { type BotRouteRecord, EnvironmentHeldError } from "../shared/exits"
 import type { EnvironmentLayer } from "./preset/types"
 
 export type EnvironmentStatus =
@@ -18,6 +19,7 @@ export type RemovalStatus =
 export interface EnvironmentKeeperDeps {
   target(botId: string): BotEnvironmentBot | undefined
   spec(botId: string): BotEnvironmentSpec | undefined
+  route(botId: string): BotRouteRecord | undefined
   adopt(botId: string, inspected: BotEnvironmentSpec | undefined): Promise<void>
   botIds(): Iterable<string>
   held(botId: string): boolean
@@ -38,6 +40,7 @@ export interface EnvironmentKeeper {
   prepare(bot: BotEnvironmentBot, signal?: AbortSignal): Promise<void>
   ensured(botId: string): BotEnvironmentTarget | undefined
   reconcile(botId: string): void
+  reroute(botId: string): void
   status(botId: string): EnvironmentStatus
   progress(botId: string): EnvironmentPhase | undefined
   ensuring(botId: string): boolean
@@ -149,7 +152,13 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
     }
     const spec = deps.spec(bot.id)
     if (spec === undefined) throw new Error("the bot has no spec")
-    return { id: bot.id, name: bot.name, toolExecution: bot.toolExecution, spec }
+    return {
+      id: bot.id,
+      name: bot.name,
+      toolExecution: bot.toolExecution,
+      spec,
+      route: deps.route(bot.id) ?? null,
+    }
   }
 
   const setStatus = (botId: string, entry: Tracked, status: EnvironmentStatus) => {
@@ -219,6 +228,10 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
         (error: unknown) => {
           if (!current()) return
           entry.controller = undefined
+          if (error instanceof EnvironmentHeldError) {
+            setStatus(botId, entry, { ready: false, problem: describe(error) })
+            return
+          }
           entry.failures += 1
           const delay = backoff(entry.failures)
           const problem = `the bot's environment could not be prepared: ${describe(error)}`
@@ -237,6 +250,16 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
           setStatus(botId, entry, { ready: false, problem })
         },
       )
+  }
+
+  const restart = (botId: string) => {
+    const entry = tracked.get(botId)
+    if (closed || entry === undefined) return
+    halt(entry)
+    entry.failures = 0
+    entry.warned = undefined
+    if (environment !== undefined) setStatus(botId, entry, preparing(environment))
+    start(botId)
   }
 
   const orphan = (botId: string) => {
@@ -414,6 +437,8 @@ export function createEnvironmentKeeper(deps: EnvironmentKeeperDeps): Environmen
       if (closed || !tracked.has(botId)) return
       start(botId)
     },
+
+    reroute: restart,
 
     status(botId) {
       if (environment === undefined) return NO_ENVIRONMENT

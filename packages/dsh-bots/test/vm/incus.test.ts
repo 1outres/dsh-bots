@@ -81,6 +81,61 @@ describe("createIncusClient", () => {
     expect(await client.instance("dsh-bot-x")).toBeUndefined()
   })
 
+  it("removes the devices an update names", async () => {
+    const found = {
+      name: "gw",
+      architecture: "x86_64",
+      description: "",
+      ephemeral: false,
+      stateful: false,
+      profiles: [],
+      config: {},
+      devices: { lan1: { type: "nic" }, lan2: { type: "nic" }, root: { type: "disk" } },
+    }
+    const { send, calls } = transport({
+      "GET /1.0/instances/gw?project=bots": sync(found),
+      "PUT /1.0/instances/gw?project=bots": sync({}),
+    })
+    const client = createIncusClient({
+      transport: send,
+      project: "bots",
+      operationTimeoutMs: 5_000,
+      requestTimeoutMs: 5_000,
+    })
+    await client.update("gw", {
+      devices: { lan3: { type: "nic" } },
+      removedDevices: ["lan1"],
+    })
+    expect(calls[1]?.body).toMatchObject({
+      devices: { lan2: { type: "nic" }, lan3: { type: "nic" }, root: { type: "disk" } },
+    })
+    expect(JSON.stringify(calls[1]?.body)).not.toContain("lan1")
+  })
+
+  it("reads a bridge's MAC and IPv4 addresses, and fails without a MAC", async () => {
+    const { send } = transport({
+      "GET /1.0/networks/dsh-bots/state?project=bots": sync({
+        hwaddr: "10:66:6a:ff:00:00",
+        addresses: [
+          { family: "inet", address: "10.240.81.1", netmask: "24", scope: "global" },
+          { family: "inet6", address: "fe80::1", netmask: "64", scope: "link" },
+        ],
+      }),
+      "GET /1.0/networks/bad/state?project=bots": sync({ addresses: null }),
+    })
+    const client = createIncusClient({
+      transport: send,
+      project: "bots",
+      operationTimeoutMs: 5_000,
+      requestTimeoutMs: 5_000,
+    })
+    expect(await client.networkState("dsh-bots")).toEqual({
+      mac: "10:66:6a:ff:00:00",
+      ipv4: ["10.240.81.1"],
+    })
+    await expect(client.networkState("bad")).rejects.toThrow(/MAC address/)
+  })
+
   it("updates an instance by writing its whole config and devices back", async () => {
     const current = {
       name: "dsh-bot-x",

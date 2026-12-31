@@ -110,6 +110,7 @@ const spec = (botId: string) => ({
   userData: "#cloud-config\n{}\n",
   resources: { cpus: 2, memoryMiB: 2048, rootDiskGiB: 16 },
   workspace: `dsh-bot-${botId}-workspace`,
+  attachment: { kind: "direct" as const },
 })
 
 describe("the Proxmox backend", () => {

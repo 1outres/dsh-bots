@@ -24,6 +24,7 @@ import {
   type EnvironmentSettings,
   type RunCommand,
 } from "./host/environment"
+import { createExitManager } from "./host/exit/manager"
 import { BOT_VM_SERVICE, type BotVmFaults } from "./host/fault"
 import { createImporter } from "./host/image/importer"
 import { createImageManager, type ImageManager } from "./host/image/manager"
@@ -39,6 +40,7 @@ import {
 import { type BackendConnection, createPlacementScope } from "./host/placement/scope"
 import {
   clientKeyRecord,
+  exitKeyRecord,
   proxmoxTokenRecord,
   recordSecretStore,
   type SecretRecords,
@@ -66,6 +68,7 @@ import { localShell, sshShell } from "./node/setup-shell"
 import { SSH_CONNECTION_DEFAULTS } from "./node/ssh/connection"
 import { generateSetupKey, pinnedHostKey, scanHostKeys } from "./node/ssh-tools"
 import { tcpGuest, tcpReach } from "./node/tcp-guest"
+import { publicKeyOf } from "./node/wireguard-key"
 
 export const name = "bot-vm"
 const BOT = "bot"
@@ -95,6 +98,8 @@ export interface Config {
   imageBaseUrl: string
   imageManifestSha256: string
   imageUploadTimeoutMs: number
+  exitImage: string
+  exitCheckIntervalMs: number
   rootDiskGiB: number
   instancePrefix: string
   hostAliasPrefix: string
@@ -164,6 +169,16 @@ export const Config: z<Config> = z.object({
     .number()
     .default(3_600_000)
     .description("Deadline of sending the base image to the VM host."),
+  exitImage: z
+    .string()
+    .default("dsh-bot-exit")
+    .description(
+      "Name of the image the gateways of VPN exits start from (an image alias in Incus). It is built and imported by hand: docs/specs/bot-exit.md.",
+    ),
+  exitCheckIntervalMs: z
+    .number()
+    .default(60_000)
+    .description("How often every VPN exit is checked. It must be greater than 0."),
   rootDiskGiB: z
     .number()
     .default(16)
@@ -477,6 +492,9 @@ export function imageManagerOf(
 }
 
 export function apply(ctx: Context, config: Config): void {
+  if (!(config.exitCheckIntervalMs > 0)) {
+    throw new Error("exitCheckIntervalMs must be greater than 0")
+  }
   const stateDir = expandHome(config.stateDir)
   const settings = settingsOf(config, config.owner === "" ? ownerOf(stateDir) : config.owner)
   let records: SecretRecords | undefined
@@ -577,6 +595,9 @@ export function apply(ctx: Context, config: Config): void {
     secretOf: (kind) => secrets[kind],
     connect,
     placeOf: ({ backend }) => (backend.kind === "incus" ? backend.project : proxmoxPlace(backend)),
+    leaving: (placement) =>
+      exits.leave({ place: placeIdOf(placement), url: placement.backend.url }),
+    arrived: () => exits.rehome(),
   })
   ctx.effect(() => () => scope.close(), "bot-vm: VM host connections")
   const images = imageManagerOf(
@@ -587,10 +608,33 @@ export function apply(ctx: Context, config: Config): void {
     log,
   )
   ctx.effect(() => () => images.close(), "bot-vm: base image")
+  const lifetime = new AbortController()
+  ctx.effect(() => () => lifetime.abort(), "bot-vm: upkeep")
+  const bot = botOf(ctx)
+  const exits = createExitManager(
+    { owner: settings.owner, image: config.exitImage },
+    {
+      backend: () => scope.backend(),
+      place: async () => placeIdOf((await scope.current()).placement),
+      records: bot.exitRecords(),
+      secretOf: (exitId) =>
+        recordSecretStore(
+          credentialRecords(() => records),
+          exitKeyRecord(name, exitId),
+        ),
+      publicKeyOf,
+      newId: () => `vpn-${randomBytes(2).toString("hex")}`,
+      sleep,
+      now: Date.now,
+      log,
+      signal: lifetime.signal,
+    },
+  )
   const environment = createVmEnvironment(settings, {
     backend: () => scope.backend(),
     place: async () => placeIdOf((await scope.current()).placement),
     image: images,
+    exits: { ...exits, records: bot.exitRecords() },
     egress: (botId, report) => host?.egress(botId, report),
     hostRipgrep,
     files: nodeFiles,
@@ -700,7 +744,6 @@ export function apply(ctx: Context, config: Config): void {
     .catch((error: unknown) =>
       ctx.logger.warn(`bot-vm: looking at the VM host failed: ${String(error)}`),
     )
-  const bot = botOf(ctx)
   ctx.effect(() => {
     const relay = startGuestRelay({
       socket: guestRelaySocketOf(stateDir),
@@ -716,10 +759,19 @@ export function apply(ctx: Context, config: Config): void {
   ctx.provide(BOT_VM_SERVICE, {
     fault: (botId, reason) => environment.fault(botId, reason),
   } satisfies BotVmFaults)
-  ctx.effect(() => bot.registerEnvironment({ ...environment, host: vmHost }), "bot-vm: environment")
-
-  const lifetime = new AbortController()
-  ctx.effect(() => () => lifetime.abort(), "bot-vm: upkeep")
+  ctx.effect(
+    () => exits.onStandingChange((exitId) => environment.exitChanged(exitId)),
+    "bot-vm: exits that work again or stop working",
+  )
+  ctx.effect(
+    () =>
+      bot.registerEnvironment({
+        ...environment,
+        host: vmHost,
+        exits: { ...exits, heldExit: (botId) => exits.heldExit(environment.instanceOf(botId)) },
+      }),
+    "bot-vm: environment",
+  )
   const warn = (what: string) => (error: unknown) => {
     if (!lifetime.signal.aborted) ctx.logger.warn(`bot-vm: ${what}: ${String(error)}`)
   }
@@ -758,6 +810,22 @@ export function apply(ctx: Context, config: Config): void {
       "bot-vm: clean-up",
     )
   }
+  let checking = false
+  const checkExits = () => {
+    if (checking) return
+    checking = true
+    void exits
+      .check()
+      .then(() => environment.checkRoutes())
+      .catch(warn("checking the VPN exits failed"))
+      .finally(() => {
+        checking = false
+      })
+  }
+  checkExits()
+  const exitTimer = setInterval(checkExits, config.exitCheckIntervalMs)
+  exitTimer.unref()
+  ctx.effect(() => () => clearInterval(exitTimer), "bot-vm: exits")
   if (config.watchIntervalMs > 0) {
     const timer = setInterval(() => {
       void environment.poll(lifetime.signal).catch(warn("checking the bot VMs failed"))

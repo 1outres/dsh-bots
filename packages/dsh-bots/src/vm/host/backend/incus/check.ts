@@ -1,10 +1,13 @@
 import type { EnvironmentHostProblem, IncusProblemCode, ProblemFix } from "@loutres/dsh-bot-core"
+import { listOf } from "../../lists"
 import type { BackendCheck } from "../contract"
 import type { IncusClient, IncusDevice } from "./client"
 
 export const POOL_KEY = "user.dsh-bots.pool"
 export const NETWORK_KEY = "user.dsh-bots.network"
 export const EGRESS_ACL_KEY = "user.dsh-bots.egress-acl"
+export const EXIT_NETWORKS_KEY = "user.dsh-bots.exit-networks"
+export const EXIT_RULES_KEY = "user.dsh-bots.exit-rules"
 export const MIN_INCUS_VERSION = [6, 0, 4] as const
 
 export type IncusOrigin = "managed" | "custom"
@@ -19,6 +22,7 @@ export interface IncusDeclaration {
   readonly pool: string
   readonly network: string
   readonly egressAcl: string | undefined
+  readonly exitNetworks: readonly string[]
 }
 
 export type IncusCheck =
@@ -49,12 +53,12 @@ const declared = (config: Readonly<Record<string, string>>, key: string) => {
 
 function foreignDevices(
   devices: Readonly<Record<string, IncusDevice>>,
-  declaration: { readonly pool: string; readonly network: string },
+  allowed: { readonly pool: string; readonly networks: readonly string[] },
 ): readonly string[] {
   return Object.entries(devices).flatMap(([name, device]) => {
-    if (device.type === "nic" && (device.network ?? device.parent) !== declaration.network)
+    if (device.type === "nic" && !allowed.networks.includes(device.network ?? device.parent ?? ""))
       return [name]
-    if (device.type === "disk" && device.pool !== undefined && device.pool !== declaration.pool)
+    if (device.type === "disk" && device.pool !== undefined && device.pool !== allowed.pool)
       return [name]
     return []
   })
@@ -161,13 +165,17 @@ export async function checkIncus(
   }
   const pool = declared(config, POOL_KEY)
   const network = declared(config, NETWORK_KEY)
+  const exitNetworks = listOf(config[EXIT_NETWORKS_KEY])
   problems.push(
     ...(await poolProblems(target, config, pool, problem, signal)),
     ...(await networkProblems(target, network, problem, signal)),
   )
   if (pool !== undefined && network !== undefined) {
     for (const profile of await incus.profiles(signal)) {
-      const foreign = foreignDevices(profile.devices, { pool, network })
+      const foreign = foreignDevices(profile.devices, {
+        pool,
+        networks: [network, ...exitNetworks],
+      })
       if (foreign.length > 0) {
         problems.push(
           problem(
@@ -181,7 +189,10 @@ export async function checkIncus(
   }
   if (problems.length > 0 || pool === undefined || network === undefined)
     return { ok: false, problems }
-  return { ok: true, declaration: { pool, network, egressAcl: declared(config, EGRESS_ACL_KEY) } }
+  return {
+    ok: true,
+    declaration: { pool, network, egressAcl: declared(config, EGRESS_ACL_KEY), exitNetworks },
+  }
 }
 
 type ProblemOf = (
@@ -246,7 +257,7 @@ async function networkProblems(
       ),
     ]
   }
-  const fix = command(`incus project set ${project} restricted.networks.access=${network}`)
+  const fix = sentence(`add ${network} to restricted.networks.access of the project ${project}`)
   try {
     if (await target.incus.hasNetwork(network, signal)) return []
     return [

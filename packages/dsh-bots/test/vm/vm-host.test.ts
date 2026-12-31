@@ -171,6 +171,10 @@ function setup(
     store,
     secretOf: (kind) => (kind === "incus" ? keys : tokens),
     placeOf: ({ backend }) => (backend.kind === "incus" ? backend.project : backend.pool),
+    leaving: async (placement) => {
+      calls.push(`leaving ${placement.backend.url}`)
+    },
+    arrived: () => calls.push("arrived"),
     connect: (placement: StoredPlacement) => {
       if (placement.backend.kind === "proxmox") {
         const { url, node, pool, storage, bridge } = placement.backend
