@@ -6,6 +6,7 @@ import { APPROVALS_DOMAIN } from "../src/host/approvals/domain"
 import { CHANNELS_DOMAIN } from "../src/host/channels/domain"
 import { UNDELIVERED_DOMAIN } from "../src/host/channels/undelivered"
 import { BOTS_DOMAIN } from "../src/host/domain"
+import { EXITS_DOMAIN } from "../src/host/exits/domain"
 import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
 import { EVENTS_DOMAIN as INBOX_EVENTS_DOMAIN } from "../src/host/inbox/domain"
@@ -51,6 +52,12 @@ const DOMAINS = [
     source: "src/host/approvals/domain.ts",
     domain: APPROVALS_DOMAIN,
     file: "approvals-domain",
+  },
+  {
+    label: "EXITS_DOMAIN",
+    source: "src/host/exits/domain.ts",
+    domain: EXITS_DOMAIN,
+    file: "exits-domain",
   },
   {
     label: "INBOX_EVENTS_DOMAIN",

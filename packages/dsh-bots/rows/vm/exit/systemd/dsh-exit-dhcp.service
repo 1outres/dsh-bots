@@ -1,0 +1,11 @@
+[Unit]
+Description=DHCP for the bots of this exit
+Requires=dsh-exit-lock.service
+After=dsh-exit-lock.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=forking
+PIDFile=/run/dsh-exit/dhcp.pid
+ExecStart=/usr/sbin/dnsmasq --conf-file=/run/dsh-exit/dhcp.conf --pid-file=/run/dsh-exit/dhcp.pid
+Restart=on-failure

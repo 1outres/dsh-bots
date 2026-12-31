@@ -1,0 +1,191 @@
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { parse } from "yaml"
+
+const script = join(import.meta.dirname, "../infra/incus/exit-host.sh")
+const empty = mkdtempSync(join(tmpdir(), "exit-host-"))
+afterAll(() => rmSync(empty, { recursive: true, force: true }))
+for (const tool of ["incus", "nft", "ip", "sudo"]) {
+  writeFileSync(join(empty, tool), `#!/bin/sh\necho ran >>"${empty}/ran"\n`, { mode: 0o755 })
+}
+
+const run = (...args: string[]) =>
+  spawnSync("bash", [script, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${empty}:${process.env.PATH}` },
+  })
+const printed = (...args: string[]) => {
+  const result = run(...args)
+  expect(result.status, result.stderr).toBe(0)
+  return result.stdout
+}
+
+describe("infra/incus/exit-host.sh", () => {
+  it("prints rules that cut the host off from the exit networks", () => {
+    expect(printed("rules", "inet", "dshx-1", "dshx-2")).toBe(
+      [
+        "table inet dsh_exit_host",
+        "delete table inet dsh_exit_host",
+        "table inet dsh_exit_host {",
+        "\tchain input {",
+        "\t\ttype filter hook input priority -300; policy accept;",
+        '\t\tiifname { "dshx-1", "dshx-2" } drop',
+        "\t}",
+        "\tchain forward {",
+        "\t\ttype filter hook forward priority -300; policy accept;",
+        '\t\tiifname "dshx-1" oifname != "dshx-1" drop',
+        '\t\toifname "dshx-1" iifname != "dshx-1" drop',
+        '\t\tiifname "dshx-2" oifname != "dshx-2" drop',
+        '\t\toifname "dshx-2" iifname != "dshx-2" drop',
+        "\t}",
+        "\tchain output {",
+        "\t\ttype filter hook output priority -300; policy accept;",
+        '\t\toifname { "dshx-1", "dshx-2" } drop',
+        "\t}",
+        "}",
+        "",
+      ].join("\n"),
+    )
+    const link = printed("rules", "bridge", "dshx-1")
+    expect(link).toContain('\t\tmeta ibrname { "dshx-1" } drop')
+    expect(link).toContain('\t\tmeta obrname { "dshx-1" } drop')
+  })
+
+  it("prints the same rules for NixOS without replacing the whole ruleset", () => {
+    const nix = printed("nixos", "dshx-1")
+    expect(nix).toContain("networking.nftables.tables.dsh_exit_host_l2 = {")
+    expect(nix).toContain("networking.nftables.tables.dsh_exit_host = {")
+    expect(nix).not.toMatch(/nftables\.ruleset|flush/)
+    for (const family of ["inet", "bridge"]) {
+      const rules = printed("rules", family, "dshx-1").split("\n")
+      const drops = rules.filter((line) => line.endsWith(" drop")).map((line) => line.trim())
+      for (const drop of drops) expect(nix).toContain(drop)
+    }
+  })
+
+  it("prints commands that keep the networks the project already has", () => {
+    const text = printed("networks", "dsh-bots", "dsh-bots,other", "dshx-1", "dshx-2")
+    expect(text).toContain(
+      "incus network create dshx-1 --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none",
+    )
+    expect(text).toContain("restricted.networks.access=dsh-bots,other,dshx-1,dshx-2")
+    expect(text).toContain("user.dsh-bots.exit-networks=dshx-1,dshx-2")
+  })
+
+  it("shows the rules in the kernel without confirming them", () => {
+    expect(printed("networks", "dsh-bots", "dsh-bots", "dshx-1")).not.toContain("exit-rules")
+    expect(printed("show")).toBe(
+      "nft list table inet dsh_exit_host\nnft list table bridge dsh_exit_host_l2\n",
+    )
+  })
+
+  describe("what confirm prints", () => {
+    const names = ["dshx-1", "dshx-2"]
+    const whole = {
+      inet: printed("rules", "inet", ...names),
+      bridge: printed("rules", "bridge", ...names),
+    }
+    function confirmed(rules: { inet?: string; bridge?: string }) {
+      const dir = mkdtempSync(join(tmpdir(), "exit-confirm-"))
+      for (const family of ["inet", "bridge"] as const) {
+        const text = rules[family]
+        if (text !== undefined) writeFileSync(join(dir, family), text)
+      }
+      writeFileSync(join(dir, "nft"), `#!/bin/sh\nexec cat "${dir}/$3"\n`, { mode: 0o755 })
+      writeFileSync(join(dir, "incus"), `#!/bin/sh\necho "$@" >>"${dir}/set"\n`, { mode: 0o755 })
+      const ran = spawnSync("bash", {
+        input: printed("confirm", "dsh-bots", ...names),
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      })
+      const set = existsSync(join(dir, "set")) ? readFileSync(join(dir, "set"), "utf8") : ""
+      rmSync(dir, { recursive: true })
+      return { status: ran.status, set, stderr: ran.stderr }
+    }
+
+    it("confirms rules that name every network", () => {
+      expect(confirmed(whole)).toMatchObject({
+        status: 0,
+        set: "project set dsh-bots user.dsh-bots.exit-rules=dshx-1,dshx-2\n",
+      })
+    })
+
+    it.each([
+      ["no table", {}],
+      ["no bridge table", { inet: whole.inet }],
+      ["no inet table", { bridge: whole.bridge }],
+      ["one network only", { ...whole, inet: printed("rules", "inet", "dshx-1") }],
+      [
+        "one network only on the bridge",
+        { ...whole, bridge: printed("rules", "bridge", "dshx-1") },
+      ],
+      ["no forward rules", { ...whole, inet: whole.inet.replace(/.*oifname != .*\n/g, "") }],
+      ["rules that accept", { ...whole, inet: whole.inet.replaceAll(" drop", " accept") }],
+      [
+        "bridge rules that accept",
+        { ...whole, bridge: whole.bridge.replaceAll(" drop", " accept") },
+      ],
+    ])("sets nothing with %s", (_what, rules) => {
+      const result = confirmed(rules)
+      expect(result.status).not.toBe(0)
+      expect(result.set).toBe("")
+      expect(result.stderr).not.toBe("")
+    })
+  })
+
+  it("prints an ACL that lets a gateway reach only its relay and DHCP", () => {
+    const text = printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820")
+    expect(text).toContain(
+      "incus network acl show dsh-exit-tokyo >/dev/null 2>&1 || incus network acl create dsh-exit-tokyo\n",
+    )
+    const [, body] = /<<'ACL'\n([\s\S]*)\nACL\n/.exec(text) as unknown as [string, string]
+    const acl = parse(body)
+    expect(acl.ingress).toEqual([])
+    expect(acl.egress).toEqual([
+      {
+        action: "allow",
+        state: "enabled",
+        protocol: "udp",
+        destination: "192.0.2.1/32",
+        destination_port: "51820",
+      },
+      {
+        action: "allow",
+        state: "enabled",
+        protocol: "udp",
+        destination: "10.240.81.1/32,255.255.255.255/32",
+        destination_port: "67",
+      },
+    ])
+  })
+
+  it("only prints", () => {
+    printed("show")
+    printed("confirm", "dsh-bots", "dshx-1")
+    printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820")
+    printed("networks", "dsh-bots", "dsh-bots", "dshx-1")
+    printed("nixos", "dshx-1")
+    expect(() => readFileSync(join(empty, "ran"))).toThrow(/ENOENT/)
+  })
+
+  it.each([
+    ["no command", []],
+    ["an unknown command", ["apply", "dshx-1"]],
+    ["no network", ["rules", "inet"]],
+    ["an unknown family", ["rules", "ip", "dshx-1"]],
+    ["a name that is not an interface name", ["rules", "inet", 'x" accept']],
+    ["a name that is too long", ["rules", "inet", "dshx-12345678901"]],
+    ["a network given twice", ["rules", "inet", "dshx-1", "dshx-1"]],
+    ["an exit id that cannot name an ACL", ["relay-acl", "To kyo", "10.0.0.1", "192.0.2.1:1"]],
+    ["a relay by name", ["relay-acl", "tokyo", "10.0.0.1", "relay.example:51820"]],
+    ["a relay without a port", ["relay-acl", "tokyo", "10.0.0.1", "192.0.2.1"]],
+    ["a port out of range", ["relay-acl", "tokyo", "10.0.0.1", "192.0.2.1:70000"]],
+  ])("refuses %s", (_what, args) => {
+    const result = run(...args)
+    expect(result.status).toBe(2)
+    expect(result.stdout).toBe("")
+  })
+})

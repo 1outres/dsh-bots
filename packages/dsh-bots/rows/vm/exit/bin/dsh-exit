@@ -1,0 +1,16 @@
+#!/bin/sh
+detached() {
+  exec systemd-run --quiet --pipe --wait --collect "$@"
+}
+command=${1:-}
+set -- /usr/bin/python3 -I -B /opt/dsh-exit/agent/run.py "$command"
+case $command in
+  apply | links)
+    detached --slice=dsh-exit-change.slice --property=KillMode=mixed --property=TimeoutStopSec=5s "$@"
+    ;;
+  lock)
+    systemctl stop dsh-exit-change.slice
+    detached "$@"
+    ;;
+  *) exec "$@" ;;
+esac

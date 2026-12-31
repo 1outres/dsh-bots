@@ -1,0 +1,14 @@
+[Unit]
+Description=Drop all traffic until DSH sets up the exit
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target systemd-networkd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/dsh-exit/nft/locked.nft
+
+[Install]
+WantedBy=sysinit.target

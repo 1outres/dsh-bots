@@ -1,0 +1,7 @@
+ca-certificates
+dbus
+dnsmasq-base
+iproute2
+nftables
+python3
+wireguard-tools

@@ -74,6 +74,7 @@ export interface BotEnvironmentTarget extends BotEnvironmentBot {
 
 export type * from "./shared/environment"
 export type * from "./shared/environment-image"
+export type * from "./shared/exits"
 
 export interface EnsureOptions {
   readonly signal?: AbortSignal

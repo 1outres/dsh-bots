@@ -2,6 +2,7 @@ import { UNIT_NAME_RE } from "@deepseek-ai/dsh-storage"
 import { describe, expect, it } from "vitest"
 import { CHANNELS_DOMAIN } from "../src/host/channels/domain"
 import { BOTS_DOMAIN } from "../src/host/domain"
+import { EXITS_DOMAIN } from "../src/host/exits/domain"
 import { FEEDBACK_DOMAIN } from "../src/host/feedback/domain"
 import { HEARTBEATS_DOMAIN } from "../src/host/heartbeat/domain"
 import { ANSWERS_DOMAIN } from "../src/host/interactions/domain"
@@ -34,6 +35,7 @@ const DOMAINS = [
   LEGACY_EVENTS_DOMAIN,
   LEGACY_MCP_DOMAIN,
   LEGACY_SENDERS_DOMAIN,
+  EXITS_DOMAIN,
   FEEDBACK_DOMAIN,
   HEARTBEATS_DOMAIN,
   MAINS_DOMAIN,

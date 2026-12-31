@@ -1,0 +1,9 @@
+WAN = "wan0"
+LAN_PREFIX = "lan"
+TUNNEL = "wg0"
+DNS = "10.64.0.1"
+MTU = 1380
+KEEPALIVE_S = 25
+MAX_SLOT = 254
+MAX_LINKS = 32
+DHCP_SERVICE = "dsh-exit-dhcp.service"

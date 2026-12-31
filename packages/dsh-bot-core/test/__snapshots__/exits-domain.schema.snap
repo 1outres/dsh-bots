@@ -1,0 +1,46 @@
+{
+  "name": "dsh_bot_exits",
+  "version": 1,
+  "tables": {
+    "exits": {
+      "label": {
+        "required": true,
+        "type": "string"
+      },
+      "publicKey": {
+        "required": true,
+        "type": "string"
+      },
+      "address": {
+        "required": true,
+        "type": "string"
+      },
+      "relay": {
+        "required": true,
+        "type": "{ address: string; port: number; publicKey: string }"
+      },
+      "links": {
+        "required": true,
+        "type": "{ botId: string; network: string; slot: number }[]"
+      },
+      "quarantine": {
+        "required": true,
+        "type": "{ reason: string; at: number } | null"
+      },
+      "createdAt": {
+        "required": true,
+        "type": "number"
+      }
+    },
+    "routes": {
+      "[shape 1]": {
+        "required": true,
+        "type": "{ route: { kind: \"direct\" }; releasedFrom: string | null; hold: { reason: string; at: number } | null; revision: number; updatedAt: number }"
+      },
+      "[shape 2]": {
+        "required": true,
+        "type": "{ route: { kind: \"exit\"; exitId: string }; releasedFrom: null; hold: { reason: string; at: number } | null; revision: number; updatedAt: number }"
+      }
+    }
+  }
+}
