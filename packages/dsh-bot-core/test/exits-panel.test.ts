@@ -73,6 +73,12 @@ async function setup(options: { support?: ExitSupport; without?: true } = {}) {
     async forgetAbandoned(exitId) {
       calls.push(`forget ${exitId}`)
     },
+    phones: {
+      path: () => ({ kind: "closed", reason: "not here" }),
+      check: async () => {},
+      attach: async () => {},
+      detach: async () => {},
+    },
     async check() {
       calls.push("check")
     },
@@ -122,6 +128,7 @@ describe("the exits panel", () => {
           abandoned: [],
           keyChange: null,
           retired: [],
+          phones: [],
         },
       ],
       routes: [
@@ -212,6 +219,15 @@ describe("the exits panel", () => {
       ...record,
       links: [linkOf("x1", 1), linkOf("x2", 2)],
     }))
+    await expect(full.panel.setRoute("a1", { kind: "exit", exitId: "tokyo" })).rejects.toThrow(
+      /at most 2 bots/,
+    )
+    await full.store.changeExit("tokyo", (record) => ({
+      ...record,
+      links: [linkOf("x1", 1)],
+      phones: [{ ...linkOf("x1", 2), phoneId: "p1", mac: "3c:b0:ed:00:00:41" }],
+    }))
+    expect(full.panel.view().exits[0]?.phones).toEqual(["p1"])
     await expect(full.panel.setRoute("a1", { kind: "exit", exitId: "tokyo" })).rejects.toThrow(
       /at most 2 bots/,
     )

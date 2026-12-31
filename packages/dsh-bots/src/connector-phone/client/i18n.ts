@@ -41,6 +41,12 @@ const EN = {
     "It still holds an earlier bot's data. Reset it to factory settings and set it up again, then finish the setup here.",
   "hint.route":
     "The phone stays offline until you confirm that its VLAN leads to this bot's own network. Nothing checks this for you.",
+  "hint.exit":
+    "This bot uses a VPN exit. DSH connects the phone to the exit's gateway and checks it. The phone stays offline until that is done.",
+  "guard.missing":
+    "Lend this phone only to a bot you trust. It does not restrict {names}, so the bot can connect it around the VPN. DSH takes it offline when a check finds that, but not before.",
+  "guard.unread":
+    "Lend this phone only to a bot you trust. DSH could not read what is restricted on it: {reason}",
   "act.ready": "Finish setup",
   "act.assign": "Lend to this bot",
   "act.unreserve": "Do not lend next",
@@ -55,6 +61,8 @@ const EN = {
   "confirm.erase": "The phone can then only be used after a factory reset, which deletes the data.",
   "confirm.assign":
     "It holds another bot's data. It must be reset to factory settings first, which deletes the data.",
+  "confirm.trust":
+    "This bot uses a VPN exit. Lend the phone only to a bot you trust: a bot can change the phone's settings and connect it around the VPN. DSH takes it offline when a check finds that, but not before.",
   "confirm.break": "No bot can use the phone until you put it back.",
   "confirm.detach":
     "Only for a phone that is broken or gone. The pool could not take it offline and stops trying, so make sure yourself that it is off. Another phone can then use its id.",
@@ -108,6 +116,12 @@ const JA: { readonly [Key in MessageKey]: string } = {
     "前のボットのデータが残っています。端末を出荷時の状態に戻して初期設定をやり直してから、「準備完了」を押してください。",
   "hint.route":
     "端末の VLAN がこのボット専用のネットワークにつながっていることを確認するまで、通信は止めたままです。この確認は自動では行われません。",
+  "hint.exit":
+    "このボットは VPN の出口を使います。DSH が端末を出口のゲートウェイにつなぎ、経路を確かめます。終わるまで通信は止めたままです。",
+  "guard.missing":
+    "信頼できるボットにだけ貸してください。この端末では {names} が禁止されていないため、ボットの操作で VPN の外に接続できます。確認で見つかれば通信を止めますが、それまでの通信は防げません。",
+  "guard.unread":
+    "信頼できるボットにだけ貸してください。端末で何が禁止されているかを読めませんでした: {reason}",
   "act.ready": "準備完了",
   "act.assign": "このボットに割り当て",
   "act.unreserve": "次の割り当てを取り消す",
@@ -122,6 +136,8 @@ const JA: { readonly [Key in MessageKey]: string } = {
   "confirm.erase": "次に使うには端末の初期化が必要になり、データは消えます。",
   "confirm.assign":
     "別のボットのデータが残っています。先に端末の初期化が必要になり、データは消えます。",
+  "confirm.trust":
+    "このボットは VPN の出口を使います。信頼できるボットにだけ貸してください。ボットは端末の設定を変えて、VPN の外に接続できます。確認で見つかれば通信を止めますが、それまでの通信は防げません。",
   "confirm.break": "元に戻すまで、どのボットも端末を使えません。",
   "confirm.detach":
     "壊れた端末や手元にない端末のための操作です。通信を止められないまま追跡をやめるので、電源が切れていることを自分で確かめてください。その後、同じ ID で別の端末を使えます。",

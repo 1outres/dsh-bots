@@ -98,8 +98,8 @@ function roomProblem(
 ): string | undefined {
   if (support.kind !== "ready" || record === undefined) return undefined
   if (record.links.some((link) => link.botId === botId)) return undefined
-  if (record.links.length >= support.botsPerExit) {
-    return `one exit takes at most ${support.botsPerExit} bots`
+  if (record.links.length + (record.phones ?? []).length >= support.botsPerExit) {
+    return `one exit takes at most ${support.botsPerExit} bots and phones`
   }
   return support.networks.free === 0
     ? "the VM host has no free network for another bot; its administrator must add one"
@@ -129,6 +129,7 @@ export function createExitsPanel(deps: ExitsPanelDeps): ExitsPanel {
         abandoned: record.abandoned.map((gateway) => gateway.url),
         keyChange: keyChangeOf(record),
         retired: record.retired ?? [],
+        phones: (record.phones ?? []).map((phone) => phone.phoneId),
       })),
       routes: [...deps.bots()].map(({ id, name }) => {
         const record = store.route(id)

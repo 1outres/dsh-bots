@@ -19,7 +19,12 @@ import { judgeGatewayNics, judgeNic } from "../../exit/verdict"
 import { listOf } from "../../lists"
 import type { Attachment } from "../contract"
 import { CONFIG_BOT_ID, CONFIG_OWNER } from "../tags"
-import { EXIT_NETWORKS_KEY, EXIT_RULES_KEY, type IncusDeclaration } from "./check"
+import {
+  EXIT_NETWORKS_KEY,
+  EXIT_RULES_KEY,
+  type IncusDeclaration,
+  PHONE_NETWORKS_KEY,
+} from "./check"
 import type { IncusClient, IncusInstance } from "./client"
 import { NIC_DEVICE, ROOT_DEVICE } from "./devices"
 import { nicOf } from "./layout"
@@ -85,6 +90,7 @@ export function createIncusExits({ incus, declaration }: IncusExitsDeps): ExitHo
       return {
         uplink: network,
         networks: listOf(config[EXIT_NETWORKS_KEY]),
+        phoneNetworks: listOf(config[PHONE_NETWORKS_KEY]),
         confirmed: config[EXIT_RULES_KEY],
       }
     },
@@ -107,6 +113,7 @@ export function createIncusExits({ incus, declaration }: IncusExitsDeps): ExitHo
         gateways: gateways.map(gatewayFactsOf),
         bots: bots.map(botFactsOf),
         exitNetworks: listOf(config[EXIT_NETWORKS_KEY]),
+        phoneNetworks: listOf(config[PHONE_NETWORKS_KEY]),
         foreignNetworks: [...new Set(foreignNetworks)],
         leaving: leaving.map((instance) => gatewayFactsOf(instance).exitId),
         macs: new Map(

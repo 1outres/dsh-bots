@@ -23,12 +23,13 @@ describe("the phone agent on the Host", () => {
   })
 
   it("ends a call before the Host stops waiting for it", () => {
-    const source = readFileSync(
-      at("../../rows/connector-phone/agent/dsh_phone_agent/service.py"),
-      "utf8",
-    )
+    const source = ["service", "guard"]
+      .map((name) =>
+        readFileSync(at(`../../rows/connector-phone/agent/dsh_phone_agent/${name}.py`), "utf8"),
+      )
+      .join("\n")
     const budgets = Object.fromEntries(
-      [...source.matchAll(/^ {4}"(\w+)": (\d+),$/gm)].map(([, method, s]) => [method, Number(s)]),
+      [...source.matchAll(/^ {4,8}"(\w+)": (\d+),$/gm)].map(([, method, s]) => [method, Number(s)]),
     )
     expect(Object.keys(budgets).sort()).toEqual(Object.keys(PHONE_TIMEOUT_MS).sort())
     for (const [method, timeoutMs] of Object.entries(PHONE_TIMEOUT_MS)) {

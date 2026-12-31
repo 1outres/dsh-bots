@@ -2,11 +2,10 @@ import type { ExitLinkRecord, ExitRecord } from "@loutres/dsh-bot-core"
 import type { IncusInstance } from "../backend/incus/client"
 import { CONFIG_BOT_ID } from "../backend/tags"
 import { MAX_LINKS, MAX_SLOT } from "./addressing"
+import { allLinks, type Exits, linksOf } from "./links"
 import { effectiveNics, GATEWAY_KEY_TAG, GATEWAY_TAG, networkOf } from "./nics"
 import { type RouteFacts, routeFactsOf } from "./route"
 import type { TunnelConfig } from "./tunnel-config"
-
-export type Exits = ReadonlyMap<string, ExitRecord>
 
 export interface GatewayFacts {
   readonly exitId: string
@@ -22,6 +21,7 @@ export interface PresentExits {
   readonly gateways: readonly GatewayFacts[]
   readonly bots: readonly BotFacts[]
   readonly exitNetworks: readonly string[]
+  readonly phoneNetworks: readonly string[]
 }
 
 export interface ExitRequest {
@@ -56,7 +56,7 @@ const REFUSALS = {
   "same-key":
     "another exit has this WireGuard key, and one key cannot be used twice; make a new file on Mullvad's site",
   "no-exit": "there is no such exit",
-  full: `an exit takes at most ${MAX_LINKS} bots`,
+  full: `an exit takes at most ${MAX_LINKS} bots and phones`,
   "no-network":
     "the VM host has no free network for another bot; its administrator must add one (docs/specs/bot-exit.md)",
   unrecorded: "the records of the exits do not match the VM host",
@@ -103,7 +103,8 @@ function botProblem(
     return `the VM of bot ${botId} belongs to the exit "${exitId}", which has no record`
   }
   const own = new Set<string | undefined>(
-    linksOf(exits)
+    [...exits.values()]
+      .flatMap((exit) => exit.links)
       .filter((link) => link.botId === botId)
       .map((link) => link.network),
   )
@@ -113,7 +114,12 @@ function botProblem(
     : `the VM of bot ${botId} is on ${strange}, which its record does not name`
 }
 
-const linksOf = (exits: Exits) => [...exits.values()].flatMap((exit) => exit.links)
+const guardedNetworks = (exits: Exits, present: PresentExits) =>
+  new Set<string | undefined>([
+    ...present.exitNetworks,
+    ...present.phoneNetworks,
+    ...linksOf(exits).map((link) => link.network),
+  ])
 
 export function recordProblem(exits: Exits, present: PresentExits): string | undefined {
   for (const { exitId, publicKey, networks } of present.gateways) {
@@ -121,15 +127,12 @@ export function recordProblem(exits: Exits, present: PresentExits): string | und
     if (record === undefined) return `the gateway of the exit "${exitId}" has no record`
     if (publicKey === undefined || !usesKey(record, publicKey))
       return `the gateway of the exit "${exitId}" has another key`
-    const own = new Set<string | undefined>(record.links.map((link) => link.network))
+    const own = new Set<string | undefined>(allLinks(record).map((link) => link.network))
     if (networks.some((network) => !own.has(network))) {
       return `the gateway of the exit "${exitId}" is on a network its record does not name`
     }
   }
-  const exitNetworks = new Set<string | undefined>([
-    ...present.exitNetworks,
-    ...linksOf(exits).map((link) => link.network),
-  ])
+  const exitNetworks = guardedNetworks(exits, present)
   for (const bot of present.bots) {
     const problem = botProblem(bot, exits, exitNetworks)
     if (problem !== undefined) return problem
@@ -176,14 +179,11 @@ function linkProblem(
   ].some((vm) => vm.networks.includes(network))
   if (beside) return `another VM is on ${network}, the network of bot ${botId}`
   const bot = present.bots.find((candidate) => candidate.botId === botId)
-  const exitNetworks = new Set<string | undefined>([
-    ...present.exitNetworks,
-    ...linksOf(exits).map((link) => link.network),
-  ])
+  const exitNetworks = guardedNetworks(exits, present)
   return bot === undefined ? undefined : botProblem(bot, exits, exitNetworks)
 }
 
-function freeSlot(taken: readonly ExitLinkRecord[]): number | undefined {
+export function freeSlot(taken: readonly ExitLinkRecord[]): number | undefined {
   const used = new Set(taken.map((link) => link.slot))
   for (let slot = 1; slot <= MAX_SLOT; slot++) if (!used.has(slot)) return slot
   return undefined
@@ -198,10 +198,11 @@ export function linkBot(request: LinkRequest): ExitPlan {
     link === undefined ? recordProblem(exits, present) : linkProblem(request, record, link)
   if (problem !== undefined) return refused("unrecorded", problem)
   if (link !== undefined) return { ok: true, record }
-  if (record.links.length >= MAX_LINKS) return refused("full")
+  if (allLinks(record).length >= MAX_LINKS) return refused("full")
   const taken = linksOf(exits)
   const inUse = new Set<string | undefined>([
     ...taken.map((link) => link.network),
+    ...present.phoneNetworks,
     ...[...present.gateways, ...present.bots].flatMap((vm) => vm.networks),
   ])
   const network = assignable.find((name) => !inUse.has(name))

@@ -15,10 +15,12 @@ import { createPhoneAgents } from "./host/device/service"
 import { checkInventory, type PhoneSpec } from "./host/inventory"
 import { PHONE_DOMAIN } from "./host/pool/domain"
 import { openPoolStore, type PoolRecords } from "./host/pool/store"
+import { phoneRoutes } from "./host/route"
 import { createTicker } from "./host/ticker"
 import { PHONE_HANDOFF } from "./host/wording"
 import { withTemporaryApk } from "./node/files"
 import { startProcess } from "./node/process"
+import { PHONE_CONNECTOR_ID } from "./shared/connector"
 
 export const name = "bot-connector-phone"
 const BOT_SERVICE = "bot"
@@ -68,6 +70,12 @@ export const Config: z<Config> = z.object({
           .number()
           .required()
           .description("The VLAN behind that network, 1 to 4094. No other phone shares it."),
+        mac: z
+          .string()
+          .default("")
+          .description(
+            "The MAC the phone uses on that network, in lower case. Only a bot with a VPN exit needs it (docs/specs/bot-phone.md).",
+          ),
       }),
     )
     .default([])
@@ -123,10 +131,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     deadline,
     vaultKit: bot.vaultKit(),
   })
+  const exitPhones = bot.exitPhones()
   const desk = new PhoneDesk({
     inventory,
     store,
     connections: agents,
+    routes: phoneRoutes(exitPhones),
     bots: phoneBots(bot, hub),
     warn,
   })
@@ -157,6 +167,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     "phone: pool, agents and storage",
   )
   ctx.effect(
+    () => bot.registerConnectorTraffic(PHONE_CONNECTOR_ID, "phone"),
+    "phone: traffic of an exit bot goes through its exit",
+  )
+  ctx.effect(
     () =>
       hub.registerConnector(
         createPhoneConnector({ desk, control, icon, clock, deadline, withTemporaryApk }),
@@ -169,5 +183,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   ctx.effect(() => hub.entries.subscribe(recheck), "phone: connectors turned on or off")
   ctx.effect(() => bot.onPresetChange(recheck), "phone: bots changed")
+  ctx.effect(
+    () =>
+      exitPhones.subscribe(() => {
+        if (desk.routesChanged()) ticker.poke()
+      }),
+    "phone: routes and VPN exits changed",
+  )
   ticker.poke()
 }

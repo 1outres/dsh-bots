@@ -58,7 +58,13 @@ export function poolStream(desk: PhoneDesk): ConnectorStream<DeviceSession> {
     async *open({ target, uplink, signal }): AsyncIterable<ConnectorJson> {
       const outbox = new Outbox()
       const ending = new AbortController()
-      const show = () => outbox.push({ type: "pool", botId: target.id, pool: desk.view() })
+      const show = () =>
+        outbox.push({
+          type: "pool",
+          botId: target.id,
+          exit: desk.usesExit(target.id),
+          pool: desk.view(),
+        })
       const off = desk.subscribe(show)
       let failure: { readonly error: unknown } | undefined
       const fail = (error: unknown) => {

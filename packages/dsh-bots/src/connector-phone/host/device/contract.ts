@@ -13,6 +13,12 @@ export interface PhoneNetwork {
   readonly sim: (typeof SIM_STATES)[number]
 }
 
+export interface PhoneAddresses {
+  readonly mac: string | null
+  readonly addresses: readonly string[]
+  readonly gateway: string | null
+}
+
 export interface ReadyPhone {
   readonly connection: "ready"
   readonly model: string
@@ -30,6 +36,8 @@ export type PhoneInspection =
 export interface PhoneDevice extends AndroidDevice, StillSource, Interrupter {
   inspect(signal: AbortSignal): Promise<PhoneInspection>
   network(signal: AbortSignal): Promise<PhoneNetwork>
+  path(signal: AbortSignal): Promise<PhoneAddresses>
+  restrictions(signal: AbortSignal): Promise<readonly string[]>
   mark(mark: string, signal: AbortSignal): Promise<void>
   online(ssid: string, signal: AbortSignal): Promise<PhoneNetwork>
   offline(signal: AbortSignal): Promise<PhoneNetwork>

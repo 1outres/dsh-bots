@@ -20,6 +20,7 @@ CLIENT_NAME=${CLIENT_NAME:-dsh-bots}
 REPLACE_CLIENT=${REPLACE_CLIENT:-}
 OWNER=${OWNER:-}
 EXIT_COUNT=${EXIT_COUNT:-16}
+PHONE_VLANS=${PHONE_VLANS:-}
 MAX_EXITS=64
 GW_IP=${NET_CIDR%/*}
 MIN_INCUS=6.0.4
@@ -50,6 +51,14 @@ incus_source() {
     debian:12 | ubuntu:24.04) INCUS_SOURCE=zabbly ;;
     *) INCUS_SOURCE=distro ;;
   esac
+}
+
+valid_phone_vlans() {
+  local vlans=() vlan
+  [[ -n $PHONE_VLANS ]] || return 0
+  [[ $PHONE_VLANS =~ ^[1-9][0-9]{0,3}(,[1-9][0-9]{0,3})*$ ]] || return 1
+  IFS=, read -ra vlans <<<"$PHONE_VLANS"
+  for vlan in "${vlans[@]}"; do ((vlan <= 4094)) || return 1; done
 }
 
 valid_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (($1 <= 65535)); }
@@ -386,7 +395,18 @@ exit_networks() {
   EXIT_NETWORKS=("${names[@]}")
 }
 
-exit_rules_loaded() { bash "$EXIT_HOST" verify "${EXIT_NETWORKS[@]}" | bash; }
+phone_networks() {
+  local vlans=() vlan name listed
+  listed=$(incus project get "$PROJECT" user.dsh-bots.phone-networks)
+  IFS=, read -ra PHONE_NETWORKS <<<"$listed"
+  IFS=, read -ra vlans <<<"$PHONE_VLANS"
+  for vlan in "${vlans[@]}"; do
+    name=dshp-$vlan
+    [[ " ${PHONE_NETWORKS[*]} " == *" $name "* ]] || PHONE_NETWORKS+=("$name")
+  done
+}
+
+exit_rules_loaded() { bash "$EXIT_HOST" verify "${GUARDED_NETWORKS[@]}" | bash; }
 
 no_exit_rules() {
   [[ -z $(incus project get "$PROJECT" user.dsh-bots.exit-rules) ]] || incus project unset "$PROJECT" user.dsh-bots.exit-rules
@@ -396,7 +416,7 @@ no_exit_rules() {
 
 ensure_exit_rules() {
   local rules nft before=$PHASE_CHANGED
-  rules=$(bash "$EXIT_HOST" rules inet "${EXIT_NETWORKS[@]}")$'\n'$(bash "$EXIT_HOST" rules bridge "${EXIT_NETWORKS[@]}")
+  rules=$(bash "$EXIT_HOST" rules inet "${GUARDED_NETWORKS[@]}")$'\n'$(bash "$EXIT_HOST" rules bridge "${GUARDED_NETWORKS[@]}")
   nft=$(command -v nft)
   install -d -m 0755 "$SYSROOT${EXIT_RULES%/*}"
   PHASE_CHANGED=0
@@ -438,17 +458,23 @@ phase_exits() {
   net=$(incus project get "$PROJECT" user.dsh-bots.network)
   [[ -n $net ]] || fail project-missing "The project $PROJECT names no network." "Run host-setup.sh all first."
   exit_networks
+  phone_networks
+  GUARDED_NETWORKS=("${EXIT_NETWORKS[@]}" "${PHONE_NETWORKS[@]}")
   ensure_exit_rules
   local name
-  for name in "${EXIT_NETWORKS[@]}"; do ensure_exit_bridge "$name"; done
+  for name in "${GUARDED_NETWORKS[@]}"; do ensure_exit_bridge "$name"; done
   joined=$(printf '%s,' "${EXIT_NETWORKS[@]}")
   incus project set "$PROJECT" user.dsh-bots.exit-networks="${joined%,}"
+  if ((${#PHONE_NETWORKS[@]})); then
+    joined=$(printf '%s,' "${PHONE_NETWORKS[@]}")
+    incus project set "$PROJECT" user.dsh-bots.phone-networks="${joined%,}"
+  fi
   access=$(allowed_networks "$PROJECT" "$net")
   incus project set "$PROJECT" restricted.networks.access="$access"
-  bash "$EXIT_HOST" confirm "$PROJECT" "${EXIT_NETWORKS[@]}" | bash || no_exit_rules
+  bash "$EXIT_HOST" confirm "$PROJECT" "${GUARDED_NETWORKS[@]}" | bash || no_exit_rules
   after=$(incus project show "$PROJECT")
   [[ $after == "$before" ]] || mark_changed
-  note "${#EXIT_NETWORKS[@]} networks for bots with a VPN exit"
+  note "${#EXIT_NETWORKS[@]} networks for bots with a VPN exit, ${#PHONE_NETWORKS[@]} for phones"
 }
 
 phase_https() {
@@ -517,6 +543,7 @@ done
 [[ $HTTPS_SCOPE == loopback || $HTTPS_SCOPE == all ]] || usage "HTTPS_SCOPE is $HTTPS_SCOPE, not loopback or all"
 [[ $EXIT_COUNT =~ ^[1-9][0-9]{0,2}$ ]] || usage "EXIT_COUNT is $EXIT_COUNT, not 1 to $MAX_EXITS"
 ((EXIT_COUNT <= MAX_EXITS)) || usage "EXIT_COUNT is $EXIT_COUNT, not 1 to $MAX_EXITS"
+valid_phone_vlans || usage "PHONE_VLANS is $PHONE_VLANS, not VLANs from 1 to 4094 with commas between them"
 valid_port "$HTTPS_PORT" || usage "HTTPS_PORT is $HTTPS_PORT, not a port"
 [[ -z $REPLACE_CLIENT || $REPLACE_CLIENT =~ ^[0-9a-f]{12,64}$ ]] || usage "REPLACE_CLIENT is not a certificate fingerprint"
 [[ -z $OWNER || $OWNER =~ ^[0-9a-f]{16,64}$ ]] || usage "OWNER is not 16 to 64 lowercase hex digits"

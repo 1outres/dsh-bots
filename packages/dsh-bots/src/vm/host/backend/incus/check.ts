@@ -7,6 +7,7 @@ export const POOL_KEY = "user.dsh-bots.pool"
 export const NETWORK_KEY = "user.dsh-bots.network"
 export const EGRESS_ACL_KEY = "user.dsh-bots.egress-acl"
 export const EXIT_NETWORKS_KEY = "user.dsh-bots.exit-networks"
+export const PHONE_NETWORKS_KEY = "user.dsh-bots.phone-networks"
 export const EXIT_RULES_KEY = "user.dsh-bots.exit-rules"
 export const MIN_INCUS_VERSION = [6, 0, 4] as const
 
@@ -165,7 +166,7 @@ export async function checkIncus(
   }
   const pool = declared(config, POOL_KEY)
   const network = declared(config, NETWORK_KEY)
-  const exitNetworks = listOf(config[EXIT_NETWORKS_KEY])
+  const exitNetworks = [...listOf(config[EXIT_NETWORKS_KEY]), ...listOf(config[PHONE_NETWORKS_KEY])]
   problems.push(
     ...(await poolProblems(target, config, pool, problem, signal)),
     ...(await networkProblems(target, network, problem, signal)),

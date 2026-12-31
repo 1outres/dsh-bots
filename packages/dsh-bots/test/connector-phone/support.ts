@@ -1,3 +1,4 @@
+import type { ExitPhone, PhonePath } from "@loutres/dsh-bot-core"
 import { PhoneDesk } from "../../src/connector-phone/host/desk"
 import type {
   PhoneConnections,
@@ -7,6 +8,7 @@ import type {
 import type { PhoneSpec } from "../../src/connector-phone/host/inventory"
 import type { Pool } from "../../src/connector-phone/host/pool/domain"
 import { openPoolStore } from "../../src/connector-phone/host/pool/store"
+import { phoneRoutes } from "../../src/connector-phone/host/route"
 import { PHONE_HANDOFF } from "../../src/connector-phone/host/wording"
 import { HumanControl } from "../../src/handoff"
 import { AgentCallError, AgentUnavailableError } from "../../src/vm-agent"
@@ -17,8 +19,75 @@ export const P1: PhoneSpec = {
   model: "Nothing Phone (3a) Lite",
   ssid: "bot-1",
   vlan: 41,
+  mac: "3c:b0:ed:00:00:41",
 }
-export const P2: PhoneSpec = { ...P1, id: "p2", serial: "S2", ssid: "bot-2", vlan: 42 }
+export const P2: PhoneSpec = {
+  ...P1,
+  id: "p2",
+  serial: "S2",
+  ssid: "bot-2",
+  vlan: 42,
+  mac: "3c:b0:ed:00:00:42",
+}
+export const GUARDED = [
+  "no_add_user",
+  "no_add_wifi_config",
+  "no_config_mobile_networks",
+  "no_config_tethering",
+  "no_config_wifi",
+  "no_user_switch",
+  "no_wifi_direct",
+]
+const LEASE = { address: "10.241.2.10", gateway: "10.241.2.1" }
+
+export function fakeExits() {
+  const onExit = new Set<string>()
+  const lines = new Map<string, string>()
+  const calls: string[] = []
+  const listeners = new Set<() => void>()
+  const state = { problem: null as string | null, refusal: null as string | null }
+  const attached = (phoneId: string) => lines.has(phoneId)
+  const path = (botId: string, { phoneId }: ExitPhone): PhonePath => {
+    if (!onExit.has(botId)) return { kind: "direct" }
+    if (state.problem !== null) return { kind: "closed", reason: state.problem }
+    return lines.get(phoneId) === botId
+      ? { kind: "open", ...LEASE }
+      : { kind: "closed", reason: "it is not connected yet" }
+  }
+  const usable = (botId: string) => {
+    const problem = state.refusal ?? state.problem
+    if (onExit.has(botId) && problem !== null) throw new Error(problem)
+  }
+  return {
+    onExit,
+    state,
+    calls,
+    attached,
+    changed: () => {
+      for (const listener of [...listeners]) listener()
+    },
+    phones: {
+      path,
+      async check(botId: string) {
+        usable(botId)
+      },
+      async attach(botId: string, phone: ExitPhone) {
+        calls.push(`attach ${phone.phoneId} ${botId} ${phone.vlan} ${phone.mac}`)
+        usable(botId)
+        lines.set(phone.phoneId, botId)
+      },
+      attached,
+      async detach(phoneId: string) {
+        calls.push(`detach ${phoneId}`)
+        lines.delete(phoneId)
+      },
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  }
+}
 
 const HERE = { package: "com.x", activity: ".Main" }
 
@@ -29,6 +98,13 @@ export class FakePhone {
   airplane = true
   joins: string
   joined: string | null = null
+  mac = P1.mac
+  addresses: readonly string[] = [LEASE.address]
+  gateway: string | null = LEASE.gateway
+  restrictions: readonly string[] = GUARDED
+  hidesRestrictions = false
+  slowRestrictions = false
+  finishRestrictions: (() => void) | undefined
   saved: readonly string[]
   sim: "none" | "present" | "unknown" = "none"
   silent = false
@@ -105,6 +181,24 @@ export class FakePhone {
       this.networkReads += 1
       await this.duringNetwork?.()
       return this.network()
+    },
+    path: async () => {
+      this.reachable()
+      this.asked.push("path")
+      return this.airplane
+        ? { mac: null, addresses: [], gateway: null }
+        : { mac: this.mac, addresses: this.addresses, gateway: this.gateway }
+    },
+    restrictions: async () => {
+      this.reachable()
+      this.asked.push("restrictions")
+      if (this.slowRestrictions) {
+        await new Promise<void>((resolve) => {
+          this.finishRestrictions = resolve
+        })
+      }
+      if (this.hidesRestrictions) throw new Error("the phone did not list the restrictions")
+      return this.restrictions
     },
     inspect: async () => {
       this.asked.push("inspect")
@@ -233,6 +327,7 @@ export function fakeDesk(
     ["b2", { name: "Bob", on: true }],
   ])
   const warnings: string[] = []
+  const exits = fakeExits()
   let marks = 0
   const phoneOf = (id = "p1") => {
     const spec = specs.find((candidate) => candidate.id === id)
@@ -266,13 +361,14 @@ export function fakeDesk(
         { now: () => 7, newMark: () => `abcd-${++marks}` },
       ),
       connections,
+      routes: phoneRoutes(exits.phones),
       bots: {
         list: () => [...bots].map(([id, bot]) => ({ id, name: bot.name })),
         on: (id) => bots.get(id)?.on === true,
       },
       warn: (message) => warnings.push(message),
     })
-  return { start, bots, warnings, phoneOf, rows, phones }
+  return { start, bots, warnings, phoneOf, rows, phones, exits }
 }
 
 export const sync = async (desk: PhoneDesk) => {

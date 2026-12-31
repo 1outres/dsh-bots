@@ -34,9 +34,12 @@ export function setup() {
     uploadTimeoutMs: 1,
   })
   const gatewayOf = (exitId: string) => {
-    const found = gateways.get(exitId) ?? fakeGateway(publicOf)
-    gateways.set(exitId, found)
-    return found
+    const known = gateways.get(exitId)
+    if (known !== undefined) return known
+    const made = fakeGateway(publicOf)
+    made.answers.nicOf = ({ slot }) => incus.nicOf(`dsh-exit-${exitId}`, `lan${slot}`)
+    gateways.set(exitId, made)
+    return made
   }
   const host = backend.exits
   if (host === undefined) throw new Error("no exits")
@@ -58,10 +61,6 @@ export function setup() {
       if (clock.now < (awakeAt.get(gatewayNameOf(exitId)) ?? 0)) {
         throw new Error("VM agent isn't currently running")
       }
-      const { devices, config } = incus.required(gatewayNameOf(exitId))
-      gateway.hasNics(
-        new Set(Object.keys(devices).map((device) => config[`volatile.${device}.hwaddr`] ?? "")),
-      )
       return gateway.run(argv, stdin, signal)
     }
   }

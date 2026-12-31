@@ -106,6 +106,7 @@ import { createEnvironmentPanel } from "./host/environment-spec/panel"
 import { createEnvironmentSpecStore } from "./host/environment-spec/store"
 import { EXITS_DOMAIN, type ExitsMetaRecord } from "./host/exits/domain"
 import { createExitsPanel } from "./host/exits/panel"
+import { createExitPhones } from "./host/exits/phones"
 import { hostTrafficRefusal } from "./host/exits/policy"
 import { createExitStore } from "./host/exits/store"
 import { createFastModeBackendCatalog } from "./host/fast-mode/catalog"
@@ -4889,6 +4890,11 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     registerConnectorTraffic: (connectorId, traffic) =>
       connectorTraffic.register(connectorId, traffic),
     exitRecords: exitStore,
+    exitPhones: createExitPhones({
+      records: exitStore,
+      exits: () => environments.current()?.exits,
+      onEnvironment: (listener) => environments.onRegistration(listener),
+    }),
     web: {
       register: (backend) => webBackends.register(backend),
       list: () => webBackends.list(),

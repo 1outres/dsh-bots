@@ -14,7 +14,12 @@ import { parseTunnelConfig } from "../../../src/vm/host/exit/tunnel-config"
 import { exitRecord, instance, linkOf, PUBLIC_KEY, RELAY_KEY, TUNNEL_TEXT } from "./support"
 
 const NETWORKS = ["dshx-1", "dshx-2", "dshx-3"]
-const NOTHING: PresentExits = { gateways: [], bots: [], exitNetworks: NETWORKS }
+const NOTHING: PresentExits = {
+  gateways: [],
+  bots: [],
+  exitNetworks: NETWORKS,
+  phoneNetworks: ["dshp-41"],
+}
 const vmOf = (botId: string, network: string, exitId = "") =>
   botFactsOf(
     instance({
@@ -181,10 +186,24 @@ describe("linking a bot to an exit", () => {
 
   it("refuses when the exit has as many bots as one gateway takes", () => {
     const many = Array.from({ length: 16 }, (_, at) => `dshx-${at + 1}`)
-    const joining = (bots: number) => {
+    const joining = (bots: number, phones = 0) => {
       const links = Array.from({ length: bots }, (_, at) => linkOf(`b${at}`, at + 1))
       return linkBot({
-        exits: new Map([["tokyo", exitRecord({ links })]]),
+        exits: new Map([
+          [
+            "tokyo",
+            exitRecord({
+              links,
+              phones: Array.from({ length: phones }, (_, at) => ({
+                phoneId: `p${at}`,
+                botId: "b0",
+                network: `dshp-${at + 50}`,
+                slot: bots + at + 1,
+                mac: `3c:b0:ed:00:01:0${at}`,
+              })),
+            }),
+          ],
+        ]),
         exitId: "tokyo",
         botId: "a1",
         present: { ...NOTHING, exitNetworks: many },
@@ -192,10 +211,12 @@ describe("linking a bot to an exit", () => {
       })
     }
     expect(joining(7)).toMatchObject({ ok: true })
+    expect(joining(5, 2)).toMatchObject({ ok: true })
+    expect(joining(5, 3)).toMatchObject({ ok: false, code: "full" })
     expect(joining(8)).toMatchObject({
       ok: false,
       code: "full",
-      reason: "an exit takes at most 8 bots",
+      reason: "an exit takes at most 8 bots and phones",
     })
   })
 

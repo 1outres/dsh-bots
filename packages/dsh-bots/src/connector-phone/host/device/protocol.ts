@@ -12,6 +12,8 @@ export const PHONE_TIMEOUT_MS = {
   inspect: 75_000,
   mark: 60_000,
   network: 60_000,
+  path: 75_000,
+  restrictions: 60_000,
   online: 150_000,
   offline: 75_000,
 } as const
@@ -51,5 +53,11 @@ export function phoneChecks(agent: string) {
     inspection,
     marked: (mark: string) => object({ mark: literal(mark) }),
     network: object({ network }),
+    path: object({
+      mac: nullable(matching(/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/, 17)),
+      addresses: list(text(64), 100),
+      gateway: nullable(text(64)),
+    }),
+    restrictions: object({ restrictions: list(text(NAME), 1_000) }),
   }
 }

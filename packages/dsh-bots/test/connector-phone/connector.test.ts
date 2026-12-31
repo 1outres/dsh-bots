@@ -108,7 +108,10 @@ describe("asking for a phone", () => {
   it("is refused before the owner is asked when it makes no sense", async () => {
     const { toolOf, run, lend, desk } = await connected()
     const request = toolOf("request")
-    await expect(request.snapshot?.({ reason: "x" } as never, run)).resolves.toEqual({ free: 0 })
+    await expect(request.snapshot?.({ reason: "x" } as never, run)).resolves.toEqual({
+      free: 0,
+      exit: false,
+    })
     await lend()
     await expect(request.snapshot?.({ reason: "x" } as never, run)).rejects.toThrow(/already has/)
     expect(await request.recheck?.({ reason: "x" } as never, run)).toMatchObject({ proceed: false })
@@ -408,6 +411,7 @@ describe("the panel", () => {
       {
         type: "pool",
         botId: "b1",
+        exit: false,
         pool: { phones: [expect.objectContaining({ stage: "setup" })], waiting: [] },
       },
     ])

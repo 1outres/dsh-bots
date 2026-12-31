@@ -55,7 +55,8 @@ export function roomIn(
   if (support.kind !== "ready") return "yes"
   const route = routeOf(view, botId)?.route
   if (route?.kind === "exit" && route.exitId === exitId) return "yes"
-  if (exitUsers(view, exitId).length >= support.botsPerExit) return "full"
+  const phones = exitOf(view, exitId)?.phones.length ?? 0
+  if (exitUsers(view, exitId).length + phones >= support.botsPerExit) return "full"
   return support.networks.free === 0 ? "no-network" : "yes"
 }
 

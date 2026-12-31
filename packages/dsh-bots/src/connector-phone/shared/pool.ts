@@ -26,6 +26,10 @@ export type PoolCommand =
 export type PhoneStage = "setup" | "reset" | "free" | "leased" | "kept" | "broken" | "retired"
 export type PhoneLink = "open" | "closed" | "unmanaged" | "unknown"
 
+export type PhoneGuard =
+  | { readonly kind: "missing"; readonly names: readonly string[] }
+  | { readonly kind: "unread"; readonly reason: string }
+
 export type PhoneView = {
   readonly id: string
   readonly listed: boolean
@@ -35,12 +39,14 @@ export type PhoneView = {
   readonly stage: PhoneStage
   readonly botId: string | null
   readonly bot: string | null
+  readonly exit: boolean
   readonly routed: boolean
   readonly since: number
   readonly connection: "ready" | "absent" | "unauthorized" | "offline" | "booting" | null
   readonly battery: number | null
   readonly network: PhoneLink
   readonly problem: string | null
+  readonly guard: PhoneGuard | null
   readonly actions: readonly PhoneCommand[]
 }
 
@@ -57,7 +63,12 @@ export type PoolView = {
 }
 
 export type PoolDown =
-  | { readonly type: "pool"; readonly botId: string; readonly pool: PoolView }
+  | {
+      readonly type: "pool"
+      readonly botId: string
+      readonly exit: boolean
+      readonly pool: PoolView
+    }
   | { readonly type: "done" }
   | { readonly type: "failed"; readonly message: string }
 

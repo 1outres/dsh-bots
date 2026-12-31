@@ -14,7 +14,7 @@ import {
   type BotPresetChange,
   type BotSessionOptions,
 } from "./contract"
-import type { BotExitRecords } from "./exits-contract"
+import type { BotExitPhones, BotExitRecords } from "./exits-contract"
 import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { ChannelCatalog } from "./host/channels/catalog"
 import type { EnvironmentKeeper } from "./host/environment"
@@ -183,6 +183,7 @@ export interface BotBackend {
   ) => () => void
   readonly registerConnectorTraffic: (connectorId: string, traffic: ConnectorTraffic) => () => void
   readonly exitRecords: BotExitRecords
+  readonly exitPhones: BotExitPhones
   readonly stayChannelSilent: StayChannelSilent
   readonly schedules: BotSchedulesBackend
   readonly managedSessions: BotManagedSessionsBackend
@@ -327,6 +328,10 @@ export class BotService extends Service implements Bot {
 
   exitRecords(): BotExitRecords {
     return this[BACKEND].exitRecords
+  }
+
+  exitPhones(): BotExitPhones {
+    return this[BACKEND].exitPhones
   }
 
   connectorActions(botId: string): readonly ConnectorAction[] {

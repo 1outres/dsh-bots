@@ -23,6 +23,10 @@
         "required": true,
         "type": "{ botId: string; network: string; slot: number }[]"
       },
+      "phones": {
+        "required": false,
+        "type": "{ botId: string; network: string; slot: number; phoneId: string; mac: string }[]"
+      },
       "quarantine": {
         "required": true,
         "type": "{ reason: string; at: number } | null"

@@ -10,7 +10,8 @@ export const EXIT_PROJECT: Readonly<Record<string, string>> = {
   "user.dsh-bots.pool": "dsh",
   "user.dsh-bots.network": "dsh-bots",
   "user.dsh-bots.exit-networks": "dshx-1,dshx-2,dshx-3",
-  "user.dsh-bots.exit-rules": "dshx-1,dshx-2,dshx-3",
+  "user.dsh-bots.phone-networks": "dshp-41,dshp-42",
+  "user.dsh-bots.exit-rules": "dshx-1,dshx-2,dshx-3,dshp-41,dshp-42",
 }
 
 type Devices = Readonly<Record<string, IncusDevice>>
@@ -19,6 +20,7 @@ export function exitIncus(methods: Partial<IncusClient> = {}) {
   const instances = new Map<string, IncusInstance>()
   const project: Record<string, string> = { ...EXIT_PROJECT }
   const log: string[] = []
+  const plugged = new Map<string, number>()
   let nextMac = 0
   const withMacs = (config: Readonly<Record<string, string>>, devices: Devices) => {
     const filled: Record<string, string> = { ...config }
@@ -72,6 +74,11 @@ export function exitIncus(methods: Partial<IncusClient> = {}) {
       const kept = Object.entries(current.devices).filter(([device]) => !removed.has(device))
       const devices = { ...Object.fromEntries(kept), ...change.devices }
       log.push(`update ${name}`)
+      for (const device of new Set([...Object.keys(current.devices), ...Object.keys(devices)])) {
+        const [before, after] = [current.devices[device], devices[device]]
+        if (JSON.stringify(before) === JSON.stringify(after)) continue
+        plugged.set(`${name}/${device}`, (plugged.get(`${name}/${device}`) ?? 0) + 1)
+      }
       add({ ...current, config: { ...current.config, ...change.config }, devices })
     },
     async patchConfig(name, config) {
@@ -92,5 +99,11 @@ export function exitIncus(methods: Partial<IncusClient> = {}) {
         : { mac: `10:66:6a:ff:00:0${name.slice(-1)}`, ipv4: [] },
     ...methods,
   })
-  return { client, instances, project, log, add, required }
+  const nicOf = (name: string, device: string): string | undefined => {
+    const found = instances.get(name)
+    return found?.devices[device] === undefined
+      ? undefined
+      : `${found.config[`volatile.${device}.hwaddr`]} ${plugged.get(`${name}/${device}`) ?? 0}`
+  }
+  return { client, instances, project, log, add, required, nicOf }
 }

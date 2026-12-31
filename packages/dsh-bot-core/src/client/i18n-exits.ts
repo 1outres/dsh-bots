@@ -23,7 +23,7 @@ export const EXITS_EN = {
   "exits.devices": "Mullvad devices",
   "exits.devices.detail":
     "{count} of {limit} devices of one account, with old keys you did not remove yet. DSH does not see the other devices of the account.",
-  "exits.users.count": "{count} of {limit}",
+  "exits.users.count": "{count} of {limit} places, phones included",
   "exits.gateway": "Gateway",
   "exits.gateway.detail":
     "The VM {vm}. Make it again when it does not recover, or to use a newer image.",
@@ -48,7 +48,7 @@ export const EXITS_EN = {
   "exits.route.noNetwork":
     "The VM host has no free network, so this bot cannot use an exit. Its administrator must add one (docs/specs/bot-exit.md).",
   "exits.limits":
-    "With a VPN exit, the bot's VM and its Android emulator use the VPN. Web search, web fetch, connectors that run on the DSH Host and sessions in DSH Workspaces cannot be used. Real phones (phone) cannot use an exit yet. Model APIs, Discord, Matrix and password managers still use the usual line. So do Host tools the administrator allowed (allowedHostTools), sessions in DSH Workspaces that already run, and any other bot this bot asks for help when that bot is on the usual line.",
+    "With a VPN exit, the bot's VM and its Android emulator use the VPN. Web search, web fetch, connectors that run on the DSH Host and sessions in DSH Workspaces cannot be used. A real phone (phone) uses the same VPN once its network is set up on the VM host (docs/specs/bot-phone.md). Model APIs, Discord, Matrix and password managers still use the usual line. So do Host tools the administrator allowed (allowedHostTools), sessions in DSH Workspaces that already run, and any other bot this bot asks for help when that bot is on the usual line.",
   "exits.state": "State",
   "exits.state.absent": "Not started",
   "exits.state.absent.detail": "It starts when a bot uses it.",
@@ -60,6 +60,7 @@ export const EXITS_EN = {
   "exits.relay": "VPN server",
   "exits.users": "Bots",
   "exits.users.none": "No bot uses it",
+  "exits.phones": "Real phones",
   "exits.acl": "Before the first use",
   "exits.acl.detail":
     "The administrator runs what this command prints on the VM host. Do it again after the VPN server changes.",
@@ -143,7 +144,7 @@ export const EXITS_JA: Record<keyof typeof EXITS_EN, string> = {
   "exits.devices": "Mullvad の端末の枠",
   "exits.devices.detail":
     "1 契約 {limit} 台のうち {count} 台分です。まだ消していない古い鍵も含みます。同じ契約のほかの端末は、DSH からは見えません。",
-  "exits.users.count": "{limit} 台中 {count} 台",
+  "exits.users.count": "実機も含めて {limit} 台中 {count} 台",
   "exits.gateway": "ゲートウェイ",
   "exits.gateway.detail":
     "VM {vm} です。直らないときと、新しいイメージに替えるときに作り直します。",
@@ -168,7 +169,7 @@ export const EXITS_JA: Record<keyof typeof EXITS_EN, string> = {
   "exits.route.noNetwork":
     "VM ホストに空いている網がないため、このボットは出口を使えません。管理者が網を足す必要があります（docs/specs/bot-exit.md）。",
   "exits.limits":
-    "VPN の出口を使うのは、ボットの VM と Android エミュレーターです。Web 検索、Web ページの取得、DSH のホストで動くコネクター、DSH のワークスペースのセッションは使えなくなります。実機（phone）は出口にまだ対応していません。モデルの API、Discord、Matrix、パスワード管理は通常の回線のままです。管理者が許可したホストのツール（allowedHostTools）、すでに動いている DSH ワークスペースのセッション、通常の回線を使う別のボットに頼んだ作業も、通常の回線を使います。",
+    "VPN の出口を使うのは、ボットの VM と Android エミュレーターです。Web 検索、Web ページの取得、DSH のホストで動くコネクター、DSH のワークスペースのセッションは使えなくなります。実機（phone）は、VM ホストに端末の網を用意すると同じ VPN を使います（docs/specs/bot-phone.md）。モデルの API、Discord、Matrix、パスワード管理は通常の回線のままです。管理者が許可したホストのツール（allowedHostTools）、すでに動いている DSH ワークスペースのセッション、通常の回線を使う別のボットに頼んだ作業も、通常の回線を使います。",
   "exits.state": "状態",
   "exits.state.absent": "未起動",
   "exits.state.absent.detail": "ボットが使うときに起動します。",
@@ -180,6 +181,7 @@ export const EXITS_JA: Record<keyof typeof EXITS_EN, string> = {
   "exits.relay": "VPN サーバー",
   "exits.users": "使っているボット",
   "exits.users.none": "なし",
+  "exits.phones": "実機",
   "exits.acl": "使い始める前の準備",
   "exits.acl.detail":
     "このコマンドが表示する内容を、管理者が VM ホストで実行します。VPN サーバーを変えたときも、もう一度実行します。",

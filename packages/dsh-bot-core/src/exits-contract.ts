@@ -2,9 +2,12 @@ import type {
   BotRouteRecord,
   ExitAddRequest,
   ExitChange,
+  ExitPhone,
+  ExitPhonePath,
   ExitRecord,
   ExitStateView,
   ExitSupport,
+  PhonePath,
 } from "./shared/exits"
 
 export interface BotExitRecords {
@@ -17,7 +20,24 @@ export interface BotExitRecords {
   subscribe(listener: (change: ExitChange) => void): () => void
 }
 
+export interface BotEnvironmentPhones {
+  path(exitId: string, botId: string, phone: ExitPhone): ExitPhonePath
+  check(exitId: string, botId: string, phone: ExitPhone, signal: AbortSignal): Promise<void>
+  attach(exitId: string, botId: string, phone: ExitPhone, signal: AbortSignal): Promise<void>
+  detach(phoneId: string): Promise<void>
+}
+
+export interface BotExitPhones {
+  path(botId: string, phone: ExitPhone): PhonePath
+  check(botId: string, phone: ExitPhone, signal: AbortSignal): Promise<void>
+  attach(botId: string, phone: ExitPhone, signal: AbortSignal): Promise<void>
+  attached(phoneId: string): boolean
+  detach(phoneId: string): Promise<void>
+  subscribe(listener: () => void): () => void
+}
+
 export interface BotEnvironmentExits {
+  readonly phones: BotEnvironmentPhones
   support(): ExitSupport
   state(exitId: string): ExitStateView
   setupCommand(exitId: string): string | undefined

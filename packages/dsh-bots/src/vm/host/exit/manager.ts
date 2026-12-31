@@ -1,4 +1,5 @@
 import {
+  type BotEnvironmentPhones,
   type BotExitRecords,
   clearQuarantine,
   dropRotation,
@@ -12,6 +13,7 @@ import {
   finishRotation,
   forgetRetired,
   type KeyRotation,
+  type PhoneLinkRecord,
   quarantineExit,
   retryRotation,
   startRotation,
@@ -24,7 +26,9 @@ import { MAX_LINKS } from "./addressing"
 import type { ExitGateway, ExitLink, ExitLinks, GatewayStatus } from "./contract"
 import { createExitGateway, GatewayError } from "./gateway"
 import type { ExitHost, ExitsHere, GatewayVm, GatewayWish } from "./host"
+import { allLinks, linksOf, phonesOf, withPhones } from "./links"
 import type { GatewayWiring } from "./nics"
+import { holderOf, phoneAddress, phoneNetworkOf, planPhone, servedPhones } from "./phones"
 import { PrivateKey } from "./private-key"
 import { linkBot, planExit, usesKey } from "./registry"
 import { type ExitEvent, type ExitState, initialExit, reduceExit, usable } from "./state"
@@ -49,6 +53,8 @@ const POLL_MS = 2_000
 const HOST_CHECK_MS = 3_600_000
 const LEAVE_MS = 45_000
 const IMAGE_MS = 3_600_000
+const ATTACH_MS = 300_000
+const PHONE_RETRY_MS = 300_000
 
 export class ExitUnavailable extends Error {
   override readonly name = "ExitUnavailable"
@@ -95,6 +101,7 @@ export interface LeftHost {
 }
 
 export interface ExitManager {
+  readonly phones: BotEnvironmentPhones
   support(): ExitSupport
   state(exitId: string): ExitStateView
   setupCommand(exitId: string): string | undefined
@@ -133,10 +140,23 @@ interface Applied {
   readonly wiring: GatewayWiring
 }
 
+interface PhoneCheck {
+  readonly network: string
+  readonly slot: number
+  readonly at: number
+}
+
+interface PhoneFault extends PhoneCheck {
+  readonly reason: string
+}
+
 interface Live {
   state: ExitState
   applied: Applied | undefined
   startingUntil: number | undefined
+  phoneProblems: ReadonlyMap<string, string>
+  readonly phoneFaults: Map<string, PhoneFault>
+  readonly phoneChecks: Map<string, PhoneCheck>
   hostSeen: { readonly networks: string; readonly at: number } | undefined
   queued: Promise<void> | undefined
   looking: boolean
@@ -248,6 +268,9 @@ export function createExitManager(
       state: initialExit(requireRecord(exitId)),
       applied: undefined,
       startingUntil: undefined,
+      phoneProblems: new Map(),
+      phoneFaults: new Map(),
+      phoneChecks: new Map(),
       hostSeen: undefined,
       queued: undefined,
       looking: false,
@@ -494,8 +517,10 @@ export function createExitManager(
   }
 
   const linksFor = (record: ExitRecord, vm: GatewayVm, here: ExitsHere): readonly ExitLink[] =>
-    record.links.flatMap(({ botId, slot }) => {
-      const botMac = here.macs.get(botId)
+    [
+      ...record.links.map(({ botId, slot }) => ({ slot, botMac: here.macs.get(botId) })),
+      ...phonesOf(record).map(({ slot, mac }) => ({ slot, botMac: mac })),
+    ].flatMap(({ slot, botMac }) => {
       if (botMac === undefined) return []
       const nicMac = vm.macs[`lan${slot}`]
       if (nicMac === undefined) throw new Error(`the gateway's NIC lan${slot} has no MAC address`)
@@ -532,6 +557,80 @@ export function createExitManager(
     const opened = await gateway.apply({ wanMac, tunnel, links }, within(COMMAND_MS))
     live.applied = { rules: opened.rules, links, wiring: wish }
     return shaken(gateway, opened)
+  }
+
+  function showPhoneProblems(live: Live, problems: ReadonlyMap<string, string>): void {
+    const before = JSON.stringify([...live.phoneProblems])
+    live.phoneProblems = problems
+    if (JSON.stringify([...problems]) !== before) tell()
+  }
+
+  const since = (at: number, ms: number) => deps.now() - at < ms
+
+  function isChecked(live: Live, { phoneId, network, slot }: PhoneLinkRecord): boolean {
+    const check = live.phoneChecks.get(phoneId)
+    return check?.network === network && check.slot === slot
+  }
+
+  function faultOf(live: Live, phoneId: string, network: string): PhoneFault | undefined {
+    const fault = live.phoneFaults.get(phoneId)
+    return fault?.network === network && since(fault.at, PHONE_RETRY_MS) ? fault : undefined
+  }
+
+  function setAside(live: Live, { phoneId, network, slot }: PhoneLinkRecord, reason: string): void {
+    deps.log(`phone ${phoneId} is taken off its exit: ${reason}`)
+    live.phoneChecks.delete(phoneId)
+    live.phoneFaults.set(phoneId, { network, slot, at: deps.now(), reason })
+    tell()
+  }
+
+  async function phoneQuestion(host: ExitHost, live: Live, phone: PhoneLinkRecord) {
+    try {
+      return await host.hostQuestion([phone], within(COMMAND_MS))
+    } catch (error) {
+      setAside(live, phone, `its network could not be read: ${messageOf(error)}`)
+      return undefined
+    }
+  }
+
+  async function readyPhones(
+    host: ExitHost,
+    live: Live,
+    phones: readonly PhoneLinkRecord[],
+  ): Promise<readonly PhoneLinkRecord[]> {
+    const ready: PhoneLinkRecord[] = []
+    for (const phone of phones) {
+      if (faultOf(live, phone.phoneId, phone.network) !== undefined) continue
+      const known = isChecked(live, phone) || (await phoneQuestion(host, live, phone)) !== undefined
+      if (known) ready.push(phone)
+    }
+    return ready
+  }
+
+  async function phonesPass(
+    host: ExitHost,
+    exitId: string,
+    phones: readonly PhoneLinkRecord[],
+  ): Promise<boolean> {
+    const live = liveOf(exitId)
+    let passed = true
+    for (const phone of phones) {
+      const check = live.phoneChecks.get(phone.phoneId)
+      if (isChecked(live, phone) && check !== undefined && since(check.at, HOST_CHECK_MS)) continue
+      const question = await phoneQuestion(host, live, phone)
+      const verdict =
+        question === undefined
+          ? undefined
+          : judgeHost(await gatewayClient(host, exitId).probeHost(question, within(COMMAND_MS)))
+      if (verdict?.kind === "pass") {
+        const { network, slot } = phone
+        live.phoneChecks.set(phone.phoneId, { network, slot, at: deps.now() })
+        continue
+      }
+      if (verdict !== undefined) setAside(live, phone, `on ${phone.network}, ${reasonOf(verdict)}`)
+      passed = false
+    }
+    return passed
   }
 
   async function hostVerdict(host: ExitHost, exitId: string, record: ExitRecord): Promise<Verdict> {
@@ -585,15 +684,23 @@ export function createExitManager(
       await keepClosed(host, exitId, record)
       return failed(rules)
     }
+    const { record: grounded, problems } = servedPhones(
+      record,
+      exitId,
+      { project, here },
+      records.exits(),
+    )
+    showPhoneProblems(live, problems)
+    const served = withPhones(grounded, await readyPhones(host, live, phonesOf(grounded)))
     const wish = {
       exitId,
       publicKey: record.publicKey,
       uplink: project.uplink,
-      links: record.links,
+      links: allLinks(served),
     }
     const vm = await gatewayFor(host, record, wish)
     if ("kind" in vm) return failed(vm)
-    const [first, ...rest] = linksFor(record, vm, here)
+    const [first, ...rest] = linksFor(served, vm, here)
     if (first === undefined) return IDLE
     const status = await applied(host, exitId, record, wish, vm, [first, ...rest])
     if ("kind" in status) return failed(status)
@@ -605,6 +712,9 @@ export function createExitManager(
       judgeExit(probe),
       await hostVerdict(host, exitId, record),
     ])
+    if (verdict.kind === "pass" && !(await phonesPass(host, exitId, phonesOf(served)))) {
+      return drive(exitId, record)
+    }
     return {
       kind: "checked",
       verdict,
@@ -687,7 +797,7 @@ export function createExitManager(
       return
     }
     if (isStarting(exitId)) return
-    const own = new Set<string | undefined>(record.links.map((link) => link.network))
+    const own = new Set<string | undefined>(allLinks(record).map((link) => link.network))
     if (gateway.networks.every((network) => own.has(network))) return
     const vm = await host.gateway(exitId, owner, within(COMMAND_MS))
     if (vm === undefined) return
@@ -806,7 +916,8 @@ export function createExitManager(
     uplink = project.uplink
     const confirmed = listOf(project.confirmed)
     const taken = new Set([
-      ...[...records.exits().values()].flatMap((exit) => exit.links.map((link) => link.network)),
+      ...linksOf(records.exits()).map((link) => link.network),
+      ...project.phoneNetworks,
       ...here.bots.flatMap((bot) => bot.networks),
       ...here.foreignNetworks,
     ])
@@ -817,7 +928,9 @@ export function createExitManager(
         free: project.networks.filter((name) => confirmed.includes(name) && !taken.has(name))
           .length,
       },
-      unconfirmed: project.networks.filter((name) => !confirmed.includes(name)),
+      unconfirmed: [...new Set([...project.networks, ...project.phoneNetworks])].filter(
+        (name) => !confirmed.includes(name),
+      ),
       image: await deps.image.state(within(COMMAND_MS)),
       botsPerExit: MAX_LINKS,
     }
@@ -833,8 +946,16 @@ export function createExitManager(
           here.bots.some((bot) => bot.botId === botId && bot.networks.includes(network))
         )
       })
-      if (kept.length === record.links.length) continue
-      await records.changeExit(exitId, (current) => ({ ...current, links: kept }))
+      const phones = phonesOf(record).filter(({ botId }) => {
+        const route = records.route(botId)?.route
+        return (
+          kept.some((link) => link.botId === botId) &&
+          route?.kind === "exit" &&
+          route.exitId === exitId
+        )
+      })
+      if (kept.length === record.links.length && phones.length === phonesOf(record).length) continue
+      await records.changeExit(exitId, (current) => withPhones({ ...current, links: kept }, phones))
       changed.push(exitId)
     }
     return changed
@@ -941,7 +1062,116 @@ export function createExitManager(
     }
   }
 
+  async function forgetPhone(phoneId: string, keptAt?: string): Promise<void> {
+    const changed = await onRecords(async () => {
+      const holders = [...records.exits()].filter(
+        ([exitId, record]) =>
+          exitId !== keptAt && phonesOf(record).some((phone) => phone.phoneId === phoneId),
+      )
+      for (const [exitId] of holders) {
+        await records.changeExit(exitId, (current) =>
+          withPhones(
+            current,
+            phonesOf(current).filter((phone) => phone.phoneId !== phoneId),
+          ),
+        )
+        const live = liveOf(exitId)
+        live.phoneFaults.delete(phoneId)
+        live.phoneChecks.delete(phoneId)
+      }
+      return holders.map(([exitId]) => exitId)
+    })
+    await Promise.all(changed.map(refresh))
+  }
+
+  const pathOf: BotEnvironmentPhones["path"] = (exitId, botId, phone) => {
+    const closed = (reason: string) => ({ kind: "closed" as const, reason })
+    const record = records.exits().get(exitId)
+    if (record === undefined) return closed(`there is no exit "${exitId}"`)
+    const live = lives.get(exitId)
+    if (record.quarantine !== null || live?.state.kind === "quarantined") {
+      const reason = record.quarantine?.reason ?? "it may leak"
+      return closed(new ExitUnavailable("quarantined", reason).message)
+    }
+    if (live?.state.kind !== "up") {
+      const reason = live?.state.kind === "down" ? live.state.reason : "it is not checked yet"
+      return closed(new ExitUnavailable("down", reason).message)
+    }
+    const problem =
+      live.phoneProblems.get(phone.phoneId) ??
+      faultOf(live, phone.phoneId, phoneNetworkOf(phone.vlan))?.reason
+    if (problem !== undefined) return closed(problem)
+    const link = phonesOf(record).find(
+      (candidate) =>
+        candidate.phoneId === phone.phoneId &&
+        candidate.botId === botId &&
+        candidate.mac === phone.mac &&
+        candidate.network === phoneNetworkOf(phone.vlan),
+    )
+    const served = live.applied?.links.some(
+      ({ slot, botMac }) => slot === link?.slot && botMac === phone.mac,
+    )
+    return link === undefined || served !== true || !isChecked(live, link)
+      ? closed("the phone's network is not connected to the exit's gateway yet")
+      : { kind: "open", ...phoneAddress(link) }
+  }
+
+  const phones: BotEnvironmentPhones = {
+    path: pathOf,
+
+    async check(exitId, botId, phone, signal) {
+      const host = await hostOf()
+      const here = await unlessAborted(host.present(owner, within(COMMAND_MS)), signal)
+      const holder = holderOf(records.exits(), phone.phoneId)
+      const network = phoneNetworkOf(phone.vlan)
+      const gateways = here.gateways.filter((gateway) => gateway.exitId !== holder)
+      const others = new Map(
+        [...records.exits()].map(([id, record]) => [
+          id,
+          id === holder && id !== exitId
+            ? { ...record, phones: phonesOf(record).filter((link) => link.network !== network) }
+            : record,
+        ]),
+      )
+      const project = await unlessAborted(host.project(within(COMMAND_MS)), signal)
+      const ground = { project, here: { ...here, gateways } }
+      const plan = planPhone({ exits: others, exitId, botId, phone, ground })
+      if (!plan.ok) throw new Error(plan.reason)
+      const { state } = liveOf(exitId)
+      if (state.kind !== "up") {
+        const reason = "reason" in state ? state.reason : "it is not checked yet"
+        throw new ExitUnavailable(state.kind === "quarantined" ? "quarantined" : "down", reason)
+      }
+    },
+
+    attach: (exitId, botId, phone, signal) =>
+      unlessAborted(
+        (async () => {
+          await forgetPhone(phone.phoneId, exitId)
+          await onRecords(async () => {
+            const host = await hostOf()
+            const here = await sweep(host)
+            const project = await host.project(within(COMMAND_MS))
+            const exits = records.exits()
+            const plan = planPhone({ exits, exitId, botId, phone, ground: { project, here } })
+            if (!plan.ok) throw new Error(plan.reason)
+            if (plan.record === exits.get(exitId)) return
+            await records.changeExit(exitId, (current) =>
+              withPhones(current, phonesOf(plan.record)),
+            )
+          })
+          await refresh(exitId)
+          const path = pathOf(exitId, botId, phone)
+          if (path.kind === "closed") throw new Error(path.reason)
+        })(),
+        AbortSignal.any([signal, AbortSignal.timeout(ATTACH_MS)]),
+      ),
+
+    detach: (phoneId) => forgetPhone(phoneId),
+  }
+
   return {
+    phones,
     support: () => support,
     state: (exitId) => viewOf(liveOf(exitId).state),
     setupCommand(exitId) {

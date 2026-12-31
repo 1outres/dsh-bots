@@ -640,6 +640,27 @@ describe("host-setup.sh --events", { timeout: 60_000 }, () => {
       )
     })
 
+    it("adds the networks of phones apart, with rules, and keeps them later", async () => {
+      const { host } = await made()
+      const run = await host.run(["--events", "exits"], { ...three, PHONE_VLANS: "41,42" })
+      expect(run.code).toBe(0)
+      const all = "dshx-1,dshx-2,dshx-3,dshp-41,dshp-42"
+      const project = () => host.read().incus.projects["dsh-bots"].config
+      expect(project()).toMatchObject({
+        "restricted.networks.access": `dshbr0,${all}`,
+        "user.dsh-bots.exit-networks": "dshx-1,dshx-2,dshx-3",
+        "user.dsh-bots.phone-networks": "dshp-41,dshp-42",
+        "user.dsh-bots.exit-rules": all,
+      })
+      const rules = readFileSync(join(host.sysroot, "etc/dsh-bots/exit-host.nft"), "utf8")
+      expect(rules).toContain('iifname "dshp-41" oifname != "dshp-41" drop')
+      const again = await host.run(["--events", "exits"], three)
+      expect(again.code).toBe(0)
+      expect(phases(again.events)).toEqual(["exits start", "exits done changed=false"])
+      expect(project()["user.dsh-bots.exit-rules"]).toBe(all)
+      expect((await host.run(["exits"], { ...three, PHONE_VLANS: "41,4095" })).code).toBe(2)
+    })
+
     it("needs the project, and says what to use on another system", async () => {
       const bare = fakeHost()
       const run = await bare.run(["--events", "exits"], three)

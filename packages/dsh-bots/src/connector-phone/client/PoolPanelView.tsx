@@ -11,7 +11,7 @@ export interface PoolPanelViewProps {
 }
 
 export function PoolPanelView({ t, state, onAct, onReconnect }: PoolPanelViewProps) {
-  const { status, pool, botId, failure } = state
+  const { status, pool, botId, exit, failure } = state
   const busy = state.busy || status !== "connected"
   return (
     <>
@@ -37,7 +37,14 @@ export function PoolPanelView({ t, state, onAct, onReconnect }: PoolPanelViewPro
       {pool !== null && pool.phones.length === 0 && <p className="dsph-meta">{t("empty")}</p>}
       {botId !== null &&
         pool?.phones.map((phone) => (
-          <PhoneCard key={phone.id} t={t} phone={phone} botId={botId} busy={busy} onAct={onAct} />
+          <PhoneCard
+            key={phone.id}
+            t={t}
+            phone={phone}
+            bot={{ botId, exit }}
+            busy={busy}
+            onAct={onAct}
+          />
         ))}
       {pool !== null && pool.waiting.length > 0 && (
         <section className="dsph-card" data-dsph-waiting="">

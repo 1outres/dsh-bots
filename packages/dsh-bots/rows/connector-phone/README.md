@@ -6,21 +6,22 @@ A connector of the connector platform (`phone`) that lends real Android phones t
 
 **Not yet run with a real phone.** The unit tests use a fake adb. The agent's own commands ran against the emulator of the `android` connector (Android 16, 2026-12-30): inspection, mark, going offline and online, a second saved network, a SIM, turning off in the middle of a long input, the end of DSH, a phone removed from the settings, waking the screen, tree and screenshot.
 
-**The route behind the Wi-Fi network is not checked, and the VPN gateway does not exist yet.** Read the conditions in the design before lending a phone to a bot whose traffic must not leak.
+**A bot with a VPN exit gets a phone only when DSH could connect it to the gateway of that exit and check it**: the network `dshp-<vlan>` on the VM host, and the address and gateway the phone got. Lend it only to a bot you trust: the check finds a phone that left the VPN, it does not keep a bot from trying. The panel warns about restrictions the phone does not have; they are not required. For a bot on the usual line, the owner confirms the VLAN and nothing checks what is behind it. Read the conditions in the design (§6) first: DSH sets up no tunnel, and cannot see another router on the VLAN before the phone is online.
 
 ## Settings of the row
 
-| Setting  | Meaning                                                                                               |
-| -------- | ----------------------------------------------------------------------------------------------------- |
-| `adb`    | The adb program on the Host. Default `adb`                                                            |
-| `python` | Python 3.11 or later on the Host, with Pillow for the panel. Default `python3`                        |
-| `phones` | The phones: `id` (never change it), `serial` (of `adb devices`), `model`, `ssid` and `vlan`, each own |
+| Setting  | Meaning                                                                                                                                                              |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adb`    | The adb program on the Host. Default `adb`                                                                                                                           |
+| `python` | Python 3.11 or later on the Host, with Pillow for the panel. Default `python3`                                                                                       |
+| `phones` | The phones: `id` (never change it), `serial` (of `adb devices`), `model`, `ssid` and `vlan`, each own, and `mac`: the Wi-Fi MAC in lower case, needed for a VPN exit |
 
 The settings hold what is fixed about a phone. Who has it is state, in the storage domain `dsh_bot_phone`. A phone removed from the settings keeps its record.
 
 ## What runs where
 
 - **Pool** (`src/host/pool/`): `state.ts` is the state machine and does nothing else; `store.ts` applies one event at a time and stores the whole pool in one record.
+- **Route** (`src/host/route.ts`): the way out of a phone. It asks `bot.exitPhones()` for the exit of the bot and judges what the phone reports.
 - **Desk** (`src/host/desk.ts`): carries out the owner's commands and the bots' calls.
 - **Keeper** (`src/host/keeper.ts`): brings each phone's network to what the pool says. It checks before and after every call and every 30 seconds, and closes at once, ending a running call, when the connector goes off, the phone is released, DSH ends or the settings change. DSH kills itself 5 seconds after it begins to stop, so the keeper then sends the command to go offline before anything else and gives up after 4 seconds.
 - **Agents** (`src/host/device/`, `agent/`): two Python processes on the Host for each phone, one for control and one for the bot's calls, with the shared agent of [android-device](../android-device/README.md). They speak JSON-RPC over their standard input and output only, so nothing listens on a port. adb's own server is the Host's and listens on 127.0.0.1:5037, where every local user of the Host can reach it.

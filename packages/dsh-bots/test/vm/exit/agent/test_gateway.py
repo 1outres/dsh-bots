@@ -551,11 +551,12 @@ class ArpTest(unittest.TestCase):
     def test_names_who_answered(self):
         asked = ["10.225.2.2", "10.225.2.3"]
         frames = [self.reply(self.host, "10.225.2.2"), b"short", self.reply(self.host, "10.9.9.9")]
-        self.assertEqual(arp.answered(frames, asked, ignored=[]), ["10.225.2.2"])
+        self.assertEqual(arp.answered(frames, asked, "aa:bb:cc:dd:ee:ff"), ["10.225.2.2"])
 
-    def test_ignores_a_bot_that_pretends_to_be_the_host(self):
-        frames = [self.reply(bytes.fromhex("10666a000001"), "10.225.2.2")]
-        self.assertEqual(arp.answered(frames, ["10.225.2.2"], ignored=[BOT["bot_mac"]]), [])
+    def test_ignores_everyone_but_the_bridge_of_the_host(self):
+        for other in ("10666a000001", "00005e0053aa"):
+            frames = [self.reply(bytes.fromhex(other), "10.225.2.2")]
+            self.assertEqual(arp.answered(frames, ["10.225.2.2"], "aa:bb:cc:dd:ee:ff"), [])
 
 
 class EchoTest(unittest.TestCase):

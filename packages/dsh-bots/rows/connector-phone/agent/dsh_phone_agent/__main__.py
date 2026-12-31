@@ -9,6 +9,7 @@ from dsh_android_device.server import converse
 from dsh_android_device.snapshots import SnapshotStore
 from dsh_android_device.watch import WatchService
 
+from .guard import GuardService
 from .phone import Phone
 from .service import PhoneService
 
@@ -30,7 +31,10 @@ def main():
     helper = Helper(HelperProcess(adb, commands, HelperPackage(args.helper)))
     operate = PhoneService(adb, phone, clock, SnapshotStore(), commands, helper)
     commands, adb, phone = lane()
-    converse((operate, WatchService(adb, phone, clock, commands), InterruptService(operate, clock)), sys.stdin.buffer, sys.stdout.buffer)
+    watch = WatchService(adb, phone, clock, commands)
+    commands, adb, phone = lane()
+    guard = GuardService(adb, phone, clock, commands)
+    converse((operate, watch, guard, InterruptService(operate, clock)), sys.stdin.buffer, sys.stdout.buffer)
 
 
 main()

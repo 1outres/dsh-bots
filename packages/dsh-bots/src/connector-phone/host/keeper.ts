@@ -1,4 +1,5 @@
 import { AgentUnavailableError } from "../../vm-agent"
+import type { PhoneGuard } from "../shared/pool"
 import type {
   PhoneConnection,
   PhoneConnections,
@@ -10,18 +11,27 @@ import type { PhoneSpec } from "./inventory"
 import { isClosed, networkProblem } from "./network"
 import { inServiceOf, type PhoneRecord, recordIn, sameRoute } from "./pool/state"
 import type { PoolStore } from "./pool/store"
+import { addressProblem, guardOf, type PhoneRoutes } from "./route"
 import { type Observation, UNSEEN } from "./view"
 
 export interface PhoneKeeperDeps {
   readonly inventory: readonly PhoneSpec[]
   readonly store: PoolStore
   readonly connections: PhoneConnections
+  readonly routes: PhoneRoutes
   on(botId: string): boolean
   warn(message: string): void
   changed(): void
 }
 
 type Link = Pick<Observation, "network" | "problem">
+type Reading = Omit<Observation, "guard">
+
+interface Lease {
+  readonly spec: PhoneSpec
+  readonly botId: string
+  readonly state: Extract<PhoneRecord["state"], { readonly kind: "leased" }>
+}
 
 export const CONNECTION_PROBLEMS: Record<
   Exclude<PhoneInspection["connection"], "ready">,
@@ -53,6 +63,7 @@ export class PhoneKeeper {
   private readonly enforcing = new Set<string>()
   private readonly checking = new Map<string, Promise<void>>()
   private readonly active = new Set<string>()
+  private readonly readingGuard = new Set<string>()
   private readonly lifetime = new AbortController()
   private closing = false
 
@@ -64,6 +75,17 @@ export class PhoneKeeper {
 
   mayBeOnline(phoneId: string): boolean {
     return !this.closing && this.permitted(phoneId) !== undefined
+  }
+
+  waitsForItsWay(): boolean {
+    return this.watched().some((phoneId) => {
+      const lease = this.lease(phoneId)
+      return (
+        lease !== undefined &&
+        this.deps.routes.pathOf(lease.botId, lease.spec).kind === "open" &&
+        this.observed.get(phoneId)?.network !== "open"
+      )
+    })
   }
 
   control(phoneId: string): PhoneConnection {
@@ -179,15 +201,32 @@ export class PhoneKeeper {
     const listed = new Set(this.deps.inventory.map((spec) => spec.id))
     return this.deps.store
       .current()
-      .phones.filter((phone) => listed.has(phone.phoneId) || phone.online)
+      .phones.filter(
+        ({ phoneId, online }) =>
+          listed.has(phoneId) || online || this.deps.routes.attached(phoneId),
+      )
       .map((phone) => phone.phoneId)
   }
 
-  private permitted(phoneId: string): PhoneSpec | undefined {
+  private leased(phoneId: string): Lease | undefined {
     const { state, serial } = this.record(phoneId)
     const spec = this.deps.inventory.find((candidate) => candidate.id === phoneId)
-    if (spec === undefined || spec.serial !== serial || state.kind !== "leased") return undefined
-    return sameRoute(state.route, spec) && this.deps.on(state.botId) ? spec : undefined
+    return spec === undefined || spec.serial !== serial || state.kind !== "leased"
+      ? undefined
+      : { spec, botId: state.botId, state }
+  }
+
+  private lease(phoneId: string): Lease | undefined {
+    const lease = this.leased(phoneId)
+    return lease !== undefined && this.deps.on(lease.botId) ? lease : undefined
+  }
+
+  private permitted(phoneId: string): Lease | undefined {
+    const lease = this.lease(phoneId)
+    if (lease === undefined) return undefined
+    const path = this.deps.routes.pathOf(lease.botId, lease.spec)
+    const open = path.kind === "direct" ? sameRoute(lease.state.route, lease.spec) : true
+    return path.kind !== "closed" && open ? lease : undefined
   }
 
   private mightBeInUse(phoneId: string): boolean {
@@ -233,12 +272,15 @@ export class PhoneKeeper {
   }
 
   private async stillOpen(phoneId: string): Promise<boolean> {
-    const spec = this.permitted(phoneId)
-    if (this.closing || spec === undefined) return false
+    const lease = this.permitted(phoneId)
+    if (this.closing || lease === undefined) return false
     if (this.observed.get(phoneId)?.network !== "open") return false
     try {
       const network = await this.control(phoneId).device.network(this.lifetime.signal)
-      return networkProblem(network, spec) === null
+      return (
+        networkProblem(network, lease.spec) === null &&
+        (await this.wayProblem(phoneId, lease)) === null
+      )
     } catch {
       return false
     }
@@ -255,6 +297,40 @@ export class PhoneKeeper {
     if (this.closing) return
     const seen = await this.reconcile(phoneId)
     if (this.closing) return
+    await this.letGo(phoneId)
+    const botId = seen.connection === "ready" ? this.exitBotOf(phoneId) : undefined
+    const known = this.observed.get(phoneId)?.guard ?? null
+    this.show(phoneId, { ...seen, guard: botId === undefined ? null : known })
+    if (botId !== undefined) void this.refreshGuard(phoneId, botId)
+  }
+
+  private exitBotOf(phoneId: string): string | undefined {
+    const lease = this.leased(phoneId)
+    if (lease === undefined) return undefined
+    return this.deps.routes.pathOf(lease.botId, lease.spec).kind === "direct"
+      ? undefined
+      : lease.botId
+  }
+
+  private async refreshGuard(phoneId: string, botId: string): Promise<void> {
+    if (this.readingGuard.has(phoneId)) return
+    this.readingGuard.add(phoneId)
+    const guard = await this.readGuard(phoneId)
+    this.readingGuard.delete(phoneId)
+    const seen = this.observed.get(phoneId)
+    if (this.closing || seen?.connection !== "ready" || this.exitBotOf(phoneId) !== botId) return
+    this.show(phoneId, { ...seen, guard })
+  }
+
+  private async readGuard(phoneId: string): Promise<PhoneGuard | null> {
+    try {
+      return guardOf(await this.control(phoneId).device.restrictions(this.lifetime.signal))
+    } catch (error) {
+      return { kind: "unread", reason: messageOf(error) }
+    }
+  }
+
+  private show(phoneId: string, seen: Observation): void {
     const before = this.observed.get(phoneId)
     if (JSON.stringify(before) === JSON.stringify(seen)) return
     this.observed.set(phoneId, seen)
@@ -264,7 +340,43 @@ export class PhoneKeeper {
     this.deps.changed()
   }
 
-  private async reconcile(phoneId: string): Promise<Observation> {
+  private async letGo(phoneId: string): Promise<void> {
+    const { routes } = this.deps
+    if (!routes.attached(phoneId)) return
+    const lease = this.leased(phoneId)
+    if (lease !== undefined && routes.pathOf(lease.botId, lease.spec).kind !== "direct") return
+    try {
+      await routes.detach(phoneId)
+    } catch (error) {
+      this.deps.warn(`phone "${phoneId}" is still on its VPN exit: ${messageOf(error)}`)
+    }
+  }
+
+  private async wayProblem(phoneId: string, { spec, botId }: Lease): Promise<string | null> {
+    const path = this.deps.routes.pathOf(botId, spec)
+    if (path.kind === "direct") return null
+    if (path.kind === "closed") return path.reason
+    const seen = await this.control(phoneId).device.path(this.lifetime.signal)
+    return addressProblem(seen, path, spec)
+  }
+
+  private async connect(
+    phoneId: string,
+    network: PhoneNetwork,
+    { spec, botId, state }: Lease,
+  ): Promise<Link> {
+    const link = await this.shut(phoneId, network, null)
+    if (link.network !== "closed") return link
+    if (state.route !== null) await this.deps.store.apply({ type: "unroute", phoneId })
+    try {
+      await this.deps.routes.attach(botId, spec, this.lifetime.signal)
+    } catch (error) {
+      return { ...link, problem: messageOf(error) }
+    }
+    return this.open(phoneId)
+  }
+
+  private async reconcile(phoneId: string): Promise<Reading> {
     const control = this.control(phoneId)
     let seen: PhoneInspection
     try {
@@ -292,26 +404,47 @@ export class PhoneKeeper {
     if (seen.mark !== mark || seen.androidId !== androidId) {
       return this.shut(phoneId, seen.network, FOREIGN)
     }
-    const spec = this.closing ? undefined : this.permitted(phoneId)
-    if (spec === undefined) return this.shut(phoneId, seen.network, null)
-    const problem = networkProblem(seen.network, spec)
+    const lease = this.closing ? undefined : this.lease(phoneId)
+    if (lease === undefined) return this.shut(phoneId, seen.network, null)
+    if (this.deps.routes.pathOf(lease.botId, lease.spec).kind === "closed") {
+      return this.connect(phoneId, seen.network, lease)
+    }
+    if (this.permitted(phoneId) === undefined) return this.shut(phoneId, seen.network, null)
+    const problem = await this.openProblem(phoneId, seen.network, lease)
     if (problem === null) {
       await this.note(phoneId, true)
       return { network: "open", problem: null }
     }
     return isClosed(seen.network)
-      ? this.open(phoneId, spec)
+      ? this.open(phoneId)
       : this.shut(phoneId, seen.network, `the phone left its network and was closed: ${problem}`)
   }
 
-  private async open(phoneId: string, spec: PhoneSpec): Promise<Link> {
+  private async openProblem(
+    phoneId: string,
+    network: PhoneNetwork,
+    lease: Lease,
+  ): Promise<string | null> {
+    try {
+      return networkProblem(network, lease.spec) ?? (await this.wayProblem(phoneId, lease))
+    } catch (error) {
+      return messageOf(error)
+    }
+  }
+
+  private async open(phoneId: string): Promise<Link> {
+    const lease = this.permitted(phoneId)
+    if (lease === undefined) return this.shut(phoneId, undefined, null)
     await this.note(phoneId, true)
     if (!this.mayBeOnline(phoneId)) return this.shut(phoneId, undefined, null)
     this.opening.add(phoneId)
     let problem: string | null
     try {
-      const network = await this.control(phoneId).device.online(spec.ssid, this.lifetime.signal)
-      problem = networkProblem(network, spec)
+      const network = await this.control(phoneId).device.online(
+        lease.spec.ssid,
+        this.lifetime.signal,
+      )
+      problem = networkProblem(network, lease.spec) ?? (await this.wayProblem(phoneId, lease))
     } catch (error) {
       problem = messageOf(error)
     } finally {

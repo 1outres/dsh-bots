@@ -12,6 +12,14 @@ import type { PhoneDesk } from "../desk"
 const MAX_REASON = 500
 const ASK = { waitMs: 60_000, ttlMs: 7 * 24 * 60 * 60_000 } as const
 
+const TRUST =
+  "This bot uses a VPN exit. Lend the phone only to a bot you trust: it can connect the phone around the VPN, and DSH finds that only at its next check."
+
+type LendingFacts = {
+  readonly free: number
+  readonly exit: boolean
+}
+
 const ASSIGNMENTS = {
   setup: "being_prepared",
   reset: "being_prepared",
@@ -76,6 +84,11 @@ async function give(desk: PhoneDesk, botId: string, reason: string): Promise<Too
   }
 }
 
+const factsOf = ({ free, exit }: LendingFacts) => [
+  { label: "Free phones", value: String(free) },
+  ...(exit ? [{ label: "Warning", value: TRUST }] : []),
+]
+
 function requestTool(desk: PhoneDesk): DeviceTool {
   return {
     name: "request",
@@ -93,15 +106,16 @@ function requestTool(desk: PhoneDesk): DeviceTool {
     async snapshot(args, run) {
       checkedReason(String(args.reason))
       desk.checkRequest(run.target.id)
-      return { free: desk.view().phones.filter((phone) => phone.stage === "free").length }
+      return {
+        free: desk.view().phones.filter((phone) => phone.stage === "free").length,
+        exit: desk.usesExit(run.target.id),
+      }
     },
     preview: (args, snapshot) => ({
       title: "Lend the bot a real phone?",
       fields: [
         { label: "Reason", value: String(args.reason) },
-        ...(snapshot === undefined
-          ? []
-          : [{ label: "Free phones", value: String((snapshot as { free: number }).free) }]),
+        ...(snapshot === undefined ? [] : factsOf(snapshot as LendingFacts)),
       ],
     }),
     async recheck(_args, run) {

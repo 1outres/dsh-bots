@@ -1,6 +1,7 @@
 import io
 import json
 import sys
+import threading
 import unittest
 
 sys.path[:0] = sys.argv.pop(1).split(":")
@@ -10,9 +11,24 @@ from dsh_android_device.commands import BoundedCommands, Result
 from dsh_android_device.errors import RpcError
 from dsh_android_device.server import converse
 from dsh_android_device.snapshots import SnapshotStore
+from dsh_phone_agent.guard import GuardService
 from dsh_phone_agent.phone import Phone
 from dsh_phone_agent.service import PhoneService
 from fakes import Clock, Commands
+
+
+USERS = """Current user: 0
+Users:
+  UserInfo{0:Owner:c13} serialNo=0 isPrimary=true
+    Restrictions:
+      none
+    Effective restrictions:
+      no_add_wifi_config
+      no_config_wifi
+  UserInfo{10:Work:1030} serialNo=10 isPrimary=false
+    Effective restrictions:
+      no_config_bluetooth
+"""
 
 
 def failed(message):
@@ -37,6 +53,9 @@ class Device:
         self.obeys = True
         self.saved = ["bot-1"]
         self.sim = "ABSENT,ABSENT"
+        self.lease_at = 0.0
+        self.addresses = ["30: wlan0    inet 10.241.2.10/24 brd 10.241.2.255 scope global wlan0"]
+        self.users = USERS
         self.commands = Commands({
             "cmd wifi status;": self.network_report,
             "get-state": lambda _: self.connection,
@@ -50,6 +69,8 @@ class Device:
             "dumpsys window": lambda _: f"    isKeyguardShowing={str(self.locked).lower()}\n",
             "KEYCODE_WAKEUP": self.wake,
             "wm dismiss-keyguard": self.dismiss,
+            "ip -4 route get": self.path_report,
+            "dumpsys user": lambda _: self.users,
             "echo ": self.write_mark,
             "cat ": lambda _: self.mark + "\n",
             "airplane-mode enable; cmd wifi set-wifi-enabled disabled": self.shut,
@@ -59,6 +80,7 @@ class Device:
         })
         bounded = BoundedCommands(self.commands, self.clock)
         adb = Adb(bounded, "adb", "S1")
+        self.guard = GuardService(adb, Phone(adb, self.clock), self.clock, bounded)
         self.service = PhoneService(adb, Phone(adb, self.clock), self.clock, SnapshotStore(), bounded, None)
 
     def wake(self, _):
@@ -102,11 +124,23 @@ class Device:
         return (f"{self.wifi_status()}{listed if self.saved else 'No networks'}\nairplane_mode_on={int(self.airplane)}\n"
                 f"mobile_data={int(data)}\nsim={self.sim}\n")
 
+    def path_report(self, _):
+        leased = self.wifi and self.clock.now() >= self.lease_at
+        route = "1.1.1.1 via 10.241.2.1 dev wlan0 table 1030 src 10.241.2.10 uid 2000 \n    cache " if leased else ""
+        links = ("1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN \\    link/loopback 00:00:00:00:00:00 brd "
+                 "00:00:00:00:00:00\n30: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1380 qdisc mq state UP \\    link/ether "
+                 "3c:b0:ed:00:00:41 brd ff:ff:ff:ff:ff:ff\n")
+        rest = ["1: lo    inet 127.0.0.1/8 scope host lo", "30: wlan0    inet6 fe80::1/64 scope link "]
+        return f"route={route}\n{links}" + "\n".join([*rest, *(self.addresses if leased else [])]) + "\n"
+
     def wifi_status(self):
         if not self.wifi:
             return "Wifi is disabled\n"
         joined = self.joins is not None and self.clock.now() >= self.joins_at
         return "Wifi is enabled\n" + (f'Wifi is connected to "{self.joins}"\n' if joined else "Wifi is not connected\n")
+
+    def read_guard(self):
+        return self.guard.call("restrictions", {}, self.clock.now())
 
     def call(self, method, **params):
         return self.service.call(method, params, self.clock.now())
@@ -118,6 +152,11 @@ class PhoneTest(unittest.TestCase):
             device.call(method, **params)
         self.assertEqual(caught.exception.code, code)
         return caught.exception.message
+
+    def refuses_guard(self, code, device):
+        with self.assertRaises(RpcError) as caught:
+            device.read_guard()
+        self.assertEqual(caught.exception.code, code)
 
     def test_names_what_keeps_the_phone_from_answering(self):
         for said, connection, code in (
@@ -248,11 +287,58 @@ class PhoneTest(unittest.TestCase):
             self.refuses("sim_not_absent", device, "online", ssid="bot-1")
             self.assertEqual(device.commands.sent("airplane-mode disable"), [])
 
+    def test_reads_the_path_the_phone_has_once_it_got_its_address(self):
+        device = Device()
+        device.wifi, device.lease_at = True, 6
+        found = {"mac": "3c:b0:ed:00:00:41", "addresses": ["10.241.2.10"], "gateway": "10.241.2.1"}
+        self.assertEqual(device.call("path"), found)
+        self.assertLess(device.clock.now(), 10)
+        device.addresses.append("30: wlan0    inet6 2001:db8::5/64 scope global dynamic mngtmpaddr ")
+        self.assertEqual(device.call("path")["addresses"], ["10.241.2.10", "2001:db8::5"])
+        device.addresses[1] = "41: bt-pan    inet 192.168.44.7/24 brd 192.168.44.255 scope global bt-pan"
+        self.assertEqual(device.call("path")["addresses"], ["10.241.2.10", "192.168.44.7"])
+
+    def test_says_that_no_address_came_instead_of_waiting_for_ever(self):
+        device = Device()
+        device.wifi, device.lease_at = True, 1000
+        self.assertEqual(device.call("path"), {"mac": None, "addresses": [], "gateway": None})
+        self.assertLess(device.clock.now(), 40)
+        device.commands.answers["ip -4 route get"] = "nothing\n"
+        self.refuses("unexpected_output", device, "path")
+
+    def test_reads_what_the_owner_forbids_on_the_phone(self):
+        device = Device()
+        self.assertEqual(device.read_guard(), {"restrictions": ["no_add_wifi_config", "no_config_wifi"]})
+        device.users = USERS.replace("      no_add_wifi_config\n      no_config_wifi\n", "      none\n")
+        self.assertEqual(device.read_guard(), {"restrictions": []})
+        among = "      disallow_config_private_dns\n      ensure_verify_apps\n      no_add_wifi_config\n      future_one\n      no_config_wifi\n"
+        for after in ("", "    Owner info: none\n    no_colon but words\n      no_late\n"):
+            device.users = USERS.replace("      no_add_wifi_config\n      no_config_wifi\n", among + after)
+            self.assertEqual(device.read_guard(), {"restrictions": [
+                "disallow_config_private_dns", "ensure_verify_apps", "future_one", "no_add_wifi_config", "no_config_wifi"]})
+        for said in ("", USERS.replace("Effective", "Other"), USERS.replace("UserInfo{0:", "UserInfo{5:")):
+            device.users = said
+            self.refuses_guard("unexpected_output", device)
+
     def test_does_not_go_online_while_mobile_data_stays_on(self):
         device = Device()
         device.commands.answers["svc data disable"] = ""
         self.refuses("mobile_data_on", device, "online", ssid="bot-1")
         self.assertTrue(device.airplane)
+
+    def test_goes_offline_while_the_restrictions_are_still_being_read(self):
+        device, beside = Device(), Device()
+        device.airplane, device.wifi = False, True
+        closed = threading.Event()
+        shut = device.commands.answers["airplane-mode enable; cmd wifi set-wifi-enabled disabled"]
+        device.commands.answers["airplane-mode enable; cmd wifi set-wifi-enabled disabled"] = lambda line: (shut(line), closed.set())[0]
+        waited = []
+        beside.commands.answers["dumpsys user"] = lambda _: (waited.append(closed.wait(5)), USERS)[1]
+        out = io.BytesIO()
+        converse((device.service, beside.guard), io.BytesIO(b'{"id":1,"method":"restrictions"}\n{"id":2,"method":"offline"}\n'), out)
+        self.assertEqual(waited, [True])
+        self.assertEqual({json.loads(line)["id"] for line in out.getvalue().splitlines()}, {1, 2})
+        self.assertNotIn("restrictions", device.service.budgets)
 
     def test_speaks_over_its_standard_input_and_output(self):
         device = Device()

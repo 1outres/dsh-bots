@@ -1,39 +1,18 @@
 import { useState } from "react"
 import type { PhoneCommand, PhoneView, PoolCommand } from "../shared/pool"
 import type { Translate } from "./dsh"
+import { QuestionRow } from "./QuestionRow"
+import { type PanelBot, questionsOf } from "./questions"
 
 export interface PhoneCardProps {
   readonly t: Translate
   readonly phone: PhoneView
-  readonly botId: string
+  readonly bot: PanelBot
   readonly busy: boolean
   onAct(command: PoolCommand): void
 }
 
 const PRIMARY: readonly PhoneCommand[] = ["ready", "assign", "route", "restore"]
-
-type Confirmed = Extract<
-  PhoneCommand,
-  "assign" | "release" | "erase" | "break" | "retire" | "detach"
->
-
-function confirmationOf(phone: PhoneView, botId: string, action: PhoneCommand): Confirmed | null {
-  switch (action) {
-    case "release":
-    case "erase":
-    case "break":
-    case "retire":
-    case "detach":
-      return action
-    case "assign":
-      return phone.stage === "kept" && phone.botId !== botId ? action : null
-    case "ready":
-    case "unreserve":
-    case "route":
-    case "restore":
-      return null
-  }
-}
 
 function toneOf(phone: PhoneView): "success" | "warning" | "idle" {
   if (phone.problem !== null) return "warning"
@@ -60,26 +39,34 @@ function botText(t: Translate, phone: PhoneView): string | null {
   }
 }
 
-function hintOf(phone: PhoneView): "hint.setup" | "hint.reset" | "hint.route" | null {
-  if (phone.stage === "setup") return "hint.setup"
-  if (phone.stage === "reset") return "hint.reset"
-  return phone.stage === "leased" && !phone.routed ? "hint.route" : null
+function guardText(t: Translate, { guard }: PhoneView): string | null {
+  if (guard === null) return null
+  return guard.kind === "missing"
+    ? t("guard.missing", { names: guard.names.join(", ") })
+    : t("guard.unread", { reason: guard.reason })
 }
 
-export function PhoneCard({ t, phone, botId, busy, onAct }: PhoneCardProps) {
-  const [asking, setAsking] = useState<Confirmed | null>(null)
-  const mine = phone.botId === botId
+function hintOf(phone: PhoneView): "hint.setup" | "hint.reset" | "hint.route" | "hint.exit" | null {
+  if (phone.stage === "setup") return "hint.setup"
+  if (phone.stage === "reset") return "hint.reset"
+  if (phone.stage !== "leased" || phone.routed) return null
+  return phone.exit ? "hint.exit" : "hint.route"
+}
+
+export function PhoneCard({ t, phone, bot: viewer, busy, onAct }: PhoneCardProps) {
+  const [asking, setAsking] = useState<PhoneCommand | null>(null)
+  const mine = phone.botId === viewer.botId
   const act = (type: PhoneCommand) => {
     setAsking(null)
     onAct({ type, phoneId: phone.id })
   }
   const press = (type: PhoneCommand) => {
-    const confirmation = confirmationOf(phone, botId, type)
-    if (confirmation === null) act(type)
-    else setAsking(confirmation)
+    if (questionsOf(phone, viewer, type).length === 0) act(type)
+    else setAsking(type)
   }
   const bot = botText(t, phone)
   const hint = hintOf(phone)
+  const guard = guardText(t, phone)
   const facts = [
     t(`connection.${phone.connection ?? "none"}`),
     ...(phone.battery === null ? [] : [t("battery", { level: phone.battery })]),
@@ -110,6 +97,11 @@ export function PhoneCard({ t, phone, botId, busy, onAct }: PhoneCardProps) {
           {phone.problem}
         </p>
       )}
+      {guard !== null && (
+        <p className="dsph-meta" data-tone="warning" data-dsph-guard="">
+          {guard}
+        </p>
+      )}
       {asking === null ? (
         <div className="dsph-line">
           {phone.actions.map((action) => (
@@ -127,23 +119,14 @@ export function PhoneCard({ t, phone, botId, busy, onAct }: PhoneCardProps) {
           ))}
         </div>
       ) : (
-        <div className="dsph-line" role="alert">
-          <p className="dsph-meta" data-tone="warning">
-            {t(`confirm.${asking}`)}
-          </p>
-          <button
-            type="button"
-            className="dsph-button"
-            data-primary=""
-            disabled={busy}
-            onClick={() => act(asking)}
-          >
-            {t(`act.${asking}`)}
-          </button>
-          <button type="button" className="dsph-button" onClick={() => setAsking(null)}>
-            {t("cancel")}
-          </button>
-        </div>
+        <QuestionRow
+          t={t}
+          questions={questionsOf(phone, viewer, asking)}
+          action={asking}
+          busy={busy}
+          onAct={() => act(asking)}
+          onCancel={() => setAsking(null)}
+        />
       )}
     </section>
   )

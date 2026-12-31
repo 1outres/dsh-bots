@@ -6,8 +6,9 @@ import { phoneBots } from "../../src/connector-phone/host/bots"
 import { createPhoneConnector } from "../../src/connector-phone/host/connector"
 import { PhoneDesk } from "../../src/connector-phone/host/desk"
 import { openPoolStore } from "../../src/connector-phone/host/pool/store"
+import { phoneRoutes } from "../../src/connector-phone/host/route"
 import { recordingEnvironment } from "../connector-android/support"
-import { FakePhone, P1, phoneControl, signal, sync } from "./support"
+import { FakePhone, fakeExits, P1, phoneControl, signal, sync } from "./support"
 
 const TARGET = { kind: "bot", id: "b1" } as const
 
@@ -17,7 +18,7 @@ describe("the phone connector on the real connector platform", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   })
 
-  async function platform() {
+  async function platform(exits = fakeExits()) {
     const { hub, dispose } = await connectorHubFixture()
     cleanups.push(dispose)
     const asked: PendingCall[] = []
@@ -62,6 +63,7 @@ describe("the phone connector on the real connector platform", () => {
         of: () => ({ device: phone.device, epoch: "p1#1", stop: () => phone.stop() }),
       },
       bots: phoneBots(bot as unknown as Bot, hub),
+      routes: phoneRoutes(exits.phones),
       warn: () => {},
     })
     cleanups.push(() => desk.close(AbortSignal.timeout(1_000)))
@@ -144,6 +146,19 @@ describe("the phone connector on the real connector platform", () => {
     await vi.waitFor(() => expect(phone.airplane).toBe(true))
     expect(desk.phoneOf("b1")?.stage).toBe("leased")
     expect(surface.tools("bot")).toEqual([])
+  })
+
+  it("asks the owner to trust a bot with a VPN exit before it approves", async () => {
+    const exits = fakeExits()
+    const { asked, desk, turn, call } = await platform(exits)
+    await turn(true)
+    await desk.act("b1", { type: "ready", phoneId: "p1" })
+    exits.onExit.add("b1")
+    await call("phone_request", { reason: "sign in" })
+    expect(asked[0]?.preview.fields).toContainEqual({
+      label: "Warning",
+      value: expect.stringContaining("only to a bot you trust"),
+    })
   })
 
   it("does not lend twice when the owner assigned a phone before approving the request", async () => {

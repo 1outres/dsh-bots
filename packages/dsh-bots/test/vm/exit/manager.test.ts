@@ -64,7 +64,7 @@ describe("what the VM host supports", () => {
     expect(manager.support()).toEqual({
       kind: "ready",
       networks: { total: 3, free: 0 },
-      unconfirmed: ["dshx-2", "dshx-3"],
+      unconfirmed: ["dshx-2", "dshx-3", "dshp-41", "dshp-42"],
       image: "ready",
       botsPerExit: 8,
     })

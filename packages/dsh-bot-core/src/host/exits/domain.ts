@@ -27,22 +27,30 @@ const relaySchema = z.strictObject({
   publicKey: wireguardKey,
 })
 
+const linkFields = {
+  botId: id,
+  network: interfaceName,
+  slot: z.number().int().min(1).max(254),
+}
+
 export const exitRecordSchema = z.strictObject({
   label: id,
   publicKey: wireguardKey,
   address: z.ipv4(),
   relay: relaySchema,
-  links: z
+  links: z.array(z.strictObject(linkFields).readonly()).readonly(),
+  phones: z
     .array(
       z
         .strictObject({
-          botId: id,
-          network: interfaceName,
-          slot: z.number().int().min(1).max(254),
+          ...linkFields,
+          phoneId: id,
+          mac: z.string().regex(/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/),
         })
         .readonly(),
     )
-    .readonly(),
+    .readonly()
+    .optional(),
   quarantine: holdSchema,
   abandoned: z.array(z.strictObject({ place: id, url: id, at }).readonly()).readonly(),
   rotation: z

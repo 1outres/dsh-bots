@@ -119,6 +119,7 @@ async function setup() {
   const routeChanges = changes<[ExitChange]>()
   const trackedRoutes = trackedSubscriptions(routeChanges)
   let refusal: string | undefined
+  const traffic = createConnectorTraffic()
   const environmentStatus: EnvironmentStatus = { ready: true }
   const registration: PresetRegistration = {
     revision: "revision-1",
@@ -188,7 +189,7 @@ async function setup() {
       get: (connectorId) => minimums.get(connectorId),
       subscribe: trackedMinimums.subscribe,
     },
-    traffic: createConnectorTraffic(),
+    traffic,
     hostTrafficRefusal: () => refusal,
     routes: { subscribe: trackedRoutes.subscribe },
     specStore: {
@@ -215,6 +216,7 @@ async function setup() {
       refusal = reason
       routeChanges.emit({ kind: "route", botId: "b1" })
     },
+    traffic,
     platform,
     hub,
     kindOf,
@@ -280,6 +282,23 @@ describe("the subscriptions of the bot target kind", () => {
       off()
       expect(seen).toEqual(["admission", undefined])
       expect(admissionBlock(fixture.hub)).toBeUndefined()
+    } finally {
+      fixture.target.dispose()
+      await fixture.platform.dispose()
+    }
+  })
+
+  it("keeps a connector that checks the exit itself, like that of real phones, on an exit", async () => {
+    const fixture = await setup()
+    try {
+      fixture.refuse("the bot uses a VPN exit")
+      const active = () =>
+        fixture.hub.entries.resolve({ kind: "bot", id: "b1" }).entries.map((item) => item.active)
+      expect(active()).toEqual([false])
+      const off = fixture.traffic.register("desktop", "phone")
+      expect(active()).toEqual([true])
+      off()
+      expect(active()).toEqual([false])
     } finally {
       fixture.target.dispose()
       await fixture.platform.dispose()

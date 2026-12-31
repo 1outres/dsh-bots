@@ -20,12 +20,12 @@ def request(mac: bytes, sender: str, target: str) -> bytes:
     ])
 
 
-def answered(frames: list[bytes], asked: list[str], ignored: list[str]) -> list[str]:
-    bots = {bytes.fromhex(mac.replace(":", "")) for mac in ignored}
+def answered(frames: list[bytes], asked: list[str], host_mac: str) -> list[str]:
+    host = bytes.fromhex(host_mac.replace(":", ""))
     senders = {
         socket.inet_ntoa(frame[28:32])
         for frame in frames
-        if len(frame) >= FRAME_BYTES and frame[12:14] == ARP and frame[20:22] == REPLY and frame[6:12] not in bots
+        if len(frame) >= FRAME_BYTES and frame[12:14] == ARP and frame[20:22] == REPLY and frame[6:12] == host
     }
     return [address for address in asked if address in senders]
 

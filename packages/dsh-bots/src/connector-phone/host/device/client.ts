@@ -13,6 +13,9 @@ export function createPhoneClient(rpc: Pick<RpcClient, "call">, agent: string): 
     ...createInterrupter(rpc, agent),
     inspect: async (signal) => checks.inspection(await ask("inspect", {}, signal), "inspect"),
     network: async (signal) => checks.network(await ask("network", {}, signal), "network").network,
+    path: async (signal) => checks.path(await ask("path", {}, signal), "path"),
+    restrictions: async (signal) =>
+      checks.restrictions(await ask("restrictions", {}, signal), "restrictions").restrictions,
     async mark(mark, signal) {
       checks.marked(mark)(await ask("mark", { mark }, signal), "mark")
     },

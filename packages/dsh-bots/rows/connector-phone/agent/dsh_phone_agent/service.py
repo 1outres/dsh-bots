@@ -3,13 +3,14 @@ from dsh_android_device.errors import RpcError, invalid_params
 from dsh_android_device.limits import CALL_BUDGET_S
 from dsh_android_device.service import AndroidService
 
-from . import network
+from . import network, path
 from .phone import MARK
 
 PHONE_BUDGET_S = {
     "inspect": 60,
     "mark": 45,
     "network": 45,
+    "path": 60,
     "online": 120,
     "offline": 60,
 }
@@ -32,6 +33,10 @@ class PhoneService(AndroidService):
     def network(self, _: dict) -> dict:
         self._power.state()
         return {"network": network.read(self._adb)}
+
+    def path(self, _: dict) -> dict:
+        self._power.state()
+        return path.read(self._adb, self.clock)
 
     def online(self, p: dict) -> dict:
         ssid = params.text(p, "ssid", max_len=32)

@@ -121,6 +121,7 @@ non-interactive, idempotent; settings are environment variables, see the top of 
 
 ```sh
 sudo EXIT_COUNT=16 ./host-setup.sh exits                      # networks and rules for bots with a VPN exit
+sudo PHONE_VLANS=41,42 ./host-setup.sh exits                  # also the networks of real phones (docs/specs/bot-phone.md)
 ./host-setup.sh preflight                                     # what the settings check first, without root
 sudo ./host-setup.sh all                                      # packages, incus (pool, bridge, ACL, project), firewall
 sudo ./host-setup.sh all https token                          # and Incus' HTTPS on :8443 (opened in ufw / firewalld), then a trust token

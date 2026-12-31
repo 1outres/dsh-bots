@@ -219,6 +219,14 @@ function fakeBackend(): FakeBackend {
       holdBot: async () => {},
       subscribe: () => () => {},
     },
+    exitPhones: {
+      path: () => ({ kind: "direct" }),
+      check: async () => {},
+      attach: async () => {},
+      attached: () => false,
+      detach: async () => {},
+      subscribe: () => () => {},
+    },
     connectors: {
       toolsAvailable: (botId, token, agentId) => {
         calls.push(`connector tools ${botId} ${token} ${agentId}`)

@@ -14,6 +14,7 @@ export type PoolEvent =
   | { readonly type: "assign"; readonly phoneId: string; readonly botId: string }
   | { readonly type: "unreserve"; readonly phoneId: string }
   | ({ readonly type: "route"; readonly phoneId: string } & PhoneRoute)
+  | { readonly type: "unroute"; readonly phoneId: string }
   | { readonly type: "release"; readonly phoneId: string }
   | { readonly type: "erase"; readonly phoneId: string }
   | { readonly type: "withdraw"; readonly phoneId: string; readonly why: "broken" | "retired" }
@@ -250,6 +251,11 @@ function changed(pool: Pool, event: PoolEvent, context: PoolContext): Pool {
         { ...state, route: { ssid: event.ssid, vlan: event.vlan } },
         context.now,
       )
+    }
+    case "unroute": {
+      const state = usable(pool, event.phoneId)
+      if (state.kind !== "leased") throw new PoolRefusal("phone_not_lent")
+      return put(pool, event.phoneId, { ...state, route: null }, context.now)
     }
     case "release": {
       const state = usable(pool, event.phoneId)

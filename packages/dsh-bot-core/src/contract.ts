@@ -1,6 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis"
 import type { BotChannel } from "./channel-contract"
-import type { BotEnvironmentExits, BotExitRecords } from "./exits-contract"
+import type { BotEnvironmentExits, BotExitPhones, BotExitRecords } from "./exits-contract"
 import type { BotFastModeBackend } from "./fast-mode-contract"
 import type { MainPreparation } from "./mains-contract"
 import type { BotSettingsArea } from "./settings-contract"
@@ -187,6 +187,7 @@ export interface Bot {
 
   environment(): BotEnvironmentInfo | undefined
   exitRecords(): BotExitRecords
+  exitPhones(): BotExitPhones
 
   registerWebBackend(backend: BotWebBackend): () => void
   webBackends(): readonly BotWebBackend[]

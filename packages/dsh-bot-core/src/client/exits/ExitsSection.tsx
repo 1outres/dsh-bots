@@ -274,10 +274,20 @@ function ExitGroup({
           meta={users.length === 0 ? t("exits.users.none") : users.join(", ")}
           trailing={
             view.support.kind === "ready"
-              ? t("exits.users.count", { count: users.length, limit: view.support.botsPerExit })
+              ? t("exits.users.count", {
+                  count: users.length + exit.phones.length,
+                  limit: view.support.botsPerExit,
+                })
               : undefined
           }
         />
+        {exit.phones.length > 0 && (
+          <Row
+            label={t("exits.phones")}
+            meta={exit.phones.join(", ")}
+            marks={{ "data-dshb-exit-phones": "" }}
+          />
+        )}
         <KeyRows t={t} exit={exit} exits={exits} confirm={confirm} run={run} />
         {exit.setupCommand !== null && (
           <BlockRow

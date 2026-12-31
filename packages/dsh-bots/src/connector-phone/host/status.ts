@@ -21,6 +21,12 @@ function statusOf(desk: PhoneDesk, botId: string): ConnectorStatus {
       : STAGES.free
   }
   if (phone.stage !== "leased") return STAGES[phone.stage]
+  if (phone.exit && !phone.routed) {
+    return {
+      tone: "warning",
+      text: { en: "The phone waits for its VPN exit", ja: "端末は VPN の出口を待っています" },
+    }
+  }
   if (!phone.routed) {
     return {
       tone: "warning",

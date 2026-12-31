@@ -53,7 +53,7 @@ def handlers_of(gateway: Gateway) -> dict:
         for slot, bridge_mac in bridges.items():
             link = links[slot]
             frames = arp.ask(link.nic, link.gateway, addresses)
-            answered.update(arp.answered(frames, addresses, [link.bot_mac]))
+            answered.update(arp.answered(frames, addresses, bridge_mac))
             passed.update(echo.ways_through_host(link.nic, WAN, bridge_mac, gateway.ends(link)))
         return {"answered": sorted(answered), "passed": sorted(passed)}
 

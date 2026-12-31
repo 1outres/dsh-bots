@@ -11,6 +11,15 @@ Usage:
   exit-host.sh networks <project> <networks now> <exit network>...
                                                           incus commands; <networks now> is the
                                                           project's restricted.networks.access
+  exit-host.sh phones <project> <networks now> dshp-<vlan>...
+                                                          incus commands: one network for each phone's
+                                                          VLAN; name every phone network of the project
+  exit-host.sh vxlan host <local ip> <remote ip> dshp-<vlan>...
+                                                          an example of a tunnel, for the VM host: incus
+                                                          commands that end it on the phones' networks
+  exit-host.sh vxlan phones <local ip> <remote ip> <trunk nic> dshp-<vlan>...
+                                                          the other end: ip commands for the machine
+                                                          that has the phones' VLANs on its trunk
   exit-host.sh show                                       nft commands: the rules in the kernel, to read
   exit-host.sh confirm <project> <exit network>...        a script for bash: when the kernel has the
                                                           rules of every network, it tells DSH so
@@ -102,16 +111,81 @@ check_project() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || usage "that is not a project name"
 }
 
+check_phone_networks() {
+  check_networks "$@"
+  local name
+  for name in "$@"; do
+    [[ $name =~ ^dshp-([1-9][0-9]{0,3})$ ]] && ((BASH_REMATCH[1] <= 4094)) && continue
+    usage "the network of a phone is dshp- and its VLAN, 1 to 4094"
+  done
+}
+
+print_bridges() {
+  local name
+  for name in "$@"; do
+    printf 'incus network create %s --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none </dev/null\n' "$name"
+  done
+}
+
+print_phones() {
+  (($# >= 2)) || usage "phones needs the project and the networks it may use now"
+  local project=$1 now=$2
+  shift 2
+  check_project "$project"
+  [[ $now =~ ^[A-Za-z0-9._,-]+$ ]] || usage "that is not a list of networks"
+  check_phone_networks "$@"
+  print_bridges "$@"
+  printf 'incus project set %s restricted.networks.access=%s user.dsh-bots.phone-networks=%s\n' \
+    "$project" "$now,$(joined "$@")" "$(joined "$@")"
+}
+
+VXLAN_PORT=4789
+
+vxlan_host() {
+  local here=$1 there=$2 name
+  shift 2
+  check_phone_networks "$@"
+  for name in "$@"; do
+    printf 'incus network set %s tunnel.dsh.protocol=vxlan tunnel.dsh.id=%s tunnel.dsh.port=%s tunnel.dsh.local=%s tunnel.dsh.remote=%s </dev/null\n' \
+      "$name" "${name#dshp-}" "$VXLAN_PORT" "$here" "$there"
+  done
+}
+
+vxlan_phones() {
+  (($# >= 3)) || usage "vxlan phones needs the trunk NIC"
+  local here=$1 there=$2 trunk=$3 name vlan nic
+  shift 3
+  [[ $trunk =~ ^[a-z][a-z0-9]{0,9}$ ]] || usage "the trunk NIC must have 1 to 10 of a-z and 0-9"
+  check_phone_networks "$@"
+  for name in "$@"; do
+    vlan=${name#dshp-}
+    printf 'ip link add %s type bridge\n' "$name"
+    printf 'ip link add link %s name %s.%s type vlan id %s\n' "$trunk" "$trunk" "$vlan" "$vlan"
+    printf 'ip link add dshv-%s type vxlan id %s local %s remote %s dstport %s\n' \
+      "$vlan" "$vlan" "$here" "$there" "$VXLAN_PORT"
+    for nic in "$name" "$trunk.$vlan" "dshv-$vlan"; do printf 'ip link set dev %s addrgenmode none\n' "$nic"; done
+    for nic in "$trunk.$vlan" "dshv-$vlan"; do printf 'ip link set dev %s master %s\n' "$nic" "$name"; done
+    for nic in "$trunk.$vlan" "dshv-$vlan" "$name"; do printf 'ip link set dev %s up\n' "$nic"; done
+  done
+}
+
+print_vxlan() {
+  local end=${1:-}
+  [[ $end == host || $end == phones ]] || usage "a tunnel's end is host or phones"
+  (($# >= 3)) || usage "vxlan needs the address of this end and of the other one"
+  check_ipv4 "$2" "the address of this end"
+  check_ipv4 "$3" "the address of the other end"
+  "vxlan_$end" "${@:2}"
+}
+
 print_networks() {
   (($# >= 2)) || usage "networks needs the project and the networks it may use now"
-  local project=$1 now=$2 name
+  local project=$1 now=$2
   shift 2
   check_project "$project"
   [[ $now =~ ^[A-Za-z0-9._,-]+$ ]] || usage "that is not a list of networks"
   check_networks "$@"
-  for name in "$@"; do
-    printf 'incus network create %s --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none </dev/null\n' "$name"
-  done
+  print_bridges "$@"
   printf 'incus project set %s restricted.networks.access=%s user.dsh-bots.exit-networks=%s\n' \
     "$project" "$now,$(joined "$@")" "$(joined "$@")"
 }
@@ -214,6 +288,8 @@ case $command in
   rules) print_rules "$@" ;;
   nixos) print_nixos "$@" ;;
   networks) print_networks "$@" ;;
+  phones) print_phones "$@" ;;
+  vxlan) print_vxlan "$@" ;;
   show) print_show "$@" ;;
   confirm) print_confirm "$@" ;;
   verify) print_verify "$@" ;;

@@ -54,12 +54,30 @@ export interface RetiredKey {
   readonly at: number
 }
 
+export interface PhoneLinkRecord extends ExitLinkRecord {
+  readonly phoneId: string
+  readonly mac: string
+}
+
+export interface ExitPhone {
+  readonly phoneId: string
+  readonly vlan: number
+  readonly mac: string
+}
+
+export type ExitPhonePath =
+  | { readonly kind: "open"; readonly address: string; readonly gateway: string }
+  | { readonly kind: "closed"; readonly reason: string }
+
+export type PhonePath = { readonly kind: "direct" } | ExitPhonePath
+
 export interface ExitRecord {
   readonly label: string
   readonly publicKey: string
   readonly address: string
   readonly relay: ExitRelay
   readonly links: readonly ExitLinkRecord[]
+  readonly phones?: readonly PhoneLinkRecord[]
   readonly quarantine: Hold | null
   readonly abandoned: readonly AbandonedGateway[]
   readonly rotation?: KeyRotation
@@ -164,7 +182,7 @@ export type ExitSupport =
       readonly botsPerExit: number
     }
 
-export type ConnectorTraffic = "environment"
+export type ConnectorTraffic = "environment" | "phone"
 
 export interface ExitAddRequest {
   readonly label: string
@@ -190,6 +208,7 @@ export interface ExitView {
   readonly abandoned: readonly string[]
   readonly keyChange: KeyChangeView | null
   readonly retired: readonly RetiredKey[]
+  readonly phones: readonly string[]
 }
 
 export interface BotRouteView {

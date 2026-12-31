@@ -4,6 +4,7 @@ import type { PoolCommand, PoolDown, PoolView } from "../shared/pool"
 export interface PoolState {
   readonly status: "connecting" | "connected" | "disconnected"
   readonly botId: string | null
+  readonly exit: boolean
   readonly pool: PoolView | null
   readonly busy: boolean
   readonly failure: string | null
@@ -12,6 +13,7 @@ export interface PoolState {
 const INITIAL: PoolState = {
   status: "connecting",
   botId: null,
+  exit: false,
   pool: null,
   busy: false,
   failure: null,
@@ -39,7 +41,7 @@ export class PoolSession {
     this.stream?.dispose()
     const stream = this.open()
     this.stream = stream
-    this.set({ ...INITIAL, pool: this.state.pool, botId: this.state.botId })
+    this.set({ ...INITIAL, pool: this.state.pool, botId: this.state.botId, exit: this.state.exit })
     void this.follow(stream)
   }
 
@@ -72,7 +74,7 @@ export class PoolSession {
   private receive(item: PoolDown): void {
     switch (item.type) {
       case "pool":
-        this.set({ status: "connected", botId: item.botId, pool: item.pool })
+        this.set({ status: "connected", botId: item.botId, exit: item.exit, pool: item.pool })
         return
       case "done":
         this.set({ busy: false })

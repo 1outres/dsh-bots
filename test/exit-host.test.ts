@@ -69,10 +69,40 @@ describe("infra/incus/exit-host.sh", () => {
   it("prints commands that keep the networks the project already has", () => {
     const text = printed("networks", "dsh-bots", "dsh-bots,other", "dshx-1", "dshx-2")
     expect(text).toContain(
-      "incus network create dshx-1 --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none",
+      "incus network create dshx-1 --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none </dev/null\n",
     )
     expect(text).toContain("restricted.networks.access=dsh-bots,other,dshx-1,dshx-2")
     expect(text).toContain("user.dsh-bots.exit-networks=dshx-1,dshx-2")
+  })
+
+  it("prints a network of its own for each phone, apart from those for bots", () => {
+    const text = printed("phones", "dsh-bots", "dsh-bots,dshx-1", "dshp-41", "dshp-42")
+    expect(text).toContain(
+      "incus network create dshp-41 --type=bridge ipv4.address=none ipv6.address=none ipv4.dhcp=false ipv6.dhcp=false dns.mode=none </dev/null\n",
+    )
+    expect(text).toContain("restricted.networks.access=dsh-bots,dshx-1,dshp-41,dshp-42")
+    expect(text).toContain("user.dsh-bots.phone-networks=dshp-41,dshp-42")
+    expect(text).not.toContain("exit-networks")
+  })
+
+  it("prints both ends of a VXLAN tunnel that carries each VLAN on its own", () => {
+    expect(printed("vxlan", "host", "100.64.0.1", "100.64.0.2", "dshp-41", "dshp-42")).toBe(
+      ["41", "42"]
+        .map(
+          (vlan) =>
+            `incus network set dshp-${vlan} tunnel.dsh.protocol=vxlan tunnel.dsh.id=${vlan} tunnel.dsh.port=4789 tunnel.dsh.local=100.64.0.1 tunnel.dsh.remote=100.64.0.2 </dev/null\n`,
+        )
+        .join(""),
+    )
+    const phones = printed("vxlan", "phones", "100.64.0.2", "100.64.0.1", "eth1", "dshp-41")
+    expect(phones).toContain("ip link add link eth1 name eth1.41 type vlan id 41\n")
+    expect(phones).toContain(
+      "ip link add dshv-41 type vxlan id 41 local 100.64.0.2 remote 100.64.0.1 dstport 4789\n",
+    )
+    for (const nic of ["dshp-41", "eth1.41", "dshv-41"]) {
+      expect(phones).toContain(`ip link set dev ${nic} addrgenmode none\n`)
+    }
+    expect(phones).not.toMatch(/ip addr(?:ess)? add/)
   })
 
   it("shows the rules in the kernel without confirming them", () => {
@@ -232,11 +262,20 @@ esac
     printed("relay-acl", "tokyo", "10.240.81.1", "192.0.2.1:51820")
     printed("networks", "dsh-bots", "dsh-bots", "dshx-1")
     printed("nixos", "dshx-1")
+    printed("phones", "dsh-bots", "dsh-bots", "dshp-41")
+    printed("vxlan", "host", "10.0.0.1", "10.0.0.2", "dshp-41")
+    printed("vxlan", "phones", "10.0.0.2", "10.0.0.1", "eth1", "dshp-41")
     expect(() => readFileSync(join(empty, "ran"))).toThrow(/ENOENT/)
   })
 
   it.each([
     ["no command", []],
+    ["a phone's network without its VLAN", ["phones", "p", "n", "dshx-1"]],
+    ["a VLAN that cannot be", ["phones", "p", "n", "dshp-4095"]],
+    ["a VLAN with a leading zero", ["phones", "p", "n", "dshp-041"]],
+    ["a tunnel without an end", ["vxlan", "host", "10.0.0.1", "dshp-41"]],
+    ["an unknown end of a tunnel", ["vxlan", "both", "10.0.0.1", "10.0.0.2", "dshp-41"]],
+    ["a trunk that cannot be", ["vxlan", "phones", "10.0.0.1", "10.0.0.2", "eth1;x", "dshp-41"]],
     ["an unknown command", ["apply", "dshx-1"]],
     ["no network", ["rules", "inet"]],
     ["an unknown family", ["rules", "ip", "dshx-1"]],

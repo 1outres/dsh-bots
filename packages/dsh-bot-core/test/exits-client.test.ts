@@ -30,6 +30,7 @@ const exit = (id: string, label: string, state: ExitStateView) => ({
   abandoned: [] as readonly string[],
   keyChange: null,
   retired: [] as ExitView["retired"],
+  phones: [] as readonly string[],
 })
 const DIRECT = { kind: "direct" } as const
 const TOKYO = { kind: "exit", exitId: "tokyo" } as const
@@ -121,6 +122,24 @@ describe("the routes a bot can have", () => {
       label: expect.stringContaining("full"),
     })
     expect(tokyoFor(full, "a1")).toMatchObject({ disabled: false })
+  })
+
+  it("count the phones of an exit as places taken, and show them", () => {
+    const { support } = VIEW
+    if (support.kind !== "ready") throw new Error("not ready")
+    const [first, ...others] = VIEW.exits
+    if (first === undefined) throw new Error("no exit")
+    const lent = {
+      ...VIEW,
+      support: { ...support, botsPerExit: 2 },
+      exits: [{ ...first, phones: ["phone-1"] }, ...others],
+    }
+    expect(routeChoices(t, lent, "b2").find((choice) => choice.value === "exit:tokyo")).toEqual(
+      expect.objectContaining({ disabled: true, label: expect.stringContaining("full") }),
+    )
+    expect(section(lent)).toContain("phone-1")
+    expect(section(lent)).toContain("2 of 2")
+    expect(section(VIEW)).not.toContain("data-dshb-exit-phones")
   })
 
   it("name the bots that share an exit's address", () => {

@@ -9,6 +9,7 @@ import type { Verdict } from "./verdict"
 export interface ExitProject {
   readonly uplink: string
   readonly networks: readonly string[]
+  readonly phoneNetworks: readonly string[]
   readonly confirmed: string | undefined
 }
 

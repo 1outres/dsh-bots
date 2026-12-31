@@ -1,5 +1,6 @@
 import type { BotRoute, BotRouteRecord, ExitRecord } from "@loutres/dsh-bot-core"
 import type { IncusInstance } from "../backend/incus/client"
+import { linksOf } from "./links"
 import { EXIT_TAG, effectiveNics, networkOf } from "./nics"
 
 export type RouteReading =
@@ -121,9 +122,7 @@ export function onItsRoute(
       networks[0] === link.network
     )
   }
-  const taken = new Set<string | undefined>(
-    [...exits.values()].flatMap((exit) => exit.links.map((link) => link.network)),
-  )
+  const taken = new Set<string | undefined>(linksOf(exits).map((link) => link.network))
   return exitId === null && !networks.some((network) => taken.has(network))
 }
 

@@ -51,6 +51,20 @@ describe("what the phone agent answers", () => {
     })
   })
 
+  it("is read as the phone's path and what its owner forbids", async () => {
+    const path = { mac: "3c:b0:ed:00:00:41", addresses: ["10.241.2.10"], gateway: "10.241.2.1" }
+    expect(await answering(path).path(signal())).toEqual(path)
+    expect(await answering({ mac: null, addresses: [], gateway: null }).path(signal())).toEqual({
+      mac: null,
+      addresses: [],
+      gateway: null,
+    })
+    await expect(answering({ ...path, mac: "x" }).path(signal())).rejects.toThrow()
+    const forbidden = ["no_config_wifi"]
+    expect(await answering({ restrictions: forbidden }).restrictions(signal())).toEqual(forbidden)
+    await expect(answering({}).restrictions(signal())).rejects.toThrow()
+  })
+
   it("is refused when it is not what was asked for", async () => {
     for (const answer of [
       null,

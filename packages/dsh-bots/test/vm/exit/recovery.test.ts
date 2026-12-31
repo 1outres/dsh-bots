@@ -460,7 +460,7 @@ describe("the networks an exit may use", () => {
     await s.manager.check()
     expect(s.manager.support()).toMatchObject({
       networks: { total: 3, free: 1 },
-      unconfirmed: ["dshx-1", "dshx-3"],
+      unconfirmed: ["dshx-1", "dshx-3", "dshp-41", "dshp-42"],
     })
     s.uses("a1")
     await s.manager.reserve("vpn-1", "a1", live())

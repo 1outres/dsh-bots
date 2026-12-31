@@ -103,7 +103,8 @@ describe("the exits of an Incus project", () => {
     expect(await exits.project()).toEqual({
       uplink: "dsh-bots",
       networks: ["dshx-1", "dshx-2", "dshx-3"],
-      confirmed: "dshx-1,dshx-2,dshx-3",
+      phoneNetworks: ["dshp-41", "dshp-42"],
+      confirmed: "dshx-1,dshx-2,dshx-3,dshp-41,dshp-42",
     })
     const present = await exits.present("me")
     expect(present).toMatchObject({ gateways: [], bots: [], foreignNetworks: ["dshx-3"] })

@@ -235,11 +235,11 @@ export function createBotRoutes({ exits, log }: BotRoutesDeps): BotRoutes {
         }
         if (exit !== undefined) await exits.reserve(route.exitId, botId, signal)
       }
-      const { networks } = await host.project(signal)
+      const { networks, phoneNetworks } = await host.project(signal)
       const decision = decideRoute(
         routeReadingOf(() => record ?? undefined),
         facts,
-        { botId, exits: records.exits(), exitNetworks: networks },
+        { botId, exits: records.exits(), exitNetworks: [...networks, ...phoneNetworks] },
       )
       switch (decision.kind) {
         case "refuse":

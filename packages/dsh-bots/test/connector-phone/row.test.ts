@@ -8,7 +8,7 @@ import { createTicker } from "../../src/connector-phone/host/ticker"
 import { apply, Config } from "../../src/connector-phone/index"
 import { withTemporaryApk } from "../../src/connector-phone/node/files"
 import { VAULT_KIT } from "../connector-android/support"
-import { P1 } from "./support"
+import { fakeExits, P1 } from "./support"
 
 describe("which bots have the phone connector on", () => {
   const hub = (entries: readonly object[]) =>
@@ -116,7 +116,13 @@ describe("the phone row", () => {
     const registered: AnyConnectorDefinition[] = []
     const close = vi.fn(async () => {})
     const rows = new Map<string, unknown>()
+    const traffic: string[] = []
     ctx.provide("bot", {
+      exitPhones: () => fakeExits().phones,
+      registerConnectorTraffic: (id: string, from: string) => {
+        traffic.push(`${id} ${from}`)
+        return () => {}
+      },
       vaultKit: () => VAULT_KIT,
       bots: () => [],
       botIds: () => [],
@@ -142,13 +148,14 @@ describe("the phone row", () => {
         close,
       }),
     } as never)
-    return { ctx, registered, rows, close }
+    return { ctx, registered, rows, close, traffic }
   }
 
   it("needs no phone to load, and registers the connector", async () => {
-    const { ctx, registered } = mount()
+    const { ctx, registered, traffic } = mount()
     await apply(ctx, Config({} as never))
     expect(registered.map((definition) => definition.id)).toEqual(["phone"])
+    expect(traffic).toEqual(["phone phone"])
     expect(Config({} as never)).toEqual({ adb: "adb", python: "python3", phones: [] })
   })
 

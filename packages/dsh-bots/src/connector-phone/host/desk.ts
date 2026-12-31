@@ -5,6 +5,7 @@ import type { PhoneSpec } from "./inventory"
 import { CONNECTION_PROBLEMS, PhoneKeeper } from "./keeper"
 import { detourProblem } from "./network"
 import {
+  botOf,
   inServiceOf,
   type PhoneRecord,
   type PoolEvent,
@@ -14,6 +15,7 @@ import {
   sameRoute,
 } from "./pool/state"
 import type { PoolStore } from "./pool/store"
+import type { PhoneRoutes } from "./route"
 import { UNSEEN, viewPool } from "./view"
 
 export interface PhoneBots {
@@ -25,6 +27,7 @@ export interface PhoneDeskDeps {
   readonly inventory: readonly PhoneSpec[]
   readonly store: PoolStore
   readonly connections: PhoneConnections
+  readonly routes: PhoneRoutes
   readonly bots: PhoneBots
   warn(message: string): void
 }
@@ -66,6 +69,7 @@ export class PhoneDesk {
       inventory: deps.inventory,
       store: deps.store,
       connections: deps.connections,
+      routes: deps.routes,
       on: (botId) => deps.bots.on(botId),
       warn: (message) => deps.warn(message),
       changed: () => this.tell(),
@@ -79,6 +83,7 @@ export class PhoneDesk {
       inventory: this.deps.inventory,
       observed: this.keeper.observed,
       bots: this.deps.bots.list(),
+      pathOf: (botId, spec) => this.deps.routes.pathOf(botId, spec),
     })
   }
 
@@ -88,6 +93,11 @@ export class PhoneDesk {
 
   phoneOf(botId: string): PhoneView | undefined {
     return this.view().phones.find((phone) => phone.botId === botId)
+  }
+
+  usesExit(botId: string): boolean {
+    const { inventory, routes } = this.deps
+    return inventory.some((spec) => routes.pathOf(botId, spec).kind !== "direct")
   }
 
   waits(botId: string): boolean {
@@ -101,6 +111,12 @@ export class PhoneDesk {
 
   enforce(): void {
     this.keeper.enforce()
+  }
+
+  routesChanged(): boolean {
+    this.keeper.enforce()
+    this.tell()
+    return this.keeper.waitsForItsWay()
   }
 
   async close(deadline: AbortSignal): Promise<void> {
@@ -134,6 +150,8 @@ export class PhoneDesk {
   }
 
   async request(botId: string, reason: string): Promise<"assigned" | "waiting"> {
+    const next = this.nextFor(botId)
+    if (next !== undefined) await this.checkLending(botId, next)
     await this.deps.store.apply({ type: "request", botId, reason })
     const own = phoneOfBot(this.deps.store.current(), botId)
     if (own === undefined) return "waiting"
@@ -157,17 +175,41 @@ export class PhoneDesk {
         break
       }
       case "route": {
-        const { ssid, vlan } = this.listed(command.phoneId)
+        const spec = this.listed(command.phoneId)
+        const { ssid, vlan } = spec
+        const lent = botOf(recordIn(store.current(), command.phoneId).state)
+        if (lent !== undefined && this.deps.routes.pathOf(lent, spec).kind !== "direct") {
+          throw new Error(
+            "this bot uses a VPN exit, so DSH connects the phone and checks it itself",
+          )
+        }
         await store.apply({ type: "route", phoneId: command.phoneId, ssid, vlan })
         break
       }
       case "detach":
         await this.detach(command.phoneId)
         break
+      case "assign":
+        await this.checkLending(botId, command.phoneId)
+        await store.apply(eventOf(botId, command))
+        break
       default:
         await store.apply(eventOf(botId, command))
     }
     await this.keeper.settle(command.phoneId)
+  }
+
+  private nextFor(botId: string): string | undefined {
+    const pool = this.deps.store.current()
+    const own = phoneOfBot(pool, botId)
+    return (own ?? pool.phones.find((phone) => phone.state.kind === "free"))?.phoneId
+  }
+
+  private async checkLending(botId: string, phoneId: string): Promise<void> {
+    const { routes, inventory } = this.deps
+    const spec = inventory.find((candidate) => candidate.id === phoneId)
+    if (spec === undefined || routes.pathOf(botId, spec).kind === "direct") return
+    await routes.check(botId, spec, this.keeper.signal)
   }
 
   async use<T>(
@@ -229,7 +271,7 @@ export class PhoneDesk {
       case "leased":
         break
     }
-    if (phone.listed && !phone.routed) {
+    if (phone.listed && !phone.exit && !phone.routed) {
       return { absent: { state: "blocked", reason: "route", detail: null } }
     }
     if (phone.network !== "open") {
@@ -245,7 +287,9 @@ export class PhoneDesk {
     }
     const spec = this.listed(phoneId)
     if (!this.deps.bots.on(botId)) throw new Error("the phone connector is off for this bot")
-    if (!sameRoute(state.route, spec)) {
+    const path = this.deps.routes.pathOf(botId, spec)
+    if (path.kind === "closed") throw new Error(`the phone stays offline: ${path.reason}`)
+    if (path.kind === "direct" && !sameRoute(state.route, spec)) {
       throw new Error(
         `the phone stays offline until the owner confirms in the Phone panel that VLAN ${spec.vlan} leads to this bot's network`,
       )

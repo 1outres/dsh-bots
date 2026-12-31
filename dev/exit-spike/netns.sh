@@ -396,6 +396,19 @@ check "bot1 is back" within 10 says '"ip": "198.51.100.7"' fetch bot1
 for nic in all default wan0 lan1 lan2 wg0; do in_ns gw sh -c "echo 1 >/proc/sys/net/ipv4/conf/$nic/rp_filter"; done
 check "it works with strict source checks" says '"ip": "198.51.100.7"' fetch bot1
 
+printf '{"links":[%s]}' "$LINK1" | gateway links >/run/applied
+ip netns add away
+in_ns gw ip link set dev lan2 netns away
+check "a NIC may go once its link is gone" says '"state": "open"' gateway status
+check "bot1 keeps its connection meanwhile" says '"ip": "198.51.100.7"' fetch bot1
+in_ns away ip link set dev lan2 netns gw
+printf '{"links":[%s,%s]}' "$LINK1" "$LINK2" | gateway links >/run/applied
+check "the NIC comes back under its name" says '"state": "open"' gateway status
+in_ns gw ip link set dev lan2 netns away
+check "a NIC that goes before its link makes the gateway broken" says '"state": "broken"' gateway status
+in_ns away ip link set dev lan2 netns gw
+printf '{"links":[%s,%s]}' "$LINK1" "$LINK2" | gateway links >/run/applied
+
 say "A lock that fails, and a setup that is cut off"
 touch /run/no-lock
 check "a failed lock says so" says '"code": "not_locked"' gateway lock
