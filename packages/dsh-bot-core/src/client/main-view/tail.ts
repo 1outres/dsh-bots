@@ -10,7 +10,6 @@ export interface ScrollMetrics {
 
 export interface TailState {
   readonly following: boolean
-  readonly seenId: string | undefined
   readonly lastId: string | undefined
 }
 
@@ -29,7 +28,7 @@ export interface TailEntry {
   readonly own: boolean
 }
 
-export const INITIAL_TAIL: TailState = { following: true, seenId: undefined, lastId: undefined }
+export const INITIAL_TAIL: TailState = { following: true, lastId: undefined }
 
 export function nearTail(metrics: ScrollMetrics): boolean {
   return metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight < TAIL_SLACK_PX
@@ -58,8 +57,15 @@ export function tailEntries(
   ]
 }
 
+export function ownMessageAdded(
+  previousLastId: string | undefined,
+  entries: readonly TailEntry[],
+): boolean {
+  return itemsAfter(entries, previousLastId).some((entry) => entry.own)
+}
+
 export function followedTail(tail: TailState): TailState {
-  return { following: true, seenId: tail.lastId, lastId: tail.lastId }
+  return { ...tail, following: true }
 }
 
 export function scrolledTo(
@@ -73,7 +79,7 @@ export function scrolledTo(
     const movedUp = metrics.scrollTop < previousTop
     return tail.following && movedUp ? { ...tail, following: false } : tail
   }
-  return tail.following && tail.seenId === tail.lastId ? tail : followedTail(tail)
+  return tail.following ? tail : { ...tail, following: true }
 }
 
 export function itemsSettled(
@@ -82,30 +88,17 @@ export function itemsSettled(
   options: SettleOptions = {},
 ): TailSettled {
   const lastId = entries.at(-1)?.id
-  const own = itemsAfter(entries, tail.lastId).some((entry) => entry.own)
-  const follow = (): TailSettled => {
-    const unchanged = tail.following && tail.seenId === lastId && tail.lastId === lastId
-    return { tail: unchanged ? tail : { following: true, seenId: lastId, lastId }, pin: true }
+  const own = ownMessageAdded(tail.lastId, entries)
+  const follow = (): TailSettled => ({
+    tail: tail.following && tail.lastId === lastId ? tail : { following: true, lastId },
+    pin: true,
+  })
+  if (options.initial === true) {
+    return tail.following ? follow() : { tail: { ...tail, lastId }, pin: false }
   }
-  if (options.initial === true) return follow()
   if (own || (tail.following && options.hidden !== true)) return follow()
   if (options.hidden === true && tail.following && lastId !== tail.lastId) {
-    return { tail: { following: false, seenId: tail.seenId, lastId }, pin: false }
+    return { tail: { following: false, lastId }, pin: false }
   }
   return { tail: tail.lastId === lastId ? tail : { ...tail, lastId }, pin: false }
-}
-
-function unreadEntries(tail: TailState, entries: readonly TailEntry[]): readonly TailEntry[] {
-  if (tail.following) return []
-  if (tail.seenId === undefined) return entries
-  const index = entries.findIndex((entry) => entry.id === tail.seenId)
-  return index === -1 ? entries : entries.slice(index + 1)
-}
-
-export function unreadStart(tail: TailState, entries: readonly TailEntry[]): string | undefined {
-  return unreadEntries(tail, entries)[0]?.id
-}
-
-export function unseenCount(tail: TailState, entries: readonly TailEntry[]): number {
-  return unreadEntries(tail, entries).length
 }

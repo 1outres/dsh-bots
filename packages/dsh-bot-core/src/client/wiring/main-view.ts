@@ -9,8 +9,8 @@ import { createTimelineImages } from "../main-view/images"
 import { createTimelinesHub } from "../main-view/model"
 import { createPresentedImages } from "../main-view/presented-images"
 import { createSeenRequestIds } from "../main-view/seen-requests"
-import { createUnreadStore } from "../main-view/unread"
 import type { Observable } from "../observable"
+import type { ReadingFace } from "../reading/face"
 import type { RemoteMount } from "../remote"
 import { createElementSeats } from "../seats"
 import { type BotsState, snapshotOf } from "../session-classification"
@@ -21,6 +21,7 @@ export interface MainViewSources {
   readonly bots: Observable<BotsState>
   readonly binding: Observable<MainBinding>
   readonly connectors: ConnectorPanelsHub
+  readonly reading: ReadingFace
 }
 
 export function wireMainView(ctx: ClientContext, sources: MainViewSources): MainViewFace {
@@ -62,7 +63,7 @@ export function wireMainView(ctx: ClientContext, sources: MainViewSources): Main
     width: createPanelWidth(SESSION_LOG_PANEL_WIDTH),
     connectors: sources.connectors,
     connectorText: (value) => ctx.locale.resolveText({ ...value }),
-    unread: createUnreadStore(),
+    reading: sources.reading,
     seenRequestIds: createSeenRequestIds(timelines),
     pending: {
       read: (botId, itemId) => input.readPending(botId, itemId),

@@ -1,0 +1,28 @@
+{
+  "name": "dsh_bot_reading",
+  "version": 1,
+  "tables": {
+    "positions": {
+      "read": {
+        "required": true,
+        "type": "{ kind: \"start\" } | { kind: \"time\"; at: number } | { kind: \"position\"; sessionId: string; seq: number }"
+      },
+      "asOf": {
+        "required": true,
+        "type": "{ kind: \"start\" } | { kind: \"time\"; at: number } | { kind: \"position\"; sessionId: string; seq: number }"
+      },
+      "revision": {
+        "required": true,
+        "type": "number"
+      },
+      "manual": {
+        "required": true,
+        "type": "boolean"
+      },
+      "updatedAt": {
+        "required": true,
+        "type": "number"
+      }
+    }
+  }
+}

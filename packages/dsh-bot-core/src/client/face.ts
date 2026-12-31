@@ -3,6 +3,7 @@ import type { ArchivedViewStore } from "./archived-view"
 import type { ExpansionStore } from "./expansion"
 import type { ManagedSessionsStore } from "./managed-sessions"
 import type { MenuPoint } from "./menu"
+import type { ReadingFace } from "./reading/face"
 import type { BotSessionRef, SessionArchive } from "./session-archive"
 import type { BotsState } from "./session-classification"
 import type { SessionWindows } from "./session-window"
@@ -27,6 +28,7 @@ export interface BotsFace {
   readonly status: Observable<Readonly<Record<string, BotStatus>>>
   readonly waiting: Observable<Readonly<Record<string, number>>>
   readonly unread: Observable<Readonly<Record<string, number>>>
+  readonly reading: ReadingFace
   readonly incidents: Observable<Readonly<Record<string, number>>>
   readonly sessions: Observable<SessionListState>
   readonly workspaces: Observable<WorkspaceSnapshot>

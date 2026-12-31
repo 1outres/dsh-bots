@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useMemo } from "react"
 import { createPortal } from "react-dom"
 import type { BotView } from "../../shared/bots"
+import type { MainTimelinePosition } from "../../shared/main-view"
 import type { ConversationViewsProps } from "../dsh/conversation"
 import { SLOT } from "../dsh/slots"
 import { useObservable } from "../hooks"
+import { readingView } from "../reading/state"
 import type { Translate } from "../types"
 import type { MainViewFace } from "./face"
 import { MainTimeline } from "./MainTimeline"
@@ -40,13 +42,21 @@ export function MainConversationView(props: ConversationViewsProps) {
   if (scope === undefined) throw new Error("bot-core: the Main view is drawn outside its scope")
   const seat = useObservable(scope.face.seats)[scope.sessionId]
   const connectors = useConnectorNames(scope.face, scope.bot.id)
-  const reportUnread = useCallback(
-    (count: number) => scope.face.unread.report(scope.bot.id, count),
-    [scope.face.unread, scope.bot.id],
+  const reading = useObservable(scope.face.reading.state)
+  const view = readingView(reading, scope.bot.id)
+  const acknowledge = useCallback(
+    (through: MainTimelinePosition, revision: number) =>
+      scope.face.reading.acknowledge(scope.bot.id, through, revision),
+    [scope.face.reading, scope.bot.id],
+  )
+  const reportFollowing = useCallback(
+    (following: boolean) => scope.face.reading.following(scope.bot.id, following),
+    [scope.face.reading, scope.bot.id],
   )
   return (
     <>
       <MainTimeline
+        key={`${scope.bot.id}:${scope.sessionId}`}
         t={scope.t}
         bot={scope.bot}
         feed={scope.face.timelines.feed(scope.bot.id)}
@@ -59,7 +69,10 @@ export function MainConversationView(props: ConversationViewsProps) {
         decide={(actionId, decision) => scope.face.decide(scope.bot.id, actionId, decision)}
         readPending={(itemId) => scope.face.pending.read(scope.bot.id, itemId)}
         discardPending={(itemId) => scope.face.pending.discard(scope.bot.id, itemId)}
-        reportUnread={reportUnread}
+        reading={view}
+        attention={scope.face.reading.attention}
+        acknowledge={acknowledge}
+        reportFollowing={reportFollowing}
         sendText={(text, requestId) => scope.face.sendText(scope.bot.id, text, requestId)}
       />
       {seat !== undefined &&

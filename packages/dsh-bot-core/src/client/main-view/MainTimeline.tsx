@@ -7,9 +7,11 @@ import type {
   MainMessageAuthor,
   MainPersonMessage,
   MainPresentedFile,
+  MainTimelinePosition,
   MainTurnActivity,
   MainTurnOutcome,
 } from "../../shared/main-view"
+import type { BotReadingView } from "../../shared/reading"
 import { Avatar } from "../Avatar"
 import type { DecisionOutcome } from "../approvals/actions-model"
 import type { UseTurnChat } from "../dsh/chat"
@@ -19,6 +21,11 @@ import { useObservable } from "../hooks"
 import type { MessageKey } from "../i18n"
 import { IconChevronDown, IconImage, Spinner } from "../icons"
 import { type LocaleFormat, localeFormat } from "../locale-format"
+import type { Observable } from "../observable"
+import { type Attention, attended } from "../reading/attention"
+import { lineAnchor } from "../reading/line"
+import { useReadingAck } from "../reading/use-reading-ack"
+import { useReadingLine } from "../reading/use-reading-line"
 import type { Translate } from "../types"
 import { Button, ErrorText, Tag } from "../ui"
 import { ActivityLine } from "./ActivityLine"
@@ -33,6 +40,7 @@ import type { TimelineImages } from "./images"
 import { authorName, MessageBubbles, MessageTime, routeOf } from "./message-parts"
 import type { TimelineFeed } from "./model"
 import { NoticeLine } from "./NoticeLine"
+import { showsSkeleton, timelineOpened } from "./open"
 import { PendingMessage } from "./PendingMessage"
 import { ProgressRow } from "./ProgressRow"
 import type { PresentedImages } from "./presented-images"
@@ -69,7 +77,10 @@ export interface MainTimelineProps {
   decide(actionId: string, decision: ConnectorDecision): Promise<DecisionOutcome>
   readPending(itemId: string): Promise<MainPendingResult>
   discardPending(itemId: string): Promise<MainPendingResult>
-  reportUnread(count: number): void
+  readonly reading: BotReadingView
+  readonly attention: Observable<Attention>
+  acknowledge(through: MainTimelinePosition, revision: number): Promise<void>
+  reportFollowing(following: boolean): void
   openFile(path: string): void
   sendText(text: string, requestId: string): Promise<MainSendResult>
 }
@@ -84,7 +95,18 @@ const STOPPED_KEYS = {
 export function MainTimeline(props: MainTimelineProps) {
   const { t, feed } = props
   const state = useObservable(feed)
-  if (state.status === "loading") {
+  const [opened, setOpened] = useState(() => timelineOpened(false, state, props.reading))
+  useEffect(() => {
+    if (!opened && timelineOpened(false, state, props.reading)) setOpened(true)
+  }, [opened, state, props.reading])
+  if (state.status === "failed") {
+    return (
+      <div className="dshb-mv" data-dshb-main-view="" data-state="failed">
+        <ErrorText>{t("mainView.failed")}</ErrorText>
+      </div>
+    )
+  }
+  if (showsSkeleton(state, props.reading, opened)) {
     return (
       <div className="dshb-mv" data-dshb-main-view="" data-state="loading">
         <div
@@ -101,13 +123,7 @@ export function MainTimeline(props: MainTimelineProps) {
       </div>
     )
   }
-  if (state.status === "failed") {
-    return (
-      <div className="dshb-mv" data-dshb-main-view="" data-state="failed">
-        <ErrorText>{t("mainView.failed")}</ErrorText>
-      </div>
-    )
-  }
+  if (state.status !== "ready") return null
   return <TimelineContent {...props} state={state} />
 }
 
@@ -148,15 +164,32 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
     earlier: state.earlier,
     loadEarlier: feed.loadEarlier,
   })
-  const unreadId = scroll.unreadStart
+  const attention = useObservable(props.attention)
+  const watching =
+    attended(attention) &&
+    scroll.following &&
+    !(props.reading.state === "ready" && props.reading.manual)
+  const { line, ownEpoch } = useReadingLine(props.reading, entries, watching)
+  const itemIds = useMemo(() => state.items.map((item) => item.id), [state.items])
+  const unread = lineAnchor(line, itemIds)
   const rows = useMemo(
-    () => timelineRows(state.items, format.dayOf, streaming, unreadId),
-    [state.items, format, streaming, unreadId],
+    () => timelineRows(state.items, format.dayOf, streaming, unread),
+    [state.items, format, streaming, unread],
   )
-  const { reportUnread } = props
+  useReadingAck({
+    root: scroll.root,
+    reading: props.reading,
+    items: state.items,
+    ownEpoch,
+    attention: props.attention,
+    acknowledge: props.acknowledge,
+  })
+  const { reportFollowing } = props
   useEffect(() => {
-    reportUnread(scroll.unseen)
-  }, [reportUnread, scroll.unseen])
+    reportFollowing(scroll.following)
+  }, [reportFollowing, scroll.following])
+  useEffect(() => () => reportFollowing(false), [reportFollowing])
+  const unreadCount = props.reading.state === "ready" ? props.reading.unread : 0
 
   return (
     <div className="dshb-mv" data-dshb-main-view="" data-state="ready" ref={scroll.root}>
@@ -195,7 +228,6 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
         )}
         {state.pending.map((message) => (
           <Fragment key={message.id}>
-            {unreadId === message.id && <UnreadLine t={t} />}
             <PendingMessage
               {...props}
               format={format}
@@ -213,7 +245,7 @@ function TimelineContent(props: MainTimelineProps & { readonly state: ReadyTimel
         <ToBottom
           t={t}
           format={format}
-          unseen={scroll.unseen}
+          unseen={unreadCount}
           onClick={() => {
             scroll.returnToTail()
             log.current?.focus({ preventScroll: true })

@@ -4,9 +4,13 @@ import type {
   ConnectorPanelPlace,
   ConnectorPanelPlaces,
 } from "../../src/client/connector-panels/places"
+import type { SessionStatus } from "../../src/client/dsh/session"
 import type { InquiriesHub } from "../../src/client/inquiries/model"
 import { FORMAT_LOCALE_KEY } from "../../src/client/locale-format"
 import { constant } from "../../src/client/observable"
+import type { Attention } from "../../src/client/reading/attention"
+import type { ReadingFace } from "../../src/client/reading/face"
+import type { ReadingState } from "../../src/client/reading/state"
 import type { Observable, Translate } from "../../src/client/types"
 import type { BotView, CreationPhase, PendingBotView } from "../../src/shared/bots"
 
@@ -55,6 +59,18 @@ export function value<T>(initial: T): Observable<T> & { set(next: T): void } {
     },
   }
 }
+
+export const idleReadingFace = (overrides: Partial<ReadingFace> = {}): ReadingFace => ({
+  state: value<ReadingState>({ status: "ready", snapshot: { bots: {} } }),
+  unread: value<Readonly<Record<string, number>>>({}),
+  sessionStatus: value<ReadonlyMap<string, SessionStatus>>(new Map()),
+  attention: value<Attention>({ visible: true, focused: true }),
+  markRead: async () => {},
+  markUnread: async () => {},
+  acknowledge: async () => {},
+  following() {},
+  ...overrides,
+})
 
 export const t: Translate = (key, params) => {
   if (key === FORMAT_LOCALE_KEY) return "en"

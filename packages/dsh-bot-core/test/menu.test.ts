@@ -9,7 +9,7 @@ import {
 } from "../src/client/menu"
 import type { MenuTarget } from "../src/client/types"
 import type { BotView } from "../src/shared/bots"
-import { value } from "./support/client"
+import { idleReadingFace, value } from "./support/client"
 
 const bot: BotView = {
   id: "a",
@@ -34,10 +34,19 @@ function face() {
     confirmDelete: vi.fn(),
     setArchivedShown: vi.fn(),
     startNewMain: vi.fn(),
+    reading: idleReadingFace(),
   }
 }
 
 describe("bot menu", () => {
+  const none = {
+    state: "ready" as const,
+    revision: 0,
+    manual: false,
+    unread: 0,
+    canMarkUnread: false,
+  }
+
   it("round-trips the target's bot id and ignores other targets", () => {
     expect(menuTargetBotId(botMenuTarget(bot))).toBe("a")
     expect(menuTargetBotId({ kind: "session", value: { sessionId: "x" } })).toBeUndefined()
@@ -45,7 +54,7 @@ describe("bot menu", () => {
   })
 
   it("lists new session, the archived toggle, settings and a separated danger delete", () => {
-    const actions = botMenuActions(bot, { shown: false, any: true }, face(), t)
+    const actions = botMenuActions(bot, { shown: false, any: true }, face(), t, none)
     expect(actions.map((action) => action.id)).toEqual([
       "new-session",
       "new-main",
@@ -67,7 +76,8 @@ describe("bot menu", () => {
 
   it("starts sessions, toggles the archived sessions, opens the settings and asks to confirm Delete", () => {
     const f = face()
-    for (const action of botMenuActions(bot, { shown: false, any: true }, f, t)) void action.run?.()
+    for (const action of botMenuActions(bot, { shown: false, any: true }, f, t, none))
+      void action.run?.()
     expect(f.newSession).toHaveBeenCalledWith(bot)
     expect(f.setArchivedShown).toHaveBeenCalledWith("a", true)
     expect(f.openSettings.mock.calls).toEqual([["a"]])
@@ -76,7 +86,7 @@ describe("bot menu", () => {
 
   it("offers to hide the archived sessions while they are shown", () => {
     const f = face()
-    const toggle = botMenuActions(bot, { shown: true, any: false }, f, t).find(
+    const toggle = botMenuActions(bot, { shown: true, any: false }, f, t, none).find(
       (action) => action.id === "archived",
     )
     expect(toggle?.label).toBe("menu.hideArchived")
@@ -86,10 +96,44 @@ describe("bot menu", () => {
   })
 
   it("leaves out Show archived sessions while the bot has none", () => {
-    const ids = botMenuActions(bot, { shown: false, any: false }, face(), t).map(
+    const ids = botMenuActions(bot, { shown: false, any: false }, face(), t, none).map(
       (action) => action.id,
     )
     expect(ids).toEqual(["new-session", "new-main", "settings", "delete"])
+  })
+
+  it("offers to mark the bot read while it has unread, and unread when it can", () => {
+    const reading = {
+      ...idleReadingFace(),
+      markRead: vi.fn(async () => {}),
+      markUnread: vi.fn(async () => {}),
+    }
+    const f = { ...face(), reading }
+    const ready = (unread: number, canMarkUnread: boolean) => ({
+      state: "ready" as const,
+      revision: 0,
+      manual: false,
+      unread,
+      canMarkUnread,
+    })
+    const read = botMenuActions(bot, { shown: false, any: false }, f, t, ready(2, false))
+    expect(read.map((action) => action.id)).toContain("mark-read")
+    expect(read.map((action) => action.id)).not.toContain("mark-unread")
+    const markRead = read.find((action) => action.id === "mark-read")
+    expect(markRead?.failureLabel).toBe("menu.markReadFailed")
+    expect(markRead?.run?.()).toBeInstanceOf(Promise)
+    expect(reading.markRead).toHaveBeenCalledWith("a")
+    const unread = botMenuActions(bot, { shown: false, any: false }, f, t, ready(0, true))
+    expect(unread.map((action) => action.id)).toContain("mark-unread")
+    const markUnread = unread.find((action) => action.id === "mark-unread")
+    expect(markUnread?.failureLabel).toBe("menu.markUnreadFailed")
+    expect(markUnread?.run?.()).toBeInstanceOf(Promise)
+    expect(reading.markUnread).toHaveBeenCalledWith("a")
+    expect(
+      botMenuActions(bot, { shown: false, any: false }, f, t, ready(0, false)).map(
+        (action) => action.id,
+      ),
+    ).not.toContain("mark-read")
   })
 
   it("finds archived sessions among the bot's own", () => {

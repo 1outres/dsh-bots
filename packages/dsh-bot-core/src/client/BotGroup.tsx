@@ -3,10 +3,12 @@ import { Avatar } from "./Avatar"
 import { BotSessionRow, SessionOverflowRow } from "./BotSessionRow"
 import type { ActionProps } from "./face"
 import { useObservable } from "./hooks"
-import { IconEllipsis, IconNewChat, IconStar, IconTriangleRight } from "./icons"
+import { IconEllipsis, IconNewChat, IconStar, IconTriangleRight, IconWaiting } from "./icons"
 import { localeFormat } from "./locale-format"
 import { rowMenuOpener } from "./menu"
 import { RowError } from "./RowError"
+import { badgeText } from "./reading/counts"
+import { childUnread } from "./reading/side"
 import { BotSpacesRows } from "./spaces/SpaceTreeRows"
 import { type BotNode, sessionKey } from "./tree"
 
@@ -30,12 +32,29 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
   const waiting = useObservable(props.waiting)[bot.id]
   const incidents = useObservable(props.incidents)[bot.id]
   const unread = useObservable(props.unread)[bot.id]
+  const sessionStatus = useObservable(props.reading.sessionStatus)
+  const managed = useObservable(props.managed).sessions
+  const workspaces = useObservable(props.workspaces)
+  const managedIds = new Set(
+    managed.filter((session) => session.botId === bot.id).map((session) => session.sessionId),
+  )
+  const archivedIds = new Set(workspaces.archivedSessionIds)
+  const sideSessions = bot.sessionIds
+    .filter((sessionId) => sessionId !== bot.mainSessionId)
+    .map((sessionId) => ({ id: sessionId, archived: archivedIds.has(sessionId) }))
+  const childUnreadDot =
+    !expanded && (unread ?? 0) === 0 && childUnread(sessionStatus, sideSessions, managedIds)
   const waitingText = waiting === undefined ? undefined : format.count("bot.waiting", waiting)
   const incidentsText =
     incidents === undefined ? undefined : format.count("bot.incidents", incidents)
   const unreadText =
     unread === undefined || unread <= 0 ? undefined : format.count("bot.unread", unread)
-  const description = [incidentsText, waitingText, unreadText]
+  const description = [
+    incidentsText,
+    waitingText,
+    unreadText,
+    childUnreadDot ? t("session.unread") : undefined,
+  ]
     .filter((part) => part !== undefined)
     .join(", ")
   const menuOpen = useObservable(props.menuBot) === bot.id
@@ -94,7 +113,13 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
             <IconTriangleRight />
           </span>
         </span>
-        <span className="dshb-title">{bot.name}</span>
+        <span
+          className="dshb-title"
+          data-unread={unread !== undefined && unread > 0 ? "" : undefined}
+        >
+          {bot.name}
+        </span>
+        {running && <span className="dshb-dot" />}
         {incidents !== undefined && (
           <span
             className="dshb-waiting"
@@ -115,6 +140,9 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
             role="img"
             aria-label={waitingText}
           >
+            <span className="dshb-waiting-icon" aria-hidden="true">
+              <IconWaiting size={10} />
+            </span>
             {waiting}
           </span>
         )}
@@ -127,10 +155,18 @@ export function BotGroup({ node, tabKey, index, count, ...props }: GroupProps) {
             role="img"
             aria-label={unreadText}
           >
-            {format.number(unread)}
+            {badgeText(unread)}
           </span>
         )}
-        {running && <span className="dshb-dot" />}
+        {childUnreadDot && (
+          <span
+            className="dshb-unread-dot"
+            data-dshb-child-unread=""
+            title={t("session.unread")}
+            role="img"
+            aria-label={t("session.unread")}
+          />
+        )}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: - */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: - */}
         <span className="dshb-row-actions" onClick={stop}>

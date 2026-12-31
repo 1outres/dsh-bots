@@ -77,6 +77,7 @@ function remote() {
       botGroups: {} as never,
       botSpaces: {} as never,
       botFeedback: {} as never,
+      botReading: {} as never,
     },
   }
   return { mount, watch, streams, bots }

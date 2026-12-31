@@ -33,11 +33,26 @@ export type PendingInteractionPublisher<T extends PendingInteraction> = (
   delegate: () => Promise<void>,
 ) => () => void
 
+export interface SessionStatus {
+  readonly running?: boolean
+  readonly pendingInteraction?: unknown
+  readonly completionUnread: boolean
+  readonly completionFailed: boolean
+}
+
+export interface SessionStatusFace {
+  getSnapshot(): ReadonlyMap<string, SessionStatus>
+  subscribe(listener: () => void): () => void
+  mark(sessionId: string, unread: boolean): Promise<void>
+  readonly readingReady: boolean
+}
+
 export interface UiSessionFace {
   readonly adapter: {
     readonly current: Observable<ScopeBinding>
   }
   readonly pendingInteractions: Observable<ReadonlyMap<string, PendingInteraction>>
+  readonly sessionStatus?: SessionStatusFace
   registerPendingInteraction<T extends PendingInteraction>(
     precedence: (interaction: T) => number,
   ): PendingInteractionPublisher<T>

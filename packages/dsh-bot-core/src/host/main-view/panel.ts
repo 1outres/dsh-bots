@@ -1,6 +1,7 @@
 import type { ConnectorActionView } from "../../shared/approvals"
 import {
   MAIN_TIMELINE_PAGE,
+  MAIN_TIMELINE_UNREAD_PAGE,
   type MainAnswerAuthor,
   type MainPendingMessage,
   type MainRunningTurn,
@@ -9,6 +10,7 @@ import {
   type MainTimelineImageData,
   type MainTimelineItem,
   type MainTimelinePage,
+  type MainTimelinePosition,
   type MainUndelivered,
 } from "../../shared/main-view"
 import type { LoggedEvent, SessionLog } from "../conversations/history"
@@ -57,6 +59,7 @@ export interface MainViewDeps {
   actions: MainActionSource
   answers: MainAnswerSource
   undelivered: MainUndeliveredSource
+  firstUnread(botId: string): MainTimelinePosition | undefined
   subscribe(listener: () => void): () => void
   readonly signal: AbortSignal
 }
@@ -78,6 +81,17 @@ export interface MainView {
 }
 
 const END = Number.MAX_SAFE_INTEGER
+
+function positionAtOrAfter(
+  item: MainTimelinePosition,
+  mark: MainTimelinePosition,
+  mains: readonly BotMainRecord[],
+): boolean {
+  const itemIndex = mains.findIndex((main) => main.sessionId === item.sessionId)
+  const markIndex = mains.findIndex((main) => main.sessionId === mark.sessionId)
+  if (itemIndex === -1 || markIndex === -1) return false
+  return itemIndex > markIndex || (itemIndex === markIndex && item.seq >= mark.seq)
+}
 
 type TimelineChange =
   | { readonly kind: "append" }
@@ -276,6 +290,53 @@ export function createMainView(deps: MainViewDeps): MainView {
     if (!Number.isInteger(cursor.seq) || cursor.seq < 0) return undefined
     const index = mains.findIndex((main) => main.sessionId === cursor.sessionId)
     return index === -1 ? undefined : index
+  }
+
+  const tailOf = async (
+    botId: string,
+    mains: readonly BotMainRecord[],
+    mainId: string,
+    firstUnread: MainTimelinePosition | undefined,
+    signal: AbortSignal,
+  ): Promise<{
+    readonly items: readonly MainTimelineItem[]
+    readonly earlier?: MainTimelineCursor
+  }> => {
+    let collected: readonly MainTimelineItem[] = []
+    let cursor: MainTimelineCursor | undefined = { sessionId: mainId, seq: END }
+    let earlier: MainTimelineCursor | undefined
+    let found = -1
+    const limit = firstUnread === undefined ? MAIN_TIMELINE_PAGE : MAIN_TIMELINE_UNREAD_PAGE
+    while (cursor !== undefined && collected.length < limit) {
+      const page = await pageOf(botId, mains, cursor, MAIN_TIMELINE_PAGE, signal)
+      collected = [...page.items, ...collected]
+      earlier = page.earlier
+      cursor = page.earlier
+      if (firstUnread === undefined) {
+        if (collected.length >= MAIN_TIMELINE_PAGE) break
+        continue
+      }
+      found = collected.findIndex((item) => positionAtOrAfter(item, firstUnread, mains))
+      if (collected.length >= limit) break
+      if (found >= 5 && collected.length >= MAIN_TIMELINE_PAGE) break
+      if (page.earlier === undefined) break
+    }
+    if (firstUnread === undefined || found === -1) {
+      return { items: collected, ...(earlier === undefined ? {} : { earlier }) }
+    }
+    const start = Math.min(
+      Math.max(0, found - 5),
+      Math.max(0, collected.length - MAIN_TIMELINE_PAGE),
+    )
+    const items = collected.slice(start)
+    const oldest = items[0]
+    const before =
+      start === 0
+        ? earlier
+        : oldest === undefined
+          ? earlier
+          : { sessionId: oldest.sessionId, seq: oldest.seq }
+    return { items, ...(before === undefined ? {} : { earlier: before }) }
   }
 
   const itemsAfterCursor = async (
@@ -477,22 +538,15 @@ export function createMainView(deps: MainViewDeps): MainView {
         let running: MainRunningTurn | undefined
         let sentPending: readonly MainPendingMessage[]
         if (resumed === undefined) {
-          const tail = current.items.slice(-MAIN_TIMELINE_PAGE)
-          const first = tail[0]
-          const page = await pageOf(
-            botId,
-            mains,
-            { sessionId: mainId, seq: first === undefined ? END : first.seq },
-            MAIN_TIMELINE_PAGE - tail.length,
-            signal,
-          )
+          const firstUnread = deps.firstUnread(botId)
+          const page = await tailOf(botId, mains, mainId, firstUnread, signal)
           running = runningOf(live.fold)
           sentPending = pendingOf(live.fold)
           wake.drain()
           yield {
             kind: "start",
             mainSessionId: mainId,
-            items: [...page.items, ...tail],
+            items: page.items,
             ...(page.earlier === undefined ? {} : { earlier: page.earlier }),
             ...(running === undefined ? {} : { running }),
             pending: sentPending,

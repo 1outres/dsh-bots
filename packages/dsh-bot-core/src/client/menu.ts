@@ -1,7 +1,9 @@
 import type { BotView } from "../shared/bots"
+import type { BotReadingView } from "../shared/reading"
 import type { BotsFace } from "./face"
 import { MENU_ICON } from "./menu-icons"
 import { createStore, derive, type Observable } from "./observable"
+import { readingView } from "./reading/state"
 import { snapshotOf } from "./session-classification"
 import type {
   ClientContext,
@@ -82,7 +84,7 @@ export function createBotMenuOpener(
 
 type MenuFace = Pick<
   BotsFace,
-  "newSession" | "openSettings" | "confirmDelete" | "setArchivedShown" | "startNewMain"
+  "newSession" | "openSettings" | "confirmDelete" | "setArchivedShown" | "startNewMain" | "reading"
 >
 
 export interface ArchivedSessions {
@@ -99,6 +101,7 @@ export function botMenuActions(
   archived: ArchivedSessions,
   face: MenuFace,
   t: Translate,
+  reading: BotReadingView,
 ): MenuAction[] {
   return [
     {
@@ -120,6 +123,28 @@ export function botMenuActions(
             label: t(archived.shown ? "menu.hideArchived" : "menu.showArchived"),
             icon: { key: archived.shown ? MENU_ICON.hideArchived : MENU_ICON.showArchived },
             run: () => face.setArchivedShown(bot.id, !archived.shown),
+          },
+        ]
+      : []),
+    ...(reading?.state === "ready" && reading.unread > 0
+      ? [
+          {
+            id: "mark-read",
+            label: t("menu.markRead"),
+            icon: { key: MENU_ICON.markRead },
+            failureLabel: t("menu.markReadFailed"),
+            run: () => face.reading.markRead(bot.id),
+          },
+        ]
+      : []),
+    ...(reading?.state === "ready" && reading.canMarkUnread
+      ? [
+          {
+            id: "mark-unread",
+            label: t("menu.markUnread"),
+            icon: { key: MENU_ICON.markUnread },
+            failureLabel: t("menu.markUnreadFailed"),
+            run: () => face.reading.markUnread(bot.id),
           },
         ]
       : []),
@@ -152,7 +177,7 @@ export function registerBotMenu(
         id: "bot-core.actions",
         target: BOT_MENU_TARGET,
         order: 100,
-        observe: () => [face.bots, face.archivedView, face.workspaces],
+        observe: () => [face.bots, face.archivedView, face.workspaces, face.reading.state],
         resolve: (target: BotMenuValue) => {
           const bots = snapshotOf(face.bots.getSnapshot())?.bots
           const bot = bots?.find((item) => item.id === target.botId)
@@ -161,7 +186,13 @@ export function registerBotMenu(
             shown: face.archivedView.getSnapshot()[bot.id] ?? false,
             any: hasArchivedSessions(bot, face.workspaces.getSnapshot()),
           }
-          return botMenuActions(bot, archived, face, t)
+          return botMenuActions(
+            bot,
+            archived,
+            face,
+            t,
+            readingView(face.reading.state.getSnapshot(), bot.id),
+          )
         },
       }),
     "bot-core: row menu",

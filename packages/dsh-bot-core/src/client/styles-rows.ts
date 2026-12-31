@@ -140,6 +140,7 @@ export const ROWS_CSS = `
   font-size: 14px;
   line-height: 20px;
 }
+.dshb-title[data-unread] { font-weight: 600; }
 /* Leading 16px cell, as in Workspaces project rows: the avatar at rest, the
    expand arrow only while the pointer hovers the row. Keyboard focus keeps the
    avatar in view; keyboard users expand with → / ← on the row. */
@@ -178,8 +179,16 @@ export const ROWS_CSS = `
 }
 .dshb-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--dsw-alias-state-business-primary);
+  border-radius: 50%;
+}
+.dshb-unread-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--dsw-alias-state-business-primary);
 }

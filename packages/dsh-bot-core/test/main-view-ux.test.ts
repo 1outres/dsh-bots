@@ -13,6 +13,7 @@ import {
 import { turnFailureKey } from "../src/client/main-view/turn-failure"
 import { MAIN_VIEW_CSS } from "../src/client/styles-main-view"
 import type { MainRunningTurn, MainTimelineFrame, MainTimelineItem } from "../src/shared/main-view"
+import type { BotReadingView } from "../src/shared/reading"
 import { value } from "./support/client"
 import { timelineProps } from "./support/main-view"
 
@@ -29,6 +30,11 @@ const feedOf = (state: TimelineState): TimelineFeed => ({ ...value(state), loadE
 
 const draw = (state: TimelineState) =>
   renderToStaticMarkup(createElement(MainTimeline, { ...timelineProps(), feed: feedOf(state) }))
+
+const drawReading = (reading: BotReadingView, state: TimelineState) =>
+  renderToStaticMarkup(
+    createElement(MainTimeline, { ...timelineProps({ reading }), feed: feedOf(state) }),
+  )
 
 const started = (items: readonly MainTimelineItem[], running?: MainRunningTurn) =>
   applyFrame(LOADING_TIMELINE, {
@@ -73,6 +79,32 @@ describe("the timeline while loading", () => {
     expect(html).toContain('data-dshb-main-view-skeleton=""')
     expect(html).toContain('class="dshb-mv-skeleton-bubble"')
     expect(html).not.toContain('class="dshb-mv-status"')
+  })
+
+  it("waits for the bot's reading view before it opens", () => {
+    const ready = started([person("a")])
+    expect(drawReading({ state: "loading" }, ready)).toContain('data-dshb-main-view-skeleton=""')
+    expect(drawReading({ state: "failed" }, ready)).toContain('data-dshb-main-view=""')
+    expect(drawReading({ state: "failed" }, ready)).not.toContain("data-dshb-main-view-skeleton")
+  })
+
+  it("marks the first unread item from the reading view", () => {
+    const ready = started([person("a"), person("b")])
+    const html = drawReading(
+      {
+        state: "ready",
+        revision: 0,
+        manual: false,
+        unread: 1,
+        first: { id: "b", sessionId: "m", seq: 2 },
+        canMarkUnread: false,
+      },
+      ready,
+    )
+    expect(html).toContain('data-dshb-main-view-unread=""')
+    expect(html.indexOf("data-dshb-main-view-unread")).toBeLessThan(
+      html.indexOf('data-dshb-main-view-item="b"'),
+    )
   })
 })
 

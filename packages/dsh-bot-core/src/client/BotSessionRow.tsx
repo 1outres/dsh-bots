@@ -4,6 +4,7 @@ import type { ActionProps } from "./face"
 import { useObservable } from "./hooks"
 import { IconArchive, IconManaged, IconUnarchive } from "./icons"
 import { localeFormat } from "./locale-format"
+import { sideUnread } from "./reading/side"
 import type { BotSessionRef } from "./session-archive"
 import type { SessionOverflow } from "./session-window"
 import { overflowKey, type SessionLabel, type SessionRow, sessionKey, sessionLabel } from "./tree"
@@ -37,6 +38,7 @@ type RowFace = Pick<
   | "menuSession"
   | "openSessionMenu"
   | "managed"
+  | "reading"
 >
 
 export function BotSessionRow(
@@ -48,6 +50,8 @@ export function BotSessionRow(
   const managed = useObservable(props.managed).sessions.some(
     (session) => session.sessionId === row.id && session.botId === bot.id,
   )
+  const status = useObservable(props.reading.sessionStatus)
+  const unread = !row.archived && !managed && sideUnread(status, row.id)
   const title = labelText(t, sessionLabel(bot, row.id, summary))
   const session: BotSessionRef = { bot, sessionId: row.id, title }
   const key = sessionKey(row.id)
@@ -76,7 +80,14 @@ export function BotSessionRow(
       aria-posinset={place.position}
       aria-selected={row.selected}
       aria-label={title}
-      aria-description={row.archived ? t("session.archived.hint") : undefined}
+      aria-description={
+        [
+          unread ? t("session.unread") : undefined,
+          row.archived ? t("session.archived.hint") : undefined,
+        ]
+          .filter((part) => part !== undefined)
+          .join(", ") || undefined
+      }
       tabIndex={place.tabKey === key ? 0 : -1}
       data-dshb-key={key}
       data-selected={row.selected ? "" : undefined}
@@ -90,8 +101,19 @@ export function BotSessionRow(
         props.openSessionMenu(session, { x: event.clientX, y: event.clientY })
       }}
     >
-      <span className="dshb-main-mark" />
-      <span className="dshb-title">{title}</span>
+      <span className="dshb-main-mark">
+        {unread && (
+          <span
+            className="dshb-unread-dot"
+            data-dshb-session-unread=""
+            role="img"
+            aria-label={t("session.unread")}
+          />
+        )}
+      </span>
+      <span className="dshb-title" data-unread={unread ? "" : undefined}>
+        {title}
+      </span>
       {managed && (
         <span
           className="dshb-managed-mark"

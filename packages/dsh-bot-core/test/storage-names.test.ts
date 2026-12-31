@@ -19,6 +19,7 @@ import { MODELS_DOMAIN } from "../src/host/models/domain"
 import { NOTICES_DOMAIN } from "../src/host/notices/domain"
 import { ONBOARDING_DOMAIN } from "../src/host/onboarding/domain"
 import { PEERS_DOMAIN } from "../src/host/peers/domain"
+import { READING_DOMAIN } from "../src/host/reading/domain"
 import { SCHEDULES_DOMAIN } from "../src/host/schedule/domain"
 import { SETTINGS_DOMAIN } from "../src/host/settings/domain"
 import { SKILLS_DOMAIN } from "../src/host/skills/domain"
@@ -44,6 +45,7 @@ const DOMAINS = [
   NOTICES_DOMAIN,
   ONBOARDING_DOMAIN,
   PEERS_DOMAIN,
+  READING_DOMAIN,
   SCHEDULES_DOMAIN,
   SETTINGS_DOMAIN,
   SKILLS_DOMAIN,

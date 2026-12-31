@@ -368,6 +368,17 @@ function fakeContext(options: FakeOptions = {}) {
       },
       botSpaces: {},
       botFeedback: {},
+      botReading: {
+        watch: vi.fn(() => ({
+          dispose() {},
+          async *[Symbol.asyncIterator]() {
+            await new Promise(() => {})
+          },
+        })),
+        acknowledge: vi.fn(),
+        markRead: vi.fn(),
+        markUnread: vi.fn(),
+      },
     },
     options.mountFailure,
   )
@@ -468,6 +479,10 @@ function fakeContext(options: FakeOptions = {}) {
         if (options.notifyMute !== undefined) callback({ ...ctx, notifyMute: options.notifyMute })
         return
       }
+      if (deps.includes("uiSession:sessionStatus")) {
+        expect(deps).toEqual(["uiSession:sessionStatus"])
+        return
+      }
       if (!options.sidebar) return
       expect(deps).toEqual(["sidebarRight", "sidebarRightTabs"])
       callback({ ...ctx, sidebarRight, sidebarRightTabs })
@@ -564,6 +579,11 @@ const stubBrowser = (storage: Map<string, string>) => {
     head: { append() {} },
     body: { children: [] },
     querySelector: () => null,
+    hidden: false,
+    hasFocus: () => true,
+    addEventListener() {},
+    removeEventListener() {},
+    title: "",
   })
   vi.stubGlobal(
     "MutationObserver",
@@ -576,7 +596,11 @@ const stubBrowser = (storage: Map<string, string>) => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, text: string) => storage.set(key, text),
   })
-  vi.stubGlobal("window", { location: { origin: "https://dsh.test" } })
+  vi.stubGlobal("window", {
+    location: { origin: "https://dsh.test" },
+    addEventListener() {},
+    removeEventListener() {},
+  })
 }
 
 describe("client apply(): the bot session shell", () => {
@@ -1140,6 +1164,7 @@ describe("client apply(): bot-core's Remote", () => {
         "botInbox",
         "botInquiries",
         "botMainView",
+        "botReading",
         "botMainInput",
         "botSkills",
         "botSettings",

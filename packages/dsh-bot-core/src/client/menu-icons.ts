@@ -2,9 +2,11 @@ import type { ComponentType } from "react"
 import {
   IconArchive,
   IconArchiveOff,
+  IconCheck,
   IconExternal,
   IconGlobe,
   IconLink,
+  IconMail,
   IconManaged,
   IconManagedOff,
   IconNewChat,
@@ -37,6 +39,8 @@ export const MENU_ICON = {
   link: "bot-core.link",
   makePublic: "bot-core.make-public",
   makePrivate: "bot-core.make-private",
+  markRead: "bot-core.mark-read",
+  markUnread: "bot-core.mark-unread",
 } as const
 
 const GLYPHS: {
@@ -60,6 +64,8 @@ const GLYPHS: {
   "bot-core.link": IconLink,
   "bot-core.make-public": IconGlobe,
   "bot-core.make-private": IconUser,
+  "bot-core.mark-read": IconCheck,
+  "bot-core.mark-unread": IconMail,
 }
 
 export function registerMenuIcons(ctx: ClientContext): void {

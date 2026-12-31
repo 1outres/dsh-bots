@@ -101,6 +101,7 @@ vi.mock("../src/host/remote", () => ({
   BotSendersRemoteService: class {},
   BotInquiriesRemoteService: class {},
   BotMainViewRemoteService: class {},
+  BotReadingRemoteService: class {},
   BotMainInputRemoteService: class {
     constructor(_ctx: unknown, panel: MainInputPanel) {
       mainInputPanels.push(panel)
@@ -1497,6 +1498,13 @@ describe("bot-core apply", () => {
         if (listed === undefined) throw new Error("not listed yet")
         return listed
       })
+      expect(h.otherTables.get("dsh_bot_reading:positions")?.get(id)).toMatchObject({
+        read: { kind: "start" },
+        asOf: { kind: "start" },
+        revision: 0,
+        manual: false,
+      })
+      expect(h.otherTables.has("dsh_bot_reading:meta")).toBe(false)
       const main = h.live.get(view.mainSessionId) as FakeAgent
       expect(selections(main)).toEqual([{ provider: "p", model: "light" }])
       expect(botOf(h.ctx).models(id)).toEqual({

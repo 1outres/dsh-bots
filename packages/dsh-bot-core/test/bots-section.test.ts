@@ -2,12 +2,14 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BotsSection } from "../src/client/BotsSection"
+import type { SessionStatus } from "../src/client/dsh/session"
 import type { ActionProps } from "../src/client/face"
 import { createStore } from "../src/client/observable"
+import type { ReadingFace } from "../src/client/reading/face"
 import type { BotsState, RegistrationStatus } from "../src/client/session-classification"
 import { createSessionWindows } from "../src/client/session-window"
 import type { SessionListState, SessionSummary, WorkspaceSnapshot } from "../src/client/types"
-import { bot, t, value } from "./support/client"
+import { bot, idleReadingFace, t, value } from "./support/client"
 import { fakeSpacesFace } from "./support/spaces-client"
 
 const IDLE: RegistrationStatus = { state: "idle" }
@@ -20,6 +22,8 @@ interface Scene {
   readonly menuSession?: string
   readonly spaces?: ActionProps["spaces"]
   readonly unread?: Readonly<Record<string, number>>
+  readonly sessionStatus?: ReadonlyMap<string, SessionStatus>
+  readonly reading?: ReadingFace
 }
 
 function props(state: BotsState, shell = IDLE, rightbar = IDLE, scene: Scene = {}): ActionProps {
@@ -40,6 +44,11 @@ function props(state: BotsState, shell = IDLE, rightbar = IDLE, scene: Scene = {
     waiting: value({}),
     incidents: value({}),
     unread: value(scene.unread ?? {}),
+    reading:
+      scene.reading ??
+      idleReadingFace({
+        sessionStatus: value(scene.sessionStatus ?? new Map<string, SessionStatus>()),
+      }),
     managed: Object.assign(value({ sessions: [] }), {
       entrust: () => {},
       release: () => {},
@@ -240,6 +249,17 @@ describe("BotsSection sessions", () => {
     expect(html.match(/data-dshb-archive-toggle/g)).toHaveLength(5)
   })
 
+  it("counts an unread side session behind Show more for the closed bot's dot", () => {
+    const status = new Map<string, SessionStatus>([
+      ["s1", { completionUnread: true, completionFailed: false }],
+    ])
+    const html = render({ status: "ready", snapshot: many }, IDLE, IDLE, {
+      sessions,
+      sessionStatus: status,
+    })
+    expect(html).toContain('data-dshb-child-unread=""')
+  })
+
   it("marks the session whose menu is open", () => {
     const html = render({ status: "ready", snapshot: many }, IDLE, IDLE, {
       sessions,
@@ -263,6 +283,22 @@ describe("BotsSection unread badges", () => {
     expect(html).toContain('aria-description="bot.unread.other(3)"')
   })
 
+  it("puts the unread badge after the running mark, at the right end", () => {
+    const html = render({ status: "ready", snapshot: listed }, IDLE, IDLE, {
+      unread: { x: 1 },
+      sessions: {
+        phase: "ready",
+        ids: ["m1"],
+        byId: {
+          m1: { id: "m1", displayTitle: "Bot x", running: true, blank: false, updatedAt: 1 },
+        },
+      },
+    })
+    const running = html.indexOf('class="dshb-dot"')
+    expect(running).toBeGreaterThan(-1)
+    expect(html.indexOf("data-dshb-unread")).toBeGreaterThan(running)
+  })
+
   it("shows no unread badge for zero or a missing count", () => {
     const none = render({ status: "ready", snapshot: listed }, IDLE, IDLE, { unread: {} })
     const zero = render({ status: "ready", snapshot: listed }, IDLE, IDLE, { unread: { x: 0 } })
@@ -270,5 +306,62 @@ describe("BotsSection unread badges", () => {
       expect(html).not.toContain("data-dshb-unread")
       expect(html).not.toContain("bot.unread")
     }
+  })
+
+  it("caps the badge at 99+ but keeps the exact number for screen readers", () => {
+    const html = render({ status: "ready", snapshot: listed }, IDLE, IDLE, {
+      unread: { x: 120 },
+    })
+    expect(html).toContain(">99+</span>")
+    expect(html).toContain('aria-label="bot.unread.other(120)"')
+    expect(html).toContain('title="bot.unread.other(120)"')
+    expect(html).toContain('aria-description="bot.unread.other(120)"')
+    expect(html).toMatch(/class="dshb-title" data-unread=""/)
+  })
+
+  it("puts an icon beside the waiting count", () => {
+    const html = renderToStaticMarkup(
+      createElement(BotsSection, {
+        ...props({ status: "ready", snapshot: listed }),
+        waiting: value({ x: 2 }),
+      }),
+    )
+    expect(html).toContain("dshb-waiting-icon")
+    expect(html).toContain("bot.waiting.other(2)")
+  })
+
+  it("marks unread side sessions, and a closed bot whose side session is unread", () => {
+    const withSession = { bots: [bot("x", "m1", ["s1"])], pending: [], preparingSessionIds: [] }
+    const sessions = listOf([summary("m1"), summary("s1")])
+    const status = new Map<string, SessionStatus>([
+      ["s1", { completionUnread: true, completionFailed: false }],
+    ])
+    const expanded = render({ status: "ready", snapshot: withSession }, IDLE, IDLE, {
+      sessions,
+      expansion: { x: true },
+      sessionStatus: status,
+    })
+    expect(expanded).toContain('data-dshb-session-unread=""')
+    expect(expanded).toContain('aria-description="session.unread"')
+    expect(expanded).toMatch(/class="dshb-title" data-unread=""/)
+    const closed = render({ status: "ready", snapshot: withSession }, IDLE, IDLE, {
+      sessions,
+      sessionStatus: status,
+    })
+    expect(closed).toContain('data-dshb-child-unread=""')
+    const mainUnread = render({ status: "ready", snapshot: withSession }, IDLE, IDLE, {
+      sessions,
+      sessionStatus: status,
+      unread: { x: 1 },
+    })
+    expect(mainUnread).not.toContain('data-dshb-child-unread=""')
+    const archived = render({ status: "ready", snapshot: withSession }, IDLE, IDLE, {
+      sessions,
+      sessionStatus: status,
+      workspaces: { phase: "ready", items: [], archivedSessionIds: ["s1"] },
+      archivedShown: { x: true },
+      expansion: { x: true },
+    })
+    expect(archived).not.toContain('data-dshb-session-unread=""')
   })
 })

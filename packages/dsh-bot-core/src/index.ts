@@ -306,6 +306,9 @@ import {
   type SessionKindDeps,
   sessionKindOf,
 } from "./host/prompt/session-kind"
+import { type BotReadingRecord, READING_DOMAIN } from "./host/reading/domain"
+import { createReadingStore } from "./host/reading/store"
+import { createReadingTracker } from "./host/reading/tracker"
 import {
   type BotTable,
   createBotRegistry,
@@ -329,6 +332,7 @@ import {
   BotManagedSessionsRemoteService,
   BotNotesRemoteService,
   BotOnboardingRemoteService,
+  BotReadingRemoteService,
   BotSettingsRemoteService,
   BotSkillsRemoteService,
   BotSpacesRemoteService,
@@ -1108,6 +1112,11 @@ interface ExitsDomain {
   close(): Promise<void>
 }
 
+interface ReadingDomain {
+  table(name: "positions"): BotTable<BotReadingRecord>
+  close(): Promise<void>
+}
+
 interface SessionQueryServices {
   sessionQuery: {
     observeSession(
@@ -1171,6 +1180,7 @@ interface HostServices {
     open(spec: typeof MANAGED_SESSIONS_DOMAIN): Promise<ManagedSessionsDomain>
     open(spec: typeof ENVIRONMENT_SPECS_DOMAIN): Promise<EnvironmentSpecsDomain>
     open(spec: typeof EXITS_DOMAIN): Promise<ExitsDomain>
+    open(spec: typeof READING_DOMAIN): Promise<ReadingDomain>
     open(spec: typeof ONBOARDING_DOMAIN): Promise<OnboardingDomain>
     open(spec: typeof SETTINGS_DOMAIN): Promise<SettingsDomain>
     open(spec: typeof HEARTBEATS_DOMAIN): Promise<HeartbeatsDomain>
@@ -1515,6 +1525,13 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     now: Date.now,
   })
   await exitStore.migrate(botIds())
+  const readingDomain = await storage.open(() => services.storageDomain.open(READING_DOMAIN))
+  const readingStore = createReadingStore({
+    readingPositions: readingDomain.table("positions"),
+    queue: storage.queue(),
+    now: Date.now,
+  })
+  await readingStore.adopt(botIds())
   const hostTrafficRefusalOf = (botId: string) => hostTrafficRefusal(exitStore.route(botId))
   const connectorTraffic = createConnectorTraffic()
   const connectorMinimums = createConnectorMinimums()
@@ -1751,10 +1768,12 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       initial: (id, needs) => initialSpecs.spec(id, needs),
       async create(id, spec) {
         await exitStore.create(id)
+        await readingStore.create(id)
         await specStore.create(id, spec)
       },
       async discard(id) {
         await specStore.discard(id)
+        await readingStore.discard(id)
         await exitStore.discard(id)
       },
     },
@@ -4005,6 +4024,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       approvalWiring.prune(exists),
       specStore.purge(exists),
       exitStore.purge(exists),
+      readingStore.purge(exists),
       vaultStore.purgeBots(exists),
       outbox.purge(exists),
       answeredQuestions.purge(exists),
@@ -4400,6 +4420,10 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     },
   })
 
+  const historyListeners = new Set<() => void>()
+  const historyChanged = () => {
+    for (const listener of [...historyListeners]) listener()
+  }
   let sessionLogs: SessionLogReader | undefined
   ctx.inject(["sessionQuery"], (queryCtx) => {
     const query = (queryCtx as unknown as SessionQueryServices).sessionQuery
@@ -4422,11 +4446,43 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
     }
     queryCtx.effect(() => {
       sessionLogs = reader
+      historyChanged()
       return () => {
         sessionLogs = undefined
+        historyChanged()
       }
     }, "bot-core: session history of past conversations")
   })
+  const reading = createReadingTracker({
+    botIds: () => botIds(),
+    mainsOf: (botId) => registry.mainsOf(botId),
+    botOfMain: (sessionId) => registry.botOfMain(sessionId)?.id,
+    history: {
+      reader: () => sessionLogs,
+      subscribe(listener) {
+        historyListeners.add(listener)
+        return () => {
+          historyListeners.delete(listener)
+        }
+      },
+    },
+    actions: {
+      view(actionId) {
+        const action = ledger.get(actionId)
+        return action === undefined ? undefined : connectorApprovals.view(action)
+      },
+      subscribe: (listener) => connectorApprovals.subscribe(listener),
+    },
+    store: readingStore,
+    subscribeBots: (listener) => registry.subscribe(listener),
+    now: Date.now,
+    warn,
+    signal: unload.signal,
+  })
+  events.on("session/event", (session: { id: string }, event: SessionLogEvent) =>
+    reading.sessionEvent(session.id, event),
+  )
+  new BotReadingRemoteService(ctx, reading)
   const mainView = createMainView({
     mainsOf: (botId) => registry.mainsOf(botId),
     async read(sessionId, signal) {
@@ -4475,6 +4531,7 @@ export async function apply(ctx: Context, config: BotCoreConfig): Promise<void> 
       },
       subscribe: (listener) => undelivered.subscribe(listener),
     },
+    firstUnread: (botId) => reading.firstUnread(botId),
     subscribe: (listener) => registry.subscribe(listener),
     signal: unload.signal,
   })

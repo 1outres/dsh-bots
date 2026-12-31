@@ -404,11 +404,16 @@ function viewOf(
   mains: BotMainRecord[],
   logs: Map<string, SessionLog>,
   undelivered: Map<string, readonly MainUndelivered[]> = new Map(),
+  firstUnread?: { readonly sessionId: string; readonly seq: number },
+  reads: string[] = [],
 ) {
   const listeners = new Set<() => void>()
   const deps: MainViewDeps = {
     mainsOf: (botId) => (botId === "bot" ? mains : undefined),
-    read: async (sessionId) => logs.get(sessionId),
+    read: async (sessionId) => {
+      reads.push(sessionId)
+      return logs.get(sessionId)
+    },
     readImage: async () => new Uint8Array([1, 2, 3]),
     encodeBase64: (data) => Buffer.from(data).toString("base64"),
     actions: { view: () => undefined, subscribe: () => () => {} },
@@ -417,6 +422,7 @@ function viewOf(
       unreached: (botId, replyId) => undelivered.get(undeliveredKey(botId, replyId)) ?? [],
       subscribe: () => () => {},
     },
+    firstUnread: () => firstUnread,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -455,6 +461,81 @@ describe("createMainView", () => {
     const page = await view.page("bot", start.earlier, abort.signal)
     expect(texts(page.items)).toEqual(Array.from({ length: 10 }, (_, index) => String(index)))
     expect(page.earlier).toBeUndefined()
+    abort.abort()
+    await stream.next()
+  })
+
+  it("keeps 40 items when the first unread item is at the end", async () => {
+    const log = people(60)
+    const { view } = viewOf([{ sessionId: "s" }], new Map([["s", log.log()]]), new Map(), {
+      sessionId: "s",
+      seq: 56,
+    })
+    const abort = new AbortController()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
+    const start = (await stream.next()).value as MainTimelineFrame
+    if (start.kind !== "start") throw new Error("the first frame is not a start")
+    expect(start.items).toHaveLength(40)
+    expect(texts(start.items)[0]).toBe("20")
+    expect(start.earlier).toEqual({ sessionId: "s", seq: 21 })
+    abort.abort()
+    await stream.next()
+  })
+
+  it("reaches five items before the first unread item", async () => {
+    const log = people(100)
+    const { view } = viewOf([{ sessionId: "s" }], new Map([["s", log.log()]]), new Map(), {
+      sessionId: "s",
+      seq: 31,
+    })
+    const abort = new AbortController()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
+    const start = (await stream.next()).value as MainTimelineFrame
+    if (start.kind !== "start") throw new Error("the first frame is not a start")
+    expect(texts(start.items)[0]).toBe("25")
+    expect(start.items).toHaveLength(75)
+    expect(start.earlier).toEqual({ sessionId: "s", seq: 26 })
+    abort.abort()
+    await stream.next()
+  })
+
+  it("does not read a former Main that is not needed", async () => {
+    const old = people(50)
+    const current = people(60)
+    const reads: string[] = []
+    const { view } = viewOf(
+      [{ sessionId: "old", endedAt: 99_999 }, { sessionId: "new" }],
+      new Map([
+        ["old", old.log()],
+        ["new", current.log()],
+      ]),
+      new Map(),
+      { sessionId: "new", seq: 56 },
+      reads,
+    )
+    const abort = new AbortController()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
+    const start = (await stream.next()).value as MainTimelineFrame
+    if (start.kind !== "start") throw new Error("the first frame is not a start")
+    expect(reads).toEqual(["new"])
+    abort.abort()
+    await stream.next()
+  })
+
+  it("stops reaching back at 200 items for a first unread item far behind", async () => {
+    const log = people(250)
+    const { view } = viewOf([{ sessionId: "s" }], new Map([["s", log.log()]]), new Map(), {
+      sessionId: "s",
+      seq: 1,
+    })
+    const abort = new AbortController()
+    const stream = view.watch("bot", undefined, abort.signal)[Symbol.asyncIterator]()
+    const start = (await stream.next()).value as MainTimelineFrame
+    if (start.kind !== "start") throw new Error("the first frame is not a start")
+    expect(start.items).toHaveLength(200)
+    expect(texts(start.items)[0]).toBe("50")
+    expect(texts(start.items).at(-1)).toBe("249")
+    expect(start.earlier).toEqual({ sessionId: "s", seq: 51 })
     abort.abort()
     await stream.next()
   })

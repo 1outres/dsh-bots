@@ -4,7 +4,6 @@ import type { BotFilesClient } from "../../src/client/files"
 import { createSessionModels, type FilesFace } from "../../src/client/files/files-face"
 import type { MainViewFace } from "../../src/client/main-view/face"
 import type { TimelineState } from "../../src/client/main-view/state"
-import { createUnreadStore } from "../../src/client/main-view/unread"
 import { createManagedWaitFace } from "../../src/client/managed-waits/face"
 import type { FeedState } from "../../src/client/remote-feed"
 import { createElementSeats } from "../../src/client/seats"
@@ -24,7 +23,15 @@ import { createViewer, type Viewer } from "../../src/client/viewer"
 import type { SettingsScreenId } from "../../src/client/wiring/screens"
 import type { BotEnvironmentView } from "../../src/shared/environment"
 import type { BotManagedSessionsSnapshot } from "../../src/shared/managed-sessions"
-import { bot, idleApprovals, idleConnectorPanels, idleInquiries, t, value } from "./client"
+import {
+  bot,
+  idleApprovals,
+  idleConnectorPanels,
+  idleInquiries,
+  idleReadingFace,
+  t,
+  value,
+} from "./client"
 import { notesFace } from "./notes"
 
 export function filesFace(viewer: Viewer = createViewer()): FilesFace {
@@ -50,7 +57,7 @@ export function mainViewFace(): MainViewFace {
     width: { ...value(640), resize: () => {} },
     connectors: idleConnectorPanels.panels,
     connectorText: (value) => value.en,
-    unread: createUnreadStore(),
+    reading: idleReadingFace(),
     seenRequestIds: () => ({
       getSnapshot: () => new Set<string>(),
       subscribe: () => () => {},

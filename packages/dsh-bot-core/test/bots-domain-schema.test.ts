@@ -24,6 +24,7 @@ import { MODELS_DOMAIN } from "../src/host/models/domain"
 import { NOTICES_DOMAIN } from "../src/host/notices/domain"
 import { ONBOARDING_DOMAIN } from "../src/host/onboarding/domain"
 import { PEERS_DOMAIN } from "../src/host/peers/domain"
+import { READING_DOMAIN } from "../src/host/reading/domain"
 import { SCHEDULES_DOMAIN } from "../src/host/schedule/domain"
 import { SETTINGS_DOMAIN } from "../src/host/settings/domain"
 import { SKILLS_DOMAIN } from "../src/host/skills/domain"
@@ -70,6 +71,12 @@ const DOMAINS = [
     source: "src/host/peers/domain.ts",
     domain: PEERS_DOMAIN,
     file: "peers-domain",
+  },
+  {
+    label: "READING_DOMAIN",
+    source: "src/host/reading/domain.ts",
+    domain: READING_DOMAIN,
+    file: "reading-domain",
   },
   {
     label: "HEARTBEATS_DOMAIN",

@@ -93,6 +93,7 @@ import type {
   MainTimelineFrame,
   MainTimelineImageData,
   MainTimelinePage,
+  MainTimelinePosition,
 } from "../shared/main-view"
 import type {
   BotMainsApi,
@@ -133,6 +134,7 @@ import type {
   BotGroupView,
   BotPeerMessagePage,
 } from "../shared/peers"
+import type { BotReadingApi, BotReadingSnapshot } from "../shared/reading"
 import type { RemoteNamespace } from "../shared/remote-contract"
 import type {
   BotSettingRevertResult,
@@ -213,6 +215,7 @@ import type { NotesPanel } from "./notes/panel"
 import type { OnboardingPanel } from "./onboarding/panel"
 import type { PeerPanel } from "./peers/panel"
 import { remoteToolExecutionError } from "./preset/panel"
+import type { ReadingTracker } from "./reading/tracker"
 import type { BotRegistry } from "./registry"
 import type { SettingsPanel } from "./settings/panel"
 import type { SkillPanel } from "./skills/panel"
@@ -913,6 +916,39 @@ export class BotMainViewRemoteService extends TypertRemoteService implements Bot
     signal?: AbortSignal,
   ): Promise<MainTimelineImageData> {
     return this[MAIN_VIEW].image(botId, sessionId, attachmentId, unaborted(signal))
+  }
+}
+
+export const BOT_READING_REMOTE = "botReading" satisfies RemoteNamespace
+
+const READING = Symbol("botReading")
+
+export class BotReadingRemoteService extends TypertRemoteService implements BotReadingApi {
+  [READING]: ReadingTracker
+
+  constructor(ctx: Context, reading: ReadingTracker) {
+    super(ctx, BOT_READING_REMOTE)
+    this[READING] = reading
+  }
+
+  @Remote({ mode: "stream" })
+  async *watch(signal?: AbortSignal): AsyncIterable<BotReadingSnapshot> {
+    yield* this[READING].watch(unaborted(signal))
+  }
+
+  @Remote
+  acknowledge(botId: string, through: MainTimelinePosition, revision: number): Promise<void> {
+    return this[READING].acknowledge(botId, through, revision)
+  }
+
+  @Remote
+  markRead(botId: string): Promise<void> {
+    return this[READING].markRead(botId)
+  }
+
+  @Remote
+  markUnread(botId: string): Promise<void> {
+    return this[READING].markUnread(botId)
   }
 }
 
@@ -1769,6 +1805,7 @@ export const REMOTE_SERVICES = {
   botHeartbeat: BotHeartbeatRemoteService,
   botInbox: BotInboxRemoteService,
   botMainView: BotMainViewRemoteService,
+  botReading: BotReadingRemoteService,
   botMainInput: BotMainInputRemoteService,
   botSkills: BotSkillsRemoteService,
   botSettings: BotSettingsRemoteService,

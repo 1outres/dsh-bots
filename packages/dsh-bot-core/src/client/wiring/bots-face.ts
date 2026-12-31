@@ -157,7 +157,7 @@ export interface BotsFaceSources {
   readonly notices: Pick<NoticeStore, "show">
   readonly progress: Store<string | null>
   readonly waiting: BotsFace["waiting"]
-  readonly unread: BotsFace["unread"]
+  readonly reading: BotsFace["reading"]
   readonly incidents: BotsFace["incidents"]
   readonly deletion: Pick<BotDeletion, "ask">
   readonly managed: ManagedSessionsStore
@@ -175,14 +175,15 @@ export function createBotsFace(ctx: ClientContext, sources: BotsFaceSources): Bo
     sessionMenu,
     progress,
     waiting,
-    unread,
+    reading,
   } = sources
   return {
     bots,
     registrations,
     status: actions.status,
     waiting,
-    unread,
+    unread: reading.unread,
+    reading,
     incidents: sources.incidents,
     sessions: ctx.sessions.list,
     workspaces: ctx.workspaces.list,

@@ -3,6 +3,10 @@ export const APPROVALS_CSS = `
 .dshb-waiting[data-tone='unread'] { background: var(--dsw-alias-state-business-primary); }
 .dshb-waiting {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -15,6 +19,7 @@ export const APPROVALS_CSS = `
   font-weight: 600;
   text-align: center;
 }
+.dshb-waiting-icon { display: inline-flex; align-items: center; }
 .dshb-actions-body {
   flex: 1 1 auto;
   display: flex;

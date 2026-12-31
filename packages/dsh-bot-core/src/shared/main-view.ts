@@ -292,6 +292,7 @@ export interface MainTimelineImageData {
 }
 
 export const MAIN_TIMELINE_PAGE = 40
+export const MAIN_TIMELINE_UNREAD_PAGE = 200
 
 export interface BotMainViewApi {
   watch(

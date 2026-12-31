@@ -35,7 +35,7 @@ import {
   treeKeyAction,
 } from "../src/client/tree"
 import { type BotSpaceFrame, SPACE_SANDBOX } from "../src/shared/spaces"
-import { bot, t, value } from "./support/client"
+import { bot, idleReadingFace, t, value } from "./support/client"
 import { fakeSpacesFace, idleFlows, spacesReady, spaceView } from "./support/spaces-client"
 
 describe("Space slot entries", () => {
@@ -548,6 +548,7 @@ function sectionProps(spaces: ReturnType<typeof fakeSpacesFace>): ActionProps {
     waiting: value({}),
     incidents: value({}),
     unread: value({}),
+    reading: idleReadingFace(),
     managed: Object.assign(value({ sessions: [] }), {
       entrust: () => {},
       release: () => {},

@@ -1,0 +1,10 @@
+JsCallExpression(callee = $callee) as $call where {
+  $callee <: or { `$receiver.put`, `$receiver.delete`, `$receiver?.put`, `$receiver?.delete` },
+  $receiver <: or {
+    `readingPositions`, `$_.readingPositions`, `$_?.readingPositions`
+  },
+  register_diagnostic(
+    span = $call,
+    message = "Design rule 112: do not write the reading table here; go through the reading store (host/reading/store.ts), which serializes writes, gives every listed bot without a record the time record and keeps each bot's read position and revision."
+  )
+}

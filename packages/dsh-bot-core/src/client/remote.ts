@@ -33,6 +33,7 @@ import type { BotNotesApi, BotNotesStatus } from "../shared/notes"
 import type { BotOnboardingApi, BotOnboardingView } from "../shared/onboarding"
 import type { BotConnectorPanelsSnapshot } from "../shared/panels"
 import type { BotGroupsApi, BotGroupsSnapshot } from "../shared/peers"
+import type { BotReadingApi, BotReadingSnapshot } from "../shared/reading"
 import {
   REMOTE_ENDPOINTS,
   REMOTE_JSON_TYPE,
@@ -175,6 +176,10 @@ export interface BotFeedbackRemote extends Remoted<Omit<BotFeedbackApi, "watch">
   watch(): StreamHandle<BotFeedbackView>
 }
 
+export interface BotReadingRemote extends Remoted<Omit<BotReadingApi, "watch">> {
+  watch(): StreamHandle<BotReadingSnapshot>
+}
+
 export interface BotMigrationRemote extends Remoted<Omit<BotMigrationApi, "watch">> {
   watch(origin: string): StreamHandle<BotMigrationView>
 }
@@ -207,6 +212,7 @@ export interface BotCoreRemote {
   readonly botGroups: BotGroupsRemote
   readonly botSpaces: BotSpacesRemote
   readonly botFeedback: BotFeedbackRemote
+  readonly botReading: BotReadingRemote
 }
 
 export type RemoteMount =

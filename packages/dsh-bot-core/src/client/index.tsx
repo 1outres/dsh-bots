@@ -66,6 +66,7 @@ import { wireOnboarding } from "./wiring/onboarding"
 import { wirePanels } from "./wiring/panels"
 import { NAMESPACE } from "./wiring/plugin"
 import { wireQueueDock } from "./wiring/queue-dock"
+import { wireReading } from "./wiring/reading"
 import { wireRightbar } from "./wiring/rightbar"
 import { createSettingsScreens } from "./wiring/screens"
 import { wireSettingChanges } from "./wiring/setting-changes"
@@ -178,11 +179,13 @@ export function apply(ctx: ClientContext): void {
     classify: classification.classify,
     viewer: files.viewer,
   })
+  const reading = wireReading(ctx, { remote, generation: ctx.connection.generation })
   const mainView = wireMainView(ctx, {
     remote,
     bots,
     binding: classification.binding,
     connectors: connectorPanels,
+    reading,
   })
   const managedWaits = wireManagedWaits(ctx, {
     bots,
@@ -238,7 +241,7 @@ export function apply(ctx: ClientContext): void {
     notices,
     progress,
     waiting,
-    unread: mainView.unread,
+    reading,
     incidents,
     deletion,
     managed,

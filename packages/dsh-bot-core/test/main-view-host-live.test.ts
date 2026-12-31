@@ -42,6 +42,7 @@ function setup(
     readonly mains?: BotMainRecord[]
     readonly actions?: ConnectorActionView[]
     readonly undelivered?: Map<string, readonly MainUndelivered[]>
+    readonly firstUnread?: { readonly sessionId: string; readonly seq: number }
   } = {},
 ) {
   const mains = init.mains ?? [{ sessionId: "s" }]
@@ -79,6 +80,7 @@ function setup(
         return () => undeliveredListeners.delete(listener)
       },
     },
+    firstUnread: () => init.firstUnread,
     subscribe(listener) {
       records.add(listener)
       return () => records.delete(listener)

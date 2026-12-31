@@ -7,6 +7,7 @@ import type {
   UseTurnChat,
 } from "../../src/client/dsh/chat"
 import type { MainTimelineProps } from "../../src/client/main-view/MainTimeline"
+import { constant } from "../../src/client/observable"
 import type { LoggedEvent, SessionLog } from "../../src/host/conversations/history"
 import { bot, t, value } from "./client"
 
@@ -54,7 +55,10 @@ export function timelineProps(
     decide: async () => ({ kind: "unreachable", failure: "connection" }),
     readPending: async () => ({ ok: true }),
     discardPending: async () => ({ ok: true }),
-    reportUnread() {},
+    reading: { state: "ready", revision: 0, manual: false, unread: 0, canMarkUnread: false },
+    attention: constant({ visible: true, focused: true }),
+    acknowledge: async () => {},
+    reportFollowing() {},
     openFile() {},
     sendText: async () => ({ sent: true, sessionId: "m", mode: "steer" }),
     ...overrides,

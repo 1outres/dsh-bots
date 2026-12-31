@@ -19,6 +19,7 @@ import type { BotNotesApi } from "./notes"
 import type { BotOnboardingApi } from "./onboarding"
 import type { BotConnectorStreamsApi } from "./panels"
 import type { BotGroupsApi } from "./peers"
+import type { BotReadingApi } from "./reading"
 import type { BotSettingsApi } from "./settings"
 import type { BotSkillsApi } from "./skills"
 import type { BotSpacesApi } from "./spaces"
@@ -46,6 +47,7 @@ export interface BotCoreApi {
   readonly botInbox: BotInboxApi
   readonly botInquiries: BotInquiriesApi
   readonly botMainView: BotMainViewApi
+  readonly botReading: BotReadingApi
   readonly botMainInput: BotMainInputApi
   readonly botSkills: BotSkillsApi
   readonly botSettings: BotSettingsApi
@@ -78,6 +80,7 @@ export const REMOTE_NAMESPACES = [
   "botInbox",
   "botInquiries",
   "botMainView",
+  "botReading",
   "botMainInput",
   "botSkills",
   "botSettings",
@@ -248,6 +251,14 @@ export const REMOTE_METHODS: {
       parameters: [{ name: "botId" }, { name: "sessionId" }, { name: "attachmentId" }],
       cancellable: true,
     },
+  },
+  botReading: {
+    watch: { parameters: [], stream: true, cancellable: true },
+    acknowledge: {
+      parameters: [{ name: "botId" }, { name: "through" }, { name: "revision" }],
+    },
+    markRead: { parameters: [{ name: "botId" }] },
+    markUnread: { parameters: [{ name: "botId" }] },
   },
   botMainInput: {
     watch: { parameters: [{ name: "botId" }], stream: true, cancellable: true },

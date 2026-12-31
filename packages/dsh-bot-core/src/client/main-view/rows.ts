@@ -12,6 +12,7 @@ import type {
   MainTurnActivity,
   MainTurnOutcome,
 } from "../../shared/main-view"
+import type { LineAnchor } from "../reading/line"
 
 export interface StreamingReply {
   readonly kind: "streaming"
@@ -65,7 +66,7 @@ export function timelineRows(
   items: readonly MainTimelineItem[],
   dayOf: (at: number) => string,
   streaming?: StreamingReply,
-  unreadId?: string,
+  unread?: LineAnchor,
 ): readonly TimelineRow[] {
   const rows: TimelineRow[] = []
   let day: string | undefined
@@ -77,13 +78,18 @@ export function timelineRows(
       rows.push({ kind: "bot", key: entry.id, at: entry.at, entries: [entry] })
     }
   }
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const itemDay = dayOf(item.at)
     if (itemDay !== day) {
       day = itemDay
       rows.push({ kind: "day", key: `day:${itemDay}`, day: itemDay })
     }
-    if (item.id === unreadId) rows.push({ kind: "unread", key: "unread:line" })
+    if (
+      (unread?.kind === "item" && item.id === unread.id) ||
+      (unread?.kind === "start" && index === 0)
+    ) {
+      rows.push({ kind: "unread", key: "unread:line" })
+    }
     const last = rows.at(-1)
     switch (item.kind) {
       case "person":

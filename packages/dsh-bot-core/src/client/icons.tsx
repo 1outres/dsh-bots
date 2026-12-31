@@ -406,6 +406,21 @@ export function IconAlert({ size = 16 }: IconProps) {
   )
 }
 
+export function IconWaiting({ size = 12 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M8 4.6V8l2.2 1.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function Spinner({ size = 16 }: IconProps) {
   return (
     <svg className="dshb-spinner" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
