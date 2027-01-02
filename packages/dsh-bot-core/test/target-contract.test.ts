@@ -42,6 +42,6 @@ describe("the connector platform contract", () => {
     const ranges = ["dsh-bot-core", "dsh-bots"].flatMap((directory) =>
       platformPackages.map((name) => manifest(directory).dependencies?.[name]),
     )
-    expect(new Set(ranges)).toEqual(new Set(["^0.4.0"]))
+    expect(new Set(ranges)).toEqual(new Set(["^0.5.0"]))
   })
 })
