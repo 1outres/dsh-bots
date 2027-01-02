@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 const JAVA_MAJOR = "21"
 const JAVA_TARGET = "17"
 const MIN_API = "34"
+const BUILD_TIME_ZONE = "UTC"
 const R8 = {
   file: "r8-9.6.3.jar",
   url: "https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar",
@@ -29,7 +30,12 @@ const downloads = inPackage("node_modules/.cache/dsh-android-helper")
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex")
 const run = (program, args, cwd) =>
-  execFileSync(program, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })
+  execFileSync(program, args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, TZ: BUILD_TIME_ZONE },
+    stdio: ["ignore", "pipe", "inherit"],
+  })
 
 async function readIfThere(path) {
   try {
