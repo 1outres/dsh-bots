@@ -110,7 +110,7 @@ describe("the phone row", () => {
     for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
   })
 
-  function mount(contract = "0.3.0") {
+  function mount(contract = "0.4.0") {
     const ctx = new Context()
     contexts.push(ctx)
     const registered: AnyConnectorDefinition[] = []

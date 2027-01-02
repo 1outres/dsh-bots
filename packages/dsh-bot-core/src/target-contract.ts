@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis"
 import type { ConnectorHub } from "@loutres/dsh-connectors/contract"
 import semver from "semver"
 
-export const TARGET_CONTRACT_RANGE = "^0.3.0"
+export const TARGET_CONTRACT_RANGE = "^0.4.0"
 
 export interface TargetContractHub {
   readonly contract: string

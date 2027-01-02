@@ -104,7 +104,7 @@ describe("the browser connector", () => {
 })
 
 describe("the browser row", () => {
-  function mount(contract = "0.3.0") {
+  function mount(contract = "0.4.0") {
     const ctx = new Context()
     const registered: AnyConnectorDefinition[] = []
     ctx.provide("bot", {

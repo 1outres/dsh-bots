@@ -16,7 +16,7 @@ it("says that the browser's traffic leaves from the bot's environment", async ()
     },
   } as unknown as Bot)
   ctx.provide("connectorHub", {
-    contract: "0.3.0",
+    contract: "0.4.0",
     registerConnector: () => () => {},
   } as unknown as ConnectorHub)
   ctx.provide("botDesktop", {})

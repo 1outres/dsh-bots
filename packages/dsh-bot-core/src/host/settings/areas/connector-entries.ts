@@ -1,7 +1,9 @@
 import {
   type ConnectorSettingField,
+  type ConnectorSettingValue,
   PERMISSIONS,
   type Permission,
+  type PicksSettingField,
   type ResolvedEntry,
   type ResolvedTool,
 } from "@loutres/dsh-connectors/contract"
@@ -9,6 +11,7 @@ import type { BotChannelText } from "../../../shared/channels"
 import { CONNECTOR_EVENT_DELIVERIES, type ConnectorEventDelivery } from "../../../shared/inbox"
 import {
   type BotSettingEntry,
+  type BotSettingValue,
   type BotSettingValueShape,
   settingValue,
 } from "../../../shared/settings"
@@ -45,7 +48,7 @@ const PERMISSION_SHAPE: BotSettingValueShape = {
   choices: PERMISSIONS.map((value) => ({ value, label: PERMISSION_LABEL[value] })),
 }
 
-export function fieldShape(field: ConnectorSettingField): BotSettingValueShape {
+export function fieldShape(field: ConnectorSettingField): BotSettingValueShape | undefined {
   switch (field.kind) {
     case "toggle":
       return { kind: "toggle" }
@@ -59,7 +62,46 @@ export function fieldShape(field: ConnectorSettingField): BotSettingValueShape {
         maxLength: field.maxLength,
         ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
       }
+    case "picks":
+      return undefined
   }
+}
+
+const japanese = (text: BotChannelText) => text.ja ?? text.en
+
+function picksValue(
+  field: PicksSettingField,
+  { mode, level, picks }: PicksSettingField["default"],
+): BotSettingValue {
+  const withLevel = (name: BotChannelText, value: string): BotChannelText => {
+    const label = field.levels.find((known) => known.value === value)?.label ?? { en: value }
+    return {
+      en: `${name.en} (${label.en})`,
+      ja: `${japanese(name)}（${japanese(label)}）`,
+    }
+  }
+  if (mode === "all") return { raw: "all", shown: withLevel(field.texts.all, level) }
+  if (picks.length === 0) {
+    return { raw: [], shown: { en: field.texts.none.en, ja: japanese(field.texts.none) } }
+  }
+  const shown = picks.map((pick) => withLevel({ en: pick.name ?? pick.id }, pick.level))
+  return {
+    raw: picks.map((pick) => pick.id),
+    shown: {
+      en: shown.map((text) => text.en).join(", "),
+      ja: shown.map(japanese).join("、"),
+    },
+  }
+}
+
+function fieldValue(
+  field: ConnectorSettingField,
+  value: ConnectorSettingValue,
+  accepts: BotSettingValueShape | undefined,
+): BotSettingValue {
+  if (field.kind === "picks" && typeof value === "object") return picksValue(field, value)
+  if (typeof value === "object") throw new Error(`setting "${field.key}" has an unexpected value`)
+  return settingValue(accepts, value)
 }
 
 export function enabledEntry(item: ResolvedEntry, name: BotChannelText): BotSettingEntry {
@@ -80,8 +122,8 @@ export function fieldEntry(field: ConnectorSettingField, item: ResolvedEntry): B
     label: field.label,
     ...(field.description === undefined ? {} : { description: field.description }),
     agentNote: field.agent.note,
-    value: settingValue(accepts, item.values.settings[field.key] ?? field.default),
-    accepts,
+    value: fieldValue(field, item.values.settings[field.key] ?? field.default, accepts),
+    ...(accepts === undefined ? {} : { accepts }),
     change: field.agent.change,
   }
 }

@@ -54,7 +54,9 @@ export function planConnectorChanges(
       if (!isPermission(value)) throw new Error(`"${key}" must be one of ${PERMISSIONS.join(", ")}`)
       permissions[tool.name] = value
     } else if (field !== undefined) {
-      const problem = settingValueProblem(fieldShape(field), value)
+      const shape = fieldShape(field)
+      if (shape === undefined) throw new Error(`"${key}" cannot be changed here`)
+      const problem = settingValueProblem(shape, value)
       if (problem !== undefined) throw new Error(`"${key}" ${problem}`)
       settings[key] = value as string | number | boolean
     } else {
